@@ -1,0 +1,40 @@
+/* TikTok and Reels overlays, all sized off --pw */
+.app{position:absolute;inset:0;z-index:6;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;pointer-events:none;--u:1cqw}
+.screen{container-type:size}
+.app::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 16%,transparent 58%,rgba(0,0,0,.6) 86%,rgba(0,0,0,.75))}
+.app>*{position:absolute;z-index:1}
+.app svg{display:block;width:calc(var(--u)*8.4);height:calc(var(--u)*8.4);filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.app small{display:block;text-align:center;font-size:calc(var(--u)*3.3);font-weight:600;margin-top:calc(var(--u)*.6);text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.app .acts{right:calc(var(--u)*2.8);bottom:calc(var(--u)*30);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*3.6)}
+.app .meta{left:calc(var(--u)*4);right:calc(var(--u)*18);bottom:calc(var(--u)*21);font-size:calc(var(--u)*3.7);line-height:1.3;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.app .meta p{font-size:inherit;color:inherit;max-width:none;margin:calc(var(--u)*1.4) 0 calc(var(--u)*1.8)}
+.app .snd{font-size:calc(var(--u)*3.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* TikTok */
+.tt-top{top:calc(var(--u)*25);left:0;right:0;display:flex;justify-content:center;gap:calc(var(--u)*5);font-size:calc(var(--u)*4.4);font-weight:600}
+.tt-top span{opacity:.62}
+.tt-top b{position:relative}
+.tt-top b::after{content:"";position:absolute;left:30%;right:30%;bottom:calc(var(--u)*-1.8);height:calc(var(--u)*.8);border-radius:2px;background:#fff}
+.tt .av{position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);border-radius:50%;background:center 25%/cover;box-shadow:0 0 0 calc(var(--u)*.5) #fff;margin-bottom:calc(var(--u)*2)}
+.tt .av i{position:absolute;left:50%;bottom:calc(var(--u)*-2.6);transform:translateX(-50%);width:calc(var(--u)*5.4);height:calc(var(--u)*5.4);border-radius:50%;background:#fe2c55;font-style:normal;font-weight:700;font-size:calc(var(--u)*4.4);line-height:calc(var(--u)*5.2);text-align:center}
+.tt .disc{width:calc(var(--u)*11);height:calc(var(--u)*11);border-radius:50%;background:center/cover;box-shadow:0 0 0 calc(var(--u)*2.2) #222 inset,0 0 0 calc(var(--u)*.4) #333;animation:discspin 5s linear infinite}
+@keyframes discspin{to{transform:rotate(360deg)}}
+.tt .meta b{font-size:calc(var(--u)*4.2)}
+.tt .meta p span{font-weight:600}
+.tt-nav{left:0;right:0;bottom:0;height:calc(var(--u)*17);background:#000;display:flex;justify-content:space-around;align-items:flex-start;padding-top:calc(var(--u)*2.6)}
+.tt-nav svg{width:calc(var(--u)*7);height:calc(var(--u)*7);filter:none}
+.tt-nav svg:not(:first-child){opacity:.7}
+.tt-nav .plus{width:calc(var(--u)*11);height:calc(var(--u)*7.2);border-radius:calc(var(--u)*2);background:#fff;color:#000;font-weight:700;font-size:calc(var(--u)*5.6);line-height:calc(var(--u)*7);text-align:center;box-shadow:calc(var(--u)*-1) 0 0 #25f4ee,calc(var(--u)*1) 0 0 #fe2c55}
+/* Instagram Reels */
+.ig-top{top:calc(var(--u)*24);left:calc(var(--u)*4.5);right:calc(var(--u)*4.5);display:flex;justify-content:space-between;align-items:center;font-size:calc(var(--u)*6.2);font-weight:700}
+.ig-top svg{width:calc(var(--u)*7.6);height:calc(var(--u)*7.6)}
+.ig .acts{gap:calc(var(--u)*4.2)}
+.ig .acts svg{width:calc(var(--u)*8.2);height:calc(var(--u)*8.2)}
+.ig .aud{width:calc(var(--u)*8);height:calc(var(--u)*8);border-radius:calc(var(--u)*2);background:center/cover;box-shadow:0 0 0 calc(var(--u)*.5) #fff}
+.ig .who{display:flex;align-items:center;gap:calc(var(--u)*2.2)}
+.ig .who .av{width:calc(var(--u)*8);height:calc(var(--u)*8);border-radius:50%;background:center 25%/cover;flex:none}
+.ig .who b{font-size:calc(var(--u)*3.9)}
+.ig .who em{font-style:normal;font-weight:600;font-size:calc(var(--u)*3.4);border:1px solid rgba(255,255,255,.7);border-radius:calc(var(--u)*2);padding:calc(var(--u)*.6) calc(var(--u)*2.4)}
+.ig-nav{left:0;right:0;bottom:0;height:calc(var(--u)*17);background:#000;display:flex;justify-content:space-around;align-items:flex-start;padding-top:calc(var(--u)*3)}
+.ig-nav svg{width:calc(var(--u)*7);height:calc(var(--u)*7);filter:none}
+.ig-nav .me{width:calc(var(--u)*7);height:calc(var(--u)*7);border-radius:50%;background:center 25%/cover}
+.app ~ .home{z-index:9}

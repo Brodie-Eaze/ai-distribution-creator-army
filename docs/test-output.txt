@@ -2,202 +2,328 @@ TAP version 13
 # Subtest: personal data encrypts with authenticated random IVs and normalized email HMACs
 ok 1 - personal data encrypts with authenticated random IVs and normalized email HMACs
   ---
-  duration_ms: 1.134083
+  duration_ms: 1.035041
   type: 'test'
   ...
 # Subtest: tokens have 32 random bytes and only their digest is used for lookup
 ok 2 - tokens have 32 random bytes and only their digest is used for lookup
   ---
-  duration_ms: 0.224334
+  duration_ms: 0.1765
   type: 'test'
   ...
 # Subtest: GHL secrets compare safely and missing secrets never authorize
 ok 3 - GHL secrets compare safely and missing secrets never authorize
   ---
-  duration_ms: 0.153208
+  duration_ms: 0.129417
   type: 'test'
   ...
 # Subtest: signed admin sessions expire after 12 hours and reject tampering or wrong purpose
 ok 4 - signed admin sessions expire after 12 hours and reject tampering or wrong purpose
   ---
-  duration_ms: 0.202333
+  duration_ms: 0.169958
   type: 'test'
   ...
 # Subtest: Stripe signature verification accepts exact raw payload and rejects bad or stale signatures
 ok 5 - Stripe signature verification accepts exact raw payload and rejects bad or stale signatures
   ---
-  duration_ms: 0.21125
+  duration_ms: 0.132541
   type: 'test'
   ...
 # Subtest: commission uses integer cents at 5 percent with half cents rounded up
 ok 6 - commission uses integer cents at 5 percent with half cents rounded up
   ---
-  duration_ms: 0.072459
+  duration_ms: 0.06425
   type: 'test'
   ...
 # Subtest: refunds reverse cumulative proportional commission without rounding drift
 ok 7 - refunds reverse cumulative proportional commission without rounding drift
   ---
-  duration_ms: 0.103375
+  duration_ms: 0.051292
   type: 'test'
   ...
 # Subtest: attribution uses the last touch inside 90 days and excludes future touches
 ok 8 - attribution uses the last touch inside 90 days and excludes future touches
   ---
-  duration_ms: 0.080291
+  duration_ms: 0.070417
   type: 'test'
   ...
 # Subtest: registration validation requires names, email, mobile and explicit consent
 ok 9 - registration validation requires names, email, mobile and explicit consent
   ---
-  duration_ms: 1.089917
+  duration_ms: 0.789666
   type: 'test'
   ...
 # Subtest: application cleaning preserves existing relay fields and rejects unsafe platform URLs
 ok 10 - application cleaning preserves existing relay fields and rejects unsafe platform URLs
   ---
-  duration_ms: 0.419084
+  duration_ms: 0.367875
   type: 'test'
   ...
 # Subtest: honeypot succeeds silently and rate limit allows five submissions per ten minutes
 ok 11 - honeypot succeeds silently and rate limit allows five submissions per ten minutes
   ---
-  duration_ms: 0.144209
+  duration_ms: 0.120833
   type: 'test'
   ...
 # Subtest: rate limiting uses a rolling ten-minute window including blocked attempts
 ok 12 - rate limiting uses a rolling ten-minute window including blocked attempts
   ---
-  duration_ms: 0.041417
+  duration_ms: 0.036916
   type: 'test'
   ...
 # Subtest: charge validation tolerates absent identity and flags unverified products without counting known unrelated products
 ok 13 - charge validation tolerates absent identity and flags unverified products without counting known unrelated products
   ---
-  duration_ms: 0.159125
+  duration_ms: 0.194708
   type: 'test'
   ...
 # Subtest: pages escape creator content, hide unset scheduling and render real empty states
 ok 14 - pages escape creator content, hide unset scheduling and render real empty states
   ---
-  duration_ms: 8.896708
+  duration_ms: 7.690334
   type: 'test'
   ...
 # Subtest: external relays forward the supplied payload and fail softly without personal logs
 ok 15 - external relays forward the supplied payload and fail softly without personal logs
   ---
-  duration_ms: 28.053042
+  duration_ms: 22.744667
+  type: 'test'
+  ...
+# Subtest: Stripe product reads paginate line items and prefer them over PaymentIntent metadata
+ok 16 - Stripe product reads paginate line items and prefer them over PaymentIntent metadata
+  ---
+  duration_ms: 1.074667
   type: 'test'
   ...
 # Subtest: PostgreSQL and HTTP creator journey
     # Subtest: migrations rerun safely, static files remain available and private paths stay private
     ok 1 - migrations rerun safely, static files remain available and private paths stay private
       ---
-      duration_ms: 12.009792
+      duration_ms: 8.268792
       type: 'test'
       ...
     # Subtest: forms validate, honeypots disappear and missing relays succeed after encrypted persistence
     ok 2 - forms validate, honeypots disappear and missing relays succeed after encrypted persistence
       ---
-      duration_ms: 19.026792
+      duration_ms: 14.851375
       type: 'test'
       ...
     # Subtest: admin password, signed session, CSRF and approval create hashed links
     ok 3 - admin password, signed session, CSRF and approval create hashed links
       ---
-      duration_ms: 21.304417
+      duration_ms: 17.927833
       type: 'test'
       ...
     # Subtest: creator links set private 90-day cookies and preserve UTM while unknown links fall back
     ok 4 - creator links set private 90-day cookies and preserve UTM while unknown links fall back
       ---
-      duration_ms: 12.416709
+      duration_ms: 8.679459
       type: 'test'
       ...
     # Subtest: registration honors the recorded cookie over page code and GHL attendance is authenticated
     ok 5 - registration honors the recorded cookie over page code and GHL attendance is authenticated
       ---
-      duration_ms: 8.844458
+      duration_ms: 6.009833
       type: 'test'
       ...
     # Subtest: Stripe rejects forged signatures and excludes known non-seat products
     ok 6 - Stripe rejects forged signatures and excludes known non-seat products
       ---
-      duration_ms: 4.119417
+      duration_ms: 3.732166
       type: 'test'
       ...
     # Subtest: charges are idempotent, instalments earn separately and partners count once
     ok 7 - charges are idempotent, instalments earn separately and partners count once
       ---
-      duration_ms: 23.658917
+      duration_ms: 18.32525
       type: 'test'
       ...
     # Subtest: partial and full refunds reverse proportionally, including duplicate and out-of-order events
     ok 8 - partial and full refunds reverse proportionally, including duplicate and out-of-order events
       ---
-      duration_ms: 20.209542
+      duration_ms: 12.847542
       type: 'test'
       ...
     # Subtest: onboarding saves agreement evidence and checklist without needing plaintext dashboard tokens
     ok 9 - onboarding saves agreement evidence and checklist without needing plaintext dashboard tokens
       ---
-      duration_ms: 16.888125
+      duration_ms: 12.352125
       type: 'test'
       ...
     # Subtest: late expanded fees correct provisional commissions without duplicate payments
     ok 10 - late expanded fees correct provisional commissions without duplicate payments
       ---
-      duration_ms: 3.646542
+      duration_ms: 2.670958
       type: 'test'
       ...
     # Subtest: competing creators use the last click and retain the original click timestamp
     ok 11 - competing creators use the last click and retain the original click timestamp
       ---
-      duration_ms: 16.998583
+      duration_ms: 11.977333
       type: 'test'
       ...
-    # Subtest: a recent registration cannot renew an expired click and direct page codes provide fallback
-    ok 12 - a recent registration cannot renew an expired click and direct page codes provide fallback
+    # Subtest: a recent registration cannot renew an expired click and direct page codes require review
+    ok 12 - a recent registration cannot renew an expired click and direct page codes require review
       ---
-      duration_ms: 15.813917
+      duration_ms: 8.084542
       type: 'test'
       ...
     # Subtest: HTTP boundaries reject malformed attendance, oversized input and repeated submissions
     ok 13 - HTTP boundaries reject malformed attendance, oversized input and repeated submissions
       ---
-      duration_ms: 15.047458
+      duration_ms: 15.184375
       type: 'test'
       ...
     # Subtest: admin decline saves status and concurrent Stripe deliveries produce one commission
     ok 14 - admin decline saves status and concurrent Stripe deliveries produce one commission
       ---
-      duration_ms: 11.157625
+      duration_ms: 10.2385
+      type: 'test'
+      ...
+    # Subtest: SQL migrations run once and failed files roll back fully
+    ok 15 - SQL migrations run once and failed files roll back fully
+      ---
+      duration_ms: 7.280708
+      type: 'test'
+      ...
+    # Subtest: legacy ciphertext and email matching upgrade atomically without losing saved data
+    ok 16 - legacy ciphertext and email matching upgrade atomically without losing saved data
+      ---
+      duration_ms: 27.14025
+      type: 'test'
+      ...
+    # Subtest: unverified registration never auto-credits and admin attribution requires CSRF
+    ok 17 - unverified registration never auto-credits and admin attribution requires CSRF
+      ---
+      duration_ms: 10.742417
+      type: 'test'
+      ...
+    # Subtest: admin resends unrelayed applications and registrations and tracks delivery
+    ok 18 - admin resends unrelayed applications and registrations and tracks delivery
+      ---
+      duration_ms: 23.776
+      type: 'test'
+      ...
+    # Subtest: unknown products need review and approval creates one commission with CSRF
+    ok 19 - unknown products need review and approval creates one commission with CSRF
+      ---
+      duration_ms: 12.559292
+      type: 'test'
+      ...
+    # Subtest: Stripe API reads fees, PaymentIntent and Checkout line items; API errors remain provisional
+    ok 20 - Stripe API reads fees, PaymentIntent and Checkout line items; API errors remain provisional
+      ---
+      duration_ms: 5.293666
+      type: 'test'
+      ...
+    # Subtest: 15-minute fee reconciliation corrects pending commissions and never changes paid rows
+    ok 21 - 15-minute fee reconciliation corrects pending commissions and never changes paid rows
+      ---
+      duration_ms: 18.329792
+      type: 'test'
+      ...
+    # Subtest: refunds of historical paid payments create clawbacks even while product review is pending
+    ok 22 - refunds of historical paid payments create clawbacks even while product review is pending
+      ---
+      duration_ms: 7.529666
+      type: 'test'
+      ...
+    # Subtest: fully refunded partners are excluded and creator metrics use grouped queries
+    ok 23 - fully refunded partners are excluded and creator metrics use grouped queries
+      ---
+      duration_ms: 13.727667
+      type: 'test'
+      ...
+    # Subtest: admin deactivation and reactivation require CSRF and inactive links fall back
+    ok 24 - admin deactivation and reactivation require CSRF and inactive links fall back
+      ---
+      duration_ms: 9.116667
+      type: 'test'
+      ...
+    # Subtest: a dropped DB connection without an error code disables system routes with 503
+    ok 25 - a dropped DB connection without an error code disables system routes with 503
+      ---
+      duration_ms: 6.043417
+      type: 'test'
+      ...
+    # Subtest: 500 logs only error name and code
+    ok 26 - 500 logs only error name and code
+      ---
+      duration_ms: 1.954666
       type: 'test'
       ...
     # Subtest: reissuing tokens invalidates old links and sessions
-    ok 15 - reissuing tokens invalidates old links and sessions
+    ok 27 - reissuing tokens invalidates old links and sessions
       ---
-      duration_ms: 9.270125
+      duration_ms: 7.293709
       type: 'test'
       ...
     # Subtest: logs contain no names, email addresses, phone numbers or tokens
-    ok 16 - logs contain no names, email addresses, phone numbers or tokens
+    ok 28 - logs contain no names, email addresses, phone numbers or tokens
       ---
-      duration_ms: 0.114375
+      duration_ms: 0.06725
       type: 'test'
       ...
-    1..16
-ok 16 - PostgreSQL and HTTP creator journey
+    1..28
+ok 17 - PostgreSQL and HTTP creator journey
   ---
-  duration_ms: 1010.774625
+  duration_ms: 1011.66175
   type: 'test'
   ...
-1..16
-# tests 32
+# Subtest: IP uses the proxy-appended right-most entry with a socket fallback
+ok 18 - IP uses the proxy-appended right-most entry with a socket fallback
+  ---
+  duration_ms: 0.093875
+  type: 'test'
+  ...
+# Subtest: session, csrf, email and ip use separate derived keys; admin binding is keyed
+ok 19 - session, csrf, email and ip use separate derived keys; admin binding is keyed
+  ---
+  duration_ms: 0.203125
+  type: 'test'
+  ...
+# Subtest: AES-GCM authenticates the table and column as associated data
+ok 20 - AES-GCM authenticates the table and column as associated data
+  ---
+  duration_ms: 0.1155
+  type: 'test'
+  ...
+# Subtest: missing or invalid configuration preserves the landing page and original relay-only apply statuses
+ok 21 - missing or invalid configuration preserves the landing page and original relay-only apply statuses
+  ---
+  duration_ms: 206.104625
+  type: 'test'
+  ...
+# Subtest: DB and migration failure do not delay listening; background retry enables routes
+ok 22 - DB and migration failure do not delay listening; background retry enables routes
+  ---
+  duration_ms: 5.695375
+  type: 'test'
+  ...
+# Subtest: migration errors keep HTTP available and retries use the 30-second timer
+ok 23 - migration errors keep HTTP available and retries use the 30-second timer
+  ---
+  duration_ms: 1.494791
+  type: 'test'
+  ...
+# Subtest: HTTP starts while a DB connection is still pending
+ok 24 - HTTP starts while a DB connection is still pending
+  ---
+  duration_ms: 3.416333
+  type: 'test'
+  ...
+# Subtest: Postgres startup failure still stops the cluster and removes its temporary directory
+ok 25 - Postgres startup failure still stops the cluster and removes its temporary directory
+  ---
+  duration_ms: 964.767875
+  type: 'test'
+  ...
+1..25
+# tests 53
 # suites 0
-# pass 32
+# pass 53
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1127.594458
+# duration_ms 2287.580917

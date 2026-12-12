@@ -1,1 +1,0 @@
-node --check: 15 project JavaScript files and 50 dependency JavaScript files passed.

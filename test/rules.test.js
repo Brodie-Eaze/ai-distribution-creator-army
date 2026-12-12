@@ -11,12 +11,12 @@ const http = require('node:http');
 const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'test-only-secret' };
 
 test('personal data encrypts with authenticated random IVs and normalized email HMACs', () => {
-  const p = privacy(env), a = p.encrypt('Person@example.com');
-  assert.notEqual(a, p.encrypt('Person@example.com'));
-  assert.equal(p.decrypt(a), 'Person@example.com');
+  const p = privacy(env), a = p.encrypt('Person@example.com', 'applications.payload_enc');
+  assert.notEqual(a, p.encrypt('Person@example.com', 'applications.payload_enc'));
+  assert.equal(p.decrypt(a, 'applications.payload_enc'), 'Person@example.com');
   assert.equal(p.email(' Person@EXAMPLE.com '), p.email('person@example.com'));
   assert.notEqual(p.ip('127.0.0.1'), '127.0.0.1');
-  assert.throws(() => p.decrypt(a.slice(0, -4) + 'AAAA'));
+  assert.throws(() => p.decrypt(a.slice(0, -4) + 'AAAA', 'applications.payload_enc'));
   assert.throws(() => privacy({ ...env, DATA_KEY: 'bad' }));
 });
 test('tokens have 32 random bytes and only their digest is used for lookup', () => {
@@ -113,6 +113,8 @@ test('charge validation tolerates absent identity and flags unverified products 
   assert.equal(data.email, null); assert.equal(data.unverified, true); assert.equal(data.feePending, true);
   assert.equal(chargeData({ ...charge, metadata: { product_id: 'prod_other' } }, { STRIPE_SEAT_PRODUCT_IDS: 'prod_seat' }, privacy(env)), null);
   assert.throws(() => chargeData({ ...charge, amount_refunded: 101 }, {}, privacy(env)));
+  assert.throws(() => chargeData({ ...charge, balance_transaction: { fee: -1, net: 101 } }, {}, privacy(env)));
+  assert.equal(chargeData({ ...charge, metadata: { product_id: 'prod_seat' } }, {}, privacy(env)).unverified, true);
 });
 test('pages escape creator content, hide unset scheduling and render real empty states', () => {
   const c = { display_name: '<script>alert(1)</script>', code: 'pat-abc' };
@@ -139,4 +141,20 @@ test('external relays forward the supplied payload and fail softly without perso
   await relay({}, 'GHL_HOOK', payload, 'apply', line => logs.push(line));
   assert.equal(received.length, 3); assert.deepEqual(received[0], payload);
   assert.deepEqual(logs, ['apply: relay HTTP 503', 'apply: relay failed', 'apply: GHL_HOOK not set']);
+});
+
+test('Stripe product reads paginate line items and prefer them over PaymentIntent metadata', async t => {
+  const { enrichCharge } = require('../lib/stripe'), requests = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    const u = new URL(url); requests.push(u); assert.equal(u.origin, 'https://api.stripe.com'); assert.equal(options.method, 'GET');
+    if (u.pathname.includes('balance_transactions/')) return Response.json({ fee: 3, net: 97 });
+    if (u.pathname.includes('payment_intents/')) return Response.json({ metadata: { product_id: 'prod_metadata' } });
+    if (u.pathname === '/v1/checkout/sessions') return Response.json({ data: [{ id: 'cs_paginated' }] });
+    if (!u.searchParams.has('starting_after')) return Response.json({ data: [{ id: 'li_first', price: { product: 'prod_other' } }], has_more: true });
+    assert.equal(u.searchParams.get('starting_after'), 'li_first');
+    return Response.json({ data: [{ id: 'li_second', price: { product: { id: 'prod_seat' } } }], has_more: false });
+  });
+  const charge = await enrichCharge({ id: 'ch_products', created: 1700000000, amount: 100, currency: 'aud', balance_transaction: 'txn_fees', payment_intent: 'pi_items' }, { STRIPE_SECRET_KEY: 'rk_test' }, () => {});
+  assert.equal(requests.length, 5); assert.equal(charge.metadata.product_ids, 'prod_other,prod_seat');
+  assert.equal(chargeData(charge, { STRIPE_SEAT_PRODUCT_IDS: 'prod_seat' }, privacy(env)).unverified, false);
 });

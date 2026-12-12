@@ -29,3 +29,15 @@ if (form) form.addEventListener('submit', async event => {
     button.disabled = false; button.textContent = 'Save my place';
   }
 });
+// dashboard bars and onboarding progress
+requestAnimationFrame(() => document.querySelectorAll('.track[data-w]').forEach(t => t.firstElementChild.style.width = t.dataset.w + '%'));
+const onb = document.querySelector('.onb');
+if (onb) {
+  const sync = () => {
+    const boxes = [...onb.querySelectorAll('.tick input')], done = boxes.filter(b => b.checked).length;
+    onb.querySelectorAll('.ostep').forEach(s => { const b = [...s.querySelectorAll('.tick input')]; s.classList.toggle('ok', b.length > 0 && b.every(x => x.checked)); });
+    document.getElementById('obar').style.width = (boxes.length ? done / boxes.length * 100 : 0) + '%';
+    document.getElementById('ocount').textContent = `${done} of ${boxes.length} done`;
+  };
+  onb.addEventListener('change', sync); sync();
+}

@@ -90,7 +90,7 @@ module.exports = async function connectorTests(t, { pool, env, server, request, 
     const stored = await row("SELECT config_enc FROM connectors WHERE id='apify'");
     assert.ok(stored.config_enc && !stored.config_enc.includes(secret));
     const admin = await adminLogin();
-    const html = await (await request('/admin/connectors', undefined, { Cookie: admin.cookie })).text();
+    const html = await (await request('/admin/connectors/integrations', undefined, { Cookie: admin.cookie })).text();
     assert.ok(!html.includes(secret)); assert.match(html, /Set\. Leave blank to keep it/);
     await connectors.save(store, 'apify', { token: '', input_field: 'startUrls', url_field: 'url', views_field: 'playCount', actor_youtube: 'someone~yt' });
     assert.ok((await connectors.list(store)).connectors.find(x => x.id === 'apify').fields.find(x => x.key === 'token').set);

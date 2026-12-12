@@ -119,7 +119,7 @@ const groupOf = active => Object.keys(GROUPS).find(g => GROUPS[g].some(([k]) => 
 const HUB_GROUPS = [['Grow', ['home', 'content', 'campaigns', 'training']], ['Track', ['links', 'workshops', 'results', 'leaderboard', 'payouts']]];
 function page(title, body, active = 'home', nonce = '', opts = {}) {
   const base = opts.base || '', done = opts.done || {}, group = groupOf(active), byKey = Object.fromEntries(NAV.map(n => [n[0], n]));
-  const rail = HUB_GROUPS.map(([g, keys]) => railGroup(g) + keys.map(k => { const [, h, t, ic] = byKey[k]; return railLink(base + h, t, ic, k === active || k === group); }).join('')).join('');
+  const rail = HUB_GROUPS.map(([, keys]) => keys.map(k => { const [, h, t, ic] = byKey[k]; return railLink(base + h, t, ic, k === active || k === group); }).join('')).join('');
   const tabs = group ? tabBar(GROUPS[group].map(([k, h, t, step]) => [k, base + h, t, step && done[step] ? '<span class="tick done" aria-hidden="true"></span><span class="sr"> (done)</span>' : '']), active, ({ home: 'Your path', content: 'Content kit', campaigns: 'Campaigns' })[group]) : '';
   const navName = Object.fromEntries(NAV.map(([k, , t]) => [k, t]));
   const pages = [...NAV.map(([, h, t]) => [base + h, t, 'Pages']), ...Object.values(GROUPS).flat().filter(([k]) => !navName[k]).map(([, h, t]) => [base + h, t, 'Pages']), [base + '/hub/settings', 'Settings', 'Pages']];

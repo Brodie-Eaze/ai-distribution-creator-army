@@ -267,7 +267,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             else if (x[2] === 'enable' || x[2] === 'disable') await connectors.toggle(store, x[1], x[2] === 'enable');
             else if (x[2] === 'tokens/issue') shown = await connectors.issue(pool, { purpose: 'ingest', connectorId: x[1], label: b.label });
             else note = connectors.describe(await (x[2] === 'test' ? connectors.test(system, x[1]) : connectors.fetchNow(system, x[1])), x[2]);
-            if (!shown && !note) return redirect(res, '/admin/connectors');
+            if (!shown && !note) return redirect(res, '/admin/connectors/integrations');
             return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown, note));
           }
           x = /^\/admin\/(?:connector-tokens\/(\d{1,18})\/(rotate|revoke)|mcp-tokens\/(issue))$/.exec(u.pathname);
@@ -276,7 +276,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (x[3]) shown = await connectors.issue(pool, { purpose: 'mcp', label: b.label, scopes: connectors.SCOPES.filter(s => b['scope_' + s.replace(':', '_')] === 'on') });
             else if (x[2] === 'rotate') shown = await connectors.rotate(pool, x[1]);
             else await connectors.revoke(pool, x[1]);
-            if (!shown) return redirect(res, '/admin/connectors');
+            if (!shown) return redirect(res, '/admin/connectors/integrations');
             return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown));
           }
           if (u.pathname === '/admin/campaign-settings/save') { await content.saveSettings(pool, b); return redirect(res, '/admin/campaign-settings'); }
@@ -455,7 +455,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Change log record names: handles and display names only, behind the admin session.
         const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
           accounts: Object.fromEntries((await accounts.list(store)).map(r => [String(r.id), r.handle])), creators: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { total, range, owed, names, logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { total, range, owed, names, logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);
@@ -513,7 +513,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         a = /^\/admin\/accounts\/(\d{1,18})$/.exec(u.pathname);
         if (a) return send(res, 200, accountsViews.detail(await accounts.detail(store, a[1], [7, 90, 365].includes(+u.searchParams.get('range')) ? +u.searchParams.get('range') : 30), t));
-        if (u.pathname === '/admin/connectors') return send(res, 200, contentViews.connectors(await connectors.list(store), t));
+        if (u.pathname === '/admin/connectors') return redirect(res, '/admin/connectors/integrations');
         if (u.pathname === '/admin/campaign-settings') return send(res, 200, contentViews.settingsPage(await content.settings(pool), content.terms(), t));
         if (u.pathname === '/admin/payouts') return send(res, 200, adminViews.payouts(await hub.pendingPayouts(store), t, await payouts.requests(store), u.searchParams));
         if (u.pathname === '/admin/payouts.csv') { res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8'); }

@@ -7,7 +7,7 @@ const pages = require('./html-pages');
 const sections = {
   'custom-values': 'Custom values', 'link-templates': 'Link templates', workshops: 'Workshops',
   attribution: 'Attribution', funnels: 'Funnels', 'html-pages': 'HTML pages', workflows: 'Workflows',
-  'connectors/integrations': 'Integrations and webhooks', unattributed: 'Unattributed sales'
+  'connectors/integrations': 'Apps', unattributed: 'Unattributed sales'
 };
 const link = (url, label) => `<a href="${e(url)}">${e(label)}</a>`;
 const field = (key, label, value = '', type = 'text') => `<label class="field">${e(label)}<input type="${type}" name="${key}" value="${e(value)}"></label>`;
@@ -127,12 +127,12 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'connectors/integrations') {
-    actions = form('settings','Platform settings',require('./platform').settings.KEYS.map(k => field(k,k.replaceAll('_',' '),d.settings[k])).join('')) + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
-    body = table(['Connector','Status','Actions'],d.integrations.map(i => [e(i.label),e(i.status),form(`${i.id}/save`,'Configure',i.fields.map(f => field(f.key,f.label,f.value,f.secret ? 'password' : 'text')).join('')) + button(`${i.id}/${i.enabled ? 'disable' : 'enable'}`,i.enabled ? 'Disable' : 'Enable')])) + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +
+    const dev = form('settings','Platform settings',require('./platform').settings.KEYS.map(k => field(k,k.replaceAll('_',' '),d.settings[k])).join('')) + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
+    body = require('./apps-views').apps(d,csrf) + `<details class="devtools"><summary>Developer tools</summary><div class="devact">${dev}</div>` + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +
       heading('Partner apps') + table(['Name','Status','Keys','Actions'],d.apps.map(a => [link(path+'?app='+a.id,a.name),e(a.status),a.active_keys,form(`${a.id}/key`,'Issue key',field('label','Label') + plugins.SCOPES.map(k => `<label><input type="checkbox" name="${k}"> ${k}</label>`).join('')) + button(`${a.id}/${a.status === 'suspended' ? 'activate' : 'suspend'}`,a.status === 'suspended' ? 'Activate' : 'Suspend')])) + heading('Webhooks') + table(['Name','Endpoint','Status','Actions'],d.endpoints.map(v => [link(path+'?webhook='+v.id,v.name),e(v.url),e(v.status),button(`${v.id}/rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/remove`,'Delete','Delete this endpoint') + button(`${v.id}/retry`,'Retry failed deliveries') + button(`${v.id}/${v.status === 'paused' ? 'unpause' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause')]));
     if (d.keys) body += heading('App keys') + table(['Label','Scopes','Status','Actions'],d.keys.map(k => [e(k.label),e(k.scopes.join(', ')),k.revoked_at ? 'Revoked' : 'Active',k.revoked_at ? '' : form(`${d.app}/revoke-key`,'Revoke key',hidden('key',k.id)) + form(`${d.app}/rotate-key`,'Rotate key',hidden('key',k.id))]));
     if (d.deliveries) body += heading('Recent deliveries') + table(['Created','Status','Attempts'],d.deliveries.map(v => [date(v.created_at),e(v.status),v.attempts]));
-    body += heading('Inbound hooks') + table(['Name','Path','Status','Actions'],d.inbound.map(v => [e(v.name),e('/hooks/inbound/'+v.key),e(v.status),button(`${v.id}/inbound-rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/inbound-${v.status === 'paused' ? 'resume' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause') + button(`${v.id}/inbound-delete`,'Delete','Delete this inbound hook')]));
+    body += heading('Inbound hooks') + table(['Name','Path','Status','Actions'],d.inbound.map(v => [e(v.name),e('/hooks/inbound/'+v.key),e(v.status),button(`${v.id}/inbound-rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/inbound-${v.status === 'paused' ? 'resume' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause') + button(`${v.id}/inbound-delete`,'Delete','Delete this inbound hook')])) + '</details>';
     if (d.secret) body = `<section class="panel"><h2>Copy this secret now</h2><code>${e(d.secret)}</code></section>` + body;
   }
   if (key === 'unattributed') {

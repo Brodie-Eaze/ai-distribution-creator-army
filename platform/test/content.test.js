@@ -260,7 +260,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     assert.equal((await call('/hub/accounts', { platform: 'tiktok', handle: 'nocsrf' }, { Cookie: bs.cookie })).status, 403);
     const admin = await adminLogin();
     assert.equal((await call('/admin/campaigns/save', { title: 'x' }, { Cookie: admin.cookie })).status, 403);
-    for (const route of ['/admin/campaigns', `/admin/campaigns/${a}`, '/admin/campaigns/new', '/admin/campaign-review', `/admin/campaign-posts/${s}`, '/admin/accounts', `/admin/accounts/${A.acct.id}`, '/admin/connectors', '/admin/campaign-settings', '/hub/campaigns', '/hub/campaign-posts', '/hub/accounts']) {
+    for (const route of ['/admin/campaigns', `/admin/campaigns/${a}`, '/admin/campaigns/new', '/admin/campaign-review', `/admin/campaign-posts/${s}`, '/admin/accounts', `/admin/accounts/${A.acct.id}`, '/admin/connectors/integrations', '/admin/campaign-settings', '/hub/campaigns', '/hub/campaign-posts', '/hub/accounts']) {
       const res = await page(route, route.startsWith('/admin') ? admin.cookie : as.cookie);
       assert.equal(res.status, 200, route);
       const html = await res.text();

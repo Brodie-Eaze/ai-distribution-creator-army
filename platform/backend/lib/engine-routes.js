@@ -61,6 +61,7 @@ async function ownerData(key,s,q) {
     d.integrations = await platform.integrations.list(s); d.apps = await plugins.apps.list(pool);
     d.endpoints = await plugins.endpoints.list(pool); d.sync = await ghl.state(pool); d.settings = await platform.settings.get(pool);
     d.inbound = await workflows.inbound.list(pool);
+    Object.assign(d, await require('./connectors').list(store)); d.publicUrl = s.env?.PUBLIC_URL || '';
     if (q.has('app')) { d.app = idOf(q.get('app')); d.keys = await plugins.keys.list(pool,d.app); }
     if (q.has('webhook')) d.deliveries = await plugins.deliveries.list(pool,idOf(q.get('webhook')));
   }

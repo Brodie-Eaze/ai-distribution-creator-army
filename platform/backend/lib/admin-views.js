@@ -6,14 +6,14 @@ const { platforms, types, REJECT_REASONS } = require('./hub');
 // Six places in the sidebar, Settings at the foot. Everything else is a tab inside its place.
 const NAV = [['overview', '/admin', 'Home', 'home'], ['creators', '/admin/creators', 'Creators', 'users'], ['workshops', '/admin/workshops', 'Workshops', 'columns'],
   ['links', '/admin/link-templates', 'Links', 'link'], ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet']];
-const SETTINGS = ['settings', '/admin/workflows', 'Settings', 'settings'];
+const SETTINGS = ['settings', '/admin/connectors/integrations', 'Settings', 'settings'];
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
   workshops: [['workshops', '/admin/workshops', 'Sessions'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
   links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution']],
   content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
   payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],
-  settings: [['workflows', '/admin/workflows', 'Workflows'], ['connectors/integrations', '/admin/connectors/integrations', 'Integrations'], ['connectors', '/admin/connectors', 'Connectors'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Campaign settings'], ['queues', '/admin/queues', 'Sync issues']]
+  settings: [['connectors/integrations', '/admin/connectors/integrations', 'Apps'], ['workflows', '/admin/workflows', 'Workflows'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Advanced']]
 };
 // Pages that live under another rail item.
 const PARENT = { 'campaign-review': 'campaigns' };
@@ -101,7 +101,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const nudges = REASON.map(([why, st, text]) => [st, text, x.attention.filter(c => c.why.includes(why)).length]).filter(([, , n]) => n)
     .map(([st, text, n]) => row(`/admin/creators${st ? '?status=' + st : ''}`, `${n} creator${n === 1 ? '' : 's'} ${text}`, 'Nudge'));
   const attention = [...(o7.pending_applications ? [row('/admin/applications', `${o7.pending_applications} application${o7.pending_applications === 1 ? '' : 's'} waiting`, 'Review')] : []),
-    ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...nudges];
+    ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} sync issue${x.sync === 1 ? '' : 's'} to fix`, 'Fix')] : []), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed on campaigns` : '';
   return shell('Home', `${h1('Home')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission · AUD · ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid · 30D${owed}</p>

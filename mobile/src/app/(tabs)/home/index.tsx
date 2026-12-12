@@ -3,15 +3,15 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
-import { Eyebrow, GlowCard, Press, Spark, useCountUp } from '../../../components/glow';
+import { Bar, Eyebrow, GlowCard, Press, Spark, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
 import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
-import { bareLink, plural } from '../../../lib/format';
+import { bareLink } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import { setBadge } from '../../../lib/notifications';
 import { useSession } from '../../../lib/session';
-import type { Home as Dashboard, EarningsFull, Me, Notification } from '../../../lib/types';
+import type { Home as Dashboard, EarningsFull, Me, Notification, Results } from '../../../lib/types';
 import { colors, ContentMenu, haptic, Icon, IconButton, LoadError, money, Screen, shareText, Skeleton, T, useCopy, type IconName } from '../../../ui';
 
 // Pill actions inside the hero, like the buttons under an Instagram profile.
@@ -28,6 +28,9 @@ export default function Home() {
   const me = useApi<Me>('/me');
   const inbox = useApi<{ items: Notification[]; unread: number }>('/notifications?limit=10');
   const earn = useApi<EarningsFull>('/earnings?range=30');
+  const res = useApi<Results>('/results?range=all');
+  const level = res.data?.milestones.filter((x) => x.done).length ?? 0;
+  const goal = res.data?.milestones.find((x) => x.next) ?? res.data?.milestones.find((x) => !x.done);
   const [now] = useState(() => Date.now());
   const { due, read } = useReminders();
   const { api } = useSession();
@@ -55,7 +58,7 @@ export default function Home() {
   const when = h?.next_workshop ? new Date(h.next_workshop.starts_at) : null;
   const next = m?.path.steps.find((s) => !s.done && STEP_ROUTE[s.key]);
   const link = m?.main_link && !m.path.steps.some((s) => s.key === 'rules' && !s.done) ? m.main_link : null;
-  const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), earn.refresh()]);
+  const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), earn.refresh(), res.refresh()]);
   const curve = (earn.data?.series ?? []).reduce<number[]>((a, d) => [...a, (a.at(-1) ?? 0) + d.earned], []);
   const shown = useCountUp((h?.earnings.available.cents ?? 0) / 100);
   const days = when ? Math.max(0, Math.ceil((when.getTime() - now) / 86400000)) : null;
@@ -112,9 +115,19 @@ export default function Home() {
             </Press>
           )}
 
-          <T v="callout" style={{ marginTop: 22, marginBottom: 18, lineHeight: 24 }}>
-            <T v="callout" muted>This month your link got </T>{plural(h.month.clicks, 'click', 'clicks')}<T v="callout" muted>, </T>{plural(h.month.registrations, 'sign-up', 'sign-ups')}<T v="callout" muted> and </T>{plural(h.month.partners, 'partner', 'partners')}<T v="callout" muted>.</T>
-          </T>
+          {goal && (
+            <Press accessibilityRole="button" accessibilityLabel={`Level ${level}. Next: ${goal.label}`} onPress={() => router.push('/leaderboard')} style={styles.level}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <T v="h2">Level {level}</T>
+                {h.rank.rank != null && <T v="sub" muted>#{h.rank.rank} of {h.rank.of}</T>}
+              </View>
+              <View style={styles.track}><Bar pct={Math.min(1, goal.have / goal.target)} /></View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <T v="small" muted>{goal.label}</T>
+                <T v="small" muted>{goal.have}/{goal.target}</T>
+              </View>
+            </Press>
+          )}
 
           {when && (
             <Press accessibilityRole="button" accessibilityLabel={'Next workshop, ' + h.next_workshop!.label} onPress={() => shareText(link ?? h.next_workshop!.label)} style={styles.ticket}>
@@ -158,6 +171,8 @@ export default function Home() {
 const styles = StyleSheet.create({
   figure: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: '#ffffff', fontVariant: ['tabular-nums'], marginTop: 6 },
   ticket: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 10, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  level: { gap: 10, padding: 16, marginTop: 12, marginBottom: 12, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.secondary, overflow: 'hidden' },
   today: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, marginTop: 16, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   thumb: { width: 52, height: 52, borderRadius: 12 },
   copy: { height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.accent },

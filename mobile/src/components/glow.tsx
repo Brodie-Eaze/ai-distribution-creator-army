@@ -114,3 +114,24 @@ export const Eyebrow = ({ children }: { children: string }) => (
 const styles = StyleSheet.create({
   card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', padding: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.10)' },
 });
+
+// Progress fill in the brand gradient, grows in on mount.
+export function Bar({ pct }: { pct: number }) {
+  const w = useSharedValue(0);
+  useEffect(() => { w.set(withSpring(pct, { damping: 18, stiffness: 90 })); }, [pct, w]);
+  const a = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
+  return (
+    <Animated.View style={[{ height: '100%', borderRadius: 4, overflow: 'hidden' }, a]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 1">
+        <Defs>
+          <LinearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={colors.grad[0]} />
+            <Stop offset="0.5" stopColor={colors.grad[1]} />
+            <Stop offset="1" stopColor={colors.grad[2]} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100" height="1" fill="url(#bar)" />
+      </Svg>
+    </Animated.View>
+  );
+}

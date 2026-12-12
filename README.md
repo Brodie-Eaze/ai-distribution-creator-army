@@ -98,6 +98,8 @@ npm run mock              # mock API on :4010
 npx expo start            # press i for the iOS simulator
 ```
 
+Set `EXPO_PUBLIC_API_BASE_URL` to the running platform origin followed by `/api/m/v1` to use Postgres. Configure and enable Email under Connectors > Integrations for sign-in and confirmation codes. An optional `MOBILE_AUTH_EMAIL_HOOK` can relay these to a transactional mail service. Set `APPLE_CLIENT_ID` and `GOOGLE_CLIENT_ID` to the token audiences for the enabled sign-in providers. Set `APPLE_TEAM_ID` to serve the associated-domain file for the iOS build.
+
 See `mobile/README.md` for the development build, push notifications and App Store steps.
 
 ## Status
@@ -106,8 +108,8 @@ See `mobile/README.md` for the development build, push notifications and App Sto
 |---|---|
 | Creator hub and owner console | Built. Restyle in progress. |
 | Commission, hold and payouts | Built and tested |
-| Custom values, link templates, workshops, Zoom, tracking, funnels, HTML pages, workflows, integrations | Engines built and tested against the GHL research. Not yet wired into the console, hub or mobile API. |
-| Mobile app | Built against the mock API. Redesign in progress. Real mobile API not wired yet. |
+| Custom values, link templates, workshops, Zoom, tracking, funnels, HTML pages, workflows, integrations | Connected to the console, creator hub and public routes. Zoom scheduling requires an enabled connection. |
+| Mobile app | Native iOS rework in progress. Talks to the mock or the platform API at `/api/m/v1`. |
 | Creator agreement | Draft. Needs legal review before launch. |
 
 Still needed from the owner: Zoom and Stripe keys (entered in the console, never in code), the Apple Developer account and bundle id, the final link domain, and the reviewed agreement.

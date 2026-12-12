@@ -74,7 +74,7 @@ export default function Home() {
           </Pressable>
           <View style={{ flex: 1 }}>
             <T v="small" muted>{first ? `Hi ${first}` : 'Creator Army'}</T>
-            <T style={{ fontSize: 15, fontWeight: '600' }}>Level {level}{h?.rank.rank != null ? `  ·  #${h.rank.rank}` : ''}</T>
+            <T style={{ fontSize: 15, fontWeight: '600' }}>Level {level}</T>
           </View>
           <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
         </View>
@@ -84,11 +84,11 @@ export default function Home() {
             <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 36 }}>
               <T style={styles.figure} accessibilityRole="header">{money0(shown)}</T>
               <T v="sub" muted style={{ marginTop: 2 }}>{money(h.earnings.pending).amount} on the way</T>
-              {curve.some((v) => v > 0) && <View style={{ marginTop: 28, marginHorizontal: -20 }}><GlowLine values={curve} height={130} /></View>}
+              {curve.some((v) => v > 0) && <View style={{ marginTop: 12, marginHorizontal: -20 }}><GlowLine values={curve} height={104} /></View>}
             </Pressable>
 
             {link && (
-              <View style={{ marginTop: 32 }}>
+              <View style={{ marginTop: 28 }}>
                 <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
               </View>
             )}

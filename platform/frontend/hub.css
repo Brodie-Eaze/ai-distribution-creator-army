@@ -599,7 +599,7 @@ table.fixed{table-layout:fixed}table.fixed td,table.fixed th{overflow:hidden;tex
 .chart-card{margin:24px 0 0;padding:16px 20px 20px}.cchead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.cchead h2{margin:0;font-size:14px;font-weight:500;color:var(--muted-foreground)}.cchead .rpills{margin:0}
 .chart-card .area{margin:0}
 .aplot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}.aplot>svg:only-child{grid-column:1/-1}
-.cempty{display:grid;place-items:center;height:120px;margin:0;border:1px dashed var(--border);border-radius:8px;color:var(--muted-foreground)}
+.cempty{display:grid;place-items:center;height:120px;margin:0;border:0;border-bottom:1px solid var(--border);color:var(--muted-foreground)}
 .chart-card+.sect,.chart-card+.block{margin-top:24px}
 .ay{display:flex;flex-direction:column;justify-content:space-between;height:210px;font-size:12px;color:var(--muted-foreground);text-align:right;font-variant-numeric:tabular-nums}
 .ax{display:flex;justify-content:space-between;margin:8px 0 0;font-size:12px;color:var(--muted-foreground)}
@@ -721,3 +721,6 @@ table.perf th.num,table.perf td.num{width:88px}
 
 /* Silver primary buttons carry a soft glow. */
 .btn.primary:not([disabled]){box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 18px -2px rgba(255,255,255,.28),inset 0 1px 0 rgba(255,255,255,.6)}.btn.primary:not([disabled]):hover{box-shadow:0 0 0 1px rgba(255,255,255,.25),0 0 26px 0 rgba(255,255,255,.38),inset 0 1px 0 rgba(255,255,255,.6)}
+
+.table-wrap.side{border:0;overflow:visible}.table-wrap.side th,.table-wrap.side td{padding-left:6px;padding-right:6px}
+.table-wrap.side table.fixed{table-layout:auto;width:100%}.table-wrap.side th.num,.table-wrap.side td.num{white-space:nowrap;width:1%}

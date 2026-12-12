@@ -96,20 +96,20 @@ export default function Home() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 }}>
               {h.post_of_day && (
                 <Story label="Post today" fresh onPress={() => router.push('/kit/' + h.post_of_day!.id)}>
-                  <View style={styles.storyIn}><Icon name="square.and.pencil" size={22} color={colors.ink} /></View>
+                  <View style={styles.storyIn}><Icon name="square.and.pencil" size={20} color={colors.ink} /></View>
                 </Story>
               )}
               {when && (
                 <Story label={days === 0 ? 'Live today' : 'Workshop'} fresh={days !== null && days <= 1} onPress={() => shareText(link ?? h.next_workshop!.label)}>
                   <View style={styles.storyIn}>
                     <T style={{ fontSize: 9, fontWeight: '700', color: colors.muted }}>{when.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}</T>
-                    <T style={{ fontSize: 20, fontWeight: '600', lineHeight: 22 }}>{when.getDate()}</T>
+                    <T style={{ fontSize: 20, fontWeight: '500', lineHeight: 22 }}>{when.getDate()}</T>
                   </View>
                 </Story>
               )}
               {h.rank.rank != null && (
                 <Story label="Your rank" onPress={() => router.push('/leaderboard')}>
-                  <View style={styles.storyIn}><T style={{ fontSize: 18, fontWeight: '600' }}>#{h.rank.rank}</T></View>
+                  <View style={styles.storyIn}><T style={{ fontSize: 20, fontWeight: '500' }}>#{h.rank.rank}</T></View>
                 </Story>
               )}
               {next && (
@@ -118,7 +118,7 @@ export default function Home() {
                 </Story>
               )}
               <Story label="Training" onPress={() => router.push('/training')}>
-                <View style={styles.storyIn}><Icon name="play.fill" size={18} color={colors.ink} /></View>
+                <View style={styles.storyIn}><Icon name="play.fill" size={20} color={colors.ink} /></View>
               </Story>
             </View>
 

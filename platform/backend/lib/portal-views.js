@@ -193,7 +193,7 @@ function areaChart(daily, label = 'Clicks and sign-ups', series = [['clicks', 'C
   const line = key => daily.map((r, i) => `${X(i)},${Y(r[key])}`).join(' ');
   const total = key => daily.reduce((a, r) => a + r[key], 0);
   const [k1] = series[0], empty = series.every(([k]) => !daily.some(r => Number(r[k])));
-  if (empty) return `<p class="cempty" role="img" aria-label="${escape(label)}, nothing yet">Nothing in this range yet</p>`;
+  if (empty) return `<p class="cempty" role="img" aria-label="${escape(label)}, nothing yet">Nothing yet</p>`;
   const legend = series.length < 2 ? '' : `<figcaption class="legend">${series.map(([k, t], i) => `<span><i class="sw s${i + 1}"></i>${t} <b>${escape(fmt(total(k)))}</b></span>`).join('')}</figcaption>`;
   const plot = empty ? `<line class="ph-line" x1="${pad}" x2="${w - pad}" y1="${h - pad}" y2="${h - pad}"/>`
     : `<defs><linearGradient id="areafill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".32"/><stop offset="0.95" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs><polygon class="fill" fill="url(#areafill)" points="${X(0)},${h - pad} ${line(k1)} ${X(daily.length - 1)},${h - pad}"/><polyline class="l1" points="${line(k1)}"/>${series[1] ? `<polyline class="l2" points="${line(series[1][0])}"/>` : ''}`;

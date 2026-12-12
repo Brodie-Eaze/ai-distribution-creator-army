@@ -259,21 +259,21 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
 export function GradButton({ label, icon, onPress, onLongPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
   const id = useId().replace(/:/g, '');
   return (
-    <View style={disabled ? undefined : { borderRadius: 28, shadowColor: '#ffffff', shadowOpacity: 0.32, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } }}>
-    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+    <View style={disabled ? undefined : { borderRadius: 26, shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } }}>
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
         <Defs>
           <LinearGradient id={'b' + id} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#ffffff" />
-            <Stop offset="0.45" stopColor="#d4d4da" />
-            <Stop offset="0.7" stopColor="#f2f2f5" />
-            <Stop offset="1" stopColor="#bdbdc4" />
+            <Stop offset="0" stopColor="#ececef" />
+            <Stop offset="0.45" stopColor="#c4c4cb" />
+            <Stop offset="0.7" stopColor="#dedee3" />
+            <Stop offset="1" stopColor="#acacb4" />
           </LinearGradient>
         </Defs>
         <Rect width="100" height="100" fill={`url(#b${id})`} />
       </Svg>
       {icon}
-      <T style={{ fontSize: 17, fontWeight: '700', color: '#0a0a0a' }}>{label}</T>
+      <T style={{ fontSize: 16, fontWeight: '600', color: '#0a0a0a' }}>{label}</T>
     </Press>
     </View>
   );
@@ -288,7 +288,7 @@ export function Story({ label, fresh, onPress, children }: { label: string; fres
           <View style={{ flex: 1, borderRadius: 31, backgroundColor: colors.card, overflow: 'hidden' }}>{children}</View>
         </View>
       )}
-      <T v="caption" numberOfLines={1} style={{ color: fresh ? colors.ink : colors.muted }}>{label}</T>
+      <T v="caption" numberOfLines={1} style={{ color: colors.muted }}>{label}</T>
     </Press>
   );
 }

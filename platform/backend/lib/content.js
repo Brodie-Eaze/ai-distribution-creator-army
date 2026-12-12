@@ -687,7 +687,7 @@ async function attention(pool) {
   return [r.overdue && ['/admin/campaign-review?overdue=1', `${n(r.overdue, 'campaign post is', 'campaign posts are')} past the review deadline`, 'Review overdue posts first'],
     r.pending && ['/admin/campaign-review', `${n(r.pending, 'campaign post', 'campaign posts')} waiting for review`, 'Approve or reject'],
     r.snapshots && ['/admin/campaign-review', `${n(r.snapshots, 'view update', 'view updates')} waiting`, 'Verify the count the evidence shows'],
-    r.accounts && ['/admin/accounts?status=pending', `${n(r.accounts, 'social account is', 'social accounts are')} waiting to be activated`, 'Check the handle belongs to the creator'],
+    r.accounts && ['/admin/accounts?status=pending', `${n(r.accounts, 'social account', 'social accounts')} to activate`, 'Check the handle belongs to the creator'],
     r.connectors && ['/admin/connectors', `${n(r.connectors, 'connector', 'connectors')} in error`, 'Open Connectors to see the message']].filter(Boolean);
 }
 

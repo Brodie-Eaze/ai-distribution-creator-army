@@ -48,7 +48,7 @@ function payouts(e, csrf, nonce, opts) {
   const days = +(opts.range || 30);
   const series = earnedSeries(e.lines, days), moves = new Set(series.map(r => r.earned)).size;
   // A chart only when the line has at least three different values; a flat line says nothing.
-  const graph = moves >= 3 ? chartCard('Commission earned, running total', areaChart(series, 'Commission earned, running total', [['earned', 'Commission earned']], v => money(v, 'aud')), rpills(base + '/hub/payouts', String(days), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])) : '';
+  const graph = moves >= 3 ? chartCard('Earned', areaChart(series, 'Commission earned, running total', [['earned', 'Commission earned']], v => money(v, 'aud')), rpills(base + '/hub/payouts', String(days), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])) : '';
   const sales = e.lines.filter(l => !l.content);
   // One primary: without payout details the card offers to add them, with them it offers the request.
   const cta = !e.details && !opts.readonly ? `<a class="btn primary" href="${base}/hub/settings#payout">Add payout details</a>` : '';

@@ -1,15 +1,15 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet } from 'react-native';
+import { ActivityIndicator, Pressable, View, RefreshControl, SectionList, StyleSheet } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { ActivityRow } from '../components/activity';
 import { reminderRow, useReminders } from '../components/reminders';
 import { routeFromUrl } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
 import type { KitItem, Notification } from '../lib/types';
-import { ago } from '../lib/format';
-import { Button, colors, EmptyState, haptic, LoadError, Row, SIDE, Skeleton, space, T, useToast, type IconName } from '../ui';
+import { Button, colors, EmptyState, haptic, LoadError, SIDE, Skeleton, space, T, useToast } from '../ui';
 
 type Inbox = { unread: number; items: Notification[]; next_cursor: string | null };
 
@@ -19,8 +19,6 @@ function group(iso: string) {
   return new Date(iso) >= today ? 'Today' : 'Earlier';
 }
 
-const ICON_FOR = (key: string): IconName =>
-  /sale|payout|commission/.test(key) ? 'dollarsign.circle' : /registration|attended|signup/.test(key) ? 'person.2' : /reject|changes|fix|security/.test(key) ? 'exclamationmark.circle' : /approved|decision/.test(key) ? 'checkmark' : /campaign|announcement/.test(key) ? 'megaphone' : /drop|kit/.test(key) ? 'bolt' : /posted|nudge/.test(key) ? 'plus' : 'bell';
 
 export default function InboxScreen() {
   const { api } = useSession();
@@ -111,16 +109,16 @@ export default function InboxScreen() {
         ListEmptyComponent={!d ? <Skeleton lines={6} /> : <EmptyState title="You're all caught up." />}
         ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.muted} style={{ marginTop: space.lg }} /> : undefined}
         renderSectionHeader={({ section }) => (
-          <T v="label" accessibilityRole="header" style={{ marginTop: space.md, marginBottom: 6, marginLeft:16 }}>
+          <T v="label" accessibilityRole="header" style={{ marginTop: space.lg, marginBottom: 4 }}>
             {section.title}
           </T>
         )}
-        renderItem={({ item: n, index, section }) => {
+        renderItem={({ item: n }) => {
           const unread = !n.read_at && !readHere.has(n.id);
           return (
             <Swipeable
               key={unread ? 'unread' : 'read'}
-              containerStyle={{backgroundColor:colors.card,overflow:'hidden',borderTopLeftRadius:index===0?10:0,borderTopRightRadius:index===0?10:0,borderBottomLeftRadius:index===section.data.length-1?10:0,borderBottomRightRadius:index===section.data.length-1?10:0}}
+              containerStyle={{backgroundColor:colors.bg}}
               friction={2}
               rightThreshold={40}
               onSwipeableWillOpen={() => { haptic.select(); markRead({ ids: [n.id] }); }}
@@ -139,16 +137,7 @@ export default function InboxScreen() {
                 </Pressable>
               )}
             >
-              <Row
-                first={index === 0}
-                icon={ICON_FOR(n.key)}
-                dot={unread}
-                right={<T v="small" muted style={{ fontSize: 15 }}>{ago(n.created_at)}</T>}
-                title={n.title}
-                subtitle={n.body}
-                label={`${unread ? 'Unread. ' : ''}${n.title}. ${n.body}`}
-                onPress={() => open(n)}
-              />
+              <View style={{ backgroundColor: colors.bg }}><ActivityRow n={{ ...n, read_at: unread ? null : n.read_at ?? new Date().toISOString() }} onPress={() => open(n)} /></View>
             </Swipeable>
           );
         }}

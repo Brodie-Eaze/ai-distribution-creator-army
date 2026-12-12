@@ -1,0 +1,6 @@
+mock.html
+mocks/
+node_modules/
+test/
+docs/
+SPEC-creator-system.md

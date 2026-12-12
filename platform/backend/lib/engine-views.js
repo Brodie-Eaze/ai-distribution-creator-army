@@ -67,6 +67,8 @@ function owner(key, d, csrf) {
     body += sect('Workshop types',table(['Name','Slug','Status',''],d.types.map(r => [e(r.name),e(r.slug),e(r.status),form('type','Edit',tf(r),false,'ghost')]),
       ['target','No workshop types yet','A type is a workshop you run again and again, like a weekly intro. Sessions and link templates hang off it.',form('type','Add workshop type',tf(),false,'primary')]),form('type','Add workshop type',tf(),false,'outline'));
     body += sect('Message templates','',form('template','Add message template',named() + select('channel','Channel',options(['email','sms'])) + field('subject','Email subject') + area('body','Message'),false,'outline'));
+    // Nothing set up yet: one first step, not three empty lists.
+    if (!d.types.length && !d.sessions.length) { actions = ''; body = (!d.zoom ? body.slice(0, body.indexOf('</div>') + 6) : '') + blank(['target','Set up your first workshop','Start with a workshop type, like a weekly intro. Then add dates, and every partner link points to the next one.',form('type','Add workshop type',tf(),false,'primary')]); }
     if (d.w) {
       const w = d.w;
       body += form(w.id+'/replay','Set replay',field('replay_url','Replay URL',w.replay_url,'url') + field('replay_expires_date','Expiry date','','date') + field('replay_expires_time','Expiry time','','time')) +

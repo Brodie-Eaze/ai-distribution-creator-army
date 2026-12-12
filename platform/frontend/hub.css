@@ -707,3 +707,8 @@ table.perf th.num,table.perf td.num{width:88px}
 .ri .ri-g{display:grid;place-items:center;flex:none;width:16px;height:16px;color:rgba(250,250,250,.6)}
 .ri[aria-current] .ri-g,.ri:hover .ri-g{color:#fff}
 .ri .ri-g svg{width:16px;height:16px}
+/* Console rail: six places, Settings pinned to the foot. */
+.admin .sb-content{padding-top:12px;gap:2px}
+.admin .ri{height:36px;font-size:14px}
+.rail-end{margin-top:auto;padding-top:12px;display:flex;flex-direction:column}
+.sb-off .rail-end{align-items:center}

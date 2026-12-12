@@ -3,15 +3,21 @@ const { markdown, pname, funnel } = require('./hub-views');
 const { platforms, types, REJECT_REASONS } = require('./hub');
 
 // Rail groups, Whop style: an untitled top group, then headed groups.
-// One entry per job: Review holds campaign posts and first three posts as tabs; sync issues sit with the overview.
-const tabs = [['', [['overview', '/admin', 'Overview', 'home'], ['applications', '/admin/applications', 'Applications', 'inbox'], ['creators', '/admin/creators', 'Creators', 'users']]],
-  ['Workshops', [['workshops', '/admin/workshops', 'Workshops', 'columns'], ['funnels', '/admin/funnels', 'Funnels', 'layers'], ['html-pages', '/admin/html-pages', 'HTML pages', 'pen']]],
-  ['Links', [['link-templates', '/admin/link-templates', 'Link templates', 'link'], ['custom-values', '/admin/custom-values', 'Custom values', 'tag'], ['attribution', '/admin/attribution', 'Attribution', 'trend']]],
-  ['Content', [['content', '/admin/content', 'Content kit', 'bolt'], ['lesson', '/admin/training', 'Training', 'book'], ['announcement', '/admin/announcements', 'Announcements', 'megaphone'], ['campaigns', '/admin/campaigns', 'Campaigns', 'target']]],
-  ['Money', [['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['unattributed', '/admin/unattributed', 'Unattributed sales', 'inboxtray']]],
-  ['Settings', [['workflows', '/admin/workflows', 'Workflows', 'spark'], ['connectors/integrations', '/admin/connectors/integrations', 'Integrations', 'plug'], ['accounts', '/admin/accounts', 'Social accounts', 'user'], ['campaign-settings', '/admin/campaign-settings', 'Campaign settings', 'settings'], ['queues', '/admin/queues', 'Sync issues', 'queue']]]];
+// Six places in the sidebar, Settings at the foot. Everything else is a tab inside its place.
+const NAV = [['overview', '/admin', 'Home', 'home'], ['creators', '/admin/creators', 'Creators', 'users'], ['workshops', '/admin/workshops', 'Workshops', 'columns'],
+  ['links', '/admin/link-templates', 'Links', 'link'], ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet']];
+const SETTINGS = ['settings', '/admin/workflows', 'Settings', 'settings'];
+const SECTIONS = {
+  creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
+  workshops: [['workshops', '/admin/workshops', 'Sessions'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
+  links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution']],
+  content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
+  payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],
+  settings: [['workflows', '/admin/workflows', 'Workflows'], ['connectors/integrations', '/admin/connectors/integrations', 'Integrations'], ['connectors', '/admin/connectors', 'Connectors'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Campaign settings'], ['queues', '/admin/queues', 'Sync issues']]
+};
 // Pages that live under another rail item.
-const PARENT = { connectors: 'connectors/integrations' };
+const PARENT = { 'campaign-review': 'campaigns' };
+const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
 // meta is a short provenance line, never prose.
 const h1 = (title, actions = '', meta = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;
 // Badge variants: done states get a check, bad states are destructive, waiting states are outline. Sentence case, no green.
@@ -31,16 +37,20 @@ const tabOf = (p, list, counts = null) => list.includes(p.get('tab')) ? p.get('t
 // parent: [href, label] for a detail page, so the breadcrumb leads back to its list. Group names never repeat in it.
 function shell(title, body, active, csrf, parent = null) {
   const right = `<a class="btn ghost sq bellbtn" href="/admin#attention" aria-label="Needs attention" data-tip="Needs attention">${icon('bell', 16)}</a>`;
-  const all = tabs.flatMap(([g, items]) => items.map(i => [g, ...i])), cur = all.find(([, k]) => k === (PARENT[active] || active));
-  const up = parent || (PARENT[active] && cur && cur[3] !== title ? [cur[2], cur[3]] : null);
+  const group = sectionOf(active), items = group ? SECTIONS[group] : [], cur = items.find(([k]) => k === (PARENT[active] || active));
+  const place = [...NAV, SETTINGS].find(([k]) => k === (group || active));
+  const up = parent || (place && place[0] !== 'overview' && place[2] !== title ? [place[1], place[2]] : null);
   const crumbs = `<a href="/admin">Console</a>${up ? `<span aria-hidden="true">/</span><a href="${up[0]}">${escape(up[1])}</a>` : ''}<span aria-hidden="true">/</span><span aria-current="page">${escape(title)}</span>`;
-  const foot = userMenu('Owner', 'Console', `<a class="mi" href="/admin/applications?tab=questions">Settings</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
-  const pages = [...all.map(([, , h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
+  const foot = userMenu('Owner', 'Console', `<a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
+  const pages = [...NAV.map(([, h, t]) => [h, t, 'Pages']), ...Object.values(SECTIONS).flat().map(([, h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
+  // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
+  const withTabs = group && !parent && cur && !body.includes('class="utabs"') ? body.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : body;
+  const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
   return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Owner console', crumbs, right, foot, pages, search: '/admin/search.json',
-    rail: tabs.map(([g, items]) => railGroup(g || 'Overview') + items.map(([k, h, t, ic]) => railLink(h, t, ic, k === (PARENT[active] || active))).join('')).join(''), body });
+    rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, body: withTabs });
 }
 // Review tabs: campaign posts and the first three posts each creator sends.
-const reviewTabs = active => tabBar([['campaign-review', '/admin/campaign-review', 'Campaign posts'], ['review', '/admin/review', 'First three posts']], active, 'Review');
+const reviewTabs = () => '';
 // Plain actions post straight away. Actions that need a confirm open a modal with the confirm box and the real button.
 // Destructive confirms (end, ban, suspend, remove, delete, deactivate, revoke) get the destructive button, never the blue one.
 const DESTRUCTIVE = /^(End|Ban|Suspend|Remove|Delete|Deactivate|Revoke|Withdraw)/;
@@ -94,7 +104,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed to creators for campaigns` : '';
-  return shell('Overview', `${h1('Overview')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission earned across the army · AUD, ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid in the last 30 days${owed}</p>
+  return shell('Home', `${h1('Home')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission earned across the army · AUD, ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid in the last 30 days${owed}</p>
 ${chartCard('Commission earned, running total', areaChart(series, 'Commission earned across the army, running total, AUD', [['earned', 'Commission earned']], v => dollars(v)), rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']]))}</section>
 <section class="panel list" id="attention"><div class="sh"><h2>Needs attention</h2><span class="count">${attention.length}</span></div>${attention.length ? `<div class="rows">${attention.join('')}</div>` : `<p class="caught">You're all caught up. Every active creator is on track.</p>`}</section>
 <section class="sect" id="log"><div class="sh"><h2>Change log</h2>${x.logAll ? '' : '<a class="tlink" href="/admin?log=all#log">View all</a>'}</div>${x.logAll ? changeLog(log, true, x.names) : ''}</section></div>

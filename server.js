@@ -4,13 +4,14 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const { adminBinding, token, secretEqual, signSession, readSession, verifyStripe } = require('./lib/security');
 const { clientIp, cleanApplication, cleanRegistration, validApplication, validRegistration, validEmail, str, utm, rateLimiter, submissionGuard, readBody, parseBody } = require('./lib/input');
 const { runtime, errorLabel } = require('./lib/runtime');
-const { metrics, fail } = require('./lib/store');
+const { fail } = require('./lib/store');
+const portal = require('./lib/portal');
 const { handleStripe, approvePayment } = require('./lib/payments');
 const { relay } = require('./lib/relay');
 const views = require('./lib/views');
 const ROOT = __dirname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|system\.css|system\.js|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|system\.css|portal\.css|system\.js|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -19,9 +20,9 @@ function cookies(req) {
   }
   return result;
 }
-function send(res, status, body = '', type = 'text/html; charset=utf-8') {
+function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '') {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` });
   res.end(body);
 }
 const redirect = (res, location, status = 303) => { res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end(); };
@@ -160,6 +161,19 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
           await store.onboarding(creator, b, views.agreement().version, ip); return redirect(res, '/start/');
         }
+        if (u.pathname.startsWith('/me/')) {
+          const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+          if (!creator) fail(404); checkCsrf(b, c.ca_creator);
+          if (u.pathname === '/me/signout') { res.setHeader('Set-Cookie', cookie('ca_creator', '', 0)); return redirect(res, '/'); }
+          if (u.pathname === '/me/settings') { await portal.settings(store, creator.id, b); return redirect(res, '/me/#settings'); }
+          if (u.pathname === '/me/links') await portal.createLink(pool, creator.id, b);
+          else {
+            const link = /^\/me\/links\/(\d+)\/(archive|restore)$/.exec(u.pathname);
+            if (!link) fail(404);
+            await portal.archiveLink(pool, creator.id, link[1], link[2] === 'restore');
+          }
+          return redirect(res, '/me/?range=' + portal.period(b.range).range);
+        }
         fail(404);
       }
       if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
@@ -188,13 +202,21 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         return send(res, 200, views.admin(await store.applications(), await store.creators(), csrf(c.ca_admin), await store.queues()));
       }
+      if (u.pathname === '/me/ledger.csv') {
+        const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        if (!creator) fail(404);
+        res.setHeader('Content-Disposition', 'attachment; filename="commission-ledger.csv"');
+        return send(res, 200, portal.csv(await portal.ledger(pool, creator.id, portal.period(u.searchParams.get('range')), u.searchParams.get('status'))), 'text/csv; charset=utf-8');
+      }
       m = /^\/(start|me)(?:\/([\w-]+))?\/?$/.exec(u.pathname);
       if (m) {
         const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);
         const signed = existing?.role === 'creator' && existing.id === creator.id && existing.binding === creator.dashboard_token_hash ? c.ca_creator : sessionCookie(creator, res);
-        return send(res, 200, m[1] === 'start' ? views.onboarding(creator, env, csrf(signed)) : views.dashboard(creator, env, await metrics(pool, creator.id)));
+        if (m[1] === 'start') return send(res, 200, views.onboarding(creator, env, csrf(signed)));
+        const nonce = token();
+        return send(res, 200, views.dashboard(creator, env, await portal.report(pool, creator.id, u.searchParams), csrf(signed), nonce), 'text/html; charset=utf-8', nonce);
       }
       if (/^\/(me|start)\//.test(u.pathname)) fail(404);
       return await staticFile(req, res, u);
@@ -202,7 +224,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       let status = error.status || 500;
       if (error.database || /^(08|57P)|ECONN|ETIMEDOUT/.test(error.code || '')) { system.disable(); status = 503; }
       if (status === 500) log(`request: ${errorLabel(error)}`);
-      if (!res.headersSent) send(res, status, views.page('Please try again', `<h1>${status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.'}</h1><p>${status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.'}</p>`));
+      if (!res.headersSent) send(res, status, views.page('Please try again', `<h1>${status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.'}</h1><p>${views.escape(error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.'))}</p>`));
       else res.destroy();
     }
   });

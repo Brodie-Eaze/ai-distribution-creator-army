@@ -99,3 +99,9 @@ railway up --service creator-army --ci
 ```
 
 This implementation does not deploy or commit. Test the actual GHL messages, Zoom room delivery, Stripe product lookup and fee reconciliation in your configured environment before inviting creators.
+
+## Creator console
+
+`/me/:token` opens the console and sets the existing creator session. `/me/` uses that session and accepts `range=7|30|90|all` (default 30), `sort=label|clicks|registrations|attended|partners|earned|conversion`, `dir=asc|desc` and `status=pending|paid|reversed|clawback_owed`. `/me/ledger.csv` downloads the same period and status as CSV, without customer data. Reports keep currencies separate, compare equal rolling periods, count attendance by attendance time, and use payment collection dates for financial cohorts. Daily chart dates use UTC; all time shows up to 365 days on the chart.
+
+Session-bound CSRF is required for `POST /me/links` (label and source), `/me/links/:id/archive`, `/me/links/:id/restore`, `/me/settings` (display_name) and `/me/signout`. Link creation and restore allow up to 50 active links. Archived campaigns keep their attribution and redirect. `/start/:token` and `/start/` keep their existing onboarding steps and now link to the console. Creator pages use `portal.css`; admin and public pages keep their existing styles.

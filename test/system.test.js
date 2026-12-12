@@ -138,6 +138,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal(Number((await row('SELECT amount FROM commissions')).amount), 485);
     assert.equal((await stripe('evt_two', 'charge.succeeded', { ...charge, id: 'ch_two', balance_transaction: 'txn_unexpanded' })).status, 200);
     assert.equal((await row("SELECT fee_pending FROM payments WHERE stripe_charge_id='ch_two'")).fee_pending, true);
+    // The fixture puts collection after registration in the next second; let that time arrive before reporting.
+    if (charge.created * 1000 > Date.now()) await new Promise(resolve => setTimeout(resolve, charge.created * 1000 - Date.now()));
     const html = await (await request(new URL(links.dashboard).pathname)).text();
     assert.match(html, /Partners started/); assert.match(html, /AUD/);
     const { metrics } = require('../lib/store'); const m = await metrics(pool, creator.id);
@@ -451,6 +453,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/admin', undefined, { Cookie: adminCookie })).status, 500);
     assert.ok(logs.includes('request: TypeError TEST_ERROR')); assert.ok(!logs.join('\n').includes('private@example.com'));
   });
+  await require('./portal.test')(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge });
   await t.test('reissuing tokens invalidates old links and sessions', async () => {
     const res = await request(`/admin/creators/${creator.id}/reissue`, { csrf: adminCsrf }, { Cookie: adminCookie }); assert.equal(res.status, 200);
     assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);

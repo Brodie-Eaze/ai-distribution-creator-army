@@ -124,7 +124,7 @@ test('pages escape creator content, hide unset scheduling and render real empty 
   assert.doesNotMatch(workshop(null, {}), /<time|Shared by/);
   assert.doesNotMatch(workshop(null, { NEXT_WORKSHOP: 'bad' }), /<time/);
   const empty = { clicks: 0, registrations: 0, attended: 0, partners: 0, money: {} };
-  assert.match(dashboard(c, { PUBLIC_URL: 'https://example.com' }, { all: empty, month: empty }), /No activity yet/);
+  assert.match(dashboard(c, { PUBLIC_URL: 'https://example.com' }, { current: empty, previous: empty, range: { range: '30' }, links: [{ label: 'Main link', campaign: '', ...empty }], platforms: [], daily: [{ day: '2026-12-12', clicks: 0, registrations: 0 }], ledger: [], events: [] }), /No activity yet/);
 });
 test('external relays forward the supplied payload and fail softly without personal logs', async t => {
   const received = [], logs = [];

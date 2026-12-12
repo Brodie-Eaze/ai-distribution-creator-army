@@ -22,6 +22,9 @@ export type KitItem = {
   title: string;
   body: string;
   image_url: string | null;
+  media_url?: string | null;
+  media_kind?: 'image' | 'video' | null;
+  niche?: string;
   copy_text: string;
   char_count: number;
   char_limit: number;

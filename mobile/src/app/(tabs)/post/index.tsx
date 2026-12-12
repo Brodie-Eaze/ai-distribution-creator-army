@@ -59,9 +59,9 @@ function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: str
               <T v="caption" muted>{item.posted_count ? 'Posted' : 'Ready to post'}</T>
             </View>
           </View>
-          {item.image_url ? (
+          {(item.media_kind === 'image' ? item.media_url : item.image_url) ? (
             <Image
-              source={{ uri: item.image_url }}
+              source={{ uri: (item.media_kind === 'image' ? item.media_url : item.image_url)! }}
               accessibilityLabel={item.title}
               resizeMode="cover"
               onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}

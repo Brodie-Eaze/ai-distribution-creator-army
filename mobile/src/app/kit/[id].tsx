@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Image, View } from 'react-native';
+import { Image, Linking, View } from 'react-native';
 import { platformLabel } from '../../components/kit';
 import { useReminders } from '../../components/reminders';
 import { LinkRow } from '../../components/link-row';
@@ -34,7 +34,13 @@ export default function KitDetail() {
       </View>
 
       <T v="title" style={{marginTop:12}}>{item.title}</T>
-      {!!item.image_url && (
+      {!!item.media_url && (
+        <View style={{ marginTop: space.lg, gap: 10 }}>
+          {item.media_kind === 'image' && <Image source={{ uri: item.media_url }} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: 12, backgroundColor: colors.raised }} accessibilityLabel={`Image for ${item.title}`} />}
+          <Button variant="secondary" icon={item.media_kind === 'video' ? 'play.fill' : 'arrow.down.circle'} label={item.media_kind === 'video' ? 'Open the reel to save it' : 'Open the image to save it'} onPress={() => Linking.openURL(item.media_url!)} />
+        </View>
+      )}
+      {!item.media_url && !!item.image_url && (
         <Image source={{ uri: item.image_url }} style={{ width: '100%', aspectRatio: 1, borderRadius: 12, marginTop: space.lg, backgroundColor: colors.raised }} accessibilityLabel={`Image for ${item.title}`} />
       )}
       <View style={{ marginTop: 16, gap: 12 }}>

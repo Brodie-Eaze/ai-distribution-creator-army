@@ -81,19 +81,19 @@ export default function Home() {
         <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
         {h ? (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 28 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 36 }}>
               <T style={styles.figure} accessibilityRole="header">{money0(shown)}</T>
               <T v="sub" muted style={{ marginTop: 2 }}>{money(h.earnings.pending).amount} on the way</T>
-              {curve.some((v) => v > 0) && <View style={{ marginTop: 18, marginHorizontal: -20 }}><GlowLine values={curve} height={130} /></View>}
+              {curve.some((v) => v > 0) && <View style={{ marginTop: 28, marginHorizontal: -20 }}><GlowLine values={curve} height={130} /></View>}
             </Pressable>
 
             {link && (
-              <View style={{ marginTop: 18 }}>
+              <View style={{ marginTop: 32 }}>
                 <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
               </View>
             )}
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 32 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 }}>
               {h.post_of_day && (
                 <Story label="Post today" fresh onPress={() => router.push('/kit/' + h.post_of_day!.id)}>
                   <View style={styles.storyIn}><Icon name="square.and.pencil" size={22} color={colors.ink} /></View>
@@ -142,5 +142,5 @@ const styles = StyleSheet.create({
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
   storyIn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 26, marginBottom: 4 },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 44, marginBottom: 12 },
 });

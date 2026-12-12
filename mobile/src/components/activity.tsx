@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ago } from '../lib/format';
 import type { Notification } from '../lib/types';
 import { colors, Icon, T, type IconName } from '../ui';
+import { Ring } from './glow';
 
 export const iconFor = (key: string): IconName =>
   /sale|payout|commission/.test(key) ? 'dollarsign' : /registration|attended|signup/.test(key) ? 'person.2.fill'
@@ -14,9 +15,9 @@ export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => vo
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
-      <View style={[styles.avatar, unread && { backgroundColor: colors.accent }]}>
-        <Icon name={iconFor(n.key)} size={17} color={unread ? colors.onAccent : colors.ink} />
-      </View>
+      <Ring size={40} filled={unread}>
+        <View style={styles.avatar}><Icon name={iconFor(n.key)} size={17} color={colors.ink} /></View>
+      </Ring>
       <T v="sub" style={{ flex: 1 }} numberOfLines={2}>
         <T v="sub" style={{ fontWeight: '600' }}>{n.title}</T>
         {n.body ? <T v="sub" muted>{'  ' + n.body}</T> : null}
@@ -28,5 +29,5 @@ export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => vo
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondary, alignItems: 'center', justifyContent: 'center' },
+  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,27 +1,60 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
-// Deep navy card with a blue glow in one corner. The brand moment on Home and Earnings.
-export function GlowCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+// Shiny dark card: warm glows in two corners, a diagonal sheen and a lit top edge, like a premium payment card.
+export function GlowCard({ children, style, silver }: { children: ReactNode; style?: StyleProp<ViewStyle>; silver?: boolean }) {
   const id = useId().replace(/:/g, '');
+  if (silver) return (
+    <View style={[styles.card, { borderColor: 'rgba(255,255,255,0.6)' }, style]}>
+      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id={'m' + id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#f7f7f8" />
+            <Stop offset="0.45" stopColor="#d9d9de" />
+            <Stop offset="0.7" stopColor="#eeeef1" />
+            <Stop offset="1" stopColor="#c7c7cd" />
+          </LinearGradient>
+          <LinearGradient id={'sh' + id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0.25" stopColor="#ffffff" stopOpacity="0" />
+            <Stop offset="0.4" stopColor="#ffffff" stopOpacity="0.7" />
+            <Stop offset="0.55" stopColor="#ffffff" stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100" height="100" fill={`url(#m${id})`} />
+        <Rect width="100" height="100" fill={`url(#sh${id})`} />
+      </Svg>
+      {children}
+    </View>
+  );
   return (
     <View style={[styles.card, style]}>
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
         <Defs>
           <LinearGradient id={'bg' + id} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#262626" />
-            <Stop offset="1" stopColor="#0a0a0a" />
+            <Stop offset="0" stopColor="#1f1a22" />
+            <Stop offset="1" stopColor="#09080b" />
           </LinearGradient>
-          <RadialGradient id={'gl' + id} cx="88" cy="0" r="75" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity="0.14" />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+          <RadialGradient id={'a' + id} cx="100" cy="0" r="80" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor={colors.grad[2]} stopOpacity="0.38" />
+            <Stop offset="1" stopColor={colors.grad[2]} stopOpacity="0" />
           </RadialGradient>
+          <RadialGradient id={'b' + id} cx="0" cy="100" r="75" gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor={colors.grad[0]} stopOpacity="0.26" />
+            <Stop offset="1" stopColor={colors.grad[0]} stopOpacity="0" />
+          </RadialGradient>
+          <LinearGradient id={'sh' + id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0.3" stopColor="#ffffff" stopOpacity="0" />
+            <Stop offset="0.45" stopColor="#ffffff" stopOpacity="0.09" />
+            <Stop offset="0.6" stopColor="#ffffff" stopOpacity="0" />
+          </LinearGradient>
         </Defs>
         <Rect width="100" height="100" fill={`url(#bg${id})`} />
-        <Rect width="100" height="100" fill={`url(#gl${id})`} />
+        <Rect width="100" height="100" fill={`url(#a${id})`} />
+        <Rect width="100" height="100" fill={`url(#b${id})`} />
+        <Rect width="100" height="100" fill={`url(#sh${id})`} />
       </Svg>
       {children}
     </View>
@@ -34,7 +67,12 @@ export function Spark({ values, height = 64 }: { values: number[]; height?: numb
   const [w, setW] = useState(0);
   const max = Math.max(...values, 1), n = values.length;
   const pts = w && n > 1 ? values.map((v, i) => [(i / (n - 1)) * w, height - 4 - (v / max) * (height - 8)]) : [];
-  const line = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join(' ');
+  // Smooth curve through the points (monotone-ish cubic), so a running total reads as a rise, not a staircase.
+  const line = pts.map(([x, y], i) => {
+    if (!i) return `M${x.toFixed(1)} ${y.toFixed(1)}`;
+    const [px, py] = pts[i - 1], mx = (px + x) / 2;
+    return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(' ');
   return (
     <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {!!pts.length && (
@@ -88,7 +126,7 @@ export function Press({ style, children, ...p }: PressableProps & { style?: Styl
 }
 
 // Avatar with the story-ring gradient.
-export function Ring({ children, size = 36 }: { children: ReactNode; size?: number }) {
+export function Ring({ children, size = 36, filled }: { children: ReactNode; size?: number; filled?: boolean }) {
   const id = useId().replace(/:/g, ''), o = size + 6;
   return (
     <View style={{ width: o, height: o, padding: 2 }}>
@@ -102,17 +140,19 @@ export function Ring({ children, size = 36 }: { children: ReactNode; size?: numb
         </Defs>
         <Rect width={o} height={o} rx={o / 2} fill={`url(#r${id})`} />
       </Svg>
-      <View style={{ flex: 1, borderRadius: size / 2, padding: 1.5, backgroundColor: colors.bg, overflow: 'hidden' }}>{children}</View>
+      <View style={{ flex: 1, borderRadius: size / 2, padding: 1.5, backgroundColor: filled ? 'transparent' : colors.bg, overflow: 'hidden' }}>
+        <View style={{ flex: 1, borderRadius: size / 2, backgroundColor: filled ? 'transparent' : colors.card, overflow: 'hidden' }}>{children}</View>
+      </View>
     </View>
   );
 }
 
-export const Eyebrow = ({ children }: { children: string }) => (
-  <T v="caption" style={{ color: 'rgba(235,235,245,0.6)', letterSpacing: 1.2, fontWeight: '600' }}>{children.toUpperCase()}</T>
+export const Eyebrow = ({ children, dark }: { children: string; dark?: boolean }) => (
+  <T v="caption" style={{ color: dark ? 'rgba(0,0,0,0.5)' : 'rgba(235,235,245,0.6)', letterSpacing: 1.2, fontWeight: '600' }}>{children.toUpperCase()}</T>
 );
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', padding: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.10)' },
+  card: { borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', padding: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)', borderTopColor: 'rgba(255,255,255,0.28)' },
 });
 
 // Progress fill in the brand gradient, grows in on mount.
@@ -133,5 +173,24 @@ export function Bar({ pct }: { pct: number }) {
         <Rect width="100" height="1" fill="url(#bar)" />
       </Svg>
     </Animated.View>
+  );
+}
+
+// Small formation mark for cards: gradient leader, then the army.
+export function Mark({ size = 22, ink = '#0a0a0a' }: { size?: number; ink?: string }) {
+  const id = useId().replace(/:/g, '');
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Defs>
+        <LinearGradient id={'h' + id} x1="0" y1="1" x2="1" y2="0">
+          <Stop offset="0" stopColor={colors.grad[0]} />
+          <Stop offset="0.5" stopColor={colors.grad[1]} />
+          <Stop offset="1" stopColor={colors.grad[2]} />
+        </LinearGradient>
+      </Defs>
+      <Circle cx="24" cy="12.6" r="5.4" fill={`url(#h${id})`} />
+      <Circle cx="17.4" cy="24" r="5.4" fill={ink} /><Circle cx="30.6" cy="24" r="5.4" fill={ink} />
+      <Circle cx="10.8" cy="35.4" r="5.4" fill={ink} opacity={0.5} /><Circle cx="24" cy="35.4" r="5.4" fill={ink} opacity={0.5} /><Circle cx="37.2" cy="35.4" r="5.4" fill={ink} opacity={0.5} />
+    </Svg>
   );
 }

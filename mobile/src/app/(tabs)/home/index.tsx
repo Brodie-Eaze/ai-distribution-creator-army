@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
-import { Bar, Eyebrow, GlowCard, Press, Spark, useCountUp } from '../../../components/glow';
+import { Bar, Eyebrow, GlowCard, Mark, Press, Spark, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
 import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
@@ -14,15 +14,6 @@ import { useSession } from '../../../lib/session';
 import type { Home as Dashboard, EarningsFull, Me, Notification, Results } from '../../../lib/types';
 import { colors, ContentMenu, haptic, Icon, IconButton, LoadError, money, Screen, shareText, Skeleton, T, useCopy, type IconName } from '../../../ui';
 
-// Pill actions inside the hero, like the buttons under an Instagram profile.
-function Pill({ label, icon, onPress, primary }: { label: string; icon: IconName; onPress: () => void; primary?: boolean }) {
-  return (
-    <Press accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptic.light(); onPress(); }} style={[styles.pill, primary ? { backgroundColor: '#ffffff' } : { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
-      <Icon name={icon} size={15} color={primary ? '#05070d' : colors.ink} />
-      <T v="sub" style={{ fontWeight: '700', color: primary ? '#05070d' : colors.ink }}>{label}</T>
-    </Press>
-  );
-}
 export default function Home() {
   const home = useApi<Dashboard>('/home');
   const me = useApi<Me>('/me');
@@ -71,40 +62,51 @@ export default function Home() {
   };
   return (
     <Screen onRefresh={refresh} refreshing={home.refreshing}>
-      <Stack.Screen
-        options={{
-          title: 'Creator Army',
-          headerRight: () => (
-            <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
-          ),
-        }}
-      />
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.top}>
+        <Image source={require('../../../../assets/mark.png')} style={{ width: 30, height: 30, borderRadius: 8 }} accessibilityIgnoresInvertColors />
+        <T style={styles.word} accessibilityRole="header">Creator Army</T>
+        <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
+      </View>
       <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
       {h ? (
         <>
-          <GlowCard style={{ marginTop: 4 }}>
+          <GlowCard silver style={{ marginTop: 4 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')}>
-              <Eyebrow>{h.greeting_name ? `Hi ${h.greeting_name.split(' ')[0]} · Ready to pay out` : 'Ready to pay out'}</Eyebrow>
-              <T style={styles.figure} accessibilityRole="header">{new Intl.NumberFormat('en-AU', { style: 'currency', currency: h.earnings.available.currency, currencyDisplay: 'narrowSymbol' }).format(shown)}</T>
-              <T v="sub" style={{ color: 'rgba(235,235,245,0.7)' }}>{money(h.earnings.pending).amount} on the way</T>
-              {curve.some((v) => v > 0) && <View style={{ marginTop: 14, marginHorizontal: -20 }}><Spark values={curve} /></View>}
-            </Pressable>
-            {link && (
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-                <Pill primary label="Copy link" icon="link" onPress={() => copy(link)} />
-                <Pill label="Share" icon="square.and.arrow.up" onPress={() => shareText(link)} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Eyebrow dark>{h.greeting_name ? `Hi ${h.greeting_name.split(' ')[0]} · Ready to pay out` : 'Ready to pay out'}</Eyebrow>
+                <Mark />
               </View>
-            )}
+              <T style={styles.figure} accessibilityRole="header">{new Intl.NumberFormat('en-AU', { style: 'currency', currency: h.earnings.available.currency, currencyDisplay: 'narrowSymbol' }).format(shown)}</T>
+              <T v="sub" style={{ color: 'rgba(0,0,0,0.55)' }}>{money(h.earnings.pending).amount} on the way</T>
+              {curve.some((v) => v > 0) && <View style={{ marginTop: 10, marginHorizontal: -20 }}><Spark values={curve} height={56} /></View>}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 }}>
+                <Eyebrow dark>Creator Army</Eyebrow>
+                {!!m?.display_name && <Eyebrow dark>{m?.display_name}</Eyebrow>}
+              </View>
+            </Pressable>
           </GlowCard>
           {link && (
-            <ContentMenu href={link} text={link} label={bareLink(link)}>
-              <T v="small" muted center numberOfLines={1} ellipsizeMode="middle" style={{ marginTop: 10 }}>{bareLink(link)}</T>
-            </ContentMenu>
+            <View style={styles.today}>
+              <View style={[styles.thumb, { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary }]}>
+                <Icon name="link" size={18} color={colors.ink} />
+              </View>
+              <View style={{ flex: 1 }}><ContentMenu href={link} text={link} label={bareLink(link)}>
+                <View>
+                  <T v="caption" muted style={{ fontWeight: '700', letterSpacing: 1 }}>YOUR LINK</T>
+                  <T v="sub" numberOfLines={1} ellipsizeMode="middle">{bareLink(link)}</T>
+                </View>
+              </ContentMenu></View>
+              <IconButton name="square.and.arrow.up" label="Share link" onPress={() => shareText(link)} />
+              <Press accessibilityRole="button" accessibilityLabel="Copy link" onPress={() => { haptic.light(); copy(link); }} style={styles.copy}>
+                <T v="small" style={{ fontWeight: '800', color: colors.onAccent }}>Copy</T>
+              </Press>
+            </View>
           )}
 
           {h.post_of_day && (
             <Press accessibilityRole="button" accessibilityLabel={"Today's post, " + h.post_of_day.title} onPress={() => router.push('/kit/' + h.post_of_day!.id)} style={styles.today}>
-              {h.post_of_day.image_url ? <Image source={{ uri: h.post_of_day.image_url }} style={styles.thumb} /> : <View style={[styles.thumb, { backgroundColor: colors.secondary }]} />}
+              {h.post_of_day.image_url ? <Image source={{ uri: h.post_of_day.image_url }} style={[styles.thumb, { width: 44, height: 44 }]} /> : <View style={[styles.thumb, { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary }]}><Icon name="square.and.pencil" size={18} color={colors.ink} /></View>}
               <View style={{ flex: 1 }}>
                 <T v="caption" muted style={{ fontWeight: '700', letterSpacing: 1 }}>{"TODAY'S POST"}</T>
                 <T v="h2" numberOfLines={1}>{h.post_of_day.title}</T>
@@ -169,15 +171,16 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  figure: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: '#ffffff', fontVariant: ['tabular-nums'], marginTop: 6 },
+  figure: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: '#0a0a0a', fontVariant: ['tabular-nums'], marginTop: 6 },
   ticket: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 10, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  word: { flex: 1, fontSize: 22, fontWeight: '600', letterSpacing: -0.5, color: colors.ink },
   level: { gap: 10, padding: 16, marginTop: 12, marginBottom: 12, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   track: { height: 8, borderRadius: 4, backgroundColor: colors.secondary, overflow: 'hidden' },
   today: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, marginTop: 16, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   thumb: { width: 52, height: 52, borderRadius: 12 },
   copy: { height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.accent },
   badge: { paddingHorizontal: 10, height: 26, borderRadius: 13, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
-  pill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 42, borderRadius: 21 },
   next: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, marginBottom: 6 },
   date: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 4 },

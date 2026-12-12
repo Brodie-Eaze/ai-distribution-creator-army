@@ -297,7 +297,7 @@ function kitItem(c, k) {
   const url = l ? l.url : `${PUBLIC}/c/${c.code}`;
   const copy_text = c.quiz_passed_at ? `${k.body}\n\n${url}` : k.body;
   const limit = CHAR_LIMIT[k.platform] || 2200;
-  return { ...k, image_url: k.id === '23' ? WORKSHOP_IMAGE : null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
+  return { ...k, image_url: null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
 }
 
 function results(c, range) {

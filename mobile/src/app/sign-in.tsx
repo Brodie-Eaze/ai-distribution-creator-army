@@ -95,7 +95,7 @@ export default function SignIn() {
             <Input key="email" autoFocus placeholder="you@example.com" accessibilityLabel="Email" value={email} onChangeText={setEmail} editable={!action.busy}
               textContentType="emailAddress" keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} returnKeyType="send" onSubmitEditing={request} />
           ) : (
-            <Input key="code" autoFocus placeholder="Six digit code" accessibilityLabel="Six digit code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+            <Input key="code" autoFocus placeholder="Six digit code" accessibilityLabel="Six digit code" value={code} onChangeText={(v) => { const c = v.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !action.busy) finish('/auth/exchange', { email: email.trim(), code: c, device_label: Device.modelName ?? 'iPhone' }); }}
               textContentType="oneTimeCode" autoComplete="one-time-code" keyboardType="number-pad" style={code ? { fontSize: 22, letterSpacing: 6, textAlign: 'center' } : { textAlign: 'center' }} />
           )}
           {!!errorText && <Banner text={errorText} tone="danger" />}

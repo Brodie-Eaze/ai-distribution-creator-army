@@ -718,3 +718,6 @@ table.perf th.num,table.perf td.num{width:88px}
 .task.step .sn:not(.done){background:var(--secondary)}.task.step .pill.live{background:var(--grad);color:#fff;border:0}
 .task.step.done h3{color:var(--muted-foreground)}
 .task.step{padding:14px 16px;min-height:0}
+
+/* Silver primary buttons carry a soft glow. */
+.btn.primary:not([disabled]){box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 18px -2px rgba(255,255,255,.28),inset 0 1px 0 rgba(255,255,255,.6)}.btn.primary:not([disabled]):hover{box-shadow:0 0 0 1px rgba(255,255,255,.25),0 0 26px 0 rgba(255,255,255,.38),inset 0 1px 0 rgba(255,255,255,.6)}

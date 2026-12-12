@@ -66,7 +66,7 @@ function campaignLines(list, base) {
 }
 // Whop task card: kind and source, title, numbered steps with "+N more", platform footer, blue Start.
 function taskCard(t) {
-  return `<a class="task" href="${t.href}"><div class="thead">${ptile(t.tile)}<span class="tkind"><span>${escape(t.kind)}</span><b>${escape(t.org)}</b></span></div><h3>${escape(t.title)}</h3><div class="tfoot"><span><span class="meta">Post on</span><b>${escape(t.platform)}</b></span><span class="tright"><span class="meta">Format</span><b>${escape(t.format)}</b></span></div></a>`;
+  return `<a class="task" href="${t.href}"><div class="thead"><span class="tkind"><span>${escape(t.kind)}</span><b>${escape(t.org)}</b></span></div><h3>${escape(t.title)}</h3><div class="tfoot"><span><span class="meta">Post on</span><b>${escape(t.platform)}</b></span><span class="tright"><span class="meta">Format</span><b>${escape(t.format)}</b></span></div></a>`;
 }
 function start(c, env, d, csrf, nonce, opts) {
   const base = opts.base || '';

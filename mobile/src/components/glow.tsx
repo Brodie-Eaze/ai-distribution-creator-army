@@ -259,6 +259,7 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
 export function GradButton({ label, icon, onPress, onLongPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
   const id = useId().replace(/:/g, '');
   return (
+    <View style={disabled ? undefined : { borderRadius: 28, shadowColor: '#ffffff', shadowOpacity: 0.32, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } }}>
     <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
         <Defs>
@@ -274,13 +275,14 @@ export function GradButton({ label, icon, onPress, onLongPress, disabled }: { la
       {icon}
       <T style={{ fontSize: 17, fontWeight: '700', color: '#0a0a0a' }}>{label}</T>
     </Press>
+    </View>
   );
 }
 
 // A story bubble: gradient ring when there is something new, label under it.
 export function Story({ label, fresh, onPress, children }: { label: string; fresh?: boolean; onPress: () => void; children: ReactNode }) {
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 76, alignItems: 'center', gap: 6 }}>
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 70, alignItems: 'center', gap: 8 }}>
       {fresh ? <Ring size={62}>{children}</Ring> : (
         <View style={{ width: 68, height: 68, borderRadius: 34, padding: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
           <View style={{ flex: 1, borderRadius: 31, backgroundColor: colors.card, overflow: 'hidden' }}>{children}</View>

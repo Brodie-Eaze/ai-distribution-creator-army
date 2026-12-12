@@ -30,7 +30,7 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
   });
 
   await t.test('password set, login, wrong password and rate limit', async () => {
-    assert.match((await page('/hub', aCookie)).html, /Set a password/);
+    assert.match((await page('/hub/settings', aCookie)).html, /password/i);
     assert.equal((await request('/hub/password', { csrf: aKey, password: 'short', confirm: 'short' }, { Cookie: aCookie })).status, 400);
     assert.equal((await request('/hub/password', { password: 'correct horse battery', confirm: 'correct horse battery' }, { Cookie: aCookie })).status, 403);
     assert.equal((await request('/hub/password', { csrf: aKey, password: 'correct horse battery', confirm: 'correct horse battery' }, { Cookie: aCookie })).status, 303);
@@ -73,7 +73,7 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     assert.deepEqual((await pool.query('SELECT platform FROM creator_posts WHERE creator_id=$1 ORDER BY id', [b.creator.id])).rows.map(x => x.platform), ['linkedin', 'tiktok']);
     const stats = await hub.postStats(pool, b.creator.id); assert.equal(stats.streak, 1); assert.equal(stats.week, 2); assert.equal(stats.total, 2);
     assert.equal((await hub.postStats(pool, a.creator.id)).total, 0);
-    const home = (await page('/hub', bCookie)).html; assert.match(home, /Your path/); assert.match(home, /open step/);
+    const home = (await page('/hub', bCookie)).html; assert.doesNotMatch(home, /<h2>Your path/); assert.doesNotMatch(home, /open step/);
     assert.equal((await request('/hub/posts', { csrf: bKey, item: '999999' }, { Cookie: bCookie })).status, 404);
   });
   await t.test('markdown escapes HTML and only links https; video links are allow-listed', () => {

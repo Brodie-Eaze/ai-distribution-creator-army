@@ -69,18 +69,15 @@ function taskCard(t) {
   return `<a class="task" href="${t.href}"><div class="thead">${ptile(t.tile)}<span class="tkind"><span>${escape(t.kind)}</span><b>${escape(t.org)}</b></span></div><h3>${escape(t.title)}</h3><div class="tfoot"><span><span class="meta">Post on</span><b>${escape(t.platform)}</b></span><span class="tright"><span class="meta">Format</span><b>${escape(t.format)}</b></span></div></a>`;
 }
 function start(c, env, d, csrf, nonce, opts) {
-  const base = opts.base || '', list = steps(c, d), done = list.filter(x => x[3]).length, next = list.find(x => !x[3]);
+  const base = opts.base || '';
   const pn = { any: 'Any platform', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' };
   const kit = (d.content || []).filter(i => i.item_type !== 'hook');
   const tasks = [...(d.drop || []).map(i => ({ href: `${base}/hub/drop#drop-${i.id}`, tile: 'drop', kind: 'Weekly drop', org: i.section || 'Anyone', title: i.title, steps: ['Copy the script', 'Say it in your own words. Keep every claim as written.', 'Post it with #ad and your tracking link'], platform: 'Any platform', format: 'Script' })),
     ...kit.map(i => ({ href: `${base}/hub/content#post-${i.id}`, tile: i.platform, kind: 'Content kit', org: pn[i.platform] || i.platform, title: i.title, steps: ['Copy the post text', 'Add your tracking link', `Post it on ${pn[i.platform] || i.platform}`, 'Mark it as posted'], platform: pn[i.platform] || i.platform, format: i.item_type[0].toUpperCase() + i.item_type.slice(1) }))];
-  const after = ` · ${list.length - done} open step${list.length - done === 1 ? '' : 's'}${d.rank ? ` · ranked #${d.rank} this month` : ''}`;
-  const hero = d.earnings ? earningsCard(d.earnings, csrf, opts, { after, home: true }) : `<section class="herocard"><div class="hchead"><p class="ballabel">Your path</p></div><p class="balance">${done} of ${list.length}</p><p class="balsub">${after.slice(3)}</p></section>`;
-  // Each path step as a Whop task card: the step number (blue tile once done), the state, the title and its action. One pill, on the next step only.
-  const stepCard = ([k, t, why, ok, href, label], i) => `<a class="task step${ok ? ' done' : ''}" href="${base}${escape(href)}"><div class="thead"><span class="sn${ok ? ' done' : ''}">${i + 1}</span><h3>${escape(t)}</h3>${!ok && next && next[0] === k ? '<span class="pill live">Up next</span>' : ''}<span class="sr">${escape(label)}</span><span aria-hidden="true">${ok ? '✓' : '→'}</span></div></a>`;
+  const after = d.rank ? ` · ranked #${d.rank} this month` : '';
+  const hero = d.earnings ? earningsCard(d.earnings, csrf, opts, { after, home: true }) : '';
   return page('Home', `${head('Home')}
 ${hero}
-<section class="sect"><div class="sh"><h2>Your path</h2><span class="count">${done} of ${list.length}</span></div><div class="tasks">${list.map(stepCard).join('')}</div></section>
 <section class="sect"><div class="sh"><h2>Open tasks</h2><span class="count">${tasks.length}</span><a class="tlink" href="${base}/hub/content">See all</a></div>${tasks.length ? `<div class="tasks">${tasks.slice(0, 3).map(taskCard).join('')}</div>` : emptyState('No tasks yet', 'The next drop lands on Monday.')}</section>
 <div class="two below"><section class="panel list"><div class="sh"><h2>Last 30 days</h2><a class="tlink" href="${base}/hub/results">Results</a></div><dl class="statrows"><div><dt>Clicks</dt><dd>${d.month.clicks}</dd></div><div><dt>Sign-ups</dt><dd>${d.month.registrations}</dd></div><div><dt>Attended</dt><dd>${d.month.attended}</dd></div><div><dt>Partners</dt><dd>${d.month.partners}</dd></div></dl></section>
 ${d.announcements.length ? `<section class="panel list"><div class="sh"><h2>From the team</h2></div>${d.announcements.slice(0, 3).map(a => `<article class="note${a.pinned ? ' pinned' : ''}"><p class="meta">${date(a.created_at)}</p><h3>${escape(a.title)}</h3>${markdown(a.body)}</article>`).join('')}</section>` : ''}</div>`, 'home', nonce, opts);

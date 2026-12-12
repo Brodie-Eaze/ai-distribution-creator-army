@@ -472,6 +472,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./connectors.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./accounts.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./engine-journey')(t, { server,pool,request,base,cookies,adminCookie,adminCsrf,adminPost,env,registrant,logs });
   await t.test('reissuing tokens invalidates old links and sessions', async () => {
     const res = await request(`/admin/creators/${creator.id}/reissue`, { csrf: adminCsrf }, { Cookie: adminCookie }); assert.equal(res.status, 200);
     assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);

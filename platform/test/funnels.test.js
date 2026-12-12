@@ -45,11 +45,7 @@ test('funnels engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   control = new Pool(config);
   await control.query(`CREATE SCHEMA ${schema}`);
   pool = new Pool({ ...config, options: `-c search_path=${schema}` });
-  // Migrations up to and including this packet's, so a later packet's in-progress file cannot break this test.
-  const mig = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-fun-mig-')), src = path.join(__dirname, '../database/migrations');
-  for (const file of fs.readdirSync(src).filter(x => x.endsWith('.sql') && x <= '014-funnels.sql')) fs.copyFileSync(path.join(src, file), path.join(mig, file));
-  t.after(() => fs.rmSync(mig, { recursive: true, force: true }));
-  await migrate(pool, mig); await migrate(pool, mig);
+  await migrate(pool); await migrate(pool);
   const env = { DATA_KEY: 'cd'.repeat(32), HMAC_KEY: 'funnel-test-key-'.repeat(3), PUBLIC_URL: 'http://localhost', STRIPE_SEAT_PRODUCT_IDS: 'prod_seat' };
   const p = privacy(env), store = new Store(pool, p), system = { pool, privacy: p, env, store };
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];

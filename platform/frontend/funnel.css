@@ -1,0 +1,7 @@
+.funnel-page { max-width: 48rem; margin: auto; padding: clamp(1rem, 5vw, 3rem); }
+.fn-section { margin-block: 2rem; }
+.fn-form, .fn-field { display: grid; gap: .5rem; }
+.fn-form { gap: 1rem; }
+.fn-image, .fn-video { max-width: 100%; }
+.fn-hp { position: absolute; left: -10000px; }
+.text-center { text-align: center; }

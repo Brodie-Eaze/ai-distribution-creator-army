@@ -111,12 +111,12 @@ function frame({ cls, title, home = '/', sub = '', crumbs = '', right = '', rail
 }
 // Numbers as one compact table row (label over value), never boxed tiles. items: [label, valueHtml, tooltip].
 const figTable = (items, label = 'Figures') => `<div class="table-wrap figs"><table aria-label="${escape(label)}"><thead><tr>${items.map(([l, , t]) => `<th scope="col"${t ? ` title="${escape(t)}" class="hastip"` : ''}>${l}</th>`).join('')}</tr></thead><tbody><tr>${items.map(([, v]) => `<td>${v}</td>`).join('')}</tr></tbody></table></div>`;
-const NAV = [['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'], ['links', '/hub/links', 'Links', 'link'], ['results', '/hub/results', 'Results', 'trend'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Payouts', 'wallet']];
+const NAV = [['workshops','/hub/workshops','Workshops','link'], ['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'], ['links', '/hub/links', 'Links', 'link'], ['results', '/hub/results', 'Results', 'trend'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Payouts', 'wallet']];
 const GROUPS = { home: [['home', '/hub', 'Overview', 'start'], ['rules', '/hub/rules', 'Rules check', 'rules'], ['review', '/hub/review', 'First three posts', 'review']],
   content: [['content', '/hub/content', 'Captions and scripts'], ['drop', '/hub/drop', 'Weekly drop'], ['hooks', '/hub/hooks', 'Hooks'], ['offer', '/hub/offer', 'Know the offer']],
   campaigns: [['campaigns', '/hub/campaigns', 'Campaigns'], ['campaign-posts', '/hub/campaign-posts', 'My posts']] };
 const groupOf = active => Object.keys(GROUPS).find(g => GROUPS[g].some(([k]) => k === active));
-const HUB_GROUPS = [['Grow', ['home', 'content', 'campaigns', 'training']], ['Track', ['links', 'results', 'leaderboard', 'payouts']]];
+const HUB_GROUPS = [['Grow', ['home', 'content', 'campaigns', 'training']], ['Track', ['links', 'workshops', 'results', 'leaderboard', 'payouts']]];
 function page(title, body, active = 'home', nonce = '', opts = {}) {
   const base = opts.base || '', done = opts.done || {}, group = groupOf(active), byKey = Object.fromEntries(NAV.map(n => [n[0], n]));
   const rail = HUB_GROUPS.map(([g, keys]) => railGroup(g) + keys.map(k => { const [, h, t, ic] = byKey[k]; return railLink(base + h, t, ic, k === active || k === group); }).join('')).join('');
@@ -154,11 +154,11 @@ function headlines(data) {
   // The change against the previous period lives in the label's tooltip, so cells stay label plus number.
   const change = (current, previous, format = String) => data.previous ? `${current > previous ? '+' : ''}${format(current - previous)} vs previous ${data.range.range} days` : '';
   const conv = { registrations: ['clicks', 'clicks'], attended: ['registrations', 'sign-ups'], partners: ['attended', 'attended'] };
-  const rate = key => conv[key] && data.current[conv[key][0]] ? `${Math.round(data.current[key] / data.current[conv[key][0]] * 100)}% of ${conv[key][1]}` : '';
+  const rate = key => conv[key] && data.current[conv[key][0]] ? `${data.current[key]} of ${data.current[conv[key][0]]} ${conv[key][1]}` : '';
   const number = (label, key) => [label, data.current[key], [rate(key), change(data.current[key], data.previous?.[key])].filter(Boolean).join('. ')];
   const currencies = [...new Set([...Object.keys(data.current.money), ...Object.keys(data.previous?.money || {})])].sort();
   const monetary = (label, key, full) => [label, currencies.length ? currencies.map(currency => escape(money(data.current.money[currency]?.[key] || 0, currency))).join('<br>') : '0', [full, ...currencies.map(currency => change(data.current.money[currency]?.[key] || 0, data.previous?.money[currency]?.[key] || 0, n => money(n, currency))).filter(Boolean)].join('. ')];
-  return `${figTable([number('Link clicks', 'clicks'), number('Sign-ups', 'registrations'), number('Attended', 'attended'), number('Partners', 'partners'), monetary('Earned', 'earned', 'Commission earned'), monetary('Pending', 'pending', 'Commission pending'), monetary('Paid', 'paid', 'Commission paid')], 'Results')}${Object.values(data.current.money).some(m => m.fee_pending) ? '<p class="meta">Some payment fees are awaiting confirmation. These amounts are provisional.</p>' : ''}`;
+  return `${figTable([number('Link clicks', 'clicks'), number('Sign-ups', 'registrations'), number('Attended', 'attended'), number('Partners', 'partners'), monetary('Earned', 'earned', 'Commission earned'), monetary('Pending', 'pending', 'Commission pending'), monetary('Paid', 'paid', 'Commission paid')], 'Results')}${Object.values(data.current.money).some(m => m.fee_pending) ? '<p class="meta">Some commission amounts are awaiting confirmation. These amounts are provisional.</p>' : ''}`;
 }
 const labels = ['Link', 'Clicks', 'Sign-ups', 'Attended', 'Partners', 'Commission earned', 'Conversion'];
 function performance(title, id, items, data, path = '/hub/results') {
@@ -166,7 +166,7 @@ function performance(title, id, items, data, path = '/hub/results') {
     const col = columns[i], selected = data.sort === col, direction = selected && data.dir === 'asc' ? 'desc' : 'asc';
     return `<th scope="col"${i ? ' class="num"' : ''}${selected ? ` aria-sort="${data.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><a href="${path}${query(data, { sort: col, dir: direction })}#${id}">${i === 0 && id === 'platforms' ? 'Platform' : label}</a></th>`;
   }).join('');
-  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td><td class="num">${moneyList(r.money)}</td><td class="num">${escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion))}%</td></tr>`).join('')}</tbody></table></div>`;
+  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td><td class="num">${moneyList(r.money)}</td><td class="num">${escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion))} per 100 clicks</td></tr>`).join('')}</tbody></table></div>`;
   const active = items.filter(r => !r.archived_at), archived = items.filter(r => r.archived_at);
   return `<section class="card" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${active.length ? table(active) : '<p>No activity in this period.</p>'}${archived.length ? `<details><summary>Archived</summary>${table(archived)}</details>` : ''}</section>`;
 }
@@ -247,4 +247,4 @@ const ranges = (data, base) => `<nav class="ranges" aria-label="Report period">$
 function dashboard(c, env, data, csrf, nonce, opts = {}) {
   return page('Results', `<header class="ph"><div><h1>Results</h1></div>${ranges(data, (opts.base || '') + '/hub/results')}</header>${!data.current.clicks && !data.current.registrations && !data.current.partners ? '<p>No activity yet in this period.</p>' : ''}${headlines(data)}${trackingLinks(c, env, data, csrf)}${performance('Per-link performance', 'links', data.links, data)}${performance('Per-platform performance', 'platforms', data.platforms, data)}${chart(data.daily)}${feed(data)}`, 'results', nonce, opts);
 }
-module.exports = { LOCKUP, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, railGroup, KBD, toolbar, tfoot, wordmark, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };
+module.exports = { eventText, LOCKUP, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, railGroup, KBD, toolbar, tfoot, wordmark, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };

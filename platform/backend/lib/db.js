@@ -1,15 +1,17 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const activeClients = new WeakSet();
 async function transaction(pool, work) {
+  if (activeClients.has(pool)) return work(pool);
   let client;
   try { client = await pool.connect(); } catch (error) { error.database = true; throw error; }
-  try { await client.query('BEGIN'); const result = await work(client); await client.query('COMMIT'); return result; }
+  try { await client.query('BEGIN'); activeClients.add(client); const result = await work(client); await client.query('COMMIT'); return result; }
   catch (error) {
     if (!error.status) error.database = true;
     try { await client.query('ROLLBACK'); } catch { /* Preserve the original failure if the connection has closed. */ }
     throw error;
   }
-  finally { client.release(); }
+  finally { activeClients.delete(client); client.release(); }
 }
 async function migrate(pool, folder = path.join(__dirname, '../../database/migrations')) {
   const files = (await fs.readdir(folder)).filter(f => f.endsWith('.sql')).sort();

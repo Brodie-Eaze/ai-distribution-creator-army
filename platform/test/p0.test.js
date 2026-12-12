@@ -92,7 +92,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     await sale(a, 'ch_p0_old', 'buyer-one@example.test', 20);
     await sale(a, 'ch_p0_new', 'buyer-two@example.test', 2);
     const html = await page('/hub/payouts', as.cookie);
-    assert.match(html, /Seat sales/); assert.match(html, /Available/); assert.match(html, /Pending/); assert.match(html, /\$97\.00/);
+    assert.match(html, /Seat sales/); assert.match(html, /Available/); assert.match(html, /Pending/); assert.match(html, /\$4\.85/); assert.doesNotMatch(html, /\$97\.00|\$100\.00|\$3\.00/);
     assert.doesNotMatch(html, /buyer-one|buyer-two|@example|ch_p0/);
     const home = await page('/hub', as.cookie); assert.match(home, /Earnings/); assert.match(home, /Request payout<\/button>/); assert.doesNotMatch(home, /Request payout<\/button>[^<]*disabled/);
     // Two clicks and two paying buyers complete First click and First partner.

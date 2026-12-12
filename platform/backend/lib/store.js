@@ -26,10 +26,18 @@ class Store {
     return first(this.pool, 'INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES($1,$2,$3) RETURNING id',
       [this.privacy.email(a.email), this.privacy.encrypt(JSON.stringify(a), 'applications.payload_enc'), ip]);
   }
-  async click(creator, cid, ip, ua, utm) {
-    await rows(this.pool, `INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac)
-      VALUES($1,$2,$3,$4,$5,(SELECT email_hmac FROM registrations WHERE cookie_id=$2 ORDER BY ts DESC,id DESC LIMIT 1))`,
-    [creator.id, cid, ip, ua, utm]);
+  async click(creator, cid, ip, ua, utm, touch = null) {
+    return transaction(this.pool, async db => {
+      const click = await first(db, `INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,link_template_id)
+        VALUES($1,$2,$3,$4,$5,(SELECT email_hmac FROM registrations WHERE cookie_id=$2 ORDER BY ts DESC,id DESC LIMIT 1),$6) RETURNING id,ts`,
+      [creator.id, cid, ip, ua, utm, touch?.linkTemplateId || null]);
+      if (touch?.query) {
+        const defs = await rows(db,'SELECT model,key,query_key,data_type,options FROM custom_fields WHERE capture AND deleted_at IS NULL');
+        const values = Object.fromEntries(defs.filter(f => Object.hasOwn(touch.query,f.query_key)).map(f => [f.query_key,touch.query[f.query_key]]));
+        if (Object.keys(values).length) await db.query('UPDATE clicks SET captured_fields_enc=$2 WHERE id=$1',[click.id,this.privacy.encrypt(JSON.stringify(values),'clicks.captured_fields')]);
+      }
+      if (touch) await require('./tracking').record(db, this, { ...touch, kind: 'link', cookieId: cid, clickId: click.id, creatorId: creator.id, ua, at: click.ts });
+    });
   }
   // opts.at: when the person actually signed up (GHL sync imports later). It is the registration's ts, so an owner credit
   // from review (attributed_at=ts) carries the real sign-up date. opts.unlessExists: return the person's existing
@@ -44,7 +52,7 @@ class Store {
         const old = await first(db, 'SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY ts,id LIMIT 1', [emailHmac]);
         if (old) return { id: old.id, creator: null, existing: true };
       }
-      const click = cookies.ca_cid ? await first(db, `SELECT k.ts,c.id,c.code FROM clicks k JOIN creators c ON c.id=k.creator_id
+      const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code FROM clicks k JOIN creators c ON c.id=k.creator_id
         WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`,
       [cookies.ca_cid, new Date(+now - WINDOW), now]) : null;
       const verified = click && click.code === cookies.ca_ref;
@@ -61,11 +69,19 @@ class Store {
         const system = { pool: this.pool, privacy: this.privacy, env: this.env, log: () => {} };
         contact = await platform.contacts.upsert(db, system, { ...a, at, attribution: a.utm });
         await db.query('UPDATE registrations SET contact_id=$2 WHERE id=$1', [registration.id, contact.id]);
+        if (verified && click.captured_fields_enc) {
+          const fields = require('./custom-values').fields;
+          const submitted = JSON.parse(this.privacy.decrypt(click.captured_fields_enc,'clicks.captured_fields'));
+          const defs = await rows(db,'SELECT * FROM custom_fields WHERE capture AND deleted_at IS NULL AND query_key=ANY($1::text[])',[Object.keys(submitted)]);
+          const block = {fields:defs.map(f => ({field_key:f.model+'.'+f.key,hidden:true}))};
+          const values = fields.accept(defs,block,submitted);
+          await fields.write(db,this.privacy,{contactId:contact.id,registrationId:registration.id},values);
+        }
         await require('./tracking').attachRegistration(db, system, { registrationId: registration.id, contactId: contact.id, cookieId: cookies.ca_cid, at });
       }
       const u = a.utm || {};
       await platform.events.emit(db, { type: 'registration.created', dedupeKey: `reg:${registration.id}`, creatorId: creator?.id || null, contactId: contact?.id || null, occurredAt: at,
-        data: { registration_id: Number(registration.id), workshop_id: null, link_campaign: u.utm_campaign || null, utm_source: u.utm_source || null } });
+        data: { registration_id: Number(registration.id), workshop_id: opts.workshopId || null, link_campaign: u.utm_campaign || null, utm_source: u.utm_source || null } });
       return { id: registration.id, creator };
     });
   }
@@ -97,10 +113,11 @@ class Store {
         unrelayed.push({ ...r, table, data: JSON.parse(this.privacy.decrypt(r.payload_enc, `${table}.payload_enc`)) });
     }
     const payments = await rows(this.pool, "SELECT * FROM payments WHERE status='needs_review' ORDER BY ts DESC,id DESC");
-    return { unverified, unrelayed, payments };
+    const deletions = await rows(this.pool,'SELECT d.creator_id,d.requested_at,c.code FROM deletion_requests d JOIN creators c ON c.id=d.creator_id WHERE d.completed_at IS NULL ORDER BY d.requested_at');
+    return { unverified, unrelayed, payments, deletions };
   }
   async status(id, status) {
-    const r = await first(this.pool, 'UPDATE creators SET status=$1 WHERE id=$2 RETURNING id', [status, id]);
+    const r = await first(this.pool, "UPDATE creators SET status=$1 WHERE id=$2 AND ($1<>'active' OR NOT EXISTS (SELECT 1 FROM deletion_requests WHERE creator_id=$2)) RETURNING id", [status, id]);
     if (!r) fail(404);
   }
   async attend(email) {

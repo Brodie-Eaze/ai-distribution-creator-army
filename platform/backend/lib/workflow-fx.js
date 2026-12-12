@@ -1,5 +1,4 @@
 // Production fx for workflows.pass (the hooks other packets own, see the header of lib/workflows.js). Tests inject their own.
-// notifyInApp is left out until the in-app notifier exists; the step logs "in app skipped" without it.
 const { first } = require('./store');
 const workshops = require('./workshops');
 
@@ -8,6 +7,11 @@ const PROFILE_CTX = 'contacts.profile_enc';
 
 function defaultFx(system) {
   return {
+    async notifyInApp(db, {creatorId,topic,key}) {
+      const titles = {welcome:'Welcome to Creator Army',sale:'Commission earned',commission_reversed:'Commission updated',commission_available:'Commission available',payout_paid:'Payout marked paid',registration:'Workshop sign-up',attendance:'Workshop attended'};
+      await db.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(creator_id,source) DO NOTHING`,
+        [creatorId,key,topic,titles[topic],'Open the hub for details.',['welcome','attendance','registration'].includes(topic) ? 'creatorarmy://home' : 'creatorarmy://earnings']);
+    },
     // Title, start, status and this contact's own join link (decrypted only to fill the message being queued).
     async workshop(db, { workshopId, contactId }) {
       if (!/^\d{1,18}$/.test(String(workshopId ?? ''))) return null;

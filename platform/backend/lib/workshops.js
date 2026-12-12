@@ -225,12 +225,12 @@ async function message(db, system, w, g, templateId, key, joinUrl) {
 // within REGISTER_BUDGET_MS; on a transient failure the row stays pending and a zoom_register job retries it.
 // Result: { status: 'registered', registrant_id, join_url } | { status: 'pending' | 'already', registrant_id }.
 // 'already' never carries a join link: it queues a resend (at most one a day) instead.
-async function register(system, input = {}) {
+async function register(system, input = {}, saveReferral) {
   const r = await transaction(system.pool, async db => {
     const w = await lock(db, input.workshopId);
     if (w.status !== 'scheduled' || !w.registration_open || new Date(w.starts_at) <= new Date()) fail(409, 'That session is not open. Pick another one.');
     const contact = await platform.contacts.upsert(db, system, input);
-    let reg = null;
+    let reg = saveReferral ? await saveReferral(db) : null;
     if (input.registrationId) reg = await first(db, 'SELECT id,creator_id FROM registrations WHERE id=$1 AND email_hmac=$2', [input.registrationId, system.privacy.email(String(input.email).trim())]) || fail(400, 'Registration does not match.');
     const creatorId = input.creatorId !== undefined ? input.creatorId : reg?.creator_id ?? null;
     const old = await first(db, 'SELECT * FROM workshop_registrants WHERE workshop_id=$1 AND contact_id=$2 FOR UPDATE', [w.id, contact.id]);

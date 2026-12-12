@@ -22,7 +22,7 @@ function configuration(env) {
 const errorLabel = error => `${String(error.name || 'Error').replace(/[^\w]/g, '')} ${String(error.code || '').replace(/[^\w]/g, '')}`.trim();
 function runtime(pool, env, log) {
   let busy, owned = false, stopped = false, lastProblem;
-  const state = { ready: false, pool, retryInterval: 30000, feeInterval: 900000 };
+  const state = { env, log, ready: false, pool, retryInterval: 30000, feeInterval: 900000 };
   const problem = line => { state.ready = false; if (line !== lastProblem) log(line); lastProblem = line; };
   const poolError = () => problem('system: DATABASE_URL unavailable');
   pool?.on?.('error', poolError);
@@ -41,12 +41,19 @@ function runtime(pool, env, log) {
         await migrate(state.pool);
         await upgradePrivacy(state.pool, p, env); await upgradeReviewFixes(state.pool, p);
         await hub.backfill(state.pool); await hub.seed(state.pool); await hub.seed2(state.pool); await connectors.seed(state.pool);
+        if (!listener) { await engines.workflows.seedSystem(state.pool); listener = engines.cv.listen(state.pool); await listener.ready; }
         state.privacy = p; state.store = new Store(state.pool, p, env); state.ready = true; lastProblem = null;
       } catch (error) { problem(`system: DATABASE_URL connect/migration failed ${errorLabel(error)}`); }
     })().finally(() => { busy = null; });
     return busy;
   };
   state.disable = () => problem('system: DATABASE_URL unavailable');
+  const engines = require('./engine-routes');
+  let listener, engineJob;
+  const engineTimer = setInterval(() => {
+    if (state.ready && !engineJob && !stopped) engineJob = engines.tick(state).catch(e => log('engines: ' + errorLabel(e))).finally(() => { engineJob = null; });
+  }, 60000);
+  engineTimer.unref();
   state.initial = state.refresh();
   const timer = setInterval(state.refresh, state.retryInterval); timer.unref();
   let feeJob;
@@ -67,7 +74,7 @@ function runtime(pool, env, log) {
     return sweepJob;
   };
   const sweepTimer = setInterval(state.sweep, 60000); sweepTimer.unref();
-  state.close = async () => { stopped = true; clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
+  state.close = async () => { stopped = true; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
   return state;
 }
 module.exports = { runtime, errorLabel };

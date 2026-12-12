@@ -59,7 +59,7 @@ test('missing or invalid configuration preserves the landing page and original r
 });
 test('DB and migration failure do not delay listening; background retry enables routes', async t => {
   let failed = true, connections = 0;
-  const pool = { async connect() { connections++; if (failed) throw Object.assign(new Error('sensitive details'), { code: 'ECONNREFUSED' }); return { async query() { return { rows: [] }; }, release() {} }; } };
+  const pool = { async query() { return {rows:[]}; }, async connect() { connections++; if (failed) throw Object.assign(new Error('sensitive details'), { code: 'ECONNREFUSED' }); return { on() {}, async query() { return { rows: [] }; }, release() {} }; } };
   const logs = [], server = await createServer({ pool, env: good, log: line => logs.push(line) }), base = await listen(t, server);
   await server.system?.initial;
   assert.equal((await fetch(base)).status, 200);
@@ -73,7 +73,7 @@ test('DB and migration failure do not delay listening; background retry enables 
 test('migration errors keep HTTP available and retries use the 30-second timer', async t => {
   const { runtime } = require('../backend/lib/runtime');
   const logs = []; let attempts = 0, migrationFails = true;
-  const pool = { async connect() { attempts++; return { async query(sql) {
+  const pool = { async connect() { attempts++; return { on() {}, async query(sql) {
     if (migrationFails && sql.startsWith('CREATE TABLE')) throw Object.assign(new Error('secret migration SQL'), { code: '42703' });
     return { rows: [] };
   }, release() {} }; } };

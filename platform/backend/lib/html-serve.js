@@ -42,7 +42,7 @@ function HEADERS(settings = {}, { preview = false } = {}) {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'no-store',
     ...(preview ? { 'X-Robots-Tag': 'noindex' } : {}) };
 }
-const ASSET_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+const ASSET_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cache-Control': 'public, max-age=31536000, immutable' };
 
 // Separate pages host: the app host 301s /p/*, the pages host answers nothing else.
@@ -79,7 +79,7 @@ function rewritePaths(html, files, base) {
   return out + html.slice(at);
 }
 const ATTR_RE = /([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
-const HONEYPOT = '<div aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden"><input type="text" name="ca_hp" tabindex="-1" autocomplete="off" value=""></div>';
+const HONEYPOT = '<div aria-hidden="true" hidden><input type="text" name="ca_hp" tabindex="-1" autocomplete="off" value=""></div>';
 // Register forms get the register action, method, enctype, the view token and the honeypot; nothing else in the form changes.
 function hookForms(html, mode, token, error = null) {
   const m = pages.mask(html), list = pages.registerForms(m, mode);
@@ -97,7 +97,7 @@ function hookForms(html, mode, token, error = null) {
 function snippet(ctx) {
   const cfg = JSON.stringify({ page: ctx.page, variant: ctx.variant, creator: ctx.creator || null, base: ctx.base, t: ctx.t || null, v: ctx.v || null,
     action: REGISTER_URL, beacon: EVENT_URL }).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
-  return `<script>(function(){var c=${cfg};
+  return `<script${ctx.nonce ? ' nonce="' + escape(ctx.nonce) + '"' : ''}>(function(){var c=${cfg};
 function enc(p){return String(p).replace(/^\\.?\\//,'').split('/').map(encodeURIComponent).join('/')}
 window.caPage={page:c.page,variant:c.variant,creator:c.creator,asset:function(p){return c.base+enc(p)}};
 function send(o){if(!c.t||!navigator.sendBeacon)return;o.t=c.t;try{navigator.sendBeacon(c.beacon,JSON.stringify(o))}catch(e){}}
@@ -146,16 +146,32 @@ async function versionFiles(db, versionId) {
   const files = (await rows(db, 'SELECT path FROM html_version_files WHERE version_id=$1', [versionId])).map(f => f.path);
   return { version: v, files };
 }
-async function render(system, { funnel, step, variant, version, files, creator, query, formToken, beaconToken, error }) {
+// Merge text and markup, preserving owner-authored code literally. Query values never become executable code.
+function renderMarkup(html,ctx,query,creator,nonce) {
+  if (!nonce) return merge(html,ctx,query,creator);
+  const masked = pages.mask(html);
+  let out = '', at = 0;
+  for (const t of pages.tags(masked)) {
+    if (t.start < at || !['style','script'].includes(t.name)) continue;
+    out += merge(html.slice(at,t.start),ctx,query,creator);
+    const close = new RegExp('</'+t.name+'\\s*>','ig');
+    close.lastIndex = t.end;
+    const end = close.exec(masked);
+    at = end ? close.lastIndex : html.length;
+    out += '<'+t.name+' nonce="'+escape(nonce)+'"'+html.slice(t.start+t.name.length+1,at);
+  }
+  return out+merge(html.slice(at),ctx,query,creator);
+}
+async function render(system, { funnel, step, variant, version, files, creator, query, formToken, beaconToken, error, nonce }) {
   const ctx = await customValues.context(system.pool, { workshopTypeId: funnel.workshop_type_id ?? null });
   const base = `/p/_a/${version.public_key}/`;
-  let html = merge(version.html, { ...ctx, partner: creator ? { code: creator.code } : {} }, query, creator);
+  let html = renderMarkup(version.html, { ...ctx, partner: creator ? { code: creator.code } : {} }, query, creator, nonce);
   html = rewritePaths(html, files, base);
   html = hookForms(html, step.form_mode, formToken, error);
-  return inject(html, snippet({ page: `${funnel.slug}/${step.slug}`, variant: variant.name, creator: creator?.code, base, t: beaconToken, v: formToken }));
+  return inject(html, snippet({ nonce, page: `${funnel.slug}/${step.slug}`, variant: variant.name, creator: creator?.code, base, t: beaconToken, v: formToken }));
 }
 
-async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, ua, referrer, url, record = true, now = new Date(), error = null }) {
+async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, ua, referrer, url, record = true, now = new Date(), error = null, nonce }) {
   const db = system.pool, q = query instanceof URLSearchParams ? query : new URLSearchParams(query);
   const x = await loadStep(db, slug, sSlug);
   if (!x || x.step.format !== 'html') return { status: 404 };
@@ -187,12 +203,12 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
   });
   const path = pathOf(funnel, steps, step);
   const formToken = signSession({ role: 'page_view', view: viewId && String(viewId), variant: String(variant.id), step: String(step.id), cid: cookieId, ref: creator?.code || null, p: path }, system.env.HMAC_KEY);
-  const html = await render(system, { funnel, step, variant, version, files, creator, query: q, formToken, beaconToken: viewId ? formToken : null, error: err });
+  const html = await render(system, { funnel, step, variant, version, files, creator, query: q, nonce, formToken, beaconToken: viewId ? formToken : null, error: err });
   return { status: 200, html, headers: HEADERS(await pages.settings(db)), setCookie, cookieId, viewId: viewId && Number(viewId), variantId: Number(variant.id) };
 }
 
 // Preview of any version (spec 4.2). Records nothing; its forms answer "Preview only".
-async function preview(system, t, { query = {}, now = Date.now() } = {}) {
+async function preview(system, t, { query = {}, now = Date.now(), nonce } = {}) {
   const s = readSession(t, system.env.HMAC_KEY, now);
   if (s?.role !== 'page_preview' || !ID(s.version)) return { status: 404 };
   const db = system.pool, { version, files } = await versionFiles(db, s.version);
@@ -202,7 +218,7 @@ async function preview(system, t, { query = {}, now = Date.now() } = {}) {
   const funnel = await first(db, 'SELECT * FROM funnels WHERE id=$1', [step.funnel_id]);
   const c = s.creator ? await first(db, 'SELECT code,display_name FROM creators WHERE id=$1', [s.creator]) : null;
   const creator = c ? { code: c.code, name: system.privacy.decrypt(c.display_name, 'creators.display_name') } : null;
-  const html = await render(system, { funnel, step, variant, version, files, creator, query, formToken: t, beaconToken: null });
+  const html = await render(system, { funnel, step, variant, version, files, creator, query, nonce, formToken: t, beaconToken: null });
   return { status: 200, html, headers: HEADERS(await pages.settings(db), { preview: true }) };
 }
 
@@ -248,7 +264,7 @@ async function register(system, { body = {}, ip = '', registerFn, limited = form
     if (!w) return back('closed');
     workshopId = Number(w.id);
   }
-  const a = { ...cleanRegistration(f), consent_text: v.consent_text }; // never what the browser sent
+  const a = { ...cleanRegistration(f), consent_text: v.consent_text, page_url:(system.env.PUBLIC_URL || '') + s.p }; // never what the browser sent
   if (!a.consent_text || !validRegistration(a)) return back('details');
   const run = registerFn || ((x, c, i) => (system.store || new Store(db, system.privacy, system.env)).register(x, c, i));
   let r;
@@ -257,8 +273,8 @@ async function register(system, { body = {}, ip = '', registerFn, limited = form
   const id = r.id;
   await transaction(db, async t => {
     await t.query('UPDATE registrations SET funnel_variant_id=$2 WHERE id=$1 AND funnel_variant_id IS NULL', [id, v.id]);
-    const reg = await first(t, 'SELECT contact_id FROM registrations WHERE id=$1', [id]);
-    if (reg?.contact_id) await tracking.attachRegistration(t, system, { registrationId: id, contactId: reg.contact_id, cookieId: s.cid, pageUrl: (system.env.PUBLIC_URL || '') + s.p, at: new Date(now) });
+    const reg = await first(t, 'SELECT contact_id,last_touch_id FROM registrations WHERE id=$1', [id]);
+    if (reg?.contact_id && !reg.last_touch_id) await tracking.attachRegistration(t, system, { registrationId: id, contactId: reg.contact_id, cookieId: s.cid, pageUrl: (system.env.PUBLIC_URL || '') + s.p, at: new Date(now) });
     await t.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['page registration', String(id), `variant ${v.id}`]);
   });
   const next = await first(db, 'SELECT slug,format FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL AND position>$2 ORDER BY position LIMIT 1', [v.funnel_id, v.position]);

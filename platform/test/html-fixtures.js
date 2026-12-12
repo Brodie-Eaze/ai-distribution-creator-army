@@ -18,13 +18,11 @@ const skip = !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE
 async function setup(t) {
   let dir, config, control, pool;
   const schema = 'test_' + crypto.randomBytes(8).toString('hex');
-  const mig = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-html-mig-'));
   t.after(async () => {
     try {
       if (pool) await pool.end();
       if (control) { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await control.end(); }
     } finally {
-      fs.rmSync(mig, { recursive: true, force: true });
       if (dir) {
         try { execFileSync('pg_ctl', ['-D', path.join(dir, 'db'), '-m', 'immediate', '-w', 'stop'], { stdio: 'ignore' }); } catch { /* Startup may have failed. */ }
         fs.rmSync(dir, { recursive: true, force: true });
@@ -41,9 +39,7 @@ async function setup(t) {
   control = new Pool(config);
   await control.query(`CREATE SCHEMA ${schema}`);
   pool = new Pool({ ...config, options: `-c search_path=${schema}` });
-  const src = path.join(__dirname, '../database/migrations');
-  for (const file of fs.readdirSync(src).filter(x => x.endsWith('.sql') && x <= '019-html-pages.sql')) fs.copyFileSync(path.join(src, file), path.join(mig, file));
-  await migrate(pool, mig); await migrate(pool, mig);
+  await migrate(pool); await migrate(pool);
   const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'html-pages-test-key-'.repeat(3), PUBLIC_URL: 'https://app.example.test', STRIPE_SEAT_PRODUCT_IDS: 'prod_seat' };
   const p = privacy(env), store = new Store(pool, p, env), system = { pool, privacy: p, env, store, log: () => {} };
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];

@@ -272,7 +272,7 @@ async function submit(pool, creatorId, b) {
   if (u.protocol !== 'https:' || u.href.length > 500) fail(400, 'Paste the full https link to your post.');
   const platform = platforms.includes(b.platform) && b.platform !== 'any' ? b.platform : fail(400, 'Choose the platform.');
   if ((await first(pool, "SELECT count(*)::int n FROM submissions WHERE creator_id=$1 AND created_at>now()-interval '1 day'", [creatorId])).n >= 20) fail(429);
-  await rows(pool, 'INSERT INTO submissions(creator_id,url,platform) VALUES($1,$2,$3)', [creatorId, u.href, platform]);
+  return first(pool, 'INSERT INTO submissions(creator_id,url,platform) VALUES($1,$2,$3) RETURNING id', [creatorId, u.href, platform]);
 }
 const submissions = (pool, creatorId) => rows(pool, 'SELECT * FROM submissions WHERE creator_id=$1 ORDER BY created_at DESC LIMIT 50', [creatorId]);
 async function reviewQueue(store) {

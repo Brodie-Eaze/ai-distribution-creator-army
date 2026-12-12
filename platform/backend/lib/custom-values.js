@@ -627,5 +627,5 @@ const fields = {
 module.exports = {
   VALUE_MAX, KEY_MAX, FALLBACK_MAX, CACHE_TTL_MS, FOLDER_STEP, CHANNEL, COMPUTED, KEY_RE, SLUG_RE,
   CONTACT_BUILTINS, saveIn, keyFrom, parse, render, context, build, checkRefs, list, save, remove, move, folders, fields, workshopTypes,
-  usages, valueUsages, strayTags, listen, invalidate, notify, looksSecret, refuseSecret, SECRET_NAME, audit, logChange, checkRev, REV
+  computedFor, usages, valueUsages, strayTags, listen, invalidate, notify, looksSecret, refuseSecret, SECRET_NAME, audit, logChange, checkRev, REV
 };

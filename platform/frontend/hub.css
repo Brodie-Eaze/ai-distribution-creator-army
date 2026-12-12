@@ -676,3 +676,17 @@ table.perf th.num,table.perf td.num{width:88px}
 .lead1{margin:0 0 24px}
 @media (max-width:1100px){.col-source,.col-posts{display:none}}
 .fielderr{margin:4px 0 0;font-size:12px;line-height:16px}
+
+.hero-icons { display: none; }
+@media (min-width: 768px) {
+  .earnings:has(.hero-icons) { position: relative; overflow: hidden; padding-right: clamp(118px,20%,220px); }
+  .hero-icons { display: block; position: absolute; right: 12px; top: 8%; bottom: 8%; width: 17%; pointer-events: none; }
+  .hero-icons span { position: absolute; width: clamp(24px,3vw,42px); animation: hero-float 5s ease-in-out infinite alternate; }
+  .hero-icons span:nth-of-type(1) { left: 5%; top: 5%; }
+  .hero-icons span:nth-of-type(2) { right: 7%; top: 12%; animation-delay: -2s; }
+  .hero-icons span:nth-of-type(3) { left: 38%; top: 42%; animation-delay: -1s; }
+  .hero-icons span:nth-of-type(4) { left: 3%; bottom: 0; animation-delay: -3s; }
+  .hero-icons span:nth-of-type(5) { right: 5%; bottom: 1%; animation-delay: -4s; }
+  @keyframes hero-float { from { transform: translateY(-3px) rotate(-4deg); } to { transform: translateY(4px) rotate(3deg); } }
+}
+@media (prefers-reduced-motion: reduce) { .hero-icons span { animation: none; } }

@@ -54,11 +54,20 @@ function appUrl(base, type, funnels) {
 }
 
 // Pure. ctx from customValues.context/build. Returns { url, omitted, truncated, off }.
+const sessionColumn = `(SELECT json_build_object('id',w.id::text,'starts_at',w.starts_at,'timezone',w.timezone,'title',w.title)
+  FROM workshops w WHERE w.id=link_templates.session_id AND w.workshop_type_id=link_templates.workshop_type_id
+  AND w.status IN ('draft','scheduled') AND w.starts_at>now()) AS session`;
 function resolveWith(ctx, template, creator, { incoming = {}, clickId = null, override = null, base, funnels = {} } = {}) {
   if (!base) fail(500, 'PUBLIC_URL is not set.');
   const type = typeById(ctx, template.workshop_type_id);
   const off = template.status !== 'active' || !!override?.disabled;
   const dest = !off && template.destination === 'url' ? new URL(template.destination_url) : appUrl(base, type, funnels);
+  if (type && template.session_id && !off) {
+    ctx = {...ctx,types:{...ctx.types,[type.slug]:{...type,computed:cv.computedFor(template.session,type.locale)}}};
+    if (template.destination === 'app') {
+      dest.pathname = '/w'; dest.searchParams.set('type',type.slug); dest.searchParams.set('session',template.session_id);
+    }
+  }
   const c = { ...ctx, typeSlug: type?.slug || null, partner: { code: creator.code } };
   const tracked = Object.entries(utm(incoming || {}));
   const finish = (url, extra) => {
@@ -92,7 +101,7 @@ async function funnelsByType(db) {
 }
 async function loadState(db) {
   return {
-    templates: (await rows(db, `SELECT *,${cv.REV} FROM link_templates ORDER BY id`)).map(parseRow),
+    templates: (await rows(db, `SELECT *,${cv.REV},${sessionColumn} FROM link_templates ORDER BY id`)).map(parseRow),
     creators: await rows(db, "SELECT id::text AS id, code FROM creators WHERE status='active' ORDER BY id"),
     overrides: (await rows(db, 'SELECT template_id::text AS template_id, creator_id::text AS creator_id, params, disabled FROM link_overrides')),
     funnels: await funnelsByType(db)
@@ -213,7 +222,7 @@ async function list(db) {
   return r.map(t => ({ ...t, partner_links: t.status === 'active' ? t.partner_links : 0 }));
 }
 const get = async (db, id) => parseRow(await first(db, `SELECT *,${cv.REV} FROM link_templates WHERE id=$1`, [id]));
-const bySlug = async (db, slug) => cv.SLUG_RE.test(String(slug)) ? parseRow(await first(db, 'SELECT * FROM link_templates WHERE slug=$1', [slug])) : null;
+const bySlug = async (db, slug) => cv.SLUG_RE.test(String(slug)) ? parseRow(await first(db, `SELECT *,${sessionColumn} FROM link_templates WHERE slug=$1`, [slug])) : null;
 
 // b: { id?, name, slug (create only), workshop_type_id (create only; use reassign after), destination, destination_url, params }.
 async function save(pool, b, { actor = 'owner', rev } = {}) {
@@ -321,9 +330,9 @@ async function partnerLinks(pool, creatorId, { base } = {}) {
   const c = await first(pool, "SELECT code FROM creators WHERE id=$1 AND status='active'", [creatorId]);
   if (!c) return [];
   const ctx = await cv.context(pool);
-  return (await rows(pool, "SELECT id,slug,name,workshop_type_id FROM link_templates WHERE status='active' ORDER BY name,id")).map(t => {
+  return (await rows(pool, `SELECT id,slug,name,session_id,workshop_type_id,${sessionColumn} FROM link_templates WHERE status='active' ORDER BY name,id`)).map(t => {
     const type = typeById(ctx, t.workshop_type_id);
-    return { template: t.name, workshop_type: type?.name || '', next_session_date: type?.computed.next_session_date || null, url: linkUrl(base, t.slug, c.code) };
+    return { template: t.name, workshop_type: type?.name || '', next_session_date: (t.session_id ? cv.computedFor(t.session,type?.locale) : type?.computed)?.next_session_date || null, url: linkUrl(base, t.slug, c.code) };
   });
 }
 

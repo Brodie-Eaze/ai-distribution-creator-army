@@ -19,7 +19,7 @@ const cents = v => v == null ? '' : (Number(v) / 100).toFixed(2).replace(/\.00$/
 const heading = (title, meta = '', actions = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;
 const plats = list => (list || []).map(p => PN[p] || p).join(', ');
 const STATUS = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
-const rateLine = k => k.rate_cents == null ? 'Rate not set' : k.payout_type === 'cpm' ? `${dollars(k.rate_cents)} per 1,000 views` : `${dollars(k.rate_cents)} per post`;
+const rateLine = k => k.rate_cents == null ? 'Reward not set' : k.payout_type === 'cpm' ? `${dollars(k.rate_cents)} per 1,000 views` : `${dollars(k.rate_cents)} per post`;
 const reasonSelect = (id, required = true) => `<div class="field"><label for="${id}">Reason</label><select id="${id}" name="code"${required ? ' required' : ''}><option value="">Choose a reason</option>${Object.entries(REJECT_REASONS).map(([k, v]) => `<option value="${k}">${escape(v)}</option>`).join('')}</select></div>`;
 
 // First requirements from the brief: numbered or bulleted lines, up to three, then "+N more".
@@ -46,7 +46,7 @@ const card = (k, base) => {
 // Creator: the board.
 function board(list, sort, nonce, opts) {
   const base = opts.base || '', s = sort === 'rate' ? 'rate' : 'new';
-  const sorter = `<nav class="rpills" aria-label="Sort"><a href="${base}/hub/campaigns"${s === 'new' ? ' aria-current="true"' : ''}>Newest</a><a href="${base}/hub/campaigns?sort=rate"${s === 'rate' ? ' aria-current="true"' : ''}>Highest rate</a></nav>`;
+  const sorter = `<nav class="rpills" aria-label="Sort"><a href="${base}/hub/campaigns"${s === 'new' ? ' aria-current="true"' : ''}>Newest</a><a href="${base}/hub/campaigns?sort=rate"${s === 'rate' ? ' aria-current="true"' : ''}>Highest reward</a></nav>`;
   return page('Campaigns', `${heading('Campaigns', '', list.length > 2 ? sorter : '')}
 ${list.length ? `<div class="tasks cboard">${list.map(k => card(k, base)).join('')}</div>` : emptyState('No campaigns right now', 'New campaigns show up here when they open.')}`, 'campaigns', nonce, opts);
 }
@@ -60,13 +60,14 @@ const CTA = {
   notEligible: () => '<button class="btn primary" type="button" disabled>Not open to you</button>',
   postCap: () => '<button class="btn primary" type="button" disabled>Post limit reached</button>'
 };
-function campaign(d, csrf, nonce, opts) {
-  const base = opts.base || '', k = d.c, st = d.state, m = d.m;
-  const posts = d.posts;
-  const terms = [['You earn', rateLine(k)], ...(k.payout_type === 'cpm' ? [['Minimum per post', dollars(k.min_payout_cents)], ['Maximum per post', dollars(k.max_payout_cents)]] : []),
+const campaignTerms = k => [['You earn', rateLine(k)], ...(k.payout_type === 'cpm' ? [['Minimum per post', dollars(k.min_payout_cents)], ['Maximum per post', dollars(k.max_payout_cents)]] : []),
     ['Minimum views', Number(k.min_views) ? num(k.min_views) : 'No minimum'], ['Tracking window', `${k.tracking_window_days} days after you submit`], ['Submit window', `Within ${k.submit_window_hours} hours of posting`],
     ['Review time', `Up to ${k.review_deadline_days} days`], ['Post limit', k.max_posts_per_creator ? `${k.max_posts_per_creator} per creator` : 'No limit'], ['Platforms', plats(k.platforms)],
     ['Dates', `${longDay(k.starts_at)} to ${longDay(k.ends_at)}`], ['Budget left', `${dollars(content.remaining(k))} of ${dollars(k.budget_cents)}`]];
+function campaign(d, csrf, nonce, opts) {
+  const base = opts.base || '', k = d.c, st = d.state, m = d.m;
+  const posts = d.posts;
+  const terms = campaignTerms(k);
   const termsDlg = sheet('Read and accept the terms', 'Campaign terms', `<div class="prose">${markdown(d.terms.text)}</div><form class="stack" action="${base}/hub/content-terms" method="post">${hidden('csrf', csrf)}${hidden('version', d.version)}${hidden('back', `/hub/campaigns/${k.id}`)}<label class="check"><input type="checkbox" name="confirm" required> I have read and accept these terms</label><button class="btn primary wide" type="submit">Accept terms</button></form>`, 'primary');
   const accounts = d.accounts.filter(a => a.status !== 'suspended' && k.platforms.includes(a.platform));
   const submitDlg = dlg('Submit a post', 'Submit a post', `<form class="stack" action="${base}/hub/campaigns/${k.id}/submit" method="post">${hidden('csrf', csrf)}
@@ -206,7 +207,7 @@ ${list.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Post<
 // Console: one post with snapshots, ledger and decisions.
 function postAdmin(d, csrf) {
   const base = `/admin/campaign-posts/${d.id}`;
-  const proof = u => !u ? '' : u.startsWith('/uploads/') ? `<a href="${escape(u)}" target="_blank" rel="noopener"><img class="shot" src="${escape(u)}" alt="Screenshot from the creator"></a>` : `<a href="${escape(u)}" target="_blank" rel="noopener noreferrer">Screenshot link</a>`;
+  const proof = u => !u ? '' : u.startsWith('/uploads/') ? `<a href="${escape(u)}" target="_blank" rel="noopener"><img class="shot" src="${escape(u)}" alt="Screenshot from the creator"></a>` : `<a href="${escape(u)}" target="_blank" rel="noopener noreferrer">View evidence</a>`;
   const snapRow = s => `<tr><td>${date(s.observed_at)}</td><td>${SOURCE(s, true)}</td><td class="num">${num(s.reported_views)}</td><td class="num">${s.verified_views == null ? '' : num(s.verified_views)}</td><td>${pill(s.status)}${s.heuristic ? ' ' + pill(HEUR[s.heuristic]) : ''}${s.reject_note ? ` <span class="meta">${escape(s.reject_note)}</span>` : ''}</td><td>${proof(s.proof_url)}</td><td class="acts">${s.status === 'pending' ? `<form class="inline" action="/admin/view-snapshots/${s.id}/verify" method="post">${hidden('csrf', csrf)}<input class="numin" name="verified_views" inputmode="numeric" required aria-label="Count the evidence shows" value="${Number(s.reported_views)}"><button class="btn" type="submit">Verify</button></form>${dlg('Refuse', 'Refuse this view update', `<form class="stack" action="/admin/view-snapshots/${s.id}/reject" method="post">${hidden('csrf', csrf)}<div class="field"><label for="rn-${s.id}">Note</label><input id="rn-${s.id}" name="note" maxlength="300" required></div><button class="btn destructive wide" type="submit">Refuse</button></form>`, 'ghost')}` : s.status === 'verified' ? dlg('Void', 'Void this verified count', `<form class="stack" action="/admin/view-snapshots/${s.id}/void" method="post">${hidden('csrf', csrf)}<p>The count stops counting. Earnings above what the other verified counts support come off: unpaid lines first, then any paid excess is owed back.</p><div class="field"><label for="vn-${s.id}">Note</label><input id="vn-${s.id}" name="note" maxlength="300" required></div><button class="btn destructive wide" type="submit">Void</button></form>`, 'ghost') : ''}</td></tr>`;
   const rejectDlg = (path, label) => dlg(label, `${label} this post`, `<form class="stack" action="${base}/${path}" method="post">${hidden('csrf', csrf)}${reasonSelect(path + '-code')}<div class="field"><label for="${path}-d">Note</label><textarea id="${path}-d" name="details" rows="3" maxlength="500"></textarea><span class="meta">Required when the reason is other. The creator sees it.</span></div>${path === 'ban' ? '<p class="meta">Rejects this post and every pending post by this creator in the campaign. Approved posts stay.</p><label class="check"><input type="checkbox" name="confirm" required> I understand their pending posts are rejected</label>' : ''}<button class="btn destructive wide" type="submit">${label}</button></form>`, path === 'ban' ? 'ghost danger' : 'ghost');
   const actions = d.status === 'rejected' ? '' : [d.status === 'pending' && (d.account_status !== 'active' || d.flagged_at ? `<button class="btn primary" type="button" disabled title="${d.flagged_at ? 'Clear the flag first' : 'Activate the account first'}">Approve</button>` : act(`${base}/approve`, 'Approve', csrf, 'primary')),
@@ -242,7 +243,7 @@ ${c.kind === 'mcp' ? `<h3 class="subh">Ingest tokens</h3>${tokRows(c.tokens, tru
     // Kind sits under the name; auto-verify lives in Configure; platforms truncate with the full list in the title.
     return `<tr><td><span class="ltext"><b>${escape(c.label)}</b><span class="meta">${KIND[c.kind] || escape(c.kind)}</span></span></td><td class="trunc" title="${escape(plats(c.platforms))}">${escape(plats(c.platforms))}</td><td>${sw}</td><td>${status}</td><td>${c.last_ok_at ? date(c.last_ok_at) : ''}</td>${anyError ? `<td class="wrapcell">${escape(c.last_error || '')}</td>` : ''}<td class="act">${sheet('Configure', escape(c.label), settings, 'outline small')}</td></tr>`;
   };
-  return shell('Connectors', `${h1('Connectors')}${once}${res}
+  return shell('Connectors', `${h1('Connectors', '<a class="btn" href="/admin/connectors/integrations">Integrations and webhooks</a>')}${once}${res}
 <section class="sect"><div class="table-wrap"><table class="conn"><thead><tr><th scope="col">Connector</th><th scope="col">Platforms</th><th scope="col">Enabled</th><th scope="col">Status</th><th scope="col">Last success</th>${anyError ? '<th scope="col">Last error</th>' : ''}<th scope="col" class="act"><span class="sr">Settings</span></th></tr></thead><tbody>${data.connectors.map(row).join('')}</tbody></table></div></section>
 <section class="sect"><div class="sh"><h2>MCP tokens</h2><span class="count">${data.mcpTokens.length}</span></div>${tokRows(data.mcpTokens)}<form class="panel tokenform" action="/admin/mcp-tokens/issue" method="post">${hidden('csrf', csrf)}<h3>Issue a token for your own agents</h3><div class="field"><label for="mcp-label">Label</label><input id="mcp-label" name="label" maxlength="80" placeholder="Ops agent, read only"></div><div class="field"><span class="flabel">Scopes</span><div class="scopes">${data.scopes.map(s => `<label class="check"><input type="checkbox" name="scope_${s.replace(':', '_')}"${s.endsWith('read') ? ' checked' : ''}> ${s}</label>`).join('')}</div></div><div class="formend"><button class="btn primary" type="submit">Issue token</button></div></form></section>`, 'connectors', csrf);
 }
@@ -260,4 +261,4 @@ ${approved ? act('/admin/campaign-settings/terms/withdraw', 'Withdraw approval',
 <div class="formend"><button class="btn primary" type="submit">Save settings</button></div></form>`, 'campaign-settings', csrf);
 }
 
-module.exports = { board, campaign, posts, post, campaigns, builder, review, postAdmin, connectors, settingsPage, requirements, cardState };
+module.exports = { campaignTerms, sourceLabel:SOURCE, rateLine, board, campaign, posts, post, campaigns, builder, review, postAdmin, connectors, settingsPage, requirements, cardState };

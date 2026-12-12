@@ -21,7 +21,7 @@ const passwordForm = (csrf, first, stack = false) => `<form class="${first && !s
 // Inline style attributes are blocked by the CSP, so bars are SVG with attribute widths.
 const meter = f => `<svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"/>${f > 0 ? `<rect class="fill" width="${Math.max(2, Math.min(100, f * 100)).toFixed(1)}" height="8" rx="4"/>` : ''}</svg>`;
 const LIMITS = { x: 280, instagram: 2200, tiktok: 2200, linkedin: 3000, youtube: 5000, facebook: 63206 };
-const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
+const pct = (a, b) => b ? a + ' of ' + b : '';
 function nextMove(c, d, base) {
   if (!c.agreement_accepted_at) return ['Accept the creator agreement', 'Read and accept it before you start posting.', '/start/', 'Open the agreement'];
   const startHere = d.lessons.filter(l => l.section === 'Start here');
@@ -33,7 +33,7 @@ function nextMove(c, d, base) {
 }
 function funnel(m) {
   const steps = [['Clicks', m.clicks], ['Sign-ups', m.registrations], ['Attended', m.attended], ['Partners', m.partners]];
-  return figTable(steps.map(([label, n], i) => [label, `${n}<span class="change">${i ? (steps[i - 1][1] ? pct(n, steps[i - 1][1]) + ' of ' + steps[i - 1][0].toLowerCase() : '') : 'last 30 days'}</span>`]), 'Funnel');
+  return figTable(steps.map(([label, n], i) => [label, `${n}<span class="change">${i ? (steps[i - 1][1] ? pct(n, steps[i - 1][1]) + ' ' + steps[i - 1][0].toLowerCase() : '') : 'last 30 days'}</span>`]), 'Funnel');
 }
 function postCard(i, c, env, csrf, stats, links, opts = {}) {
   const linkFor = p => `${env.PUBLIC_URL}/c/${c.code}${links[p] ? '?' + new URLSearchParams({ utm_source: p, utm_campaign: links[p] }) : ''}`;
@@ -109,4 +109,4 @@ function login(csrf, error = '') {
 function adminLogin(error, csrf) {
   return `${head('Admin sign in | AI Distribution')}<body class="auth"><main id="content" class="login-box">${LOCKUP}<h1>Console sign in</h1><form class="stack" action="/admin/login" method="post">${hidden('csrf', csrf)}<div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus></div><button class="btn primary" type="submit">Sign in</button><p class="error" role="alert">${escape(error)}</p></form></main></body></html>`;
 }
-module.exports = { meter, passwordForm, adminLogin, markdown, home, content, postCard, funnel, training, leaderboard, settings, login, pname };
+module.exports = { LIMITS, meter, passwordForm, adminLogin, markdown, home, content, postCard, funnel, training, leaderboard, settings, login, pname };

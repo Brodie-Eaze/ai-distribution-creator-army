@@ -22,9 +22,11 @@ const mcp = require('./lib/mcp');
 const accounts = require('./lib/accounts');
 const accountsViews = require('./lib/accounts-views');
 const uploads = require('./lib/uploads');
+const engines = require('./lib/engine-routes');
+const mobileApi = require('./lib/mobile-api');
 const ROOT = path.join(__dirname, '..', 'frontend');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|system\.css|portal\.css|hub\.css|system\.js|ui\.js|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -78,6 +80,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const session = readSession(c.ca_admin, env.HMAC_KEY);
     return session?.role === 'admin' && secretEqual(session.binding, adminBinding(env)) ? session : null;
   };
+  const mobile = mobileApi.handler(system, limited);
   const csrf = value => system.privacy.csrf(value);
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
   const issue = async result => {
@@ -100,6 +103,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       const [m, board, announcements, drop, earnings, content] = await Promise.all([groupedMetrics(pool, cr.id, new Date(Date.now() - 30 * 86400000)), hub.leaderboard(store, cr.id, '30'), hub.items(pool, 'announcement'), hub.items(pool, 'drop'), payouts.earnings(pool, cr), hub.items(pool, 'content')]);
       return out(pathViews.start(cr, env, { ...counts, month: m[cr.id] || emptyMetrics(), rank: board.find(r => r.me)?.rank, announcements, drop, earnings, content }, token_, nonce, opts));
     }
+    if (name === 'workshops') return out(await engines.hubPage(system,cr,token_,nonce,opts));
     if (name === 'rules') return out(pathViews.rules(cr, views.content('disclosure'), extra.result, token_, hub.quiz().sort(() => Math.random() - .5), nonce, opts));
     if (name === 'links') return out(pathViews.links(cr, env, await portal.report(pool, cr.id, params), token_, nonce, opts));
     if (name === 'drop') return out(pathViews.drop(await hub.items(pool, 'drop'), nonce, opts));
@@ -160,22 +164,24 @@ async function createServer({ pool, env = process.env, log = line => console.err
       u = new URL(req.url, 'http://internal'); const c = cookies(req);
       const { store, privacy: p, pool } = system;
       const ip = p ? p.ip(clientIp(req)) : createHmac('sha256', fallbackIpKey).update(clientIp(req)).digest('hex');
+      if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
+      if (u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip);
       if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {
         if (/^\/c\/[^/]+$/.test(u.pathname)) return redirect(res, '/', 302);
         fail(503);
       }
       if (['/api/connectors/views', '/api/connectors/work', '/mcp'].includes(u.pathname)) return await machine(req, res, u);
       if (req.method === 'POST') {
-        // Screenshot uploads are the one multipart form; everything else stays inside the 20,000-byte limit.
-        // Only a signed creator session gets the large limit, so an anonymous request is never buffered past 20,000 bytes.
+        // Only signed creators and owners get the larger multipart upload limits.
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
-        const raw = await readBody(req, u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
+        const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const raw = await readBody(req,pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
           await handleStripe(pool, parseBody(raw), env, p, log); return send(res, 200, '{}', 'application/json');
         }
-        const form = upload ? uploads.multipart(raw, req.headers['content-type']) : null;
+        const form = upload || pageUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
         const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
         if (['/api/apply', '/api/register'].includes(u.pathname)) {
           const guard = submissionGuard(b, `${u.pathname}:${ip}`, limited);
@@ -191,7 +197,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return send(res, 200, '{}', 'application/json');
           }
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
-          const { id, creator } = await store.register(a, c, ip);
+          const { id, creator } = await engines.register(system,a,c,ip,{workshopId:b.workshop_id});
           const error = await relay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
           await store.relayResult('registrations', id, error);
           return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks()) : send(res, 200, '{}', 'application/json');
@@ -221,6 +227,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (!adminSession(c)) fail(401); checkCsrf(b, c.ca_admin);
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
+          const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
+          if (engine) return engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
           let x = /^\/admin\/campaigns\/(?:(save)|(\d{1,18})\/(save|launch|pause|resume|end|top-up|delete))$/.exec(u.pathname);
           if (x) {
             if (x[1]) return redirect(res, `/admin/campaigns/${await content.saveCampaign(pool, null, b)}`);
@@ -363,6 +371,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname.startsWith('/hub/')) {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
+          const target = /^\/hub\/links\/(\d{1,18})\/funnel$/.exec(u.pathname);
+          if (target) { if (!creator.quiz_passed_at) fail(403); await engines.funnels.setLinkFunnel(pool,creator.id,target[1],b.funnel_id); return redirect(res,'/hub/workshops'); }
+          const app = /^\/hub\/apps\/(\d{1,18})\/(approve|revoke)$/.exec(u.pathname);
+          if (app) { await engines.plugins.links.decide(system,creator.id,app[1],app[2] === 'approve' ? 'approved' : 'revoked'); return redirect(res,'/hub/workshops'); }
           if (u.pathname === '/hub/password') { await hub.setPassword(pool, creator, b); return redirect(res, '/hub/settings?saved=password'); }
           if (u.pathname === '/hub/settings') { await hub.settings(store, creator, b); return redirect(res, '/hub/settings?saved=1'); }
           if (u.pathname === '/hub/payout-details') {
@@ -419,9 +431,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (req.method === 'HEAD') return redirect(res, `/w/${creator.code}`, 302);
         const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
         const params = utm(Object.fromEntries(u.searchParams));
-        try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params); } catch { system.disable(); return redirect(res, '/', 302); }
+        try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
         res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
         const query = new URLSearchParams(params).toString();
+        const dest = await engines.funnels.destination(pool,creator.id,params.utm_campaign);
+        if (dest) return redirect(res,dest + (query ? '?' + query : ''),302);
         if (ghlPage) return redirect(res, ghlLink(creator.code, cid, params), 302);
         return redirect(res, `/w/${creator.code}${query ? '?' + query : ''}`, 302);
       }
@@ -448,6 +462,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);
         const t = csrf(c.ca_admin);
+        const engine = await engines.admin(system,u,t);
+        if (engine) return send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.
         if (u.pathname === '/admin/search.json') {
           const [cr, ks, ac] = await Promise.all([store.creators(), content.performance(pool), accounts.list(store)]);
@@ -462,14 +478,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
           const list = (await store.creators()).map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
             .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (dir === 'asc' ? 1 : -1));
-          return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams));
+          return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system)));
         }
         let a = /^\/admin\/creators\/(\d{1,18})$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
           return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), await payouts.earnings(pool, cr), u.searchParams));
         }
-        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
+        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
           return await renderHub(res, a[2] || 'home', cr, '', u.searchParams, { base: `/admin/creators/${cr.id}/view`, readonly: true, banner: `<p class="viewbanner">You are viewing ${views.escape(cr.display_name)}'s hub. Read only.</p>` }, { id: a[3] });
@@ -532,7 +548,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const [ks, ac] = await Promise.all([content.board(store, cr), content.accounts(store, cr.id)]);
         return send(res, 200, JSON.stringify([...ks.map(k => ['Campaigns', k.title, `/hub/campaigns/${k.id}`, k.status]), ...ac.map(a => ['Accounts', '@' + a.handle, '/hub/settings#accounts', a.platform])]), 'application/json');
       }
-      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
       if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {
         const cr = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         if (!cr) return redirect(res, '/login', 302);

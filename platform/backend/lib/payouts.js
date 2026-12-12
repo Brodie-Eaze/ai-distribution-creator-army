@@ -214,8 +214,8 @@ const requests = async store => (await rows(store.pool, `SELECT r.*,c.code,c.dis
 const DETAILS = 'creators.payout_details';
 const context = id => `${DETAILS}:${id}`;
 // Changing where money goes needs the password when one is set, is refused while a request is open, and is audited.
-async function saveDetails(store, creator, b) {
-  if (creator.password_hash && !checkPassword(b.current || '', creator.password_hash)) fail(400, 'Enter your current password to change payout details.');
+async function saveDetails(store, creator, b, {emailVerified = false} = {}) {
+  if (!emailVerified && creator.password_hash && !checkPassword(b.current || '', creator.password_hash)) fail(400, 'Enter your current password to change payout details.');
   const other = typeof b.other === 'string' ? b.other.trim() : '';
   let data;
   if (other && !b.bsb && !b.account_number) {

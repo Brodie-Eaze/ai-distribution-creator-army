@@ -2,6 +2,8 @@ const { page, escape, hidden, activity, salesTable, trackingLinks, performance, 
 const { markdown, meter, pname } = require('./hub-views');
 const { platforms, REJECT_REASONS } = require('./hub');
 
+const { APPICON, GLOSS } = require('./appicons');
+const heroIcons = '<div class="hero-icons" aria-hidden="true">' + GLOSS + ['instagram','youtube','x','linkedin','facebook'].map(k => '<span>' + APPICON[k] + '</span>').join('') + '</div>';
 const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
 const date = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
 
@@ -30,7 +32,7 @@ const requestForm = (e, csrf, opts, why = '') => `<form action="/hub/payouts/req
 // Home hero: one figure, one sentence under it, actions in the card header. The reason a payout is blocked is visible text.
 function earningsCard(e, csrf, opts, extra = {}) {
   const base = opts.base || '', t = e.totals, aud = v => escape(money(v, 'aud')), why = payoutWhy(e, base);
-  return `<section class="herocard earnings"><div class="hchead"><p class="ballabel">${extra.label || 'Earnings, available to pay out'}</p><div class="hcact">${extra.cta ?? `<a class="btn outline" href="${base}/hub/payouts">Payouts</a>`}${extra.noRequest ? '' : requestForm(e, csrf, opts, why)}</div></div><p class="balance">${dollars(t.available)}<span class="cur">AUD</span></p><p class="balsub">${aud(t.pending)} pending · ${aud(t.paid)} paid${t.owed ? ` · ${aud(t.owed)} owed back` : ''}${extra.after || ''}</p>${why && !extra.noRequest ? `<p class="hint" id="why-pay">${escape(why)}</p>` : ''}${extra.chart || ''}</section>`;
+  return `<section class="herocard earnings">${extra.home ? heroIcons : ''}<div class="hchead"><p class="ballabel">${extra.label || 'Earnings, available to pay out'}</p><div class="hcact">${extra.cta ?? `<a class="btn outline" href="${base}/hub/payouts">Payouts</a>`}${extra.noRequest ? '' : requestForm(e, csrf, opts, why)}</div></div><p class="balance">${dollars(t.available)}<span class="cur">AUD</span></p><p class="balsub">${aud(t.pending)} pending · ${aud(t.paid)} paid${t.owed ? ` · ${aud(t.owed)} owed back` : ''}${extra.after || ''}</p>${why && !extra.noRequest ? `<p class="hint" id="why-pay">${escape(why)}</p>` : ''}${extra.chart || ''}</section>`;
 }
 // Running total of commission earned per day (UTC), from the ledger lines, over the chosen range.
 function earnedSeries(lines, days) {
@@ -76,7 +78,7 @@ function start(c, env, d, csrf, nonce, opts) {
   const tasks = [...(d.drop || []).map(i => ({ href: `${base}/hub/drop#drop-${i.id}`, tile: 'drop', kind: 'Weekly drop', org: i.section || 'Anyone', title: i.title, steps: ['Copy the script', 'Say it in your own words. Keep every claim as written.', 'Post it with #ad and your tracking link'], platform: 'Any platform', format: 'Script' })),
     ...kit.map(i => ({ href: `${base}/hub/content#post-${i.id}`, tile: i.platform, kind: 'Content kit', org: pn[i.platform] || i.platform, title: i.title, steps: ['Copy the post text', 'Add your tracking link', `Post it on ${pn[i.platform] || i.platform}`, 'Mark it as posted'], platform: pn[i.platform] || i.platform, format: i.item_type[0].toUpperCase() + i.item_type.slice(1) }))];
   const after = ` · ${list.length - done} open step${list.length - done === 1 ? '' : 's'}${d.rank ? ` · ranked #${d.rank} this month` : ''}`;
-  const hero = d.earnings ? earningsCard(d.earnings, csrf, opts, { after }) : `<section class="herocard"><div class="hchead"><p class="ballabel">Your path</p></div><p class="balance">${done} of ${list.length}</p><p class="balsub">${after.slice(3)}</p></section>`;
+  const hero = d.earnings ? earningsCard(d.earnings, csrf, opts, { after, home: true }) : `<section class="herocard"><div class="hchead"><p class="ballabel">Your path</p></div><p class="balance">${done} of ${list.length}</p><p class="balsub">${after.slice(3)}</p></section>`;
   // Each path step as a Whop task card: the step number (blue tile once done), the state, the title and its action. One pill, on the next step only.
   const stepCard = ([k, t, why, ok, href, label], i) => `<a class="task step${ok ? ' done' : ''}" href="${base}${escape(href)}"><div class="thead"><span class="sn${ok ? ' done' : ''}">${i + 1}</span><span class="tkind"><b>${ok ? 'Done' : next && next[0] === k ? 'Up next' : 'To do'}</b></span>${!ok && next && next[0] === k ? '<span class="pill live">Start</span>' : ''}</div><h3>${escape(t)}</h3><div class="tfoot"><b class="plain">${escape(label)}</b><span aria-hidden="true">→</span></div></a>`;
   return page('Home', `${head('Home')}
@@ -87,9 +89,7 @@ ${hero}
 ${d.announcements.length ? `<section class="panel list"><div class="sh"><h2>From the team</h2></div>${d.announcements.slice(0, 3).map(a => `<article class="note${a.pinned ? ' pinned' : ''}"><p class="meta">${date(a.created_at)}</p><h3>${escape(a.title)}</h3>${markdown(a.body)}</article>`).join('')}</section>` : ''}</div>`, 'home', nonce, opts);
 }
 
-function rules(c, disclosure, result, csrf, quiz, nonce, opts) {
-  const passed = !!c.quiz_passed_at;
-  const R = [['Disclose every post', 'Put #ad or the platform\'s paid partnership label at the start of every post that points to your link. Your commission is a material connection, so people have to know.'],
+const postingRules = [['Disclose every post', 'Put #ad or the platform\'s paid partnership label at the start of every post that points to your link. Your commission is a material connection, so people have to know.'],
     ['No income claims', 'No figures, earnings screenshots or lifestyle shots that suggest results. The partner seat is a business opportunity, so this is the biggest risk.'],
     ['No guarantees', 'Never say anyone will get clients, make money or that it is risk free.'],
     ['Speak as yourself', 'Talk from your own life. Never claim experience you do not have, and never say you are a partner unless you are.'],
@@ -97,10 +97,12 @@ function rules(c, disclosure, result, csrf, quiz, nonce, opts) {
     ['No cold messaging', 'No mass DMs and no texts to anyone who did not choose to hear from you.'],
     ['No ads on our name', 'Do not run paid ads on AI Distribution\'s name.'],
     ['No made-up urgency', 'Never invent deadlines, seat counts or countdowns.']];
+function rules(c, disclosure, result, csrf, quiz, nonce, opts) {
+  const passed = !!c.quiz_passed_at;
   const form = `<form class="quiz" action="/hub/rules" method="post">${hidden('csrf', csrf)}${quiz.map((x, n) => `<fieldset><legend><span class="qn">${n + 1}</span>${escape(x.q)}</legend><label><input type="radio" name="q${x.i}" value="yes" required> Allowed</label><label><input type="radio" name="q${x.i}" value="no"> Not allowed</label></fieldset>`).join('')}<button class="btn primary" type="submit">Check my answers</button></form>`;
   const res = result ? `<section class="block ${result.passed ? 'pass' : 'fail'}"><h2>${result.passed ? 'Passed.' : 'Not yet.'} ${result.score} of ${result.total}</h2><p>${result.passed ? 'Your links are unlocked.' : `You need ${result.total - 1} right. Read why below and try again.`}</p><ol class="answers">${result.results.map(r => `<li class="${r.right ? 'right' : 'wrong'}"><p>${escape(r.q)}</p><p class="meta">${r.ok ? 'Allowed' : 'Not allowed'}. ${escape(r.why)}</p></li>`).join('')}</ol>${result.passed ? `<a class="btn primary" href="${opts.base || ''}/hub/links">Go to your links</a>` : ''}</section>` : '';
   return page('Rules check', `${head('Rules check')}${res}
-<section class="block"><ol class="rules8">${R.map(([t, why], i) => `<li><span class="num">${i + 1}</span><div><h3>${escape(t)}</h3><p>${escape(why)}</p></div></li>`).join('')}</ol></section>
+<section class="block"><ol class="rules8">${postingRules.map(([t, why], i) => `<li><span class="num">${i + 1}</span><div><h3>${escape(t)}</h3><p>${escape(why)}</p></div></li>`).join('')}</ol></section>
 <section class="block"><h2>The full disclosure rules</h2><div class="prose">${markdown(disclosure.replace(/^# .*\n/, ''))}</div></section>
 <section class="block"><div class="bhead"><h2>Rules check</h2><span class="meta">${passed ? 'Passed ' + date(c.quiz_passed_at) : 'Nine of ' + quiz.length + ' to pass'}</span></div><p class="muted">Is each post allowed? ${passed ? 'You have passed. Take it again any time.' : 'Pass to unlock your links.'}</p>${form}</section>`, 'rules', nonce, opts);
 }
@@ -128,9 +130,9 @@ function hooks(list, nonce, opts) {
   const groups = [...new Set(list.map(h => h.section || 'Anyone'))];
   return page('Hooks', `${head('Content')}${groups.map(g => `<section class="block"><h2>${escape(g)}</h2><ol class="hooks">${list.filter(h => (h.section || 'Anyone') === g).map(h => `<li><span id="hook-${h.id}">${escape(h.title)}</span><button class="btn small" type="button" data-copy="hook-${h.id}">Copy</button><p class="status" role="status"></p></li>`).join('')}</ol></section>`).join('')}`, 'hooks', nonce, opts);
 }
-function offer(nonce, opts) {
   const agents = [['Prospector', 'Finds the leads.'], ['IG Setter', 'Books the calls.'], ['Content Engine', 'Writes the posts.'], ['Inbox Closer', 'Follows up.'], ['Social Media Manager', ''], ['Full-Stack Media', ''], ['Executive', ''], ['Mentor', ''], ['Sales Trainer', '']];
   const faq = [['Is the workshop free?', 'Yes. It is free and live on Zoom. People get the Zoom link and a reminder by email.'], ['What is a partner seat?', 'It is how people become AI Distribution partners and resell the products. The live workshop explains it in full.'], ['How much does it cost to become a partner?', 'Say the workshop covers it. Do not quote prices or figures in posts or replies.'], ['How much can I make?', 'Never answer with figures. Say the workshop explains how partners are paid, and nobody can promise results.'], ['Who is it for?', 'People curious about running a business with AI agents doing the legwork. Point them to the workshop to decide for themselves.']];
+function offer(nonce, opts) {
   return page('Know the offer', `${head('Content')}
 <section class="block"><h2>AI Distribution in one line</h2><p class="big">Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.</p></section>
 <section class="block"><h2>The model</h2><ol class="model"><li><b>Find.</b><p>The AI agents find leads, make content and book calls.</p></li><li><b>Close.</b><p>The partner talks to the business and makes the sale.</p></li><li><b>Deliver.</b><p>The team installs, onboards, trains and supports every customer.</p></li></ol><p class="muted">The workshop also covers how partners are paid on the software sale and on the payment processing and financing each business uses.</p></section>
@@ -150,4 +152,4 @@ ${hero}
 <section class="block"><div class="bhead"><h2>Milestones</h2><span class="meta">${ms.filter(x => x.done).length} of ${ms.length}, all time</span></div><ol class="milestones">${ms.map(x => `<li class="${x.done ? 'done' : x === nextMs ? 'next' : ''}"><span class="tickbox${x.done ? ' on' : ''}" aria-hidden="true"></span><span>${escape(x.label)}</span>${x === nextMs ? `<span class="meta">${x.target - x.have} to go</span>` : ''}</li>`).join('')}</ol></section>
 ${performance('By platform', 'platforms', data.platforms, data, (opts.base || '') + '/hub/results').replace('class="card"', 'class="block"')}${activity(data, (opts.base || '') + '/hub/results').replace('class="card"', 'class="block"')}`, 'results', nonce, opts);
 }
-module.exports = { taskCard, start, rules, links, reviewPage, drop, hooks, offer, dashboard, payouts, earningsCard };
+module.exports = { steps, postingRules, agents, faq, earnedSeries, payoutWhy, taskCard, start, rules, links, reviewPage, drop, hooks, offer, dashboard, payouts, earningsCard };

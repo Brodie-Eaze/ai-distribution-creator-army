@@ -476,7 +476,7 @@ async function heuristicFor(db, s, views, proofUrl) {
   const now = await counted(db, s.id), multiple = jumpMultiple(await settings(db));
   if (views < now) return 'view_drop';
   if (multiple && now > 0 && views > now * multiple) return 'view_jump';
-  if (proofUrl && await first(db, 'SELECT 1 FROM content_view_snapshots WHERE proof_url=$1 LIMIT 1', [proofUrl])) return 'proof_reused';
+  if (proofUrl && proofUrl !== s.url && await first(db, 'SELECT 1 FROM content_view_snapshots WHERE proof_url=$1 LIMIT 1', [proofUrl])) return 'proof_reused';
   return null;
 }
 async function flagIn(db, id, cause, note) {
@@ -484,13 +484,14 @@ async function flagIn(db, id, cause, note) {
 }
 // Checks a creator view update can be taken. The upload route runs it before a screenshot is written to disk.
 async function reportable(db, creatorId, id) {
-  const s = await first(db, 'SELECT id,status,submitted_at,tracking_window_days FROM content_submissions WHERE id=$1 AND creator_id=$2', [id, creatorId]);
+  const s = await first(db, 'SELECT id,url,status,submitted_at,tracking_window_days FROM content_submissions WHERE id=$1 AND creator_id=$2', [id, creatorId]);
   if (!s) fail(404);
   const manual = await first(db, "SELECT enabled FROM connectors WHERE id='manual'");
   if (!manual?.enabled) fail(409, 'View updates are switched off right now.');
   if (await first(db, "SELECT 1 FROM content_view_snapshots WHERE submission_id=$1 AND status='pending' AND source_kind='creator'", [id])) fail(409, 'A view update for this post is already waiting for review.');
   if (s.status === 'rejected') fail(409, 'This post cannot take view updates.');
   if (Date.now() > +new Date(s.submitted_at) + s.tracking_window_days * DAY) fail(409, 'The tracking window for this post has closed.');
+  return s;
 }
 // Creator: report the current count with a screenshot (an https link or an uploaded image).
 async function reportViews(pool, creator, id, b, upload = null) {
@@ -619,12 +620,12 @@ async function postAction(pool, id, action, b = {}) {
 
 // Reads.
 const LINE_STATE = (e, sub, now = Date.now()) => e.status === 'pending' ? (+new Date(e.ts) + HOLD <= now && !sub.flagged_at && sub.status === 'approved' ? 'available' : 'pending') : e.status;
-async function creatorPosts(db, creatorId, campaignId = null) {
+async function creatorPosts(db, creatorId, campaignId = null, ids = null) {
   return rows(db, `SELECT s.id,s.campaign_id,s.platform,s.url,s.status,s.reason_code,s.reason,s.submitted_at,s.flagged_at,s.tracking_window_days,k.title,
     (${COUNTED.replace('$1', 's.id')}) AS views,
     (SELECT COALESCE(sum(amount-reversed_amount),0)::bigint FROM content_earnings e WHERE e.submission_id=s.id AND e.status<>'clawback_owed') AS earned,
     (SELECT min(e.ts) FROM content_earnings e WHERE e.submission_id=s.id AND e.status='pending') AS first_pending
-    FROM content_submissions s JOIN content_campaigns k ON k.id=s.campaign_id WHERE s.creator_id=$1 AND ($2::bigint IS NULL OR s.campaign_id=$2) ORDER BY s.submitted_at DESC,s.id DESC LIMIT 500`, [creatorId, campaignId]);
+    FROM content_submissions s JOIN content_campaigns k ON k.id=s.campaign_id WHERE s.creator_id=$1 AND ($2::bigint IS NULL OR s.campaign_id=$2) AND ($3::bigint[] IS NULL OR s.id=ANY($3)) ORDER BY s.submitted_at DESC,s.id DESC LIMIT 500`, [creatorId, campaignId, ids]);
 }
 // One post with its snapshot series and ledger lines. creatorId scopes it for creators; null is the owner.
 async function postDetail(store, id, creatorId = null) {

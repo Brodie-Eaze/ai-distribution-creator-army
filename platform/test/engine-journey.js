@@ -1,0 +1,223 @@
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID,generateKeyPairSync,sign } = require('node:crypto');
+const { sections } = require('../backend/lib/engine-views');
+const cv = require('../backend/lib/custom-values');
+
+module.exports = async function engineJourney(t, { server,pool,request,base,cookies,adminCookie,adminCsrf,adminPost,env,registrant,logs }) {
+  const owner = { Cookie:adminCookie };
+  const row = async (sql,args) => (await pool.query(sql,args)).rows[0];
+  const expect = async (res,status,where) => {
+    const text = await res.text();
+    assert.equal(res.status,status,where+' '+text.replace(/<[^>]*>/g,' ').slice(-500)+' '+logs.at(-1));
+    return text;
+  };
+  const page = async p => expect(await request('/admin/'+p,undefined,owner),200,p);
+  const post = async (p,b) => {
+    const res = await adminPost('/admin/'+p,b);
+    await expect(res,303,p);
+    return res.headers.get('location');
+  };
+  const sample = await row(`SELECT s.creator_id,s.id post,s.campaign_id campaign FROM content_submissions s JOIN creators c ON c.id=s.creator_id WHERE c.status='active' ORDER BY s.id LIMIT 1`);
+  const {creator:c,data,dashboard} = await server.system.store.reissue(sample.creator_id);
+  const creatorCookie = cookies(await request('/me/'+dashboard));
+  await t.test('engine console pages require owner authentication and CSRF',async () => {
+    for (const key of Object.keys(sections)) {
+      assert.equal((await request('/admin/'+key)).status,302,key);
+      assert.equal((await request('/admin/'+key+'/save',{},owner)).status,403,key);
+      assert.match(await page(key),new RegExp(sections[key]));
+    }
+    assert.equal((await request('/hub/workshops')).status,302);
+  });
+  await t.test('owner edits a shared value, template, workshop and sees attributed registration',async () => {
+    await post('workshops/type',{name:'Engine series',slug:'engine-series'});
+    const type = await row("SELECT id FROM workshop_types WHERE slug='engine-series'");
+    const session = {title:'Engine session',workshop_type_id:type.id,date:'2030-03-12',time:'11:30',timezone:'Australia/Brisbane',zoom_kind:'meeting'};
+    await post('workshops/session',session);
+    const w = await row("SELECT id FROM workshops WHERE title='Engine session'");
+    await post('workshops/'+w.id+'/save',{...session,time:'15:45'});
+    assert.match(await page('workshops?session='+w.id),/Registrants and attendance/);
+    assert.match(await page('workshops'),/Connect Zoom/);
+    await post('custom-values/field',{name:'Preferred city',model:'registration',data_type:'TEXT',query_key:'city',capture:'on'});
+    await post('custom-values/save',{name:'Engine city',value:'Brisbane'});
+    await post('link-templates/save',{name:'City workshop',slug:'city-workshop',workshop_type_id:type.id,destination:'url',destination_url:'https://example.test/register',params:JSON.stringify([{key:'city',value:'{{custom_values.engine_city}}'}])});
+    const journey = () => request('/w/city-workshop/'+c.code);
+    assert.equal(new URL((await journey()).headers.get('location')).searchParams.get('city'),'Brisbane');
+    const value = await row('SELECT id,'+cv.REV+" FROM custom_values WHERE key='engine_city'");
+    await post('custom-values/save',{...value,name:'Engine city',value:'Sydney'});
+    const click = await journey();
+    assert.equal(new URL(click.headers.get('location')).searchParams.get('city'),'Sydney');
+    await expect(await request('/api/register',{...registrant,email:'engine-reg@example.test',creator_code:c.code},{Cookie:cookies(click),'x-real-ip':'192.0.2.191'}),200,'registration');
+    const reg = await row('SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY id DESC',[server.system.privacy.email('engine-reg@example.test')]);
+    assert.equal((await cv.fields.read(pool,server.system.privacy,'registration',reg.id)).preferred_city,'Sydney');
+    assert.match(await page('attribution?email=engine-reg%40example.test'),/First attribution/);
+    assert.match(await page('custom-values?preview='+value.id),/Deletion preview/);
+    const template = await row('SELECT id,'+cv.REV+" FROM link_templates WHERE slug='city-workshop'");
+    await post('link-templates/'+template.id+'/reassign',{...template,workshop_type_id:type.id,session_id:w.id});
+    assert.match(await page('link-templates?override='+template.id+'&creator_id='+c.id),/Save partner fields/);
+    await post('link-templates/'+template.id+'/override',{creator_id:c.id,params:JSON.stringify([{key:'when',value:'{{custom_values.next_session_time}}'}])});
+    assert.match(new URL((await journey()).headers.get('location')).searchParams.get('when'),/15:45|3:45/);
+    assert.match(await page('link-templates?preview='+template.id),/Removal preview/);
+    await post('workshops/'+w.id+'/cancel',{confirm:'on'});
+  });
+  await t.test('owner publishes block and uploaded pages, changes workflow status, creates integration and credits sale',async () => {
+    const id = p => new URL(p,base).searchParams.get('id');
+    const f = id(await post('funnels/create',{name:'Engine landing',slug:'engine-landing'}));
+    await post('funnels/'+f+'/step',{kind:'page',slug:'start'});
+    const variant = await row('SELECT v.id FROM funnel_variants v JOIN funnel_steps s ON s.id=v.step_id WHERE s.funnel_id=$1',[f]);
+    await post('funnels/'+f+'/content',{variant:variant.id,content:JSON.stringify({seo:{title:'A live funnel'},blocks:[{id:'f',type:'form',button_label:'Register',success:'next_step',show_sessions:false}]})});
+    await post('funnels/'+f+'/publish',{});
+    assert.match(await expect(await request('/f/engine-landing'),200,'public funnel'),/A live funnel/);
+    assert.match(await page('funnels?id='+f),/Split results/);
+    await post('html-pages/limits',{pages_html_max_bytes:'100000'});
+    const h = id(await post('html-pages/create',{name:'Engine HTML',slug:'engine-html'}));
+    await post('html-pages/'+h+'/settings',{form_mode:'off'});
+    const v = await row('SELECT id FROM funnel_variants WHERE step_id=$1',[h]);
+    const form = new FormData();
+    form.set('csrf',adminCsrf); form.set('variant_id',v.id); form.set('file',new Blob(['<!doctype html><html><head><style>h1{color:black}</style></head><body><h1>{{custom_values.engine_city}}</h1></body></html>'],{type:'text/html'}),'page.html');
+    await expect(await fetch(base+'/admin/html-pages/'+h+'/file',{method:'POST',body:form,headers:owner,redirect:'manual'}),303,'HTML upload');
+    const version = await row('SELECT html_version_id FROM funnel_variants WHERE id=$1',[v.id]);
+    await post('html-pages/'+h+'/publish',{variant:v.id,version:version.html_version_id});
+    const landing = await request('/p/engine-html');
+    const nonce = /script-src 'nonce-([^']+)'/.exec(landing.headers.get('content-security-policy'))[1];
+    const html = await expect(landing,200,'public HTML');
+    assert.ok(html.includes('<style nonce="'+nonce+'">') && html.includes('<script nonce="'+nonce+'">'));
+    assert.match(html,/<h1>Sydney<\/h1>/);
+    await post('html-pages/'+h+'/variant',{name:'Alternate'});
+    assert.match(await page('html-pages?id='+h),/Alternate/);
+    await post('html-pages/'+h+'/pause',{variant:v.id});
+    assert.equal((await request('/p/engine-html')).status,404);
+    const w = id(await post('workflows/create',{name:'Engine notification'}));
+    await post('workflows/'+w+'/append',{trigger:'creator_approved',step_type:'notify_creator',topic:'welcome',reenter:'no'});
+    await post('workflows/'+w+'/publish',{confirm:'on'});
+    await require('../backend/lib/platform').events.emit(pool,{type:'creator.approved',dedupeKey:'engine-workflow-test',creatorId:c.id});
+    const worker = require('../backend/lib/workflows');
+    while ((await worker.pass(server.system)).enrolled?.events === worker.ENROL_BATCH) {}
+    const run = await row('SELECT id FROM workflow_runs WHERE workflow_id=$1 AND creator_id=$2',[w,c.id]);
+    assert.ok(run);
+    assert.match(await page('workflows?id='+w+'&run='+run.id),/Execution log/);
+    assert.ok(await row("SELECT id FROM mobile_notifications WHERE creator_id=$1 AND key='welcome'",[c.id]));
+    await post('workflows/'+w+'/pause',{});
+    await post('connectors/integrations/app',{name:'Engine partner'});
+    assert.match(await page('connectors/integrations'),/Engine partner/);
+    const app = await row("SELECT id FROM partner_apps WHERE name='Engine partner'");
+    const keyPage = await expect(await adminPost('/admin/connectors/integrations/'+app.id+'/key',{scope:'creators:read'}),200,'issue partner key');
+    const partner = {Authorization:'Bearer '+keyPage.match(/cak_partner_[\w-]{43}/)[0]};
+    const partnerCreators = async () => JSON.parse(await expect(await request('/api/v1/creators',undefined,partner),200,'approved creators'));
+    assert.deepEqual(await partnerCreators(),[]);
+    await expect(await request('/api/v1/creators/link-requests',{code:c.code},partner),202,'partner access request');
+    const hubCookie = {Cookie:creatorCookie}, csrf = (await (await request('/hub/workshops',undefined,hubCookie)).text()).match(/name="csrf" value="([^"]+)"/)[1];
+    await expect(await request('/hub/apps/'+app.id+'/approve',{csrf},hubCookie),303,'creator approval');
+    assert.equal((await partnerCreators())[0].code,c.code);
+    await expect(await request('/hub/apps/'+app.id+'/revoke',{csrf},hubCookie),303,'creator revocation');
+    assert.deepEqual(await partnerCreators(),[]);
+    await post('unattributed/record',{sold_on:'2026-01-03',gross_cents:'10000',fee_cents:'300',note:'Engine transfer'});
+    const sale = await row("SELECT id FROM payments WHERE manual ORDER BY id DESC LIMIT 1");
+    assert.match(await page('unattributed'),/Engine transfer/);
+    await post('unattributed/'+sale.id+'/credit',{creator_id:c.id,touched_on:'2026-01-03',reason:'Verified transfer'});
+    assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1',[sale.id])).amount),485);
+  });
+  await t.test('real mobile sign-in, scoped reads, idempotency, and creator-visible financial privacy',async t => {
+    let mail;
+    const receiver = http.createServer(async (req,res) => {
+      const chunks = []; for await (const chunk of req) chunks.push(chunk);
+      mail = JSON.parse(Buffer.concat(chunks)); res.end();
+    });
+    await new Promise(resolve => receiver.listen(0,'127.0.0.1',resolve));
+    env.MOBILE_AUTH_EMAIL_HOOK = 'http://127.0.0.1:'+receiver.address().port;
+    t.after(async () => { delete env.MOBILE_AUTH_EMAIL_HOOK; await new Promise(resolve => receiver.close(resolve)); });
+    const api = (p,b,headers) => request('/api/m/v1'+p,b,{'x-real-ip':'192.0.2.193',...headers});
+    await expect(await api('/me'),401,'private mobile route');
+    assert.deepEqual(Object.keys(JSON.parse(await expect(await api('/auth/agreement'),200,'public agreement'))),['text_markdown']);
+    const {publicKey,privateKey} = generateKeyPairSync('rsa',{modulusLength:2048});
+    const jwk = {...publicKey.export({format:'jwk'}),kid:'test-signing-key'};
+    const realFetch = global.fetch;
+    t.mock.method(global,'fetch',(url,...args) => ['https://appleid.apple.com/auth/keys','https://www.googleapis.com/oauth2/v3/certs'].includes(String(url)) ? Promise.resolve(Response.json({keys:[jwk]})) : realFetch(url,...args));
+    env.APPLE_CLIENT_ID = env.GOOGLE_CLIENT_ID = 'test-client';
+    t.after(() => { delete env.APPLE_CLIENT_ID; delete env.GOOGLE_CLIENT_ID; });
+    const encoded = v => Buffer.from(JSON.stringify(v)).toString('base64url');
+    for (const [provider,field,issuer] of [['apple','identity_token','https://appleid.apple.com'],['google','id_token','https://accounts.google.com']]) {
+      const claims = {iss:issuer,aud:'test-client',exp:Date.now()/1000+300,sub:'test-user',email:data.email,email_verified:true,hd:'example.test'};
+      const signIn = async changes => {
+        const raw = encoded({kid:jwk.kid,alg:'RS256'})+'.'+encoded({...claims,...changes});
+        return api('/auth/'+provider,{[field]:raw+'.'+sign('RSA-SHA256',Buffer.from(raw),privateKey).toString('base64url')},{'x-real-ip':'192.0.2.'+(provider==='apple' ? '171' : '172')});
+      };
+      assert.equal(JSON.parse(await expect(await signIn({}),200,provider)).creator.id,c.id);
+      assert.equal(JSON.parse(await expect(await signIn({email:undefined}),200,'returning subject')).creator.id,c.id);
+      await expect(await signIn({aud:'another-client'}),400,'wrong audience');
+      await expect(await signIn({exp:0}),400,'expired identity');
+      assert.equal(JSON.parse(await expect(await signIn({sub:'unknown',email:'nobody@example.test'}),404,'unmatched identity')).error.code,'not_a_creator');
+    }
+    const anon = await expect(await api('/auth/magic-link',{email:'nobody@invalid.test'}),202,'unknown email');
+    assert.equal(await expect(await api('/auth/magic-link',{email:data.email}),202,'known email'),anon);
+    assert.ok(mail?.link);
+    const cred = {token:new URL(mail.link).searchParams.get('t')};
+    const login = JSON.parse(await expect(await api('/auth/exchange',cred),200,'exchange'));
+    assert.match(login.session_token,/^[\w-]{43}$/);
+    await expect(await api('/auth/exchange',cred),400,'single use');
+    const headers = {Authorization:'Bearer '+login.session_token};
+    await expect(await api('/me',undefined,{...headers,Origin:'https://other.test'}),403,'origin');
+    const { QUIZ } = require('../backend/lib/hub');
+    await expect(await api('/onboarding/rules',{answers:Object.fromEntries(QUIZ.map((q,i) => ['q'+i,q[1] ? 'yes' : 'no']))},headers),200,'rules');
+    const payout = await row("INSERT INTO payout_requests(creator_id,amount_cents,status,paid_at,reference,paid_by) VALUES($1,485,'paid',now(),'WIRE','owner') RETURNING id",[c.id]);
+    const idem = {...headers,'Idempotency-Key':randomUUID()};
+    const submission = {url:'https://www.instagram.com/p/wiring/',platform:'instagram',disclosure:'on'};
+    const review = JSON.parse(await expect(await api('/review-posts',submission,idem),201,'review'));
+    assert.equal(JSON.parse(await expect(await api('/review-posts',submission,idem),201,'replayed review')).id,review.id);
+    const dynamic = {'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id,'/posts/review/{id}':review.id};
+    const doc = fs.readFileSync(path.join(__dirname,'../../mobile/API.md'),'utf8');
+    const privateMoney = /%|\b(?:percent(?:age)?|gross|net of|fees?|rates?|net|commission rate|rate of commission)\b/i;
+    for (const match of doc.matchAll(/^### GET ([^\s?]+)/gm)) {
+      const p = match[1].replace('{id}',dynamic[match[1]]);
+      const body = await expect(await api(p,undefined,headers),200,p);
+      assert.doesNotMatch(body,privateMoney,p);
+      assert.doesNotMatch(body,/"(?:gross(?:_cents)?|net(?:_cents)?|fee(?:_pending|_cents)?|(?:commission_)?rate_bp|commission_percentage)"\s*:/i,p);
+      if (p === '/me') assert.equal(JSON.parse(body).id,c.id);
+      if (p === '/home') assert.equal(JSON.parse(body).earnings.available.currency,'aud');
+      if (p === '/links') assert.ok(JSON.parse(body).main.url.endsWith(c.code));
+      if (p === '/notifications') assert.ok(JSON.parse(body).items.some(n => n.key === 'new_device'));
+    }
+    for (const p of ['','/workshops','/settings','/rules','/links','/results','/review','/payouts','/leaderboard','/training','/content','/drop','/hooks','/offer','/campaigns','/accounts','/campaign-posts','/search.json','/campaigns/'+sample.campaign,'/campaign-posts/'+sample.post]) {
+      const res = await request('/hub'+p,undefined,{Cookie:creatorCookie});
+      const html = await expect(res,200,'/hub'+p);
+      if (!p) {
+        const hero = html.match(/<div class="hero-icons" aria-hidden="true">([\s\S]*?)<\/div>/);
+        assert.equal((hero?.[1].match(/<span>/g) || []).length,5);
+      }
+      const visible = html.replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<[^>]*>/g,' ');
+      const labels = [...html.matchAll(/(?:aria-label|alt|title|placeholder|data-tip)="([^"]*)"/gi)].map(m=>m[1]);
+      assert.doesNotMatch([visible,...labels].join(' '),privateMoney,'/hub'+p);
+    }
+    const link = JSON.parse(await expect(await api('/links',{label:'Mobile campaign',source:'instagram'},headers),201,'create link'));
+    assert.equal(JSON.parse(await expect(await api('/links/'+link.id+'/archive',{},headers),200,'archive link')).id,link.id);
+    await expect(await api('/links/'+link.id+'/restore',{},headers),200,'restore link');
+    const other = await row('SELECT id FROM payout_requests WHERE creator_id<>$1 LIMIT 1',[c.id]);
+    await expect(await api('/payouts/'+other.id,undefined,headers),404,'payout isolation');
+    const page1 = JSON.parse(await expect(await api('/posts?limit=1',undefined,headers),200,'first posts page'));
+    assert.ok(page1.next_cursor);
+    const page2 = JSON.parse(await expect(await api('/posts?limit=1&cursor='+page1.next_cursor,undefined,headers),200,'next posts page'));
+    assert.notDeepEqual(page1.items,page2.items);
+    await expect(await api('/notifications/read',{all:true},headers),200,'read inbox');
+    await expect(await api('/auth/step-up',{purpose:'payout_details'},headers),202,'step up');
+    const changed = await fetch(base+'/api/m/v1/payout-details',{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({step_up_code:mail.code,other:'Test transfer'})});
+    await expect(changed,200,'change payout details');
+    const key = {...headers,'Idempotency-Key':randomUUID()};
+    const payoutRequest = await expect(await api('/payouts/request',{},key),201,'request payout');
+    assert.equal(await expect(await api('/payouts/request',{},key),201,'retry payout').then(JSON.parse).then(v=>v.id),JSON.parse(payoutRequest).id);
+    await expect(await api('/auth/sign-out',{},headers),204,'sign out');
+    await expect(await api('/me',undefined,headers),401,'revoked');
+    await expect(await api('/auth/magic-link',{email:data.email}),202,'sign back in');
+    const login2 = JSON.parse(await expect(await api('/auth/exchange',{email:data.email,code:mail.code}),200,'exchange email code'));
+    const session2 = {Authorization:'Bearer '+login2.session_token,'Idempotency-Key':randomUUID()};
+    await expect(await api('/auth/step-up',{purpose:'delete_account'},session2),202,'confirm deletion');
+    await expect(await api('/account/delete',{confirm:'DELETE',step_up_code:mail.code},session2),409,'open payout protects deletion');
+    await pool.query("UPDATE payout_requests SET status='cancelled' WHERE id=$1",[JSON.parse(payoutRequest).id]);
+    await expect(await api('/auth/step-up',{purpose:'delete_account'},session2),202,'new deletion code');
+    await expect(await api('/account/delete',{confirm:'DELETE',step_up_code:mail.code},session2),202,'queue account deletion');
+    await expect(await api('/me',undefined,session2),401,'deleted account session');
+    assert.ok(await row('SELECT 1 FROM deletion_requests WHERE creator_id=$1',[c.id]));
+    assert.match(await page('creators'),/Account deletion requests/);
+  });
+};

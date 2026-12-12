@@ -247,7 +247,7 @@ async function settingsOf(db) {
 // Public page. Returns { status: 404 } or { status: 200, html, cookieId, setCookie, variantId }. The caller sets ca_cid
 // (90 days) when setCookie is true, and sends the /f CSP plus Cache-Control: no-store. record:false for HEAD.
 // extra: { sessions, nextWorkshop, join, formError } from packet 1 and the join cookie.
-async function page(system, { slug: fSlug, step: sSlug, cookies = {}, record = true, now = new Date(), extra = {} }) {
+async function page(system, { slug: fSlug, step: sSlug, cookies = {}, record = true, now = new Date(), extra = {}, url, referrer, ip, ua }) {
   const db = system.pool;
   if (!SLUG.test(fSlug || '') || (sSlug != null && !SLUG.test(sSlug))) return { status: 404 };
   const funnel = await first(db, "SELECT * FROM funnels WHERE slug=$1 AND status='published'", [fSlug]);
@@ -260,8 +260,11 @@ async function page(system, { slug: fSlug, step: sSlug, cookies = {}, record = t
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
   const creator = setCookie ? null : await visitorCreator(db, system.privacy, cookies, now);
-  if (record) await db.query('INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,link_id,ts) VALUES($1,$2,$3,$4,$5,$6,$7)',
-    [funnel.id, step.id, variant.id, cookieId, creator?.id || null, creator?.linkId || null, now]);
+  if (record) await transaction(db,async t => {
+    const view = await first(t,'INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,link_id,ts) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+      [funnel.id,step.id,variant.id,cookieId,creator?.id || null,creator?.linkId || null,now]);
+    if (url) await require('./tracking').record(t,system,{kind:'funnel',cookieId,creatorId:creator?.id,funnelViewId:view.id,mediumId:variant.id,url,referrer,ip,ua,at:now});
+  });
   const html = blocks.render(content, ctxFor(funnel, step, steps, variant.id, { ...extra, creatorName: creator?.name || null, settings: await settingsOf(db) }));
   return { status: 200, html, cookieId, setCookie, variantId: Number(variant.id) };
 }

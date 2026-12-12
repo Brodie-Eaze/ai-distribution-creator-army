@@ -532,7 +532,8 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.equal(body.to, 'wf-creator@example.test'); assert.equal(m.marketing, false);
     assert.equal(body.body, `Your link http://localhost/c/${creator.code} and the hub http://localhost/hub. Commission $123.45.`);
     const detail = (await wf.runDetail(system, r.id)).log.map(l => l.detail);
-    assert.ok(detail.includes('in app skipped, email, sms skipped, no template'));
+    assert.ok(detail.includes('in app, email, sms skipped, no template'));
+    assert.equal((await row('SELECT key FROM mobile_notifications WHERE creator_id=$1 AND source=$2',[creator.id,`wf:${r.id}:n:in_app`])).key,'sale');
     assert.ok(await row("SELECT 1 AS x FROM messages WHERE audience='owner' AND idempotency_key=$1", [`wf:${r.id}:o`]));
     // a registration with no creator: notify_creator skips
     const wid2 = await live(def('registered', [step('n', 'notify_creator', { topic: 'registration', channels: ['in_app'] })]));

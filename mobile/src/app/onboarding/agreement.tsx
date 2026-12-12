@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
@@ -13,7 +13,7 @@ const LABELS: Record<string, string> = {
   disclosure: 'I have read the disclosure rules',
   post_voice: 'I will post in my own voice',
   post_disclosure: 'My #ad label is easy to see',
-  first_post: 'I will send each post for review once it is live',
+  first_post: 'I have checked that my link works',
 };
 
 export default function AgreementScreen() {
@@ -21,11 +21,9 @@ export default function AgreementScreen() {
   const toast = useToast();
   const a = useApi<Agreement>('/onboarding/agreement');
   const act = useAction();
-  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const [edits, setTicks] = useState<Record<string, boolean>>({});
   const d = a.data;
-  useEffect(() => {
-    if (d) setTicks(d.checklist);
-  }, [d]);
+  const ticks={...d?.checklist,...edits};
   const all = !!d && Object.keys(d.checklist).every((k) => ticks[k]);
 
   const accept = async () => {

@@ -6,18 +6,14 @@ export const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-A
 
 /** "Pending until 23 Dec 2026" -> "Ready on 23 Dec". "Available" -> "Ready now". */
 export const readyLine = (state: string) => {
+  if (/^paid/i.test(state)) return 'Paid';
+  if (/^payout requested/i.test(state)) return 'Payout requested';
   if (/^available/i.test(state)) return 'Ready now';
   const m = state.match(/until\s+(.+)$/i);
   return m ? `Ready on ${m[1].replace(/\s+\d{4}$/, '')}` : 'On the way';
 };
 
-export const bareLink = (url: string) => url.replace(/^https?:\/\//, '');
-
-/** "$2.00 per 1,000 views, up to $60.00 per post" -> ["$2.00", "per 1,000 views"]. */
-export function splitRate(line: string): [string, string] {
-  const m = line.match(/^(\S+)\s+(.+?)(?:,\s|$)/);
-  return m ? [m[1], m[2]] : [line, ''];
-}
+export const bareLink = (url: string) => url.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '');
 
 /** "12m", "2h", "2d" for the Inbox. */
 export function ago(iso: string, now = Date.now()) {

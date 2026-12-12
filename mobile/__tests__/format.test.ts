@@ -1,13 +1,13 @@
-import { ago, readyLine, splitRate } from '../src/lib/format';
+import { ago, readyLine, bareLink } from '../src/lib/format';
 
 test('readyLine', () => {
   expect(readyLine('Available')).toBe('Ready now');
   expect(readyLine('Pending until 26 Dec 2026')).toBe('Ready on 26 Dec');
   expect(readyLine('Pending')).toBe('On the way');
 });
-test('splitRate', () => {
-  expect(splitRate('$2.00 per 1,000 views, up to $60.00 per post')).toEqual(['$2.00', 'per 1,000 views']);
-  expect(splitRate('$25.00 per approved post')).toEqual(['$25.00', 'per approved post']);
+test('short link hides only the scheme and www, keeping the full tracking path', () => {
+  expect(bareLink('https://www.creators.example.com/c/sam?src=post')).toBe('creators.example.com/c/sam?src=post');
+  expect(bareLink('creator.example.com/c/sam')).toBe('creator.example.com/c/sam');
 });
 test('ago', () => {
   const now = Date.parse('2026-12-12T12:00:00Z');

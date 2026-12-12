@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '../lib/hooks';
-import { LoadError, Row, Screen, Segmented, Skeleton, T } from '../ui';
+import { LoadError, Row, Screen, Section, Segmented, Skeleton, T } from '../ui';
 
 type Board = { me: { rank: number | null; of: number | null }; items: { rank: number; name: string; me: boolean; partners: number; registrations: number; clicks: number }[] };
 
@@ -17,9 +17,9 @@ export default function Leaderboard() {
       ) : (
         <>
           {d.me.rank && <T v="h2">You are #{d.me.rank} of {d.me.of}.</T>}
-          {d.items.map((r) => (
-            <Row key={`${r.rank}-${r.name}`} dot={r.me} title={`#${r.rank} ${r.me ? `${r.name} (you)` : r.name}`} subtitle={`${r.partners} sales. ${r.registrations} sign-ups. ${r.clicks} clicks.`} />
-          ))}
+          <Section style={{marginTop:12}}>{d.items.map((r,i) => (
+            <Row first={!i} key={`${r.rank}-${r.name}`} dot={r.me} title={`#${r.rank} ${r.me ? `${r.name} (you)` : r.name}`} subtitle={`${r.partners} sales. ${r.registrations} sign-ups. ${r.clicks} clicks.`} />
+          ))}</Section>
         </>
       )}
     </Screen>

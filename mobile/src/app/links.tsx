@@ -1,3 +1,4 @@
+import { LinkRow } from '../components/link-row';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -5,12 +6,11 @@ import { PLATFORMS, platformLabel } from '../components/kit';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
-import { Button, Chips, EmptyState, Field, LoadError, Row, Screen, Section, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
+import { Button, Chips, EmptyState, Field, LoadError, Row, Screen, Section, Sheet, Skeleton, space, T, useToast } from '../ui';
 
 export default function LinksScreen() {
   const { api } = useSession();
   const toast = useToast();
-  const copy = useCopy();
   const links = useApi<Links>('/links?range=30');
   const act = useAction();
   const [open, setOpen] = useState(false);
@@ -50,9 +50,8 @@ export default function LinksScreen() {
 
   const linkRow = (l: Link) => (
     <Row key={l.id} title={l.label} subtitle={`${platformLabel(l.source)}. ${l.clicks} clicks, ${l.registrations} sign-ups in 30 days`}>
+      {!l.archived_at && <LinkRow url={l.url}/>}
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.xs }}>
-        {!l.archived_at && <Button small label="Share" onPress={() => shareText(l.url)} />}
-        {!l.archived_at && <Button small label="Copy" onPress={() => copy(l.url, 'Link copied')} />}
         <Button small variant="ghost" label={l.archived_at ? 'Restore' : 'Archive'} disabled={!!l.archived_at && atCap} onPress={() => toggle(l)} />
       </View>
     </Row>
@@ -65,13 +64,7 @@ export default function LinksScreen() {
         <Skeleton lines={6} />
       ) : (
         <>
-          <T v="label">{d.main.label}</T>
-          <T selectable style={{ marginTop: space.xs }}>{d.main.url}</T>
-          <T v="small" muted>{d.main.clicks} clicks, {d.main.registrations} sign-ups in 30 days</T>
-          <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md }}>
-            <Button variant="primary" small label="Share" onPress={() => shareText(d.main.url)} />
-            <Button small label="Copy" onPress={() => copy(d.main.url, 'Link copied')} />
-          </View>
+          <Section title={d.main.label} footer={d.main.clicks+' clicks, '+d.main.registrations+' sign-ups in 30 days'}><LinkRow url={d.main.url}/></Section>
 
           <Section title="Tracking links" action={<Button small variant="ghost" label="New link" disabled={atCap} onPress={() => setOpen(true)} />}>
             {atCap && <T v="small" muted>You can have {d.limit} active links. Archive a link before adding or restoring another.</T>}

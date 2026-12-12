@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#09090b",
+    "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.aidistribution.creators",
       "buildNumber": "1",
@@ -98,13 +98,14 @@
             ]
           }
         ]
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.aidistribution.creators",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#09090b"
+        "backgroundColor": "#000000"
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -127,7 +128,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#09090b"
+          "backgroundColor": "#000000"
         }
       ],
       [
@@ -147,7 +148,14 @@
       ],
       "expo-status-bar",
       "expo-sharing",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-apple-authentication",
+      [
+        "expo-dev-client",
+        {
+          "toolsButton": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

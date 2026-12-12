@@ -25,9 +25,8 @@ export default function Lesson() {
   };
 
   return (
-    <Screen edges={[]}>
+    <Screen title={l.title} onRefresh={lessons.refresh} refreshing={lessons.refreshing}>
       <T v="small" muted>{l.section}</T>
-      <T v="title" style={{ marginTop: space.xs }}>{l.title}</T>
       {l.video && (
         <View style={{ marginTop: space.lg, alignSelf: 'flex-start' }}>
           <Button label="Watch the video" onPress={() => WebBrowser.openBrowserAsync(l.video!.embed_url)} />

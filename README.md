@@ -1,4 +1,4 @@
-# AI Distribution Creator Hub
+# AI Distribution · Creator Army
 
 The AI Distribution creator army. Creators post in their own voice and send their audience through tracked links to free live Zoom workshops. When someone they referred becomes a partner, the creator earns commission on the cash collected. The system tracks every step and tells the owner what to pay. It never moves money itself.
 

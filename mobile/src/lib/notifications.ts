@@ -3,7 +3,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { Api } from './api';
 import { config } from './config';
 import { routeFromNotificationData } from './deeplinks';
@@ -57,6 +57,14 @@ export async function registerDevice(api: Api, ask: boolean): Promise<'registere
 
 /** Opens the right screen when a push is tapped, whether the app was cold, backgrounded or open. */
 export function useNotificationRouting(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = Notifications.addNotificationReceivedListener(notification => {
+      const route = routeFromNotificationData(notification.request.content.data);
+      if (route?.startsWith('/celebrate') && AppState.currentState === 'active' && !landing.active) router.navigate(route);
+    });
+    return () => sub.remove();
+  }, [enabled]);
   const response = Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
   useEffect(() => {

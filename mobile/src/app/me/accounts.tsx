@@ -3,7 +3,7 @@ import { PLATFORMS, platformLabel } from '../../components/kit';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
 import type { Account } from '../../lib/types';
-import { Badge, Button, Chips, EmptyState, Field, LoadError, Row, Screen, Section, Sheet, Skeleton, space, T, useToast } from '../../ui';
+import { Badge, Button, Chips, EmptyState, Field, LoadError, Row, Screen, Section, Sheet, Skeleton, space, useToast } from '../../ui';
 
 export default function Accounts() {
   const { api } = useSession();
@@ -40,12 +40,11 @@ export default function Accounts() {
       ) : (
         <>
           {d.items.length === 0 && <EmptyState title="No accounts yet." reason="Add the accounts you post from." />}
-          {d.items.map((a) => (
-            <Row key={a.id} title={`@${a.handle}`} subtitle={platformLabel(a.platform)} right={<Badge label={a.verified ? 'Verified' : 'Not verified'} tone={a.verified ? 'accent' : 'neutral'} />}>
+          {!!d.items.length && <Section footer="The team checks each handle before your first post is approved.">{d.items.map((a,i) => (
+            <Row key={a.id} first={!i} title={`@${a.handle}`} subtitle={platformLabel(a.platform)} right={<Badge label={a.verified ? 'Verified' : 'Not verified'} tone={a.verified ? 'accent' : 'neutral'} />}>
               {!a.used && <Button style={{ alignSelf: 'flex-start', marginTop: space.xs }} small variant="ghost" label="Remove" onPress={() => remove(a)} />}
             </Row>
-          ))}
-          <T v="small" muted style={{ marginTop: space.md }}>The team checks each handle before your first post is approved.</T>
+          ))}</Section>}
           <Section>
             <Button variant="primary" label="Add an account" onPress={() => setOpen(true)} />
           </Section>

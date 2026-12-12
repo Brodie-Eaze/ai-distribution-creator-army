@@ -1,24 +1,23 @@
-import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { requireOptionalNativeModule } from 'expo';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState, Linking, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ReminderProvider } from '../components/reminders';
+import { stackOptions } from '../ui/theme';
 import { config } from '../lib/config';
 import { registerDevice, setBadge, useNotificationRouting } from '../lib/notifications';
 import { SessionProvider, useSession } from '../lib/session';
 import { Button, colors, T, ToastProvider } from '../ui';
 
+// Expo's development client can retain a floating gear from a previous launch.
+if (__DEV__) requireOptionalNativeModule<{setToolsButtonVisible: (visible:boolean)=>void}>('ExpoDevMenu')?.setToolsButtonVisible(false);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Native large titles for list screens; they collapse into the bar on scroll.
-const large = {
-  headerLargeTitleEnabled: true,
-  headerLargeTitleStyle: { fontFamily: 'Inter_600SemiBold', color: colors.ink },
-  headerLargeTitleShadowVisible: false,
-} as const;
+const sheet = { headerShown: false, presentation: 'formSheet' as const, sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.bg } };
 
 function Gate() {
   const { signedIn, updateRequired, api } = useSession();
@@ -51,40 +50,35 @@ function Gate() {
     );
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.ink,
-        headerTitleStyle: { fontFamily: 'Inter_600SemiBold', fontSize: 16 },
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: colors.bg },
-      }}
-    >
+    <Stack screenOptions={stackOptions}>
+      <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ title: 'Inbox', ...large }} />
-        <Stack.Screen name="campaigns/[id]" options={{ title: '' }} />
-        <Stack.Screen name="kit/[id]" options={{ title: '' }} />
-        <Stack.Screen name="results" options={{ title: 'Results', ...large }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings', ...large }} />
-        <Stack.Screen name="training" options={{ title: 'Training', ...large }} />
-        <Stack.Screen name="celebrate" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
-        <Stack.Screen name="posts/[kind]/[id]" options={{ title: '' }} />
-        <Stack.Screen name="payouts/[id]" options={{ title: 'Payout', ...large }} />
-        <Stack.Screen name="submit" options={{ title: 'Send a post', presentation: 'modal' }} />
-        <Stack.Screen name="links" options={{ title: 'Links', ...large }} />
-        <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard', ...large }} />
-        <Stack.Screen name="offer" options={{ title: 'Know the offer', ...large }} />
+        <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
+        <Stack.Screen name="campaigns/[id]" options={{ title: 'Campaign' }} />
+        <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
+        <Stack.Screen name="results" options={{ title: 'Results' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="training" options={{ title: 'Training' }} />
+        <Stack.Screen name="celebrate" options={sheet} />
+        <Stack.Screen name="posts/[kind]/[id]" options={{ title: 'Post details' }} />
+        <Stack.Screen name="payouts/[id]" options={sheet} />
+        <Stack.Screen name="submit" options={sheet} />
+        <Stack.Screen name="campaign-rules" options={sheet} />
+        <Stack.Screen name="earnings-entry" options={sheet} />
+        <Stack.Screen name="payout-request" options={sheet} />
+        <Stack.Screen name="links" options={{ title: 'Links' }} />
+        <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
+        <Stack.Screen name="offer" options={{ title: 'Know the offer' }} />
         <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
-        <Stack.Screen name="lessons/[id]" options={{ title: '' }} />
-        <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement', ...large }} />
-        <Stack.Screen name="onboarding/rules" options={{ title: '' }} />
-        <Stack.Screen name="onboarding/notifications" options={{ title: '' }} />
-        <Stack.Screen name="me/accounts" options={{ title: 'Accounts', ...large }} />
-        <Stack.Screen name="me/payout" options={{ title: 'Payout details', ...large }} />
-        <Stack.Screen name="me/notifications" options={{ title: 'Notifications', ...large }} />
-        <Stack.Screen name="me/delete" options={{ title: 'Delete account', ...large }} />
+        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
+        <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement' }} />
+        <Stack.Screen name="onboarding/rules" options={{ title: 'Rules check' }} />
+        <Stack.Screen name="onboarding/notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="me/accounts" options={{ title: 'Accounts' }} />
+        <Stack.Screen name="me/payout" options={{ title: 'Payout details' }} />
+        <Stack.Screen name="me/notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="me/delete" options={{ title: 'Delete account' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
@@ -96,22 +90,16 @@ function Gate() {
 }
 
 export default function Root() {
-  const [fontsLoaded] = useFonts({
-    Inter_400Regular: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
-    Inter_500Medium: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
-    Inter_600SemiBold: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
-  });
-  if (!fontsLoaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <SafeAreaProvider>
+      <SafeAreaProvider><ThemeProvider value={DarkTheme}>
         <SessionProvider>
           <ToastProvider>
             <StatusBar style="light" />
-            <Gate />
+            <ReminderProvider><Gate /></ReminderProvider>
           </ToastProvider>
         </SessionProvider>
-      </SafeAreaProvider>
+      </ThemeProvider></SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

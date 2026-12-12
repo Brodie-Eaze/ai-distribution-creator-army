@@ -1,12 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { platformLabel } from '../../../components/kit';
 import { useAction, useApi } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
 import type { PostDetail, PostRow } from '../../../lib/types';
-import { Badge, Button, colors, Field, LoadError, Row, Screen, Section, Skeleton, space, T, toneFor, useToast } from '../../../ui';
+import { Badge, Button, ContentMenu, colors, Field, LoadError, Row, Screen, Section, Skeleton, space, T, toneFor, useToast } from '../../../ui';
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -24,11 +24,11 @@ function ReviewPost({ id }: { id: string }) {
           <View style={{ marginTop: space.md }}>
             <Badge label={d.status[0].toUpperCase() + d.status.slice(1)} tone={toneFor(d.status)} />
           </View>
-          <Row title="Platform" subtitle={platformLabel(d.platform)} />
+          <Section style={{marginTop:12}}><Row first title="Platform" subtitle={platformLabel(d.platform)} />
           <Row title="Submitted" subtitle={when(d.submitted_at)} />
           {!!d.reason && <Row title="Why" subtitle={d.reason} />}
-          {!!d.note && <Row title="Note from the team" subtitle={d.note} />}
-          <Button style={{ marginTop: space.lg }} label="Open the post" onPress={() => Linking.openURL(d.url)} />
+          {!!d.note && <Row title="Note from the team" subtitle={d.note} />}</Section>
+          <ContentMenu href={d.url} text={d.url} label="Open the post"><T color={colors.accent} style={{paddingVertical:12}}>Open the post</T></ContentMenu>
         </>
       )}
     </Screen>
@@ -78,7 +78,7 @@ function CampaignPost({ id }: { id: string }) {
           <T style={{ marginTop: space.lg }}>
             {d.views.toLocaleString()} counted views. Earned {d.earned.display}.
           </T>
-          <Button style={{ marginTop: space.md, alignSelf: 'flex-start' }} small label="Open the post" onPress={() => Linking.openURL(d.url)} />
+          <ContentMenu href={d.url} text={d.url} label="Open the post"><T color={colors.accent} style={{paddingVertical:12}}>Open the post</T></ContentMenu>
 
           <Section title="Timeline">
             {d.timeline.map((t, i) => (

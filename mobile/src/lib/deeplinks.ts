@@ -63,10 +63,14 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       if (seg[1] === 'payout') return '/me/payout';
       if (seg[1] === 'notifications') return '/me/notifications';
       return '/me';
+    case 'submit':
+      if (ID.test(params.kit ?? '')) return '/submit?kit=' + params.kit;
+      if (ID.test(params.campaign ?? '')) return '/submit?campaign=' + params.campaign;
+      return '/submit';
     case 'post':
       return '/post';
     case 'celebrate':
-      return '/celebrate';
+      return ID.test(params.sale ?? '') ? '/celebrate?sale=' + params.sale : '/celebrate';
     case 'notifications':
       return '/notifications';
     case 'auth':
@@ -81,5 +85,8 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
 export function routeFromNotificationData(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
+  if ([d.key, d.event, d.type].some(k => k === 'sale_made' || k === 'sale')) {
+    return typeof d.sale_id === 'string' && ID.test(d.sale_id) ? '/celebrate?sale=' + d.sale_id : '/celebrate';
+  }
   return routeFromUrl(d.deep_link ?? d.url);
 }

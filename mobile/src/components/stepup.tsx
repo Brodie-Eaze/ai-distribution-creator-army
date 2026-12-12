@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useAction } from '../lib/hooks';
 import { useSession } from '../lib/session';
@@ -30,14 +30,13 @@ export function StepUpSheet({
   const [sent, setSent] = useState<string | null>(null);
   const [code, setCode] = useState('');
 
-  useEffect(() => {
-    if (!visible) {
-      setSent(null);
-      setCode('');
-      send.setError(null);
-      go.setError(null);
-    }
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => {
+    setSent(null);
+    setCode('');
+    send.setError(null);
+    go.setError(null);
+    onClose();
+  };
 
   const request = async () => {
     const r = await send.run(() => api.post<{ message: string }>('/auth/step-up', { purpose }));
@@ -50,13 +49,12 @@ export function StepUpSheet({
       return true;
     });
     if (ok) {
-      setCode('');
-      onClose();
+      close();
     }
   };
 
   return (
-    <Sheet visible={visible} title={title} onClose={onClose}>
+    <Sheet visible={visible} title={title} onClose={close}>
       {children}
       {!sent ? (
         <>

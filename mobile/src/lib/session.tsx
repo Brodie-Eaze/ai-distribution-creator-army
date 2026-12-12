@@ -34,6 +34,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo(
     () =>
+      // The unauthorized callback reads the sign-out guard only after a request completes.
+      // eslint-disable-next-line react-hooks/refs
       createApi({
         baseUrl: config.apiBaseUrl,
         appVersion: config.appVersion,

@@ -85,8 +85,9 @@ const QUIZ = [
   ['You quote the seat price in a story.', 'no', 'Your link goes to a free workshop. No prices.'],
   ['You share your link in your bio with "Paid partnership" shown.', 'yes', 'Disclosed link in bio. Allowed.'],
 ];
+const WORKSHOP_IMAGE = 'data:image/png;base64,' + require('fs').readFileSync(require.resolve('./workshop.png')).toString('base64');
 const KIT = [
-  { id: '21', platform: 'instagram', type: 'caption', title: 'Why I went to the workshop', body: '#ad I sat in on a free live workshop about selling AI tools to local businesses. Plain talk, no fluff, and they answered every question I had. If you run a small business or want to help one, the next session is free to join.' },
+  { id: '21', platform: 'instagram', type: 'caption', title: 'Most people use AI like a search bar', body: '#ad Most people use AI like a search bar. One question, one answer, close the tab.\n\nThe people getting ahead use it like a team that never clocks off. It writes, it follows up, it books the calls.\n\nFree live workshop this week. Link below.' },
   { id: '22', platform: 'tiktok', type: 'script', title: 'Three things I learned', body: '#ad Three things I learned at a free AI workshop this week. One. Most local businesses still answer every lead by hand. Two. The tools are simpler than they look. Three. You do not need to be technical to explain them. Link in bio if you want the next free session.' },
   { id: '23', platform: 'linkedin', type: 'post', title: 'For business owners', body: 'Paid partnership. If you own a local business and keep hearing about AI but do not know where to start, there is a free live workshop that walks through it step by step. No sales pitch on the call. I found it useful.' },
   { id: '24', platform: 'any', type: 'story', title: 'Quick story frame', body: '#ad Free live workshop on AI for local businesses. Tap the link to save your seat.' },
@@ -95,11 +96,11 @@ const KIT = [
 const CHAR_LIMIT = { instagram: 2200, tiktok: 2200, linkedin: 3000, x: 280, youtube: 5000, facebook: 63206, any: 2200 };
 
 function newCreator(email, fresh) {
-  const code = fresh ? 'new-creator' : 'sam-k';
+  const code = fresh ? 'new-creator' : 'maya-6a9';
   const c = {
     id: id(),
     email,
-    display_name: fresh ? 'New creator' : 'Sam',
+    display_name: fresh ? 'New creator' : 'Maya Reid',
     code,
     status: 'active',
     leaderboard_visible: true,
@@ -107,6 +108,7 @@ function newCreator(email, fresh) {
     agreement_accepted_at: fresh ? null : iso(40 * D),
     quiz_passed_at: fresh ? null : iso(40 * D),
     device: null,
+    demoNotificationsSetUp: !fresh,
     sessions: new Set(),
     show_amounts: false,
     topics: Object.fromEntries(
@@ -127,30 +129,36 @@ function newCreator(email, fresh) {
     deleted: false,
   };
   if (!fresh) {
-    c.links.push(link(c, 'Instagram', 'instagram', 120, 9), link(c, 'TikTok', 'tiktok', 64, 4));
-    c.accounts.push({ id: id(), platform: 'tiktok', handle: 'samk.creates', verified: true, created_at: iso(30 * D) });
+    c.links.push(link(c, 'Instagram', 'instagram', 352, 34), link(c, 'TikTok', 'tiktok', 60, 4));
+    c.accounts.push({ id: id(), platform: 'tiktok', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
+    c.accounts.push({ id: id(), platform: 'instagram', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
     c.terms_version = 'f00d';
     c.memberships['3'] = 'joined';
     c.campaignPosts.push(
-      { id: id(), campaign_id: '3', account_id: c.accounts[0].id, platform: 'tiktok', url: 'https://www.tiktok.com/@samk.creates/video/7300000000000000001', submitted_at: iso(9 * D), status: 'approved', on_hold: false, views: 18400, earned: 3680, available_on: iso(-5 * D), timeline: [] },
-      { id: id(), campaign_id: '3', account_id: c.accounts[0].id, platform: 'tiktok', url: 'https://www.tiktok.com/@samk.creates/video/7300000000000000002', submitted_at: iso(2 * D), status: 'pending', on_hold: false, views: 2100, earned: 0, available_on: null, timeline: [] },
+      { id: id(), campaign_id: '3', account_id: c.accounts[1].id, platform: 'instagram', url: 'https://www.instagram.com/reel/MOCK1/', submitted_at: iso(D), status: 'approved', on_hold: false, views: 3140, earned: 628, available_on: iso(-13 * D), timeline: [] },
+      { id: id(), campaign_id: '3', account_id: c.accounts[0].id, platform: 'tiktok', url: 'https://www.tiktok.com/@maya.demo/video/7300000000000000002', submitted_at: iso(2 * H), status: 'pending', on_hold: false, views: 2100, earned: 0, available_on: null, timeline: [] },
     );
+    c.campaignPosts.push({ id: id(), campaign_id: '6', account_id: c.accounts[0].id, platform: 'tiktok', url: 'https://www.tiktok.com/@maya.demo/video/7300000000000000003', submitted_at: iso(18 * D), status: 'approved', on_hold: false, views: 12000, earned: 2400, available_on: iso(4 * D), timeline: [] });
     c.reviewPosts.push(
       { id: id(), platform: 'instagram', url: 'https://www.instagram.com/p/MOCK1/', status: 'approved', reason: null, note: null, submitted_at: iso(30 * D) },
       { id: id(), platform: 'instagram', url: 'https://www.instagram.com/p/MOCK2/', status: 'approved', reason: null, note: null, submitted_at: iso(28 * D) },
-      { id: id(), platform: 'tiktok', url: 'https://www.tiktok.com/@samk.creates/video/7299', status: 'approved', reason: null, note: 'Nice clear #ad.', submitted_at: iso(27 * D) },
+      { id: id(), platform: 'tiktok', url: 'https://www.tiktok.com/@maya.demo/video/7299', status: 'approved', reason: null, note: 'Nice clear #ad.', submitted_at: iso(27 * D) },
     );
-    c.seatSales.push({ date: iso(20 * D), cents: 4800, state: 'Available' }, { date: iso(3 * D), cents: 4800, state: `Pending until ${new Date(Date.now() - 3 * D + 14 * D).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` });
-    c.payouts.push({ id: id(), requested_at: iso(35 * D), cents: 2400, status: 'paid', reference: 'MOCK-0001' });
+    c.payouts.push({ id: id(), requested_at: iso(10 * D), cents: 1800, status: 'paid', reference: 'MOCK-0001' });
+    const soldAt = iso();
+    c.seatSales.push(
+      { id: id(), partner_ref: 'Partner #1042', date: iso(40 * D), available_on: iso(26 * D), cents: 1800, payout_id: c.payouts[0].id },
+      { id: id(), partner_ref: 'Partner #1086', date: soldAt, available_on: new Date(Date.parse(soldAt) + 14 * D).toISOString(), cents: 6480 },
+    );
     for (const p of c.campaignPosts) {
       p.timeline.push({ at: p.submitted_at, kind: 'submitted', text: 'Submitted' });
       p.timeline.push({ at: iso(1 * D), kind: 'snapshot', text: `${p.views.toLocaleString()} views reported`, source: 'You reported', status: 'pending' });
       if (p.status === 'approved') p.timeline.push({ at: iso(7 * D), kind: 'approved', text: 'Approved' }, { at: iso(7 * D), kind: 'earning', text: `Earned ${money(p.earned).display}` });
     }
-    note(c, 'sale', 'You made a sale', 'A partner seat sale was credited to your link. Open the app to see your commission.', 'creatorarmy://earnings', 3 * D);
-    note(c, 'post_approved', 'Post approved', 'Your TikTok post for Holiday push was approved.', `creatorarmy://posts/campaign/${c.campaignPosts[0].id}`, 7 * D, true);
-    note(c, 'registration', 'Someone signed up on your link', 'They registered for the live workshop through "Instagram".', 'creatorarmy://earnings/results?range=30', 2 * H);
-    note(c, 'drop', "This week's drop is ready", 'Three things I learned', 'creatorarmy://content/drop/12', 26 * H);
+    note(c, 'sale_made', 'You made a sale', 'Commission lands in 14 days.', 'creatorarmy://earnings', 12 * 60000, true).sale_id = c.seatSales[1].id;
+    note(c, 'registration', 'New sign-up', 'From Instagram', 'creatorarmy://earnings/results?range=30', 2 * H);
+    note(c, 'payout_sent', 'Payout sent', 'Your transfer was sent.', 'creatorarmy://earnings', 10 * D, true);
+    note(c, 'new_campaign', 'New paid campaign', 'Summer workshop clips', 'creatorarmy://campaigns/3', 12 * D, true);
   }
   return c;
 }
@@ -181,16 +189,17 @@ function note(c, key, title, body, deep_link, ago = 0, read = false) {
     fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: c.device.push_token, title, body, data: { deep_link }, badge: c.notifications.filter((x) => !x.read_at).length }),
+      body: JSON.stringify({ to: c.device.push_token, title, body, data: { deep_link: key === 'sale_made' || key === 'sale' ? 'creatorarmy://celebrate' : deep_link }, badge: c.notifications.filter((x) => !x.read_at).length }),
     }).catch((e) => console.log('push failed', e.message));
   }
   return n;
 }
 
 const CAMPAIGNS = [
-  { id: '3', title: 'Holiday push', payout_type: 'cpm', payout_label: 'Per 1,000 views', rate_cents: 200, rate_line: '$2.00 per 1,000 views, up to $60.00 per post', requirements: ['Say #ad in the first line', 'Show the workshop link in your bio', 'At least 20 seconds long', 'Use your own voice', 'No income claims'], platforms: ['tiktok', 'instagram'], created: 5, opens: null, closed: false, apply: false, terms: [['You earn', '$2.00 per 1,000 views'], ['Minimum and maximum per post', '$1.00 to $60.00'], ['Minimum views', '1,000'], ['Tracking window', '30 days after you submit'], ['Submit window', 'Until 31 Dec 2026'], ['Review time', 'Up to 3 business days'], ['Post limit', '5 posts'], ['Platforms', 'TikTok, Instagram'], ['Budget left', 'Some budget left']] },
+  { id: '3', title: 'Summer workshop clips', payout_type: 'cpm', payout_label: 'Per 1,000 views', rate_cents: 200, rate_line: '$2.00 per 1,000 views, up to $50.00 per post', requirements: ['Say #ad in the first line', 'Show the workshop link in your bio', 'At least 20 seconds long', 'Use your own voice', 'No income claims'], platforms: ['tiktok', 'instagram', 'youtube'], created: 0, opens: null, closed: false, apply: false, terms: [['You earn', '$2.00 per 1,000 views'], ['Minimum and maximum per post', '$1.00 to $50.00'], ['Minimum views', '1,000'], ['Tracking window', '30 days after you submit'], ['Submit window', 'Ends 11 Jan'], ['Review time', 'Up to 3 business days'], ['Post limit', '5 posts'], ['Platforms', 'TikTok, Instagram, YouTube'], ['Budget left', 'Some budget left']] },
   { id: '4', title: 'Founders story series', payout_type: 'flat', payout_label: 'Per post', rate_cents: 2500, rate_line: '$25.00 per approved post', requirements: ['Talk about why you joined', 'Say #ad in the first line', 'LinkedIn only'], platforms: ['linkedin'], created: 2, opens: null, closed: false, apply: true, terms: [['You earn', '$25.00 per approved post'], ['Post limit', '2 posts'], ['Platforms', 'LinkedIn'], ['Review time', 'Up to 5 business days']] },
   { id: '5', title: 'New year kickoff', payout_type: 'cpm', payout_label: 'Per 1,000 views', rate_cents: 150, rate_line: '$1.50 per 1,000 views, up to $40.00 per post', requirements: ['Say #ad in the first line', 'Mention the January workshop'], platforms: ['tiktok', 'instagram', 'youtube'], created: 1, opens: iso(-10 * D), closed: false, apply: false, terms: [['You earn', '$1.50 per 1,000 views'], ['Dates', 'Opens 1 Jan 2027']] },
+  { id: '6', title: 'Launch week clips', payout_type: 'cpm', payout_label: 'Per 1,000 views', rate_cents: 200, rate_line: '$2.00 per 1,000 views', requirements: [], platforms: ['tiktok'], created: 40, opens: null, closed: true, apply: false, terms: [['You earn', '$2.00 per 1,000 views']] },
 ];
 const TERMS_DOC = { version: 'f00d', markdown: '# Campaign terms\n\nThese terms cover every paid campaign.\n\n- You are paid only for posts the team approves.\n- Views are counted for the tracking window shown on each campaign.\n- Every post must carry clear disclosure.\n- The team can hold or reverse earnings for posts that break the rules.' };
 
@@ -228,7 +237,7 @@ function campaignDetail(c, k) {
     declined_reason: c.memberships[k.id] === 'declined' ? 'Your application was not approved this time.' : null,
     accounts: c.accounts.filter((a) => k.platforms.includes(a.platform)).map(({ id, platform, handle, verified }) => ({ id, platform, handle, verified })),
     terms_doc: TERMS_DOC,
-    posts: c.campaignPosts.filter((p) => p.campaign_id === k.id).map(postRowBrief),
+    posts: c.campaignPosts.filter((p) => p.campaign_id === k.id).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(postRowBrief),
   };
 }
 const postRowBrief = (p) => ({ id: p.id, platform: p.platform, submitted_at: p.submitted_at, status: p.status, on_hold: p.on_hold, views: p.views, earned: money(p.earned) });
@@ -247,15 +256,22 @@ function postDetail(p) {
   return { id: p.id, campaign: { id: k.id, title: k.title }, platform: p.platform, url: p.url, status: p.status, on_hold: p.on_hold, views: p.views, earned: money(p.earned), window_open: closes > new Date(), window_closes_at: closes.toISOString(), timeline: p.timeline, series: [{ views: p.views }] };
 }
 
+function commissionState(c, line) {
+  if (line.payout_id) return c.payouts.find(p => p.id === line.payout_id)?.status === 'paid' ? 'Paid' : 'Payout requested';
+  if (!line.available_on) return 'Pending';
+  const ready = new Date(line.available_on);
+  return ready <= new Date() ? 'Available' : 'Pending until ' + ready.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 function earnings(c) {
-  const availableSeat = c.seatSales.filter((s) => s.state === 'Available').reduce((a, s) => a + s.cents, 0);
+  const availableSeat = c.seatSales.filter((s) => new Date(s.available_on) <= new Date()).reduce((a, s) => a + s.cents, 0);
   const availableCampaign = c.campaignPosts.filter((p) => p.status === 'approved' && p.available_on && new Date(p.available_on) <= new Date()).reduce((a, p) => a + p.earned, 0);
   const open = c.payouts.find((p) => p.status === 'requested');
   const paid = c.payouts.filter((p) => p.status === 'paid').reduce((a, p) => a + p.cents, 0);
-  const pending = c.seatSales.filter((s) => s.state.startsWith('Pending')).reduce((a, s) => a + s.cents, 0) + c.campaignPosts.filter((p) => p.status === 'approved' && (!p.available_on || new Date(p.available_on) > new Date())).reduce((a, p) => a + p.earned, 0);
+  const pending = c.seatSales.filter((s) => new Date(s.available_on) > new Date()).reduce((a, s) => a + s.cents, 0) + c.campaignPosts.filter((p) => p.status === 'approved' && (!p.available_on || new Date(p.available_on) > new Date())).reduce((a, p) => a + p.earned, 0);
   const available = Math.max(0, availableSeat + availableCampaign - paid - (open ? open.cents : 0));
   let why = null;
-  if (!c.payout) why = 'Add your payout details in Settings to request a payout.';
+  if (!c.payout) why = 'Add your payout details in Me to request a payout.';
   else if (open) why = `You asked for ${money(open.cents).display} on ${new Date(open.requested_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}. It shows as paid here once the transfer is sent.`;
   else if (available <= 0) why = 'Nothing is available to pay out yet.';
   return { available: money(available), pending: money(pending), paid: money(paid), owed: money(0), can_request: !why, why_not: why, open, availableCents: available };
@@ -263,27 +279,25 @@ function earnings(c) {
 const payoutRow = (p) => ({ id: p.id, requested_at: p.requested_at, amount: money(p.cents), status: p.status, reference: p.reference });
 
 function pathFor(c) {
-  const approved = c.reviewPosts.filter((p) => p.status === 'approved').length;
   const steps = [
     { key: 'agreement', title: 'Sign the creator agreement', why: 'Read it and accept it once.', done: !!c.agreement_accepted_at },
     { key: 'rules', title: 'Pass the rules check', why: 'Ten quick scenarios. Nine right to pass. Unlocks your links.', done: !!c.quiz_passed_at },
-    { key: 'notifications', title: 'Turn on notifications', why: 'Hear about sign-ups, post decisions and payouts.', done: !!c.device, optional: true },
+    { key: 'notifications', title: 'Turn on notifications', why: 'Hear about sign-ups, new posts and payouts.', done: !!c.device || c.demoNotificationsSetUp, optional: true },
     { key: 'links', title: 'Make a link for each platform', why: 'One tracking link per platform shows you where people come from.', done: c.links.some((l) => !l.archived_at) },
-    { key: 'review', title: 'Get your first three posts approved', why: `${Math.min(approved, 3)} of 3 approved. Send each post for review once it is live.`, done: approved >= 3 },
   ];
   return { done: steps.filter((s) => s.done).length, of: steps.length, steps };
 }
 
 function meBody(c) {
-  return { id: c.id, display_name: c.display_name, code: c.code, status: c.status, main_link: `${PUBLIC}/c/${c.code}`, leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
+  return { id: c.id, display_name: c.display_name, code: c.code, status: c.status, main_link: c.quiz_passed_at ? `${PUBLIC}/c/${c.code}` : '', leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
 }
 
 function kitItem(c, k) {
   const l = c.links.find((x) => !x.archived_at && x.source === k.platform);
   const url = l ? l.url : `${PUBLIC}/c/${c.code}`;
-  const copy_text = `${k.body}\n\n${url}`;
+  const copy_text = c.quiz_passed_at ? `${k.body}\n\n${url}` : k.body;
   const limit = CHAR_LIMIT[k.platform] || 2200;
-  return { ...k, image_url: null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
+  return { ...k, image_url: k.id === '23' ? WORKSHOP_IMAGE : null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
 }
 
 function results(c, range) {
@@ -306,9 +320,9 @@ function results(c, range) {
         { ts: iso(2 * H), kind: 'registration', text: `Workshop registration from ${active[0].label}`, amount: null },
         { ts: iso(3 * H), kind: 'click', text: `Click from Instagram on "${active[0].label}"`, amount: null },
         { ts: iso(26 * H), kind: 'attended', text: 'Attended the workshop', amount: null },
-        { ts: iso(3 * D), kind: 'partner', text: 'Partner', amount: null },
-        { ts: iso(3 * D), kind: 'commission', text: 'Commission', amount: money(4800) },
-        { ts: iso(35 * D), kind: 'paid', text: 'Paid', amount: money(2400) },
+        { ts: iso(), kind: 'partner', text: 'Partner', amount: null },
+        { ts: iso(), kind: 'commission', text: 'Commission', amount: money(6480) },
+        { ts: iso(10 * D), kind: 'paid', text: 'Paid', amount: money(1800) },
       ]
     : [];
   const ms = [['First click', 1, 'clicks'], ['First sign-up', 1, 'registrations'], ['10 clicks', 10, 'clicks'], ['First attendee', 1, 'attended'], ['10 sign-ups', 10, 'registrations'], ['First sale', 1, 'partners'], ['100 clicks', 100, 'clicks'], ['50 sign-ups', 50, 'registrations']];
@@ -374,12 +388,24 @@ on('POST', '/auth/exchange', ({ body }) => {
   if (!email) fail(400, 'invalid_request', 'That code did not work. Check it or send a new link.', 'code');
   const c = creatorFor(email);
   if (c.deleted) fail(400, 'invalid_request', 'That code did not work. Check it or send a new link.', 'code');
+  return issueSession(c);
+}, { open: true });
+
+for (const [provider, field] of [['apple', 'identity_token'], ['google', 'id_token']]) {
+  on('POST', '/auth/' + provider, ({ body }) => {
+    if (typeof body[field] !== 'string' || !body[field].trim()) fail(400, 'invalid_request', 'A sign-in token is required.', field);
+    if (body[field] === 'unknown') fail(404, 'not_a_creator', 'No creator account is linked to this sign-in.');
+    return issueSession(creatorFor('sam@example.com'));
+  }, { open: true });
+}
+
+function issueSession(c) {
   const t = token();
   sessions.set(t, c);
   c.sessions.add(t);
   if (c.sessions.size > 1) note(c, 'new_device', 'New sign-in', 'Your account was signed in on a new device. If this was not you, sign out everywhere.', 'creatorarmy://me');
   return [200, { session_token: t, expires_at: iso(-60 * D), creator: { id: c.id, display_name: c.display_name, code: c.code } }];
-}, { open: true });
+}
 
 on('POST', '/auth/step-up', () => {
   console.log(`\n  Step-up code: ${STEP_UP_CODE}\n`);
@@ -454,8 +480,8 @@ on('GET', '/home', ({ c }) => {
     post_of_day: c.quiz_passed_at ? kitItem(c, KIT[new Date().getDate() % KIT.length]) : null,
     open_tasks: c.quiz_passed_at ? [{ kind: 'drop', id: '12', title: 'Three things I learned' }, { kind: 'kit', id: '23', title: 'For business owners' }] : [],
     month: { ...r.current, sentence: r.sentence },
-    rank: c.links.length ? { rank: 7, of: 42 } : { rank: null, of: null },
-    announcements: [{ id: '3', title: 'Holiday push is live', body_markdown: 'A new paid campaign is open on the board. Read the brief before you post.', pinned: true, created_at: iso(2 * D) }],
+    rank: c.links.length ? { rank: 1, of: 42 } : { rank: null, of: null },
+    announcements: [{ id: '3', title: 'Summer workshop clips is live', body_markdown: 'A new paid campaign is open on the board. Read the brief before you post.', pinned: true, created_at: iso(2 * D) }],
     next_workshop: { starts_at: iso(-3 * D), label: 'Free live workshop', display: `${new Date(Date.now() + 3 * D).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}, 7:00 pm Brisbane time` },
     unread_notifications: c.notifications.filter((n) => !n.read_at).length,
   }];
@@ -464,6 +490,8 @@ on('GET', '/home', ({ c }) => {
 // Onboarding
 const AGREEMENT = { version: 'a1b2c3', text: '# Creator agreement\n\nThis is a mock agreement for testing the app.\n\n- You promote a free live workshop with your own tracking link.\n- You are paid commission under this agreement when a partner seat sells.\n- You disclose every paid post.\n- You must be 18 or older.', disclosure: '## Disclosure rules\n\nPut **#ad** or **Paid partnership** where people see it before they read on.\n\n- First line of a caption, or said out loud in the first seconds of a video.\n- Never hidden in a pile of hashtags.' };
 const agreementBody = (c) => ({ version: AGREEMENT.version, text_markdown: AGREEMENT.text, accepted_at: c.agreement_accepted_at, checklist: { link_copied: !!c.agreement_accepted_at, agreement: !!c.agreement_accepted_at, disclosure: !!c.agreement_accepted_at, post_voice: !!c.agreement_accepted_at, post_disclosure: !!c.agreement_accepted_at, first_post: !!c.agreement_accepted_at }, disclosure_markdown: AGREEMENT.disclosure });
+on('GET', '/auth/agreement', () => [200, { text_markdown: AGREEMENT.text }], { open: true });
+
 on('GET', '/onboarding/agreement', ({ c }) => [200, agreementBody(c)]);
 on('POST', '/onboarding/agreement', ({ c, body }) => {
   if (body.agreement_version !== AGREEMENT.version) fail(409, 'conflict', 'The record or agreement changed. Reload and try again.');
@@ -562,7 +590,7 @@ on('POST', '/campaigns/terms', ({ c, body }) => {
 on('POST', '/campaigns/detect', ({ c, body }) => {
   const { platform } = parsePost(body.url);
   const submittable = CAMPAIGNS.filter((k) => c.memberships[k.id] === 'joined' && (!platform || k.platforms.includes(platform)) && cta(c, k).kind !== 'post_cap').map((k) => ({ campaign_id: k.id, title: k.title, accounts: c.accounts.filter((a) => a.platform === platform).map(({ id, handle, verified }) => ({ id, handle, verified })) }));
-  return [200, { platform, submittable, review_open: c.reviewPosts.filter((r) => r.status === 'approved').length < 3 }];
+  return [200, { platform, submittable }];
 });
 on('POST', '/campaigns/:id/join', ({ c, p }) => {
   const k = camp(p);
@@ -599,13 +627,8 @@ on('POST', '/campaigns/:id/submit', ({ c, p, body, req }) => idem(c, req, () => 
   if (body.confirm !== true) fail(400, 'invalid_request', 'Confirm your post follows the requirements.', 'confirm');
   const at = body.posted_at ? new Date(body.posted_at) : new Date();
   if (isNaN(at) || at > new Date(Date.now() + 60_000)) fail(400, 'invalid_request', 'The posted time cannot be in the future.', 'posted_at');
-  const post = { id: id(), campaign_id: k.id, account_id: acct.id, platform, url, submitted_at: iso(), status: 'pending', on_hold: false, views: 0, earned: 0, available_on: null, timeline: [{ at: iso(), kind: 'submitted', text: 'Submitted' }] };
+  const post = { id: id(), campaign_id: k.id, account_id: acct.id, platform, url, submitted_at: iso(), status: 'approved', on_hold: false, views: 0, earned: 0, available_on: null, timeline: [{ at: iso(), kind: 'submitted', text: 'Submitted' }] };
   c.campaignPosts.unshift(post);
-  setTimeout(() => {
-    post.status = 'approved';
-    post.timeline.push({ at: iso(), kind: 'approved', text: 'Approved' });
-    note(c, 'post_approved', 'Post approved', `Your ${platform} post for ${k.title} was approved.`, `creatorarmy://posts/campaign/${post.id}`);
-  }, 10000);
   return [201, { post_id: post.id, deep_link: `creatorarmy://posts/campaign/${post.id}` }];
 }));
 
@@ -629,18 +652,6 @@ on('POST', '/posts/campaign/:id/views', ({ c, p, raw }) => {
   post.timeline.push({ at: iso(), kind: 'snapshot', text: `${post.views.toLocaleString()} views reported${hasShot ? ' with a screenshot' : ''}`, source: 'You reported', status: 'pending' });
   return [200, postDetail(post)];
 }, { multipart: true });
-on('POST', '/review-posts', ({ c, body, req }) => idem(c, req, () => {
-  const { url, platform } = parsePost(body.url);
-  if (!body.platform) fail(400, 'invalid_request', 'Pick the platform.', 'platform');
-  if (c.reviewPosts.some((r) => r.url === url)) fail(409, 'conflict', 'This post has already been submitted.', 'url');
-  const r = { id: id(), platform: body.platform || platform, url, status: 'pending', reason: null, note: null, submitted_at: iso() };
-  c.reviewPosts.unshift(r);
-  setTimeout(() => {
-    r.status = 'approved';
-    note(c, 'post_approved', 'Post approved', `Your ${r.platform} post for your first three posts was approved.`, `creatorarmy://posts/review/${r.id}`);
-  }, 10000);
-  return [201, { id: r.id, approved: c.reviewPosts.filter((x) => x.status === 'approved').length, of: 3 }];
-}));
 
 // Accounts
 on('GET', '/accounts', ({ c }) => [200, { items: c.accounts.map((a) => ({ ...a, used: c.campaignPosts.some((p) => p.account_id === a.id) })), platforms: ['tiktok', 'instagram', 'youtube', 'x', 'facebook'] }]);
@@ -667,8 +678,8 @@ on('GET', '/results', ({ c, q }) => {
 });
 on('GET', '/leaderboard', ({ c }) => {
   const items = Array.from({ length: 10 }, (_, i) => ({ rank: i + 1, name: i % 3 === 1 ? 'Hidden creator' : `Creator ${String.fromCharCode(65 + i)}`, me: false, partners: Math.max(0, 4 - Math.floor(i / 2)), registrations: 40 - i * 3, clicks: 400 - i * 30 }));
-  if (c.links.length) items.splice(6, 1, { rank: 7, name: c.leaderboard_visible ? c.display_name : 'Hidden creator', me: true, partners: 1, registrations: 13, clicks: 184 });
-  return [200, { me: c.links.length ? { rank: 7, of: 42 } : { rank: null, of: null }, items }];
+  if (c.links.length) items.splice(0, 1, { rank: 1, name: c.leaderboard_visible ? c.display_name : 'Hidden creator', me: true, ...results(c, '30').current });
+  return [200, { me: c.links.length ? { rank: 1, of: 42 } : { rank: null, of: null }, items }];
 });
 
 // Earnings and payouts
@@ -677,8 +688,9 @@ on('GET', '/earnings', ({ c, q }) => {
   const e = earnings(c);
   const series = Array.from({ length: days }, (_, i) => {
     const day = new Date(Date.now() - (days - 1 - i) * D).toISOString().slice(0, 10);
-    const sale = c.seatSales.find((s) => s.date.slice(0, 10) === day);
-    return { day, earned: sale ? sale.cents : 0 };
+    const sales = c.seatSales.filter(s => s.date.startsWith(day)).reduce((sum, s) => sum + s.cents, 0);
+    const posts = c.campaignPosts.filter(p => p.submitted_at.startsWith(day)).reduce((sum, p) => sum + p.earned, 0);
+    return { day, earned: sales + posts };
   });
   return [200, {
     available: e.available, pending: e.pending, paid: e.paid, owed: e.owed,
@@ -687,8 +699,8 @@ on('GET', '/earnings', ({ c, q }) => {
     open_request: e.open ? payoutRow(e.open) : null,
     destination_label: c.payout ? c.payout.label.replace(/^Bank/, 'the bank') : null,
     series,
-    seat_sales: c.seatSales.map((s) => ({ date: s.date, amount: money(s.cents), state: s.state })),
-    campaign_earnings: c.campaignPosts.filter((p) => p.earned > 0).map((p) => ({ date: p.submitted_at, campaign: CAMPAIGNS.find((k) => k.id === p.campaign_id).title, post_id: p.id, amount: money(p.earned), state: p.available_on && new Date(p.available_on) <= new Date() ? 'Available' : 'Pending', reversal: false })),
+    seat_sales: c.seatSales.map(s => ({ id: s.id, partner_ref: s.partner_ref, available_on: s.available_on, date: s.date, amount: money(s.cents), state: commissionState(c,s) })),
+    campaign_earnings: c.campaignPosts.filter(p => p.earned > 0).map(p => ({ date: p.submitted_at, campaign: CAMPAIGNS.find(k => k.id === p.campaign_id).title, post_id: p.id, amount: money(p.earned), state: commissionState(c,p), reversal: false })),
     history: c.payouts.map(payoutRow),
   }];
 });
@@ -697,6 +709,9 @@ on('POST', '/payouts/request', ({ c, req }) => idem(c, req, () => {
   if (!e.can_request) fail(409, 'conflict', e.why_not);
   const p = { id: id(), requested_at: iso(), cents: e.availableCents, status: 'requested', reference: null };
   c.payouts.unshift(p);
+  for (const line of [...c.seatSales, ...c.campaignPosts.filter(post => post.status === 'approved' && post.earned > 0)]) {
+    if (commissionState(c, line) === 'Available') line.payout_id = p.id;
+  }
   setTimeout(() => {
     p.status = 'paid';
     p.reference = `MOCK-${p.id}`;
@@ -706,7 +721,7 @@ on('POST', '/payouts/request', ({ c, req }) => idem(c, req, () => {
 }));
 on('GET', '/payouts/:id', ({ c, p }) => [200, payoutRow(findOr404(c.payouts.find((x) => x.id === p.id)))]);
 on('GET', '/ledger.csv', ({ c }) => {
-  const rows = [['date', 'type', 'amount', 'state'], ...c.seatSales.map((s) => [s.date, 'seat sale', (s.cents / 100).toFixed(2), s.state]), ...c.payouts.map((p) => [p.requested_at, 'payout', (-p.cents / 100).toFixed(2), p.status])];
+  const rows = [['date', 'type', 'amount', 'state'], ...c.seatSales.map((s) => [s.date, 'seat sale', (s.cents / 100).toFixed(2), commissionState(c,s)]), ...c.payouts.map((p) => [p.requested_at, 'payout', (-p.cents / 100).toFixed(2), p.status])];
   return [200, rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n', 'text/csv; charset=utf-8'];
 });
 on('PUT', '/payout-details', ({ c, body }) => {

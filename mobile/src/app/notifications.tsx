@@ -2,13 +2,14 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { reminderRow, useReminders } from '../components/reminders';
 import { routeFromUrl } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
-import type { Notification } from '../lib/types';
+import type { KitItem, Notification } from '../lib/types';
 import { ago } from '../lib/format';
-import { Button, colors, EmptyState, haptic, LoadError, Row, SIDE, Skeleton, space, T, type IconName } from '../ui';
+import { Button, colors, EmptyState, haptic, LoadError, Row, SIDE, Skeleton, space, T, useToast, type IconName } from '../ui';
 
 type Inbox = { unread: number; items: Notification[]; next_cursor: string | null };
 
@@ -19,7 +20,7 @@ function group(iso: string) {
 }
 
 const ICON_FOR = (key: string): IconName =>
-  /sale|payout|commission/.test(key) ? 'wallet' : /registration|attended|signup/.test(key) ? 'users' : /reject|changes|fix|security/.test(key) ? 'alert' : /approved|decision/.test(key) ? 'check' : /campaign|announcement/.test(key) ? 'megaphone' : /drop|kit/.test(key) ? 'bolt' : /posted|nudge/.test(key) ? 'plus' : 'bell';
+  /sale|payout|commission/.test(key) ? 'dollarsign.circle' : /registration|attended|signup/.test(key) ? 'person.2' : /reject|changes|fix|security/.test(key) ? 'exclamationmark.circle' : /approved|decision/.test(key) ? 'checkmark' : /campaign|announcement/.test(key) ? 'megaphone' : /drop|kit/.test(key) ? 'bolt' : /posted|nudge/.test(key) ? 'plus' : 'bell';
 
 export default function InboxScreen() {
   const { api } = useSession();
@@ -28,8 +29,12 @@ export default function InboxScreen() {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [readHere, setReadHere] = useState<Set<string>>(new Set());
+  const reminders = useReminders();
+  const toast = useToast();
+  const kit = useApi<{ items: KitItem[] }>(reminders.due.length ? '/content/kit' : null);
+  const localRows = reminders.due.map(r => reminderRow(r, kit.data?.items.find(k => k.id === r.post)?.title ?? 'Your copied post'));
   const d = inbox.data;
-  const items = d ? [...d.items, ...more] : [];
+  const items = [...new Map([...localRows, ...(d?.items ?? []), ...more].map(n => [n.id, n])).values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const next = cursor === undefined ? d?.next_cursor : cursor;
 
   useEffect(() => {
@@ -37,19 +42,25 @@ export default function InboxScreen() {
   }, [d?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markRead = async (body: { ids: string[] } | { all: true }) => {
-    if ('ids' in body) setReadHere((s) => new Set([...s, ...body.ids]));
+    if ('all' in body) reminders.read();
+    if ('ids' in body && body.ids[0].startsWith('copy-')) {
+      reminders.read(body.ids[0].slice(5));
+      return;
+    }
     try {
       const r = await api.post<{ unread: number }>('/notifications/read', body);
+      const ids = 'ids' in body ? body.ids : items.map(n => n.id);
+      setReadHere(s => new Set([...s, ...ids]));
       setBadge(r.unread);
       inbox.reload();
     } catch {
-      // Read state is cosmetic. The next load fixes it.
+      toast('Could not mark as read. Try again.', false);
     }
   };
 
   const open = (n: Notification) => {
     if (!n.read_at) markRead({ ids: [n.id] });
-    const route = routeFromUrl(n.deep_link);
+    const route = /^(sale|sale_made|payout_sent)$/.test(n.key) ? '/earnings' : routeFromUrl(n.deep_link);
     if (route) router.push(route as never);
   };
 
@@ -73,11 +84,6 @@ export default function InboxScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerRight: () => (d && d.unread > 0 ? <Button small variant="ghost" label="Mark all read" onPress={() => markRead({ all: true })} /> : null),
-        }}
-      />
       <SectionList
         style={{ flex: 1, backgroundColor: colors.bg }}
         contentContainerStyle={{ paddingHorizontal: SIDE, paddingBottom: 64 }}
@@ -98,21 +104,26 @@ export default function InboxScreen() {
         }
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListHeaderComponent={<LoadError error={inbox.error} updatedAt={inbox.updatedAt} />}
+        ListHeaderComponent={<>
+          <Stack.Screen options={{headerRight:()=>items.some(n=>!n.read_at && !readHere.has(n.id))?<Button small variant="ghost" label="Mark all read" onPress={()=>markRead({all:true})}/>:null}}/>
+          <LoadError error={inbox.error} updatedAt={inbox.updatedAt} onRetry={inbox.reload} />
+        </>}
         ListEmptyComponent={!d ? <Skeleton lines={6} /> : <EmptyState title="You're all caught up." />}
         ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.muted} style={{ marginTop: space.lg }} /> : undefined}
         renderSectionHeader={({ section }) => (
-          <T v="label" accessibilityRole="header" style={{ marginTop: space.lg, marginBottom: 2 }}>
+          <T v="label" accessibilityRole="header" style={{ marginTop: space.md, marginBottom: 6, marginLeft:16 }}>
             {section.title}
           </T>
         )}
-        renderItem={({ item: n, index }) => {
+        renderItem={({ item: n, index, section }) => {
           const unread = !n.read_at && !readHere.has(n.id);
           return (
             <Swipeable
+              key={unread ? 'unread' : 'read'}
+              containerStyle={{backgroundColor:colors.card,overflow:'hidden',borderTopLeftRadius:index===0?10:0,borderTopRightRadius:index===0?10:0,borderBottomLeftRadius:index===section.data.length-1?10:0,borderBottomRightRadius:index===section.data.length-1?10:0}}
               friction={2}
               rightThreshold={40}
-              onSwipeableWillOpen={() => haptic.select()}
+              onSwipeableWillOpen={() => { haptic.select(); markRead({ ids: [n.id] }); }}
               enabled={unread}
               renderRightActions={(_p, _t, s) => (
                 <Pressable
@@ -124,7 +135,7 @@ export default function InboxScreen() {
                   }}
                   style={styles.swipeAction}
                 >
-                  <T v="row" color="#fff">Mark read</T>
+                  <T v="row" color={colors.white}>Mark read</T>
                 </Pressable>
               )}
             >
@@ -147,5 +158,5 @@ export default function InboxScreen() {
 }
 
 const styles = StyleSheet.create({
-  swipeAction: { backgroundColor: colors.accent, justifyContent: 'center', paddingHorizontal: space.lg, borderRadius: 10, marginVertical: 4 },
+  swipeAction: { backgroundColor: colors.secondary, justifyContent: 'center', paddingHorizontal: space.lg, borderRadius: 10, marginVertical: 4 },
 });

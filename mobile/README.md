@@ -1,6 +1,6 @@
 # AI Distribution creator app
 
-The iOS app for Creator Army members. It is built from `DESIGN.md` and talks to the mobile API in `API.md`. Expo SDK 58, TypeScript, Expo Router.
+The iOS app for Creator Army members. The four native tabs connect to the mobile API in `API.md`. Expo SDK 58, TypeScript, Expo Router.
 
 ## Run it today
 
@@ -29,15 +29,15 @@ npx expo export --platform ios
 
 ## Layout
 
-- `src/app` routes. Five tabs (Home, Content, Campaigns, Earnings, Me), plus stack screens for detail, onboarding and settings.
+- `src/app` routes. Four native tabs (Home, Post, Earnings, Me), with native stacks and sheets for detail and onboarding.
 - `src/lib` API client, SecureStore token, deep link allow list, push registration, session.
-- `src/ui` the small component set: Button, Row, Badge, Sheet, Toast, Skeleton, EmptyState, Segmented, Chips, Field, Check, Markdown, Bars.
-- `src/components` pieces shared across screens: earnings hero and payout request, path card, kit actions, step-up code sheet.
+- `src/ui` the small component set: system type, SF Symbols, grouped rows, buttons, sheets, native segments, fields and loading states.
+- `src/components` pieces shared across screens: creator links, kit actions, posting reminders, Google sign-in and the step-up code sheet.
 - `mock/server.js` the mock API, plain Node with no dependencies.
 
 ## Rules the code follows
 
-- The session token is the only thing stored on the device, in SecureStore with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. The email is held in memory during sign-in only. Payout details are write only.
+- The session token uses SecureStore with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Local posting reminders and the last celebrated sale are scoped to the creator. The email is held in memory during sign-in only. Payout details are write only.
 - Every amount, status and error is the server's text. The app does not compute earnings.
 - The push prompt appears at onboarding step 3 or from Me, never on launch.
 - Every deep link (push, inbox, universal link) goes through `routeFromUrl`, which only opens known screens.

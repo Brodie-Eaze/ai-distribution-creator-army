@@ -52,7 +52,7 @@ export default function RulesCheck() {
         <>
           <T v="title" style={{ marginTop: space.xs }}>The rules</T>
           <T muted style={{ marginTop: space.xs }}>Read these, then answer {d.total} quick scenarios. {d.pass_mark} right to pass.</T>
-          {d.rules.map((x, i) => <Row key={x.title} title={`${i + 1}. ${x.title}`} subtitle={x.why} />)}
+          <Section style={{marginTop:12}}>{d.rules.map((x, i) => <Row key={x.title} first={!i} title={x.title} subtitle={x.why} />)}</Section>
           <Button style={{ marginTop: space.xl }} variant="primary" label="Start the check" onPress={() => setStage(0)} />
         </>
       )}

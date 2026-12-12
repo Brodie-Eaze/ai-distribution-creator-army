@@ -25,8 +25,8 @@ export default function OfferScreen() {
           ))}
           <Section title="Replying to comments">
             {o.faq.map((f, i) => (
-              <T key={i} style={{ marginBottom: space.md }}>
-                <T style={{ fontFamily: 'Inter_600SemiBold' }}>{f.q}</T>
+              <T key={i} style={{ padding: space.md }}>
+                <T style={{ fontWeight: '600' }}>{f.q}</T>
                 {'\n'}
                 {f.a}
               </T>

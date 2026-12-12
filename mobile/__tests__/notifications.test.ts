@@ -9,6 +9,10 @@ const CATALOGUE: [string, string][] = [
   ['creatorarmy://posts/campaign/55', '/posts/campaign/55'],
   ['creatorarmy://posts/review/17', '/posts/review/17'],
   ['creatorarmy://campaigns/3', '/campaigns/3'],
+  ['creatorarmy://submit?kit=21', '/submit?kit=21'],
+  ['creatorarmy://submit?campaign=3', '/submit?campaign=3'],
+  ['creatorarmy://celebrate', '/celebrate'],
+  ['creatorarmy://celebrate?sale=abc123', '/celebrate?sale=abc123'],
   ['creatorarmy://home', '/home'],
   ['creatorarmy://home#announcement-9', '/home'],
   ['creatorarmy://content/drop/12', '/post'],
@@ -21,6 +25,10 @@ const CATALOGUE: [string, string][] = [
 ];
 
 describe('notification routing', () => {
+  it('opens the specific sale when a push carries its reference', () => {
+    expect(routeFromNotificationData({key:'sale_made',sale_id:'sale-42'})).toBe('/celebrate?sale=sale-42');
+    expect(routeFromNotificationData({key:'sale_made',sale_id:'bad/path'})).toBe('/celebrate');
+  });
   it.each(CATALOGUE)('%s opens %s', (link, route) => {
     expect(routeFromUrl(link)).toBe(route);
   });
@@ -32,6 +40,7 @@ describe('notification routing', () => {
 
   it('routes a tapped push from its data payload', () => {
     expect(routeFromNotificationData({ deep_link: 'creatorarmy://campaigns/3' })).toBe('/campaigns/3');
+    expect(routeFromNotificationData({ key: 'sale_made', deep_link: 'creatorarmy://earnings' })).toBe('/celebrate');
     expect(routeFromNotificationData({ url: 'creatorarmy://me' })).toBe('/me');
   });
 

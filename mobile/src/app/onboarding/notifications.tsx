@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { registerDevice } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
-import { Button, Screen, space, T, useToast } from '../../ui';
+import { Button, Row, Section, Screen, space, T, useToast } from '../../ui';
 
 // Step 3. The iOS prompt only appears after the creator taps "Turn on notifications" here, never on launch.
 export default function TurnOnNotifications() {
@@ -25,13 +25,11 @@ export default function TurnOnNotifications() {
   return (
     <Screen edges={['bottom']}>
       <T v="small" muted>Step 3 of 5</T>
-      <T v="title" style={{ marginTop: space.xs }}>Turn on notifications</T>
-      <T style={{ marginTop: space.lg }}>We will tell you when:</T>
-      {['Someone signs up on your link', 'The team approves or rejects a post', 'A payout is sent'].map((x, i) => (
-        <T key={x} style={{ marginTop: space.sm }}>
-          {i + 1}. {x}
-        </T>
-      ))}
+      <Section title="Updates">
+        <Row first icon="person.badge.plus" title="Workshop sign-ups"/>
+        <Row icon="bolt" title="New posts to share"/>
+        <Row icon="dollarsign.circle" title="Payouts"/>
+      </Section>
       <T muted style={{ marginTop: space.lg }}>You choose each topic in Me. Everything also lands in your inbox.</T>
       <View style={{ gap: space.sm, marginTop: space.xl }}>
         <Button variant="primary" label="Turn on notifications" busy={busy} onPress={turnOn} />

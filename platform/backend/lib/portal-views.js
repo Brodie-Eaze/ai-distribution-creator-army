@@ -124,10 +124,10 @@ function page(title, body, active = 'home', nonce = '', opts = {}) {
   const navName = Object.fromEntries(NAV.map(([k, , t]) => [k, t]));
   const pages = [...NAV.map(([, h, t]) => [base + h, t, 'Pages']), ...Object.values(GROUPS).flat().filter(([k]) => !navName[k]).map(([, h, t]) => [base + h, t, 'Pages']), [base + '/hub/settings', 'Settings', 'Pages']];
   const top = group ? navName[group] : navName[active];
-  const crumbs = `<a href="${base}/hub">Creator hub</a>${top && top !== title ? `<span aria-hidden="true">/</span><a href="${base}${(NAV.find(n => n[0] === (group || active)) || [])[1]}">${escape(top)}</a>` : ''}<span aria-hidden="true">/</span><span aria-current="page">${escape(title)}</span>`;
+  const crumbs = `<a href="${base}/hub">Creator Army</a>${top && top !== title ? `<span aria-hidden="true">/</span><a href="${base}${(NAV.find(n => n[0] === (group || active)) || [])[1]}">${escape(top)}</a>` : ''}<span aria-hidden="true">/</span><span aria-current="page">${escape(title)}</span>`;
   const content = group && !opts.noTabs ? body.replace('</header>', '</header>' + tabs) : body;
   const foot = userMenu(opts.who || 'You', 'Creator', `<a class="mi" href="${base}/hub/settings">Settings</a><a class="mi" href="${base}/hub/links">New link</a>${opts.csrf && !opts.readonly ? `<hr class="sep"><form action="/me/signout" method="post">${hidden('csrf', opts.csrf)}<button class="mi" type="submit">Sign out</button></form>` : ''}`, ['settings', 'accounts'].includes(active));
-  return frame({ cls: 'hub', title: `${title} | AI Distribution`, home: base + '/hub', sub: 'Creator hub', crumbs, right: tools(opts, base), rail, foot, banner: opts.banner || '', pages, search: opts.readonly ? '' : '/hub/search.json',
+  return frame({ cls: 'hub', title: `${title} | AI Distribution`, home: base + '/hub', sub: 'Creator Army', crumbs, right: tools(opts, base), rail, foot, banner: opts.banner || '', pages, search: opts.readonly ? '' : '/hub/search.json',
     body: opts.readonly ? `<div class="readonly">${content}</div>` : content, script: nonce ? `<script nonce="${escape(nonce)}">${copyScript}</script>` : '' });
 }
 // Level chip, notifications and the How it works link. No header avatar: the sidebar footer holds the user.

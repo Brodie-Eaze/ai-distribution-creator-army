@@ -54,6 +54,7 @@ export type Home = {
 };
 
 export type Notification = {
+  sale_id?: string;
   id: string;
   key: string;
   title: string;
@@ -164,7 +165,7 @@ export type EarningsFull = Earnings & {
   open_request: PayoutRow | null;
   destination_label: string | null;
   series: { day: string; earned: number }[];
-  seat_sales: { date: string; amount: Money; state: string }[];
+  seat_sales: { id?: string; partner_ref?: string; available_on?: string; date: string; amount: Money; state: string }[];
   campaign_earnings: { date: string; campaign: string; post_id: string; amount: Money; state: string; reversal: boolean }[];
   history: PayoutRow[];
 };

@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>EXDevMenuShowFloatingActionButton</key>
+	<false/>
 	<key>CFBundleDisplayName</key>
 	<string>AI Distribution</string>
 	<key>CFBundleExecutable</key>

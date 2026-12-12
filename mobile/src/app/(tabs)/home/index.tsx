@@ -1,9 +1,9 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
-import { Bar, Eyebrow, GlowCard, Mark, Press, Spark, useCountUp } from '../../../components/glow';
+import { Aurora, GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
 import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
@@ -12,7 +12,7 @@ import { useApi } from '../../../lib/hooks';
 import { setBadge } from '../../../lib/notifications';
 import { useSession } from '../../../lib/session';
 import type { Home as Dashboard, EarningsFull, Me, Notification, Results } from '../../../lib/types';
-import { colors, ContentMenu, haptic, Icon, IconButton, LoadError, money, Screen, shareText, Skeleton, T, useCopy, type IconName } from '../../../ui';
+import { colors, haptic, Icon, IconButton, LoadError, money, Screen, shareText, Skeleton, T, useCopy } from '../../../ui';
 
 export default function Home() {
   const home = useApi<Dashboard>('/home');
@@ -60,128 +60,90 @@ export default function Home() {
     }
     router.push(routeFromUrl(n.deep_link) ?? '/notifications');
   };
+  const first = h?.greeting_name?.split(' ')[0] ?? '';
+  const initials = (m?.display_name ?? '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const money0 = (c: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: h?.earnings.available.currency ?? 'AUD', currencyDisplay: 'narrowSymbol' }).format(c);
   return (
-    <Screen onRefresh={refresh} refreshing={home.refreshing}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={styles.top}>
-        <Image source={require('../../../../assets/mark.png')} style={{ width: 30, height: 30, borderRadius: 8 }} accessibilityIgnoresInvertColors />
-        <T style={styles.word} accessibilityRole="header">Creator Army</T>
-        <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
-      </View>
-      <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
-      {h ? (
-        <>
-          <GlowCard silver style={{ marginTop: 4 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Eyebrow dark>{h.greeting_name ? `Hi ${h.greeting_name.split(' ')[0]} · Ready to pay out` : 'Ready to pay out'}</Eyebrow>
-                <Mark />
-              </View>
-              <T style={styles.figure} accessibilityRole="header">{new Intl.NumberFormat('en-AU', { style: 'currency', currency: h.earnings.available.currency, currencyDisplay: 'narrowSymbol' }).format(shown)}</T>
-              <T v="sub" style={{ color: 'rgba(0,0,0,0.55)' }}>{money(h.earnings.pending).amount} on the way</T>
-              {curve.some((v) => v > 0) && <View style={{ marginTop: 10, marginHorizontal: -20 }}><Spark values={curve} height={56} /></View>}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 }}>
-                <Eyebrow dark>Creator Army</Eyebrow>
-                {!!m?.display_name && <Eyebrow dark>{m?.display_name}</Eyebrow>}
-              </View>
-            </Pressable>
-          </GlowCard>
-          {link && (
-            <View style={styles.today}>
-              <View style={[styles.thumb, { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary }]}>
-                <Icon name="link" size={18} color={colors.ink} />
-              </View>
-              <View style={{ flex: 1 }}><ContentMenu href={link} text={link} label={bareLink(link)}>
-                <View>
-                  <T v="caption" muted style={{ fontWeight: '700', letterSpacing: 1 }}>YOUR LINK</T>
-                  <T v="sub" numberOfLines={1} ellipsizeMode="middle">{bareLink(link)}</T>
-                </View>
-              </ContentMenu></View>
-              <IconButton name="square.and.arrow.up" label="Share link" onPress={() => shareText(link)} />
-              <Press accessibilityRole="button" accessibilityLabel="Copy link" onPress={() => { haptic.light(); copy(link); }} style={styles.copy}>
-                <T v="small" style={{ fontWeight: '800', color: colors.onAccent }}>Copy</T>
-              </Press>
-            </View>
-          )}
-
-          {h.post_of_day && (
-            <Press accessibilityRole="button" accessibilityLabel={"Today's post, " + h.post_of_day.title} onPress={() => router.push('/kit/' + h.post_of_day!.id)} style={styles.today}>
-              {h.post_of_day.image_url ? <Image source={{ uri: h.post_of_day.image_url }} style={[styles.thumb, { width: 44, height: 44 }]} /> : <View style={[styles.thumb, { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary }]}><Icon name="square.and.pencil" size={18} color={colors.ink} /></View>}
-              <View style={{ flex: 1 }}>
-                <T v="caption" muted style={{ fontWeight: '700', letterSpacing: 1 }}>{"TODAY'S POST"}</T>
-                <T v="h2" numberOfLines={1}>{h.post_of_day.title}</T>
-              </View>
-              <Press accessibilityRole="button" accessibilityLabel="Copy caption" onPress={async () => { haptic.light(); await copy(h.post_of_day!.copy_text); }} style={styles.copy}>
-                <T v="small" style={{ fontWeight: '800', color: colors.onAccent }}>Copy</T>
-              </Press>
-            </Press>
-          )}
-
-          {goal && (
-            <Press accessibilityRole="button" accessibilityLabel={`Level ${level}. Next: ${goal.label}`} onPress={() => router.push('/leaderboard')} style={styles.level}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <T v="h2">Level {level}</T>
-                {h.rank.rank != null && <T v="sub" muted>#{h.rank.rank} of {h.rank.of}</T>}
-              </View>
-              <View style={styles.track}><Bar pct={Math.min(1, goal.have / goal.target)} /></View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T v="small" muted>{goal.label}</T>
-                <T v="small" muted>{goal.have}/{goal.target}</T>
-              </View>
-            </Press>
-          )}
-
-          {when && (
-            <Press accessibilityRole="button" accessibilityLabel={'Next workshop, ' + h.next_workshop!.label} onPress={() => shareText(link ?? h.next_workshop!.label)} style={styles.ticket}>
-              <View style={styles.date}>
-                <T v="caption" muted style={{ fontWeight: '800' }}>{when.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}</T>
-                <T v="title" style={{ lineHeight: 26 }}>{when.getDate()}</T>
-              </View>
-              <View style={{ flex: 1 }}>
-                <T v="h2">{h.next_workshop!.label}</T>
-                <T v="small" muted>{when.toLocaleString('en-AU', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}</T>
-              </View>
-              {days !== null && <View style={styles.badge}><T v="caption" style={{ fontWeight: '700' }}>{days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</T></View>}
-            </Press>
-          )}
-          {next && (
-            <Pressable onPress={() => router.push(STEP_ROUTE[next.key])} accessibilityRole="button" style={({ pressed }) => [styles.next, pressed && { opacity: 0.7 }]}>
-              <View style={[styles.date, { backgroundColor: colors.accent }]}><Icon name="arrow.right" size={18} color={colors.onAccent} /></View>
-              <View style={{ flex: 1 }}>
-                <T v="h2">{next.title}</T>
-                <T v="small" muted>Next step</T>
-              </View>
-              <Icon name="chevron.right" size={13} color={colors.faint} />
-            </Pressable>
-          )}
-
-          <View style={styles.head}>
-            <T v="h2">Activity</T>
-            <T v="sub" muted onPress={() => router.push('/notifications')} accessibilityRole="link">See all</T>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Aurora height={520} />
+      <Screen onRefresh={refresh} refreshing={home.refreshing} transparent>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.top}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
+            <ProgressRing pct={goal ? goal.have / goal.target : 1} size={42}>
+              <View style={styles.avatar}><T style={{ fontSize: 13, fontWeight: '600' }}>{initials}</T></View>
+            </ProgressRing>
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <T v="small" muted>{first ? `Hi ${first}` : 'Creator Army'}</T>
+            <T style={{ fontSize: 15, fontWeight: '600' }}>Level {level}{h?.rank.rank != null ? `  ·  #${h.rank.rank}` : ''}</T>
           </View>
-          {recent.length ? recent.map((n) => <ActivityRow key={n.id} n={n} onPress={() => open(n)} />)
-            : <T muted style={{ paddingVertical: 12 }}>Clicks, sign-ups and sales show up here.</T>}
-          <View style={{ height: 90 }} />
-        </>
-      ) : (
-        home.loading && <Skeleton lines={5} hero />
-      )}
-    </Screen>
+          <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
+        </View>
+        <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
+        {h ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 28 }}>
+              <T style={styles.figure} accessibilityRole="header">{money0(shown)}</T>
+              <T v="sub" muted style={{ marginTop: 2 }}>{money(h.earnings.pending).amount} on the way</T>
+              {curve.some((v) => v > 0) && <View style={{ marginTop: 18, marginHorizontal: -20 }}><GlowLine values={curve} height={130} /></View>}
+            </Pressable>
+
+            {link && (
+              <View style={{ marginTop: 18 }}>
+                <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#fff" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
+                <T v="caption" muted style={{ textAlign: 'center', marginTop: 10 }} onPress={() => { haptic.light(); copy(link); }}>{bareLink(link)}</T>
+              </View>
+            )}
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, marginTop: 26 }} contentContainerStyle={{ paddingHorizontal: 14, gap: 2 }}>
+              {h.post_of_day && (
+                <Story label="Today" fresh onPress={() => router.push('/kit/' + h.post_of_day!.id)}>
+                  <View style={styles.storyIn}><Icon name="square.and.pencil" size={22} color={colors.ink} /></View>
+                </Story>
+              )}
+              {when && (
+                <Story label={days === 0 ? 'Live today' : `${days}d`} fresh={days !== null && days <= 1} onPress={() => shareText(link ?? h.next_workshop!.label)}>
+                  <View style={styles.storyIn}>
+                    <T style={{ fontSize: 9, fontWeight: '700', color: colors.muted }}>{when.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}</T>
+                    <T style={{ fontSize: 20, fontWeight: '600', lineHeight: 22 }}>{when.getDate()}</T>
+                  </View>
+                </Story>
+              )}
+              {h.rank.rank != null && (
+                <Story label="Ranks" onPress={() => router.push('/leaderboard')}>
+                  <View style={styles.storyIn}><T style={{ fontSize: 18, fontWeight: '600' }}>#{h.rank.rank}</T></View>
+                </Story>
+              )}
+              {next && (
+                <Story label="Next step" fresh onPress={() => router.push(STEP_ROUTE[next.key])}>
+                  <View style={styles.storyIn}><Icon name="arrow.right" size={20} color={colors.ink} /></View>
+                </Story>
+              )}
+              <Story label="Learn" onPress={() => router.push('/training')}>
+                <View style={styles.storyIn}><Icon name="play.fill" size={18} color={colors.ink} /></View>
+              </Story>
+            </ScrollView>
+
+            <View style={styles.head}>
+              <T v="h2">Activity</T>
+              <T v="sub" muted onPress={() => router.push('/notifications')} accessibilityRole="link">See all</T>
+            </View>
+            {recent.map((n) => <ActivityRow key={n.id} n={n} onPress={() => open(n)} />)}
+            <View style={{ height: 90 }} />
+          </>
+        ) : (
+          home.loading && <Skeleton lines={5} hero />
+        )}
+      </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  figure: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: '#0a0a0a', fontVariant: ['tabular-nums'], marginTop: 6 },
-  ticket: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 10, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
-  word: { flex: 1, fontSize: 22, fontWeight: '600', letterSpacing: -0.5, color: colors.ink },
-  level: { gap: 10, padding: 16, marginTop: 12, marginBottom: 12, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  track: { height: 8, borderRadius: 4, backgroundColor: colors.secondary, overflow: 'hidden' },
-  today: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, marginTop: 16, borderRadius: 18, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  thumb: { width: 52, height: 52, borderRadius: 12 },
-  copy: { height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', backgroundColor: colors.accent },
-  badge: { paddingHorizontal: 10, height: 26, borderRadius: 13, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
-  next: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, marginBottom: 6 },
-  date: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 4 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  storyIn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 26, marginBottom: 4 },
 });

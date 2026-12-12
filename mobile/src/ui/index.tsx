@@ -273,6 +273,7 @@ export function Screen({
   footer,
   sheet,
   edges,
+  transparent,
 }: {
   title?: string;
   children: ReactNode;
@@ -281,13 +282,14 @@ export function Screen({
   footer?: ReactNode;
   sheet?: boolean;
   edges?: ('top' | 'bottom')[];
+  transparent?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <>
       {title && !sheet && <Stack.Screen options={{ title }} />}
       <ScrollView
-        style={{ flex: 1, backgroundColor: colors.bg }}
+        style={{ flex: 1, backgroundColor: transparent ? 'transparent' : colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"

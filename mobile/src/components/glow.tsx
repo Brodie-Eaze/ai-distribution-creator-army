@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
@@ -192,5 +192,115 @@ export function Mark({ size = 22, ink = '#0a0a0a' }: { size?: number; ink?: stri
       <Circle cx="17.4" cy="24" r="5.4" fill={ink} /><Circle cx="30.6" cy="24" r="5.4" fill={ink} />
       <Circle cx="10.8" cy="35.4" r="5.4" fill={ink} opacity={0.5} /><Circle cx="24" cy="35.4" r="5.4" fill={ink} opacity={0.5} /><Circle cx="37.2" cy="35.4" r="5.4" fill={ink} opacity={0.5} />
     </Svg>
+  );
+}
+
+const Grad = ({ id, x1 = '0', y1 = '1', x2 = '1', y2 = '0' }: { id: string; x1?: string; y1?: string; x2?: string; y2?: string }) => (
+  <LinearGradient id={id} x1={x1} y1={y1} x2={x2} y2={y2}>
+    <Stop offset="0" stopColor={colors.grad[0]} />
+    <Stop offset="0.5" stopColor={colors.grad[1]} />
+    <Stop offset="1" stopColor={colors.grad[2]} />
+  </LinearGradient>
+);
+
+// Soft colour light that drifts slowly behind the hero. Pure decoration, so it ignores touches and screen readers.
+export function Aurora({ height }: { height: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => { t.set(withRepeat(withTiming(1, { duration: 9000, easing: Easing.inOut(Easing.sin) }), -1, true)); }, [t]);
+  const a = useAnimatedStyle(() => ({ transform: [{ translateX: -30 + t.get() * 60 }, { translateY: -10 + t.get() * 20 }] }));
+  const b = useAnimatedStyle(() => ({ transform: [{ translateX: 30 - t.get() * 60 }, { scale: 1 + t.get() * 0.15 }] }));
+  const blob = (c: string, o: number) => (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <Defs><RadialGradient id={'au' + c.slice(1)} cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={o} /><Stop offset="1" stopColor={c} stopOpacity="0" /></RadialGradient></Defs>
+      <Rect width="100" height="100" fill={`url(#au${c.slice(1)})`} />
+    </Svg>
+  );
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { height, overflow: 'hidden' }]}>
+      <Animated.View style={[{ position: 'absolute', width: '90%', height: height * 0.9, left: '-20%', top: -height * 0.2 }, a]}>{blob(colors.grad[0], 0.35)}</Animated.View>
+      <Animated.View style={[{ position: 'absolute', width: '90%', height: height * 0.85, right: '-25%', top: -height * 0.1 }, b]}>{blob(colors.grad[2], 0.4)}</Animated.View>
+      <Animated.View style={[{ position: 'absolute', width: '70%', height: height * 0.55, left: '20%', top: height * 0.4 }, a]}>{blob(colors.grad[1], 0.22)}</Animated.View>
+    </View>
+  );
+}
+
+// The earnings line with a neon glow: wide faint strokes under a crisp gradient one.
+export function GlowLine({ values, height = 120 }: { values: number[]; height?: number }) {
+  const id = useId().replace(/:/g, '');
+  const [w, setW] = useState(0);
+  const max = Math.max(...values, 1), n = values.length;
+  const pts = w && n > 1 ? values.map((v, i) => [12 + (i / (n - 1)) * (w - 36), height - 10 - (v / max) * (height - 30)]) : [];
+  const d = pts.map(([x, y], i) => {
+    if (!i) return `M${x.toFixed(1)} ${y.toFixed(1)}`;
+    const [px, py] = pts[i - 1], mx = (px + x) / 2;
+    return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(' ');
+  const last = pts.at(-1);
+  return (
+    <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityElementsHidden>
+      {!!pts.length && (
+        <Svg width={w} height={height}>
+          <Defs>
+            <Grad id={'g' + id} y1="0" y2="0" />
+            <LinearGradient id={'f' + id} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.grad[1]} stopOpacity="0.25" />
+              <Stop offset="1" stopColor={colors.grad[1]} stopOpacity="0" />
+            </LinearGradient>
+          </Defs>
+          <Path d={`${d} L ${last?.[0] ?? w} ${height} L ${pts[0]?.[0] ?? 0} ${height} Z`} fill={`url(#f${id})`} />
+          <Path d={d} stroke={`url(#g${id})`} strokeWidth={14} strokeOpacity={0.12} fill="none" strokeLinecap="round" />
+          <Path d={d} stroke={`url(#g${id})`} strokeWidth={6} strokeOpacity={0.25} fill="none" strokeLinecap="round" />
+          <Path d={d} stroke={`url(#g${id})`} strokeWidth={2.5} fill="none" strokeLinecap="round" />
+          {last && <Circle cx={last[0]} cy={last[1]} r={11} fill={colors.grad[2]} opacity={0.3} />}
+          {last && <Circle cx={last[0]} cy={last[1]} r={5} fill="#fff" />}
+        </Svg>
+      )}
+    </View>
+  );
+}
+
+// Gradient ring that fills to show progress, around any avatar.
+export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: number; size?: number; stroke?: number; children: ReactNode }) {
+  const id = useId().replace(/:/g, '');
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs><Grad id={'p' + id} /></Defs>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={`url(#p${id})`} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          strokeDasharray={`${c * Math.max(0.02, Math.min(1, pct))} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
+      {children}
+    </View>
+  );
+}
+
+// The one big action: full-width pill filled with the brand gradient.
+export function GradButton({ label, icon, onPress, onLongPress }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void }) {
+  const id = useId().replace(/:/g, '');
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLongPress={onLongPress} style={{ height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs><Grad id={'b' + id} y1="0" y2="0" /></Defs>
+        <Rect width="100" height="100" fill={`url(#b${id})`} />
+      </Svg>
+      {icon}
+      <T style={{ fontSize: 17, fontWeight: '700', color: '#fff' }}>{label}</T>
+    </Press>
+  );
+}
+
+// A story bubble: gradient ring when there is something new, label under it.
+export function Story({ label, fresh, onPress, children }: { label: string; fresh?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 76, alignItems: 'center', gap: 6 }}>
+      {fresh ? <Ring size={62}>{children}</Ring> : (
+        <View style={{ width: 68, height: 68, borderRadius: 34, padding: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
+          <View style={{ flex: 1, borderRadius: 31, backgroundColor: colors.card, overflow: 'hidden' }}>{children}</View>
+        </View>
+      )}
+      <T v="caption" numberOfLines={1} style={{ color: fresh ? colors.ink : colors.muted }}>{label}</T>
+    </Press>
   );
 }

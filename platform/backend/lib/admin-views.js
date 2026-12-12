@@ -46,7 +46,7 @@ function shell(title, body, active, csrf, parent = null) {
   // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
   const withTabs = group && !parent && cur && !body.includes('class="utabs"') ? body.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : body;
   const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
-  return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Owner console', crumbs, right, foot, pages, search: '/admin/search.json',
+  return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Creator Army', crumbs, right, foot, pages, search: '/admin/search.json',
     rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, body: withTabs });
 }
 // Review tabs: campaign posts and the first three posts each creator sends.
@@ -104,7 +104,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed to creators for campaigns` : '';
-  return shell('Home', `${h1('Home')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission earned across the army · AUD, ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid in the last 30 days${owed}</p>
+  return shell('Home', `${h1('Home')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission · AUD · ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid in the last 30 days${owed}</p>
 ${chartCard('Commission earned, running total', areaChart(series, 'Commission earned across the army, running total, AUD', [['earned', 'Commission earned']], v => dollars(v)), rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']]))}</section>
 <section class="panel list" id="attention"><div class="sh"><h2>Needs attention</h2><span class="count">${attention.length}</span></div>${attention.length ? `<div class="rows">${attention.join('')}</div>` : `<p class="caught">You're all caught up. Every active creator is on track.</p>`}</section>
 <section class="sect" id="log"><div class="sh"><h2>Change log</h2>${x.logAll ? '' : '<a class="tlink" href="/admin?log=all#log">View all</a>'}</div>${x.logAll ? changeLog(log, true, x.names) : ''}</section></div>

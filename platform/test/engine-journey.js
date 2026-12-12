@@ -180,8 +180,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       const res = await request('/hub'+p,undefined,{Cookie:creatorCookie});
       const html = await expect(res,200,'/hub'+p);
       if (!p) {
-        const hero = html.match(/<div class="hero-icons" aria-hidden="true">([\s\S]*?)<\/div>/);
-        assert.equal((hero?.[1].match(/<span>/g) || []).length,5);
+        assert.doesNotMatch(html,/class="hero-icons"/);
       }
       const visible = html.replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<[^>]*>/g,' ');
       const labels = [...html.matchAll(/(?:aria-label|alt|title|placeholder|data-tip)="([^"]*)"/gi)].map(m=>m[1]);

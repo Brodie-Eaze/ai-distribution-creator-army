@@ -2,8 +2,6 @@ const { page, escape, hidden, activity, salesTable, trackingLinks, performance, 
 const { markdown, meter, pname } = require('./hub-views');
 const { platforms, REJECT_REASONS } = require('./hub');
 
-const { APPICON, GLOSS } = require('./appicons');
-const heroIcons = '<div class="hero-icons" aria-hidden="true">' + GLOSS + ['instagram','youtube','x','linkedin','facebook'].map(k => '<span>' + APPICON[k] + '</span>').join('') + '</div>';
 const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
 const date = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
 
@@ -22,7 +20,7 @@ const dollars = v => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigit
 function payoutWhy(e, base) {
   const t = e.totals, aud = v => escape(money(v, 'aud'));
   return e.open ? `You asked for ${aud(Number(e.open.amount_cents))} on ${day(e.open.requested_at)}. It shows as paid here once the transfer is sent.`
-    : !e.details ? 'Add your payout details in Settings to request a payout.'
+    : !e.details ? ''
     : !t.available ? 'Nothing is available to pay out yet.'
     : t.owed >= t.available ? 'What you owe back from refunds is more than what is available.' : '';
 }
@@ -31,7 +29,7 @@ const requestForm = (e, csrf, opts, why = '') => `<form action="/hub/payouts/req
 // Home hero: one figure, one sentence under it, actions in the card header. The reason a payout is blocked is visible text.
 function earningsCard(e, csrf, opts, extra = {}) {
   const base = opts.base || '', t = e.totals, aud = v => escape(money(v, 'aud')), why = payoutWhy(e, base);
-  return `<section class="herocard earnings">${extra.home ? heroIcons : ''}<div class="hchead"><p class="ballabel">${extra.label || 'Earnings, available to pay out'}</p><div class="hcact">${extra.cta ?? `<a class="btn outline" href="${base}/hub/payouts">Payouts</a>`}${extra.noRequest ? '' : requestForm(e, csrf, opts, why)}</div></div><p class="balance">${dollars(t.available)}<span class="cur">AUD</span></p><p class="balsub">${aud(t.pending)} pending · ${aud(t.paid)} paid${t.owed ? ` · ${aud(t.owed)} owed back` : ''}${extra.after || ''}</p>${why && !extra.noRequest ? `<p class="hint" id="why-pay">${escape(why)}</p>` : ''}${extra.chart || ''}</section>`;
+  return `<section class="herocard earnings"><div class="hchead"><p class="ballabel">${extra.label || 'Earnings, available to pay out'}</p><div class="hcact">${extra.cta ?? `<a class="btn outline" href="${base}/hub/payouts">Payouts</a>`}${extra.noRequest ? '' : !e.details && !e.open && !opts.readonly ? `<a class="btn primary" href="${base}/hub/settings#payout">Add payout details</a>` : requestForm(e, csrf, opts, why)}</div></div><p class="balance">${dollars(t.available)}<span class="cur">AUD</span></p><p class="balsub">${aud(t.pending)} pending · ${aud(t.paid)} paid${t.owed ? ` · ${aud(t.owed)} owed back` : ''}${extra.after || ''}</p>${why && !extra.noRequest ? `<p class="hint" id="why-pay">${escape(why)}</p>` : ''}${extra.chart || ''}</section>`;
 }
 // Running total of commission earned per day (UTC), from the ledger lines, over the chosen range.
 function earnedSeries(lines, days) {
@@ -79,7 +77,7 @@ function start(c, env, d, csrf, nonce, opts) {
   const after = ` · ${list.length - done} open step${list.length - done === 1 ? '' : 's'}${d.rank ? ` · ranked #${d.rank} this month` : ''}`;
   const hero = d.earnings ? earningsCard(d.earnings, csrf, opts, { after, home: true }) : `<section class="herocard"><div class="hchead"><p class="ballabel">Your path</p></div><p class="balance">${done} of ${list.length}</p><p class="balsub">${after.slice(3)}</p></section>`;
   // Each path step as a Whop task card: the step number (blue tile once done), the state, the title and its action. One pill, on the next step only.
-  const stepCard = ([k, t, why, ok, href, label], i) => `<a class="task step${ok ? ' done' : ''}" href="${base}${escape(href)}"><div class="thead"><span class="sn${ok ? ' done' : ''}">${i + 1}</span><span class="tkind"><b>${ok ? 'Done' : next && next[0] === k ? 'Up next' : 'To do'}</b></span>${!ok && next && next[0] === k ? '<span class="pill live">Start</span>' : ''}</div><h3>${escape(t)}</h3><div class="tfoot"><b class="plain">${escape(label)}</b><span aria-hidden="true">→</span></div></a>`;
+  const stepCard = ([k, t, why, ok, href, label], i) => `<a class="task step${ok ? ' done' : ''}" href="${base}${escape(href)}"><div class="thead"><span class="sn${ok ? ' done' : ''}">${i + 1}</span><h3>${escape(t)}</h3>${!ok && next && next[0] === k ? '<span class="pill live">Up next</span>' : ''}<span class="sr">${escape(label)}</span><span aria-hidden="true">${ok ? '✓' : '→'}</span></div></a>`;
   return page('Home', `${head('Home')}
 ${hero}
 <section class="sect"><div class="sh"><h2>Your path</h2><span class="count">${done} of ${list.length}</span></div><div class="tasks">${list.map(stepCard).join('')}</div></section>

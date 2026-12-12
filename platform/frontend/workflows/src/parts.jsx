@@ -1,4 +1,4 @@
-import { Bell, BellRing, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon } from 'lucide-react';
+import { Bell, BellRing, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon, ArrowRight, ListPlus, ListMinus, Droplets, ListTodo, StickyNote, ShieldCheck, Ban } from 'lucide-react';
 
 // AI Distribution wording for what the engine calls facts, filters and topics.
 export const FACT = {
@@ -15,8 +15,9 @@ export const CHANNEL = [['in_app', 'In the app'], ['email', 'Email'], ['sms', 'S
 export const UNIT = [['minutes', 'Minutes'], ['hours', 'Hours'], ['days', 'Days']];
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MERGE = [['first_name', 'First name'], ['creator_name', 'Creator name'], ['creator_link', 'Creator link'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['join_url', 'Join link'], ['replay_url', 'Replay link'], ['commission_amount', 'Commission'], ['hub_url', 'Hub link']];
+export const SLACK_MERGE = [['creator_name', 'Creator name'], ['workflow_name', 'Workflow name'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['replay_url', 'Replay link']];
 
-export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag };
+export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag, goto: ArrowRight, add_workflow: ListPlus, remove_workflow: ListMinus, drip: Droplets, task: ListTodo, note: StickyNote, approval: ShieldCheck, slack: Send, team_email: Mail, update_field: PencilLine, opt_out: Ban };
 export const iconFor = t => ICON[t] || Hash;
 
 // Values a condition can pick from, so the owner chooses rather than types ids.
@@ -38,6 +39,14 @@ const unitWord = (n, u) => `${n ?? ''} ${+n === 1 ? String(u || '').replace(/s$/
 export function summary(s, cat, stepName) {
   const c = s.config || {}, o = cat.options, event = k => cat.events.find(e => e[0] === k)?.[1] || '';
   switch (s.type) {
+    case 'goto': return c.target_step ? `Go to ${stepName(c.target_step)}` : '';
+    case 'add_workflow': case 'remove_workflow': return c.workflow_id === 'all' ? 'All other workflows' : nameOf(o.workflows, c.workflow_id);
+    case 'drip': return `${c.batch || ''} runs every ${unitWord(c.amount, c.unit)}`;
+    case 'task': return String(c.title || '');
+    case 'note': case 'approval': case 'slack': return String(c.text || '');
+    case 'team_email': return String(c.subject || '');
+    case 'update_field': return `${c.field === 'last_name' ? 'Last name' : 'First name'}: ${c.value || ''}`;
+    case 'opt_out': return (c.channels || []).map(x => x === 'sms' ? 'SMS' : 'Email').join(' and ');
     case 'wait':
       if (c.kind === 'until_workshop') { const m = +c.offset_minutes || 0; return m === 0 ? 'At the workshop start' : `${unitWord(Math.abs(m), 'minutes')} ${m < 0 ? 'before' : 'after'} the workshop`; }
       if (c.kind === 'until_date') return c.at ? `Until ${String(c.at).replace('T', ' at ')}` : '';

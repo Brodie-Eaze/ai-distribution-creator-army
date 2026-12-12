@@ -53,7 +53,7 @@ export function Builder({ id }) {
       <nav aria-label="Workflow sections" className="wfb-tabs">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={cn(tab === k && 'on')}>{l}</button>)}</nav>
       {errors.length > 0 && tab === 'build' && <p className="wfb-errs">{errors.length} thing{errors.length === 1 ? '' : 's'} to fix before publishing: {errors[0].msg}</p>}
       <div className="wfb-body">
-        {tab === 'build' && <Canvas def={def} cat={cat} can={can} counts={q.data.counts} errors={errors} commit={commit} />}
+        {tab === 'build' && <Canvas workflowId={id} def={def} cat={cat} can={can} counts={q.data.counts} errors={errors} commit={commit} />}
         {tab === 'settings' && <SettingsTab def={def} commit={commit} can={can} cat={cat} />}
         {tab === 'test' && <TestTab id={id} flush={() => { clearTimeout(timer.current); return save(def, name); }} />}
         {tab === 'history' && <History runs={q.data.runs} def={def} cat={cat} reload={q.reload} can={can} />}
@@ -65,7 +65,7 @@ export function Builder({ id }) {
 }
 
 /* ---------- canvas ---------- */
-function Canvas({ def, cat, can, counts, errors, commit }) {
+function Canvas({ workflowId, def, cat, can, counts, errors, commit }) {
   const [zoom, setZoom] = useState(1), [picking, setPicking] = useState(null), [open, setOpen] = useState(null), [trigger, setTrigger] = useState(false), [clip, setClip] = useState(null);
   const area = useRef(null), drag = useRef(null);
   const fit = useCallback(() => { const a = area.current, inner = a.firstElementChild; setZoom(z => Math.max(.3, +Math.min(1, (a.clientWidth - 24) / (inner.scrollWidth / z), (a.clientHeight - 24) / (inner.scrollHeight / z)).toFixed(2))); a.scrollTo(0, 0); }, []);
@@ -133,7 +133,7 @@ function Canvas({ def, cat, can, counts, errors, commit }) {
         </div>
       </div>
       <Sheet open={!!picking} close={() => setPicking(null)} title="Add a step"><Picker cat={cat} pick={t => { const r = insert(def, picking, t); commit(r.def); setPicking(null); setOpen(r.id); }} /></Sheet>
-      <Sheet open={!!open && !!def.steps[open]} close={() => setOpen(null)} title={open ? label(open) : ''}>{open && def.steps[open] && <StepForm key={open} s={def.steps[open]} def={def} cat={cat} can={can} stepName={label} put={p => commit({ ...def, steps: { ...def.steps, [open]: { ...def.steps[open], ...p } } })} drop={rest => { commit(remove(def, open, rest)); setOpen(null); }} />}</Sheet>
+      <Sheet open={!!open && !!def.steps[open]} close={() => setOpen(null)} title={open ? label(open) : ''}>{open && def.steps[open] && <StepForm workflowId={workflowId} key={open} s={def.steps[open]} def={def} cat={cat} can={can} stepName={label} put={p => commit({ ...def, steps: { ...def.steps, [open]: { ...def.steps[open], ...p } } })} drop={rest => { commit(remove(def, open, rest)); setOpen(null); }} />}</Sheet>
       <Sheet open={trigger} close={() => setTrigger(false)} title="Trigger"><TriggerForm def={def} cat={cat} can={can} commit={commit} done={() => setTrigger(false)} /></Sheet>
     </div>
   );
@@ -179,7 +179,8 @@ function RunDetail({ id, reload, can, step }) {
   return (
     <div className="wf-form">
       <p className="wf-mute">{RUN[d.run.status]}{d.run.wake_at ? `, next at ${when(d.run.wake_at)}` : ''}</p>
-      {can && ['waiting', 'running'].includes(d.run.status) && <div className="wf-row">{d.run.status === 'waiting' && <button className="btn outline" onClick={() => go('skip')}>Skip the wait</button>}<button className="btn ghost danger" onClick={() => go('stop')}>Remove from workflow</button></div>}
+      {can && ['waiting', 'running'].includes(d.run.status) && <div className="wf-row">{d.run.status === 'waiting' && d.run.can_skip && <button className="btn outline" onClick={() => go('skip')}>Skip the wait</button>}<button className="btn ghost danger" onClick={() => go('stop')}>Remove from workflow</button></div>}
+      {d.notes?.length > 0 && <section className="wf-box"><b>Contact notes</b>{d.notes.map(n => <p key={n.id} className="pre">{n.text}</p>)}</section>}
       <ol className="wf-box flush">{d.log.map((l, i) => <li key={i} className="wf-line"><span className="wf-row"><b>{step(l.step) || l.step_type || 'Workflow'}</b><span className="wf-mute small">{when(l.ts)}</span></span><span>{l.outcome}</span>{l.detail && <span className="wf-mute small pre">{l.detail}</span>}</li>)}</ol>
     </div>
   );

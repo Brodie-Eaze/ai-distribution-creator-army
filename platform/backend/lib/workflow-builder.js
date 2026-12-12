@@ -23,19 +23,20 @@ function page(csrf, w) {
 async function catalog(s) {
   const { pool } = s, events = new Map();
   for (const t of Object.values(wf.TRIGGERS)) if (!events.has(t.event)) events.set(t.event, t.label);
-  const [templates, endpoints, workshops, customValues, creators] = await Promise.all([
+  const [templates, endpoints, workshops, customValues, creators, workflows] = await Promise.all([
     rows(pool, 'SELECT id::text,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name'),
     rows(pool, "SELECT id::text,name FROM webhook_endpoints WHERE partner_app_id IS NULL AND status='active' ORDER BY name"),
     rows(pool, "SELECT id::text,title,starts_at FROM workshops WHERE status IN ('draft','scheduled') ORDER BY starts_at NULLS LAST,id LIMIT 200"),
-    rows(pool, 'SELECT id::text,name FROM custom_values ORDER BY name'),
+    rows(pool, 'SELECT id::text,name,key FROM custom_values ORDER BY name'),
     // Codes only: display names are sealed and the filter matches on the id.
-    rows(pool, "SELECT id::text,code FROM creators WHERE status='active' ORDER BY code LIMIT 1000")
+    rows(pool, "SELECT id::text,code FROM creators WHERE status='active' ORDER BY code LIMIT 1000"),
+    rows(pool, "SELECT id::text,name,status FROM workflows WHERE status<>'archived' ORDER BY name")
   ]);
   return {
     triggers: Object.fromEntries(Object.entries(wf.TRIGGERS).map(([k, t]) => [k, { label: t.label, event: t.event, filters: t.filters, workshop: t.workshop, contact: t.contact, creator: t.creator }])),
     steps: Object.fromEntries(Object.entries(wf.STEPS).map(([k, t]) => [k, { group: t.group, label: t.label, contact: !!t.contact, sends: t.sends || '' }])),
     facts: wf.FACTS, ops: wf.OPS, topics: wf.TOPICS, events: [...events],
-    options: { templates, endpoints, workshops, customValues, creators }
+    options: { templates, endpoints, workshops, customValues, creators, workflows }
   };
 }
 
@@ -56,7 +57,7 @@ async function detail(s, id) {
   for (const r of passed) (counts[r.step] ||= {}).passed = r.n;
   return {
     workflow: { id: String(w.id), sys: w.sys || '', name: w.name, folder: w.folder || '', status: w.status, version: w.version, def: wf.cleanDef(w.draft) || wf.blankDef() },
-    changed: latest ? latest.changed : w.version === 0, errors: wf.validate(w.draft, { ...ctx, confirm: true }), versions, runs, counts
+    changed: latest ? latest.changed : w.version === 0, errors: wf.validate(w.draft, { ...ctx, workflowId: id, confirm: true }), versions, runs, counts
   };
 }
 

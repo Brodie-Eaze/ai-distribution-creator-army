@@ -16,6 +16,7 @@ const ownerRole = {role:'owner'};
 async function ownerData(key,s,q) {
   const {pool,store} = s, id = q.has('id') ? idOf(q.get('id')) : null;
   const d = {};
+  if (key === 'tasks') d.list = await workflows.taskList(s);
   if (['workshops','custom-values','html-pages','link-templates'].includes(key)) d.types = await cv.workshopTypes.list(pool);
   if (['unattributed','link-templates'].includes(key)) d.creators = await store.creators();
   if (key === 'custom-values') {
@@ -73,6 +74,8 @@ async function ownerPost(key,action,id,s,b,file) {
   const {pool,store} = s;
   const rev = { rev:b.rev };
   switch (`${key}/${action}`) {
+    case 'tasks/done': case 'tasks/approve': case 'tasks/reject': await workflows.taskAction(s,id,action); break;
+    case 'tasks/read-alert': await workflows.readAlert(pool,id); return {location:'/admin#attention'};
     case 'custom-values/field': await cv.fields.save(pool,b,rev); break;
     case 'custom-values/delete-field': if (b.confirm !== 'on') fail(400); await cv.fields.remove(pool,id); break;
     case 'custom-values/save': await cv.save(pool,b,rev); break;
@@ -163,7 +166,8 @@ async function ownerPost(key,action,id,s,b,file) {
     }
     case 'workflows/publish': { const r = await workflows.publish(pool,id,b); if (r.errors.length) fail(400,r.errors.map(e => e.msg || e.message || e).join(' ')); break; }
     case 'workflows/resume': case 'workflows/pause': await workflows.setStatus(pool,id,action); break;
-    case 'connectors/integrations/settings': await platform.settings.save(pool,b); break;
+    case 'connectors/integrations/settings':
+      await transaction(pool,async db => { await platform.settings.save(db,b); await platform.settings.saveSlack({...s,pool:db},b); }); break;
     case 'connectors/integrations/inbound': return workflows.inbound.create(s,b);
     case 'connectors/integrations/inbound-rotate': return workflows.inbound.rotate(s,id);
     case 'connectors/integrations/inbound-pause': case 'connectors/integrations/inbound-resume': case 'connectors/integrations/inbound-delete':
@@ -199,6 +203,7 @@ async function admin(s,u,csrf,body,file) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
+    if (r.location) return {location:r.location};
     if (!r.secret) return {location:base + (r.query || '')};
     secret = r.secret;
   } else if (tail) fail(404);

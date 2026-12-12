@@ -33,11 +33,18 @@ function parentPtr(d, id) {
   return null;
 }
 export const newRule = () => ({ field: 'contact.tags', op: 'is', value: '' });
+export function laterSteps(d, s) {
+  const seen = new Set(), walk = id => { if (!id || seen.has(id) || !d.steps[id]) return; seen.add(id); nexts(d, d.steps[id]).forEach(walk); };
+  nexts(d, s).forEach(walk); seen.delete(s.id); return seen;
+}
 export function make(type) {
   const s = { id: rid('s_'), type, config: {} };
   if (type === 'if_else') { s.branches = [{ id: rid('b_'), label: 'Branch 1', when: { match: 'all', rules: [newRule()] }, next: null }]; s.elseNext = null; }
   if (type === 'split') s.paths = [{ id: rid('p_'), label: 'A', pct: 50, next: null }, { id: rid('p_'), label: 'B', pct: 50, next: null }];
   if (type === 'wait') s.config = { kind: 'duration', amount: 1, unit: 'days' };
+  if (type === 'drip') s.config = { batch: 1, amount: 1, unit: 'days' };
+  if (type === 'remove_workflow') s.config = { workflow_id: 'all' };
+  if (type === 'opt_out') s.config = { channels: ['email', 'sms'] };
   if (type === 'wait_event') { s.config = { event_type: '', timeout_amount: 2, timeout_unit: 'days' }; s.timeoutNext = null; }
   if (type === 'notify_creator') s.config = { topic: '', channels: ['in_app'], templates: {} };
   if (type === 'workflow_goal') s.config = { event_types: [], fallback: 'continue' };
@@ -57,12 +64,12 @@ export function remove(d0, id, withRest = false) {
   if (p) point(d, p, cut ? null : s.next ?? null);
   for (const x of gone) delete d.steps[x];
   // A wait that jumped to a removed step forgets it, so nothing points at a step that does not exist.
-  for (const o of Object.values(d.steps)) if (o.config?.target_step && gone.has(o.config.target_step)) o.config = { ...o.config, target_step: '' };
+  for (const o of Object.values(d.steps)) for (const k of ['target_step', 'reject_step']) if (o.config?.[k] && gone.has(o.config[k])) o.config = { ...o.config, [k]: '' };
   return d;
 }
 export function duplicateAt(d0, id, p) {
   const d = copy(d0), ids = LANED.has(d.steps[id].type) ? [...subtree(d, id)] : [id], map = new Map(ids.map(x => [x, rid('s_')])), tail = target(d, p), swap = x => (x && map.get(x)) || x || null;
-  for (const x of ids) { const c = structuredClone(d.steps[x]); c.id = map.get(x); c.next = swap(c.next); c.elseNext = swap(c.elseNext); c.timeoutNext = swap(c.timeoutNext); c.branches?.forEach(b => { b.id = rid('b_'); b.next = swap(b.next); }); c.paths?.forEach(q => { q.id = rid('p_'); q.next = swap(q.next); }); d.steps[c.id] = c; }
+  for (const x of ids) { const c = structuredClone(d.steps[x]); c.id = map.get(x); c.next = swap(c.next); c.elseNext = swap(c.elseNext); c.timeoutNext = swap(c.timeoutNext); for (const k of ['target_step','reject_step']) if (c.config?.[k]) c.config[k] = swap(c.config[k]); c.branches?.forEach(b => { b.id = rid('b_'); b.next = swap(b.next); }); c.paths?.forEach(q => { q.id = rid('p_'); q.next = swap(q.next); }); d.steps[c.id] = c; }
   const root = d.steps[map.get(id)]; point(d, p, root.id);
   if (!LANED.has(root.type)) { if (!ENDS.has(root.type)) root.next = tail; else if (tail) return null; } else if (tail) return null;
   return d;

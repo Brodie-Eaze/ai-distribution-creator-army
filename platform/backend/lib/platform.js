@@ -20,6 +20,7 @@ const phoneHmac = (env, value) => {
 };
 const EMAIL = /^[^\s@]{1,100}@[^\s@]{1,150}\.[^\s@]{2,40}$/;
 const https = v => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; } };
+const slackUrl = v => { try { const u = new URL(v); return v.startsWith('https://hooks.slack.com/') && u.origin === 'https://hooks.slack.com' && !u.username && !u.password && !u.hash && v.length <= 250; } catch { return false; } };
 
 // Queue claims (spec 0.2). A batch is claimed at once and worked one row at a time, so each row's lock is refreshed just
 // before it is worked and every settle matches that exact lock: a row the reaper handed to another server is skipped, never
@@ -52,8 +53,23 @@ const SETTING_LABELS = { timezone: 'Timezone', owner_notify_email: 'Owner notify
 
 async function getSettings(db) {
   const out = {};
-  for (const r of await rows(db, 'SELECT key,value FROM platform_settings')) out[r.key] = r.value;
+  for (const r of await rows(db, 'SELECT key,value FROM platform_settings')) out[r.key] = r.key === 'slack_webhook_url' ? 'set' : r.value;
   return out;
+}
+async function saveSlack(system, b) {
+  const url = typeof b.slack_webhook_url === 'string' ? b.slack_webhook_url.trim() : '';
+  if (!url && b.clear_slack !== 'on') return;
+  if (url && !slackUrl(url)) fail(400, 'Slack webhook URL must start with https://hooks.slack.com/');
+  await transaction(system.pool, async db => {
+    if (url) await db.query(`INSERT INTO platform_settings(key,value) VALUES('slack_webhook_url',$1)
+      ON CONFLICT(key) DO UPDATE SET value=$1,updated_at=now()`, [system.privacy.encrypt(url, 'platform_settings.slack_webhook_url')]);
+    else await db.query("DELETE FROM platform_settings WHERE key='slack_webhook_url'");
+    await audit(db, 'Slack webhook setting saved');
+  });
+}
+async function readSlack(system, db = system.pool) {
+  const r = await first(db, "SELECT value FROM platform_settings WHERE key='slack_webhook_url'");
+  return r ? system.privacy.decrypt(r.value, 'platform_settings.slack_webhook_url') : null;
 }
 // Only keys present in b are touched. Blank removes the setting, which turns its feature off.
 async function saveSettings(pool, b) {
@@ -228,6 +244,9 @@ async function forgetContact(system, id) {
     const c = await first(db, `UPDATE contacts SET profile_enc=$2,phone_hmac=NULL,attribution_source=NULL,last_attribution_source=NULL,
       email_consent_at=NULL,sms_consent_at=NULL,forgotten_at=now(),updated_at=now() WHERE id=$1 RETURNING id`, [id, system.privacy.encrypt('{}', PROFILE_CTX)]) || fail(404);
     await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE contact_id=$1 AND status='queued'", [c.id]);
+    await db.query('DELETE FROM contact_notes WHERE contact_id=$1', [c.id]);
+    await db.query('DELETE FROM owner_tasks WHERE contact_id=$1', [c.id]);
+    await db.query('DELETE FROM owner_alerts WHERE contact_id=$1', [c.id]);
     await audit(db, 'contact forgotten', String(c.id));
   });
 }
@@ -307,7 +326,7 @@ async function dispatch(system) {
 
 // ---------- Outbox ----------
 const MERGE_FIELDS = ['first_name', 'workshop_title', 'workshop_start', 'join_url', 'replay_url', 'creator_name', 'creator_link', 'hub_url',
-  'commission_amount', 'available_on', 'unsubscribe_url'];
+  'commission_amount', 'available_on', 'unsubscribe_url', 'workflow_name'];
 const FIELD = /\{\{\s*(\w+)\s*\}\}/g;
 // GHL namespaced tags ({{custom_values.key}}, {{contact.key}}, ...) are filled by lib/custom-values.js (custom-values-spec 1.6, 8.3).
 const NAMESPACED = /\{\{\s*(custom_values|contact|registration|partner)\./;
@@ -347,11 +366,12 @@ const CONTACT_BUILTINS = ['first_name', 'last_name', 'name', 'full_name', 'email
 async function mergeContext(db, system, m, texts) {
   if (!texts.some(t => NAMESPACED.test(t || ''))) return null;
   const ctx = await cv().build(db, { workshopTypeId: m.workshopTypeId ?? null });
-  if (m.contactId && texts.some(t => /\{\{\s*contact\./.test(t || ''))) {
-    const c = await first(db, 'SELECT profile_enc,forgotten_at FROM contacts WHERE id=$1', [m.contactId]);
+  const contactId = m.mergeContactId || m.contactId;
+  if (contactId && texts.some(t => /\{\{\s*contact\./.test(t || ''))) {
+    const c = await first(db, 'SELECT profile_enc,forgotten_at FROM contacts WHERE id=$1', [contactId]);
     const p = c && !c.forgotten_at ? JSON.parse(system.privacy.decrypt(c.profile_enc, PROFILE_CTX)) : {};
     const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
-    ctx.contact = { ...await cv().fields.read(db, system.privacy, 'contact', m.contactId).catch(() => ({})),
+    ctx.contact = { ...await cv().fields.read(db, system.privacy, 'contact', contactId).catch(() => ({})),
       first_name: p.first_name, last_name: p.last_name, name, full_name: name, email: p.email, phone: p.phone, phone_raw: p.phone ? String(p.phone).replace(/[^\d+]/g, '') : '' };
   }
   if (m.partnerCode) ctx.partner = { code: m.partnerCode };
@@ -546,7 +566,7 @@ async function pass(system, { senders, jobHandlers } = {}) {
 
 module.exports = {
   TICK_MS, CLAIM_BATCH, REAPER_MINUTES, BACKOFF_MINUTES, MAX_ATTEMPTS,
-  settings: { get: getSettings, save: saveSettings, KEYS: Object.keys(SETTINGS) },
+  settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl, KEYS: Object.keys(SETTINGS) },
   integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, mark: markIntegration },
   contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, backfill: backfillContacts, attribution, GHL_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },

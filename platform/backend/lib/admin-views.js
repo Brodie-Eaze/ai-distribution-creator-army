@@ -1,11 +1,12 @@
 const { sheet, userMenu, figTable, escape, hidden, money, moneyList, chart, salesTable, frame, icon, railLink, areaChart, chartCard, wordmark, emptyState, dlg, rpills, initials, tabBar, toolbar, tfoot, railGroup, KBD, copyLink } = require('./portal-views');
 const { markdown, pname, funnel } = require('./hub-views');
 const { platforms, types, REJECT_REASONS } = require('./hub');
+const attention = new (require('node:async_hooks').AsyncLocalStorage)();
 
 // Rail groups, Whop style: an untitled top group, then headed groups.
 // Six places in the sidebar, Settings at the foot. Everything else is a tab inside its place.
 const NAV = [['overview', '/admin', 'Home', 'home'], ['creators', '/admin/creators', 'Creators', 'users'], ['workshops', '/admin/workshops', 'Workshops', 'columns'],
-  ['links', '/admin/link-templates', 'Links', 'link'], ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet']];
+  ['links', '/admin/link-templates', 'Links', 'link'], ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['tasks', '/admin/tasks', 'Tasks', 'check']];
 const SETTINGS = ['settings', '/admin/connectors/integrations', 'Settings', 'settings'];
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
@@ -36,7 +37,8 @@ const fmenu = (label, cur, list) => `<details class="fmenu"><summary class="fbtn
 const tabOf = (p, list, counts = null) => list.includes(p.get('tab')) ? p.get('tab') : counts ? list.find((t, i) => counts[i] > 0) || list[0] : list[0];
 // parent: [href, label] for a detail page, so the breadcrumb leads back to its list. Group names never repeat in it.
 function shell(title, body, active, csrf, parent = null) {
-  const right = `<a class="btn ghost sq bellbtn" href="/admin#attention" aria-label="Needs attention" data-tip="Needs attention">${icon('bell', 16)}</a>`;
+  const count = attention.getStore()?.count || 0;
+  const right = `<a class="btn ghost bellbtn" href="/admin#attention" aria-label="Needs attention${count ? ', ' + count + ' items' : ''}" data-tip="Needs attention">${icon('bell', 16)}${count ? `<span class="count">${count}</span>` : ''}</a>`;
   const group = sectionOf(active), items = group ? SECTIONS[group] : [], cur = items.find(([k]) => k === (PARENT[active] || active));
   const place = [...NAV, SETTINGS].find(([k]) => k === (group || active));
   const up = parent || (place && place[0] !== 'overview' && place[2] !== title ? [place[1], place[2]] : null);
@@ -101,6 +103,8 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const nudges = REASON.map(([why, st, text]) => [st, text, x.attention.filter(c => c.why.includes(why)).length]).filter(([, , n]) => n)
     .map(([st, text, n]) => row(`/admin/creators${st ? '?status=' + st : ''}`, `${n} creator${n === 1 ? '' : 's'} ${text}`, 'Nudge'));
   const attention = [...(o7.pending_applications ? [row('/admin/applications', `${o7.pending_applications} application${o7.pending_applications === 1 ? '' : 's'} waiting`, 'Review')] : []),
+    ...(x.tasks ? [row('/admin/tasks', `${x.tasks} open task${x.tasks === 1 ? '' : 's'} and approval items`, 'Open')] : []),
+    ...(x.alerts || []).map(a => `<div class="lrow"><span class="ltext"><b>${escape(a.text)}</b></span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'outline small')}</div>`),
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} sync issue${x.sync === 1 ? '' : 's'} to fix`, 'Fix')] : []), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed on campaigns` : '';
@@ -235,4 +239,4 @@ ${sect('Sign-ups with no verified creator', q.unverified.length, t(['Person', 'S
 ${sect('Payments needing review', q.payments.length, t(['Charge', 'Amount', ''], q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="acts">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review')}
 ${sect('Not sent to GHL', q.unrelayed.length, t(['Record', 'Person', 'Status', ''], q.unrelayed.map(r => `<tr><td>${RECORD[r.table] || escape(r.table)} ${escape(r.id)}</td><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}</td><td>${pill(r.relay_error ? 'Error' : 'Not confirmed')}${r.relay_error ? ` <span class="meta">${escape(r.relay_error)}</span>` : ''}</td><td class="acts">${act(`/admin/${r.table}/${r.id}/resend`, 'Resend', csrf, 'ghost')}</td></tr>`).join('')), 'Everything reached GHL', q.unrelayed.length > 1 ? `<span class="push">${act('/admin/queues/resend-all', 'Resend all', csrf)}</span>` : '')}`, 'queues', csrf);
 }
-module.exports = { reviewTabs, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, itemsPage, payouts, payoutDetails, review, payoutsCsv, queues, kindPath };
+module.exports = { attention, reviewTabs, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, itemsPage, payouts, payoutDetails, review, payoutsCsv, queues, kindPath };

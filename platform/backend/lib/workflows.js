@@ -132,15 +132,26 @@ const STEPS = dict({
   wait: { group: 'Logic', label: 'Wait', logic: true },
   wait_event: { group: 'Logic', label: 'Wait for an event', logic: true },
   split: { group: 'Logic', label: 'Split', logic: true },
+  goto: { group: 'Logic', label: 'Go to step', logic: true },
+  add_workflow: { group: 'Logic', label: 'Add to workflow' },
+  remove_workflow: { group: 'Logic', label: 'Remove from workflow' },
+  drip: { group: 'Logic', label: 'Drip', logic: true },
   end: { group: 'Logic', label: 'End', logic: true },
   send_email: { group: 'Contact', label: 'Send email', contact: true, sends: 'email' },
   send_sms: { group: 'Contact', label: 'Send SMS', contact: true, sends: 'sms' },
   add_tag: { group: 'Contact', label: 'Add tag', contact: true },
   remove_tag: { group: 'Contact', label: 'Remove tag', contact: true },
   add_to_workshop: { group: 'Contact', label: 'Add to workshop', contact: true },
+  update_field: { group: 'Contact', label: 'Update contact field', contact: true },
+  opt_out: { group: 'Contact', label: 'Stop messages to contact', contact: true },
   notify_creator: { group: 'Team', label: 'Notify creator' },
   notify_owner: { group: 'Team', label: 'Notify owner' },
+  task: { group: 'Team', label: 'Create task' },
+  note: { group: 'Team', label: 'Add note', contact: true },
+  approval: { group: 'Team', label: 'Wait for approval', logic: true },
+  team_email: { group: 'Team', label: 'Email the team' },
   webhook: { group: 'Connect', label: 'Send webhook' },
+  slack: { group: 'Connect', label: 'Send to Slack' },
   update_custom_value: { group: 'Team', label: 'Update custom value' },
   workflow_goal: { group: 'Logic', label: 'Goal', logic: true }
 });
@@ -222,7 +233,7 @@ function cleanDef(def) {
     for (const k of ['branches', 'paths']) if (s[k] !== undefined && !(Array.isArray(s[k]) && s[k].every(plain))) return null;
     const okWhen = w => plain(w) && Array.isArray(w.rules) && w.rules.every(plain);
     if ((s.branches || []).some(b => b.when !== undefined && !(plain(b.when) && (Array.isArray(b.when.segments) ? b.when.segments.every(okWhen) : okWhen(b.when))))) return null;
-    for (const n of [s.next, s.elseNext, s.timeoutNext, ...(s.branches || []).map(b => b.next), ...(s.paths || []).map(p => p.next)])
+    for (const n of [s.next, s.elseNext, s.timeoutNext, s.config?.target_step, s.config?.reject_step, ...(s.branches || []).map(b => b.next), ...(s.paths || []).map(p => p.next)])
       if (n != null && n !== '' && !stepId(n)) return null;
     steps[id] = s;
   }
@@ -240,7 +251,12 @@ function cleanDef(def) {
   if (Array.isArray(filters)) trigger.match = def.trigger.match === 'any' ? 'any' : 'all';
   return { trigger, settings, start: def.start || null, steps };
 }
-const nextsOf = s => [s.next, s.elseNext, s.timeoutNext, s.config?.target_step, ...(s.branches || []).map(b => b.next), ...(s.paths || []).map(p => p.next)].filter(Boolean);
+const pathNexts = s => [s.next, s.elseNext, s.timeoutNext, ...(s.branches || []).map(b => b.next), ...(s.paths || []).map(p => p.next)].filter(Boolean);
+const nextsOf = s => [...pathNexts(s), s.config?.target_step, s.config?.reject_step].filter(Boolean);
+const laterSteps = (def, s) => {
+  const seen = new Set(), walk = id => { if (!id || seen.has(id) || !own(def.steps, id)) return; seen.add(id); pathNexts(def.steps[id]).forEach(walk); };
+  pathNexts(s).forEach(walk); seen.delete(s.id); return seen;
+};
 const whole = (v, min, max) => String(v ?? '').trim() !== '' && Number.isSafeInteger(+v) && +v >= min && +v <= max;
 const hour = v => whole(v, 0, 23);
 const JOIN_FIELDS = /\{\{\s*(join_url|replay_url)\s*\}\}/;
@@ -252,6 +268,12 @@ const goodWindow = w => plain(w) && hour(w.start_hour) && hour(w.end_hour) && mi
   +w.start_hour * 60 + +(w.start_minute || 0) !== +w.end_hour * 60 + +(w.end_minute || 0) && Array.isArray(w.weekdays) && w.weekdays.length > 0 &&
   w.weekdays.every(d => Number.isInteger(d) && d >= 0 && d <= 6);
 const tagsOk = text => { try { platform.outbox.checkTemplate(text); return true; } catch { return false; } };
+const SLACK_FIELDS = ['creator_name', 'workflow_name', 'workshop_title', 'workshop_start', 'replay_url'];
+const slackTextOk = text => tagsOk(text) && [...String(text).matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)]
+  .every(([raw, k]) => SLACK_FIELDS.includes(k.trim()) || require('./custom-values').parse(raw)[0]?.ns === 'custom_values');
+const CONTACT_FIELDS = ['first_name', 'last_name']; // The remaining contact columns are identity, consent or attribution.
+const EFFECT_STEPS = new Set(['add_workflow', 'remove_workflow', 'task', 'note', 'notify_owner', 'slack', 'team_email', 'update_field', 'opt_out']);
+const claimEffect = async (db, run, s) => !!(await db.query('INSERT INTO workflow_step_effects(key,run_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [`wf:${run.id}:${s.id}`, run.id])).rowCount;
 
 // ctx: { templates: {id: {channel, text}}, endpoints: {id: status}, timezone, confirm }. Returns [{step, msg}], empty when publishable.
 function validate(raw, ctx = {}) {
@@ -288,6 +310,45 @@ function validate(raw, ctx = {}) {
       if (JOIN_FIELDS.test(t.text) && !T?.workshop) err(s.id, 'Join and replay links only work when the trigger has a workshop');
     };
     switch (s.type) {
+      case 'goto':
+        if (!S[c.target_step] || !laterSteps(def, s).has(c.target_step)) err(s.id, 'Choose a later step to go to');
+        break;
+      case 'add_workflow': case 'remove_workflow': {
+        const w = own(ctx.workflows || {}, String(c.workflow_id ?? ''));
+        if (!(s.type === 'remove_workflow' && c.workflow_id === 'all') && (!w || String(ctx.workflowId) === String(c.workflow_id) || (s.type === 'add_workflow' && w.status !== 'published')))
+          err(s.id, s.type === 'add_workflow' ? 'Choose another published workflow' : 'Choose another workflow or all other workflows');
+        if (s.type === 'add_workflow' && w) {
+          const target = TRIGGERS[w.trigger];
+          if ((target?.contact === 'always' && T?.contact === 'never') || (target?.creator === 'always' && T?.creator === 'never')) err(s.id, 'The other workflow needs a different subject');
+        }
+        break;
+      }
+      case 'drip':
+        if (!whole(c.batch, 1, 1000000) || !withinWait(c.amount, c.unit)) err(s.id, 'Enter a batch above 0 and a time between 1 minute and 3650 days');
+        break;
+      case 'task': case 'note': case 'approval': case 'slack': {
+        const text = s.type === 'task' ? c.title : c.text, max = s.type === 'task' ? 200 : 2000;
+        if (typeof text !== 'string' || !text.trim() || text.length > max || !tagsOk(text)) err(s.id, `Enter text with known merge fields, up to ${max} characters`);
+        const days = s.type === 'task' ? c.due_days : c.timeout_days;
+        if (['task','approval'].includes(s.type) && days != null && days !== '' && !whole(days, 1, MAX_WAIT_DAYS)) err(s.id, 'Enter days between 1 and 3650, or leave blank');
+        if (s.type === 'approval' && c.reject_step && !laterSteps(def, s).has(c.reject_step)) err(s.id, 'Choose a later step for rejection');
+        if (s.type === 'slack') {
+          if (!ctx.slackSet) err(s.id, 'Set the Slack webhook URL in settings first');
+          if (!slackTextOk(text)) err(s.id, 'Slack allows only creator name, workflow name, workshop details and custom values');
+        }
+        break;
+      }
+      case 'team_email':
+        if (typeof c.to !== 'string' || !/^[^{}\s@]{1,100}@[^{}\s@]{1,150}\.[^{}\s@]{2,40}$/.test(c.to)) err(s.id, 'Enter a fixed team email address');
+        if (typeof c.subject !== 'string' || !c.subject.trim() || c.subject.length > 200 || typeof c.body !== 'string' || !c.body.trim() || c.body.length > 5000 || !tagsOk(c.subject) || !tagsOk(c.body)) err(s.id, 'Enter a subject and message with known merge fields');
+        break;
+      case 'update_field':
+        if (!CONTACT_FIELDS.includes(c.field)) err(s.id, 'Choose first name or last name');
+        if (typeof c.value !== 'string' || c.value.length > 200 || !tagsOk(c.value)) err(s.id, 'Enter a value up to 200 characters with known merge fields');
+        break;
+      case 'opt_out':
+        if (!Array.isArray(c.channels) || !c.channels.length || !c.channels.every(ch => ['email', 'sms'].includes(ch))) err(s.id, 'Choose email and/or SMS');
+        break;
       case 'if_else':
         if (!s.branches?.length) err(s.id, 'Add at least one branch');
         for (const b of s.branches || []) {
@@ -351,7 +412,7 @@ function validate(raw, ctx = {}) {
     const seen = new Set(), walk = id => { if (!id || seen.has(id) || !S[id]) return; seen.add(id); nextsOf(S[id]).forEach(walk); };
     walk(def.start);
     for (const s of Object.values(S)) if (!seen.has(s.id)) err(s.id, 'Nothing leads to this step');
-    const onPath = new Set(), loops = id => { if (!S[id]) return false; if (onPath.has(id)) return true; onPath.add(id); const r = nextsOf(S[id]).some(loops); onPath.delete(id); return r; };
+    const onPath = new Set(), checked = new Set(), loops = id => { if (!S[id] || checked.has(id)) return false; if (onPath.has(id)) return true; onPath.add(id); const r = nextsOf(S[id]).some(loops); onPath.delete(id); checked.add(id); return r; };
     if (loops(def.start)) err(null, 'Steps cannot loop back');
   }
   if (sendsContacts(def) && !ctx.confirm) err(null, 'This workflow sends messages to people. Tick confirm to publish.');
@@ -424,11 +485,82 @@ async function creatorContact(db, system, creatorId, channel) {
 async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
   const c = s.config || {}, key = `wf:${run.id}:${s.id}`, skip = detail => ({ outcome: 'skipped', detail });
   if (STEPS[s.type].contact && !run.contact_id) return skip('No contact');
-  const values = () => mergeValues(db, system, run, ev, fx, tz);
+  const values = async () => ({ ...await mergeValues(db, system, run, ev, fx, tz), workflow_name: wfName });
   // Namespaced tags ({{custom_values.*}}) resolve with the event's workshop type, when it has one.
   const workshopTypeId = /^\d{1,18}$/.test(String(ev.data?.workshop_id ?? '')) && await first(db, "SELECT to_regclass('workshops') AS t").then(r => r?.t)
     ? (await first(db, 'SELECT workshop_type_id FROM workshops WHERE id=$1', [ev.data.workshop_id]))?.workshop_type_id ?? null : null;
+  const render = async (text, max) => {
+    const ctx = await platform.outbox.mergeContext(db, system, { contactId: run.contact_id, workshopTypeId }, [text]);
+    let out;
+    const v = await values(), allowed = s.type === 'slack' ? Object.fromEntries(SLACK_FIELDS.map(k => [k, v[k]])) : v;
+    try { out = platform.outbox.render(text, allowed, ctx); } catch { throw safe('A merge field has no value'); }
+    if (out.length > max) throw safe('The merged text is too long');
+    return out;
+  };
+  if (EFFECT_STEPS.has(s.type) && STEPS[s.type].contact && !await contactRow(db, system, run.contact_id)) return skip('Contact was forgotten');
+  if (EFFECT_STEPS.has(s.type) && !await claimEffect(db, run, s)) return skip('Step already completed');
   switch (s.type) {
+    case 'add_workflow': {
+      const w = await first(db, `SELECT w.id,w.version,v.def FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
+        WHERE w.id=$1 AND w.status='published' FOR SHARE OF w`, [c.workflow_id]);
+      if (!w || String(w.id) === String(run.workflow_id)) throw safe('The other workflow is not published');
+      const t = TRIGGERS[w.def.trigger.type];
+      if (!run.contact_id && !run.creator_id) throw safe('No subject to enrol');
+      if ((t?.contact === 'always' && !run.contact_id) || (t?.creator === 'always' && !run.creator_id)) throw safe('The other workflow needs a different subject');
+      const added = await enrol(db, system, w, { ...ev, contact_id: run.contact_id, creator_id: run.creator_id }, now, false, key);
+      return { outcome: 'ok', detail: added ? 'Enrolled in the other workflow' : 'Already enrolled or re-entry is off' };
+    }
+    case 'remove_workflow': {
+      if (!run.contact_id && !run.creator_id) return skip('No subject');
+      if (String(c.workflow_id) === String(run.workflow_id)) throw safe('Choose another workflow');
+      const active = await rows(db, `SELECT id FROM workflow_runs WHERE status IN ('waiting','running') AND workflow_id<>$1
+        AND ($2::bigint IS NULL OR workflow_id=$2) AND CASE WHEN $3::bigint IS NOT NULL THEN contact_id=$3 ELSE contact_id IS NULL AND creator_id=$4 END
+        ORDER BY id FOR UPDATE`, [run.workflow_id, c.workflow_id === 'all' ? null : c.workflow_id, run.contact_id, run.creator_id]);
+      for (const r of active) await stopRunIn(db, system, r.id, 'Removed by a workflow', now);
+      return { outcome: 'ok', detail: `Stopped ${active.length} other runs` };
+    }
+    case 'task': case 'approval': {
+      const approval = s.type === 'approval', days = approval ? c.timeout_days : c.due_days;
+      await db.query(`INSERT INTO owner_tasks(run_id,step,idempotency_key,kind,title_enc,contact_id,creator_id,due_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(idempotency_key) DO NOTHING`,
+      [run.id, s.id, key, approval ? 'approval' : 'task', system.privacy.encrypt(await render(approval ? c.text : c.title, approval ? 2000 : 200), 'owner_tasks.title'),
+        run.contact_id, run.creator_id, days ? new Date(+now + +days * DAY) : null]);
+      return { outcome: 'ok', detail: 'Owner task created' };
+    }
+    case 'note':
+      await db.query(`INSERT INTO contact_notes(contact_id,run_id,idempotency_key,body_enc) VALUES($1,$2,$3,$4) ON CONFLICT(idempotency_key) DO NOTHING`,
+        [run.contact_id, run.id, key, system.privacy.encrypt(await render(c.text, 2000), 'contact_notes.body')]);
+      return { outcome: 'ok', detail: 'Contact note saved' };
+    case 'update_field': {
+      if (!CONTACT_FIELDS.includes(c.field)) throw safe('That contact field cannot be changed');
+      const p = await first(db, 'SELECT profile_enc FROM contacts WHERE id=$1 FOR UPDATE', [run.contact_id]);
+      const profile = JSON.parse(system.privacy.decrypt(p.profile_enc, PROFILE_CTX));
+      profile[c.field] = await render(c.value, 200);
+      await db.query('UPDATE contacts SET profile_enc=$2,updated_at=now() WHERE id=$1', [run.contact_id, system.privacy.encrypt(JSON.stringify(profile), PROFILE_CTX)]);
+      return { outcome: 'ok', detail: 'Contact name updated' };
+    }
+    case 'opt_out': {
+      const p = await first(db, 'SELECT email_hmac,phone_hmac FROM contacts WHERE id=$1', [run.contact_id]);
+      for (const ch of new Set(c.channels)) {
+        const h = ch === 'email' ? p.email_hmac : ch === 'sms' ? p.phone_hmac : null;
+        if (h) await platform.outbox.optOut({ ...system, pool: db }, { channel: ch, toHmac: h, reason: 'owner' });
+      }
+      return { outcome: 'ok', detail: 'Contact message preferences updated' };
+    }
+    case 'team_email':
+      await platform.outbox.queue(db, system, { channel: 'email', audience: 'owner', to: c.to,
+        subject: c.subject, body: c.body, values: await values(), mergeContactId: run.contact_id, workshopTypeId, marketing: false, idempotencyKey: key, source: 'workflow' });
+      return { outcome: 'ok', detail: 'Team email queued' };
+    case 'slack': {
+      if (!slackTextOk(c.text)) throw safe('This message contains fields Slack cannot receive');
+      const url = await platform.settings.readSlack(system, db);
+      if (!url || !platform.settings.slackUrl(url)) throw safe('Set a Slack webhook URL first');
+      await db.query(`INSERT INTO workflow_slack_deliveries(run_id,idempotency_key,url_enc,body_enc,next_attempt_at)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT(idempotency_key) DO NOTHING`, [run.id, key,
+        system.privacy.encrypt(url, 'workflow_slack_deliveries.url'),
+        system.privacy.encrypt(JSON.stringify({ text: await render(c.text, 2000) }), 'workflow_slack_deliveries.body'), now]);
+      return { outcome: 'ok', detail: 'Slack message queued' };
+    }
     case 'send_email': case 'send_sms': {
       const channel = STEPS[s.type].sends, p = await contactRow(db, system, run.contact_id);
       const t = (c.template_id == null || c.template_id === '') && c.body ? { subject: c.subject, body: c.body } : await template(db, c.template_id, channel);
@@ -490,12 +622,13 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
       return { outcome: any ? 'ok' : 'skipped', detail: done.join(', ') };
     }
     case 'notify_owner': {
-      if (!c.email) return skip('The owner bell arrives with packet 5');
-      const to = (await platform.settings.get(db)).owner_notify_email;
-      if (!to) return skip('Owner notify email is not set');
-      await platform.outbox.queue(db, system, { channel: 'email', audience: 'owner', to, subject: `Workflow: ${wfName}`.slice(0, 200), body: c.text,
-        values: await values(), workshopTypeId, marketing: false, idempotencyKey: key, source: 'workflow' });
-      return { outcome: 'ok', detail: 'Owner emailed' };
+      const text = await render(c.text, 2000);
+      await db.query(`INSERT INTO owner_alerts(run_id,idempotency_key,body_enc,contact_id,creator_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(idempotency_key) DO NOTHING`,
+        [run.id, key, system.privacy.encrypt(text, 'owner_alerts.body'), run.contact_id, run.creator_id]);
+      const to = c.email && (await platform.settings.get(db)).owner_notify_email;
+      if (to) await platform.outbox.queue(db, system, { channel: 'email', audience: 'owner', to, subject: 'Workflow: {{workflow_name}}', body: c.text,
+        values: await values(), mergeContactId: run.contact_id, workshopTypeId, marketing: false, idempotencyKey: key, source: 'workflow' });
+      return { outcome: 'ok', detail: to ? 'Owner alerted and emailed' : 'Owner alerted in the console' };
     }
     case 'webhook': {
       const e = await first(db, 'SELECT id,status FROM webhook_endpoints WHERE id=$1 AND partner_app_id IS NULL', [/^\d{1,18}$/.test(String(c.endpoint_id)) ? c.endpoint_id : 0]);
@@ -524,8 +657,11 @@ const sealCtx = (system, ctx) => system.privacy.encrypt(JSON.stringify(ctx), 'wo
 const log = (db, system, runId, s, outcome, { attempt = 1, detail = null, sent = false, now = new Date() } = {}) => db.query(
   'INSERT INTO workflow_log(run_id,ts,step,step_type,outcome,attempt,sent,detail_enc) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
   [runId, now, s?.id || null, s?.type || null, outcome, attempt, sent, detail == null ? null : system.privacy.encrypt(String(detail).slice(0, 2000), 'workflow_log.detail')]);
-const end = (db, runId, status, why) => db.query(`UPDATE workflow_runs SET status=$2,why=$3,ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now()
-  WHERE id=$1`, [runId, status, String(why).slice(0, 300)]);
+const end = async (db, runId, status, why) => {
+  await db.query(`UPDATE workflow_runs SET status=$2,why=$3,ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now()
+    WHERE id=$1`, [runId, status, String(why).slice(0, 300)]);
+  await db.query("UPDATE owner_tasks SET status='cancelled',resolved_at=now() WHERE run_id=$1 AND kind='approval' AND status='open'", [runId]);
+};
 // A run that carried on past a failed step ends failed, never done (AMALA finish).
 async function finish(db, system, run, why, now) {
   const ctx = readCtx(system, run);
@@ -584,6 +720,34 @@ async function advance(system, runId, now, fx = {}) {
           return false;
         };
         switch (s.type) {
+          case 'goto': return go(c.target_step, 'ok', 'Went to the chosen step');
+          case 'drip': {
+            if (await first(db, 'SELECT 1 FROM workflow_step_effects WHERE key=$1', [`wf:${run.id}:${s.id}`])) return go(s.next, 'ok', 'Batch place already used');
+            const slot = await first(db, `INSERT INTO workflow_drip_windows(workflow_id,step,ends_at,used) VALUES($1,$2,$3,1)
+              ON CONFLICT(workflow_id,step) DO UPDATE SET
+                ends_at=CASE WHEN workflow_drip_windows.ends_at<=$4 THEN $3 ELSE workflow_drip_windows.ends_at END,
+                used=CASE WHEN workflow_drip_windows.ends_at<=$4 THEN 1 ELSE workflow_drip_windows.used+1 END
+              WHERE workflow_drip_windows.ends_at<=$4 OR workflow_drip_windows.used<$5 RETURNING ends_at`,
+            [run.workflow_id, s.id, new Date(+now + +c.amount * UNIT[c.unit]), now, c.batch]);
+            if (!slot) {
+              const w = await first(db, 'SELECT ends_at FROM workflow_drip_windows WHERE workflow_id=$1 AND step=$2', [run.workflow_id, s.id]);
+              return park(w.ends_at, { step: s.id, drip: true }, 'Waiting for the next batch');
+            }
+            await claimEffect(db, run, s);
+            return go(s.next, 'ok', 'Released in this batch');
+          }
+          case 'approval': {
+            let item = await first(db, 'SELECT * FROM owner_tasks WHERE idempotency_key=$1 FOR UPDATE', [`wf:${run.id}:${s.id}`]);
+            if (!item) {
+              await perform(db, system, { run, s, ev, fx, tz, wfName: run.wf_name, now });
+              item = await first(db, 'SELECT * FROM owner_tasks WHERE idempotency_key=$1 FOR UPDATE', [`wf:${run.id}:${s.id}`]);
+            }
+            if (item.status !== 'open') return go(item.status === 'approved' ? s.next : c.reject_step, 'woke', 'Approval already decided');
+            if (item.due_at && new Date(item.due_at) <= now) {
+              await decideApproval(db, system, run, s, item, 'timed_out', now); return false;
+            }
+            return park(item.due_at, { step: s.id, approval: item.id }, 'Waiting for owner approval');
+          }
           case 'if_else': {
             const f = await facts(db, run, ev, now, tz), b = (s.branches || []).find(x => matches(x.when, f));
             return go(b ? b.next : s.elseNext, 'ok', b ? `Branch ${b.label || 'matched'}` : 'Else');
@@ -670,6 +834,24 @@ async function stepFailed(system, { run, s }, e, now) {
   });
 }
 
+// The event path and explicit enrolment share re-entry and dedupe. Explicit enrolment bypasses trigger filters.
+async function enrol(db, system, w, e, now, again = false, key = null) {
+  const def = w.def;
+  const subject = e.contact_id ? `contact:${e.contact_id}` : e.creator_id ? `creator:${e.creator_id}` : null;
+  if (!def.settings?.reenter && subject && !again) {
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`wf:${w.id}:${subject}`]);
+    const seen = e.contact_id
+      ? await first(db, 'SELECT 1 AS x FROM workflow_runs WHERE workflow_id=$1 AND contact_id=$2 LIMIT 1', [w.id, e.contact_id])
+      : await first(db, 'SELECT 1 AS x FROM workflow_runs WHERE workflow_id=$1 AND contact_id IS NULL AND creator_id=$2 LIMIT 1', [w.id, e.creator_id]);
+    if (seen) return 0;
+  }
+  const r = await first(db, `INSERT INTO workflow_runs(workflow_id,version,event_id,contact_id,creator_id,status,step,wake_at,ctx_enc)
+    VALUES($1,$2,$3,$4,$5,'waiting',$6,$7,$8) ON CONFLICT (workflow_id,event_id) DO NOTHING RETURNING id`,
+  [w.id, w.version, e.id, e.contact_id, e.creator_id, def.start, now, sealCtx(system, {})]);
+  if (r) await log(db, system, r.id, null, 'entered', { detail: key ? `Entered by ${key}` : `Entered on ${e.type}`, now });
+  return r ? 1 : 0;
+}
+
 // Enrolment for one locked event: goals stop runs, wait_event runs wake, matching published workflows enrol.
 async function onEvent(db, system, e, published, now) {
   const subj = e.contact_id ? ['r.contact_id=$2', e.contact_id] : e.creator_id ? ['r.contact_id IS NULL AND r.creator_id=$2', e.creator_id] : null;
@@ -710,18 +892,7 @@ async function onEvent(db, system, e, published, now) {
     const def = w.def, T = TRIGGERS[def.trigger?.type];
     const again = ALSO[e.type] === def.trigger?.type;
     if (!T || (T.event !== e.type && !again) || new Date(e.occurred_at) < new Date(w.first_published_at) || !await fits(def.trigger, e, db)) continue;
-    const subject = e.contact_id ? `contact:${e.contact_id}` : e.creator_id ? `creator:${e.creator_id}` : null;
-    if (!def.settings?.reenter && subject && !again) {
-      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`wf:${w.id}:${subject}`]);
-      const seen = e.contact_id
-        ? await first(db, 'SELECT 1 AS x FROM workflow_runs WHERE workflow_id=$1 AND contact_id=$2 LIMIT 1', [w.id, e.contact_id])
-        : await first(db, 'SELECT 1 AS x FROM workflow_runs WHERE workflow_id=$1 AND contact_id IS NULL AND creator_id=$2 LIMIT 1', [w.id, e.creator_id]);
-      if (seen) continue;
-    }
-    const r = await first(db, `INSERT INTO workflow_runs(workflow_id,version,event_id,contact_id,creator_id,status,step,wake_at,ctx_enc)
-      VALUES($1,$2,$3,$4,$5,'waiting',$6,$7,$8) ON CONFLICT (workflow_id,event_id) DO NOTHING RETURNING id`,
-    [w.id, w.version, e.id, e.contact_id, e.creator_id, def.start, now, sealCtx(system, {})]);
-    if (r) { await log(db, system, r.id, null, 'entered', { detail: `Entered on ${e.type}`, now }); n++; }
+    n += await enrol(db, system, w, e, now, again);
   }
   return n;
 }
@@ -833,6 +1004,36 @@ async function deliver(system, { send = httpsPost, now = new Date() } = {}) {
   return out;
 }
 
+async function deliverSlack(system, { send = httpsPost, now = new Date() } = {}) {
+  const { pool } = system, out = { delivered: 0, retried: 0, failed: 0 };
+  await pool.query(`UPDATE workflow_slack_deliveries SET status=CASE WHEN attempts>=$3 THEN 'failed' ELSE 'queued' END,locked_at=NULL
+    WHERE status='sending' AND locked_at<$2::timestamptz-$1*interval '1 minute'`, [REAPER_MINUTES, now, MAX_ATTEMPTS]);
+  const claimed = await rows(pool, `UPDATE workflow_slack_deliveries SET status='sending',locked_at=$2,attempts=attempts+1
+    WHERE id IN (SELECT id FROM workflow_slack_deliveries WHERE status='queued' AND next_attempt_at<=$2
+      ORDER BY next_attempt_at,id LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING *,locked_at::text AS lock`, [CLAIM_BATCH, now]);
+  for (const d of claimed) {
+    if (!await platform.relock(pool, 'workflow_slack_deliveries', 'sending', d)) continue;
+    let code = null, error = null;
+    try {
+      const url = system.privacy.decrypt(d.url_enc, 'workflow_slack_deliveries.url');
+      if (!platform.settings.slackUrl(url)) throw safe('The Slack URL is not allowed');
+      // shortcut: Slack cannot dedupe an uncertain delivery, use an idempotent relay if exactly-once delivery is required.
+      code = await send(url, system.privacy.decrypt(d.body_enc, 'workflow_slack_deliveries.body'), { 'content-type': 'application/json', 'idempotency-key': d.idempotency_key });
+      if (!(code >= 200 && code < 300)) error = `Slack answered ${Number(code) || 'nothing'}`;
+    } catch { error = 'The Slack request failed'; }
+    await transaction(pool, async db => {
+      const retry = !!error && d.attempts < MAX_ATTEMPTS, status = !error ? 'delivered' : retry ? 'queued' : 'failed';
+      const changed = await db.query(`UPDATE workflow_slack_deliveries SET status=$2,response_code=$3,last_error=$4,next_attempt_at=$5,
+        delivered_at=CASE WHEN $2='delivered' THEN $7::timestamptz ELSE NULL END,locked_at=NULL WHERE id=$1 AND locked_at=$6::timestamptz`,
+      [d.id, status, Number.isInteger(code) ? code : null, error, retry ? new Date(+now + backoff(d.attempts) * 60e3) : d.next_attempt_at, d.lock, now]);
+      if (!changed.rowCount) return;
+      if (status === 'failed') await audit(db, 'Slack delivery failed', String(d.id), error);
+      out[!error ? 'delivered' : retry ? 'retried' : 'failed']++;
+    });
+  }
+  return out;
+}
+
 // Owner webhook endpoints. The secret is generated here and returned once; it is never readable again.
 const endpoints = {
   // Workflows target owner endpoints only. Partner endpoints get events through plugins.fanout, which checks creator approval.
@@ -927,10 +1128,19 @@ const inbound = {
 
 // ---------- Owner actions: create, drafts, versions, status ----------
 async function publishContext(db) {
-  const templates = {}, eps = {};
+  const templates = {}, eps = {}, workflows = {};
   for (const t of await rows(db, 'SELECT id,channel,subject,body FROM message_templates WHERE deleted_at IS NULL')) templates[t.id] = { channel: t.channel, text: `${t.subject || ''} ${t.body}` };
   for (const e of await rows(db, 'SELECT id,status FROM webhook_endpoints WHERE partner_app_id IS NULL')) eps[e.id] = e.status;
-  return { templates, endpoints: eps, timezone: (await platform.settings.get(db)).timezone };
+  for (const w of await rows(db, `SELECT w.id,w.status,coalesce(v.def,w.draft)->'trigger'->>'type' AS trigger FROM workflows w
+    LEFT JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version WHERE w.status<>'archived'`)) workflows[w.id] = w;
+  const settings = await platform.settings.get(db);
+  return { templates, endpoints: eps, workflows, timezone: settings.timezone, slackSet: settings.slack_webhook_url === 'set' };
+}
+async function checkStepRefs(db, def) {
+  for (const s of Object.values(def.steps)) if (EFFECT_STEPS.has(s.type) || s.type === 'approval') {
+    for (const text of [s.config?.text, s.config?.title, s.config?.subject, s.config?.body, s.config?.value])
+      if (typeof text === 'string') await platform.outbox.checkTemplateRefs(db, text);
+  }
 }
 const checkName = (name, folder) => {
   name = String(name ?? '').trim(); folder = String(folder ?? '').trim();
@@ -956,14 +1166,15 @@ async function saveDraft(pool, id, { name, folder, def } = {}) {
     const [n, f] = checkName(name ?? w.name, folder ?? w.folder);
     await db.query('UPDATE workflows SET name=$2,folder=$3,draft=$4,sys_taken_over=sys_taken_over OR sys IS NOT NULL,updated_at=now() WHERE id=$1', [id, n, f, JSON.stringify(clean)]);
     await audit(db, 'workflow draft saved', String(id));
-    return { errors: validate(clean, { ...await publishContext(db), confirm: true }) };
+    return { errors: validate(clean, { ...await publishContext(db), workflowId: id, confirm: true }) };
   });
 }
 async function publish(pool, id, { confirm } = {}) {
   return transaction(pool, async db => {
     const w = await first(db, "SELECT * FROM workflows WHERE id=$1 AND status<>'archived' FOR UPDATE", [id]) || fail(404);
-    const errors = validate(w.draft, { ...await publishContext(db), confirm: confirm === 'on' || confirm === true });
+    const errors = validate(w.draft, { ...await publishContext(db), workflowId: id, confirm: confirm === 'on' || confirm === true });
     if (errors.length) return { errors };
+    try { await checkStepRefs(db, w.draft); } catch (e) { if (e.status === 400) return { errors: [{ step: null, msg: 'A merge field is unknown or no longer exists' }] }; throw e; }
     const version = w.version + 1;
     await db.query('INSERT INTO workflow_versions(workflow_id,version,def) VALUES($1,$2,$3)', [id, version, JSON.stringify(cleanDef(w.draft))]);
     await db.query("UPDATE workflows SET status='published',version=$2,first_published_at=COALESCE(first_published_at,now()),updated_at=now() WHERE id=$1", [id, version]);
@@ -998,24 +1209,92 @@ const runs = (pool, id, limit = 100) => rows(pool, `SELECT id,version,contact_id
 // Owner only (the route checks the admin cookie). Decrypts the log, so it writes an audit row.
 async function runDetail(system, runId) {
   return transaction(system.pool, async db => {
-    const run = await first(db, 'SELECT id,workflow_id,version,event_id,contact_id,creator_id,status,step,wake_at,attempts,started_at,ended_at,why FROM workflow_runs WHERE id=$1', [runId]) || fail(404);
+    const run = await first(db, `SELECT r.id,r.workflow_id,r.version,r.event_id,r.contact_id,r.creator_id,r.status,r.step,r.wake_at,r.attempts,r.started_at,r.ended_at,r.why,
+      coalesce(v.def->'steps'->r.step->>'type','') NOT IN ('approval','drip') AS can_skip
+      FROM workflow_runs r JOIN workflow_versions v ON v.workflow_id=r.workflow_id AND v.version=r.version WHERE r.id=$1`, [runId]) || fail(404);
     await audit(db, 'workflow run view', String(run.id));
     const log = (await rows(db, 'SELECT ts,step,step_type,outcome,attempt,detail_enc FROM workflow_log WHERE run_id=$1 ORDER BY ts,id', [runId]))
       .map(({ detail_enc, ...l }) => ({ ...l, detail: detail_enc ? system.privacy.decrypt(detail_enc, 'workflow_log.detail') : '' }));
-    return { run, log };
+    const notes = run.contact_id ? (await rows(db, 'SELECT id,created_at,body_enc FROM contact_notes WHERE contact_id=$1 ORDER BY id', [run.contact_id]))
+      .map(({ body_enc, ...n }) => ({ ...n, text: system.privacy.decrypt(body_enc, 'contact_notes.body') })) : [];
+    return { run, log, notes };
   });
+}
+async function stopRunIn(db, system, runId, why, now = new Date()) {
+  const r = await first(db, "SELECT id FROM workflow_runs WHERE id=$1 AND status IN ('waiting','running') FOR UPDATE", [runId]);
+  if (!r) return false;
+  await end(db, runId, 'stopped', why);
+  await log(db, system, runId, null, 'stopped', { detail: why, now });
+  await audit(db, 'workflow run stopped', String(runId));
+  return true;
 }
 async function stopRun(system, runId) {
   await transaction(system.pool, async db => {
-    await first(db, "UPDATE workflow_runs SET status='stopped',why='Stopped by the owner',ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now() WHERE id=$1 AND status IN ('waiting','running') RETURNING id", [runId]) || fail(404);
-    await log(db, system, runId, null, 'stopped', { detail: 'Stopped by the owner' });
-    await audit(db, 'workflow run stopped', String(runId));
+    if (!await stopRunIn(db, system, runId, 'Stopped by the owner')) fail(404);
   });
 }
 async function skipWait(pool, runId) {
   await transaction(pool, async db => {
+    const run = await loadRun(db, runId) || fail(404);
+    if (['approval','drip'].includes(run.def.steps[run.step]?.type)) fail(409, 'Use the task decision or wait for the next batch.');
     await first(db, "UPDATE workflow_runs SET wake_at=now(),waiting=CASE WHEN waiting IS NULL THEN NULL ELSE waiting || jsonb_build_object('skip',true) END,updated_at=now() WHERE id=$1 AND status='waiting' RETURNING id", [runId]) || fail(404);
     await audit(db, 'workflow wait skipped', String(runId));
+  });
+}
+
+// Approval actions and the timeout use the same transition, with the run locked before its task.
+async function decideApproval(db, system, run, s, item, status, now) {
+  if (item.status !== 'open') return;
+  await db.query('UPDATE owner_tasks SET status=$2,resolved_at=$3 WHERE id=$1', [item.id, status, now]);
+  const to = status === 'approved' ? s.next : s.config?.reject_step;
+  await log(db, system, run.id, s, 'woke', { detail: status === 'approved' ? 'Owner approved' : status === 'timed_out' ? 'Approval timed out' : 'Owner rejected', now });
+  if (!to) return finish(db, system, run, REASON.end, now);
+  await db.query("UPDATE workflow_runs SET status='waiting',step=$2,waiting=NULL,wake_at=$3,locked_at=NULL,attempts=0,updated_at=now() WHERE id=$1", [run.id, to, now]);
+}
+const OPEN_TASKS = "t.status='open' AND (t.kind='task' OR (r.status IN ('waiting','running') AND r.step=t.step))";
+async function taskList(system) {
+  return transaction(system.pool, async db => {
+    await audit(db, 'owner tasks view');
+    return (await rows(db, `SELECT t.*,r.workflow_id,w.name AS workflow_name FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id
+      JOIN workflows w ON w.id=r.workflow_id WHERE ${OPEN_TASKS} ORDER BY t.due_at NULLS LAST,t.id`))
+      .map(({ title_enc, ...t }) => ({ ...t, title: system.privacy.decrypt(title_enc, 'owner_tasks.title') }));
+  });
+}
+async function taskAction(system, id, action, now = new Date()) {
+  if (!['done','approve','reject'].includes(action)) fail(400);
+  return transaction(system.pool, async db => {
+    const ref = await first(db, 'SELECT run_id FROM owner_tasks WHERE id=$1', [id]) || fail(404);
+    const run = await loadRun(db, ref.run_id) || fail(404);
+    const item = await first(db, 'SELECT * FROM owner_tasks WHERE id=$1 FOR UPDATE', [id]) || fail(404);
+    if (item.status !== 'open') return;
+    if (item.kind === 'task') {
+      if (action !== 'done') fail(400);
+      await db.query("UPDATE owner_tasks SET status='done',resolved_at=$2 WHERE id=$1", [id, now]);
+    } else {
+      if (action === 'done' || !['waiting','running'].includes(run.status) || run.step !== item.step || run.def.steps[item.step]?.type !== 'approval') fail(409, 'This run is no longer waiting for approval.');
+      await decideApproval(db, system, run, run.def.steps[item.step], item,
+        item.due_at && new Date(item.due_at) <= now ? 'timed_out' : action === 'approve' ? 'approved' : 'rejected', now);
+    }
+    await audit(db, 'owner task resolved', String(id), action);
+  });
+}
+async function attentionCount(pool) {
+  return Number((await first(pool, `SELECT (SELECT count(*) FROM owner_alerts WHERE read_at IS NULL) +
+    (SELECT count(*) FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id WHERE ${OPEN_TASKS}) AS n`)).n);
+}
+async function ownerAttention(system) {
+  return transaction(system.pool, async db => {
+    await audit(db, 'owner alerts view');
+    const alerts = (await rows(db, 'SELECT id,run_id,body_enc,created_at FROM owner_alerts WHERE read_at IS NULL ORDER BY id DESC'))
+      .map(({ body_enc, ...a }) => ({ ...a, text: system.privacy.decrypt(body_enc, 'owner_alerts.body') }));
+    const tasks = Number((await first(db, `SELECT count(*) AS n FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id WHERE ${OPEN_TASKS}`)).n);
+    return { alerts, tasks };
+  });
+}
+async function readAlert(pool, id) {
+  await transaction(pool, async db => {
+    await db.query('UPDATE owner_alerts SET read_at=coalesce(read_at,now()) WHERE id=$1', [id]);
+    await audit(db, 'owner alert read', String(id));
   });
 }
 
@@ -1031,6 +1310,18 @@ async function simulate(system, rawDef, contactId, now = new Date()) {
     const s = def.steps[at], label = s.name || STEPS[s.type]?.label || s.type, cfg = s.config || {};
     let next = s.next, say;
     switch (s.type) {
+      case 'goto': next = cfg.target_step; say = `Goes to ${def.steps[next]?.name || STEPS[def.steps[next]?.type]?.label || next}`; break;
+      case 'add_workflow': say = `Would enrol this subject in workflow ${cfg.workflow_id}, respecting re-entry`; break;
+      case 'remove_workflow': say = cfg.workflow_id === 'all' ? 'Would stop this subject in all other workflows' : `Would stop this subject in workflow ${cfg.workflow_id}`; break;
+      case 'drip': say = `Releases at most ${cfg.batch} runs every ${cfg.amount} ${cfg.unit}. Live runs wait for an available batch place`; break;
+      case 'task': say = `Would create an owner task${cfg.due_days ? ` due in ${cfg.due_days} days` : ''}`; break;
+      case 'note': say = 'Would save an encrypted contact note'; break;
+      case 'approval': say = `Waits for owner approval${cfg.timeout_days ? ` for up to ${cfg.timeout_days} days` : ''}. The test assumes approval`; break;
+      case 'notify_owner': say = `Would create a console alert${cfg.email ? ' and optionally email the owner' : ''}`; break;
+      case 'team_email': say = 'Would queue a team email'; break;
+      case 'slack': say = 'Would queue a Slack message with delivery retries'; break;
+      case 'update_field': say = `Would update contact ${cfg.field === 'last_name' ? 'last name' : 'first name'}`; break;
+      case 'opt_out': say = `Would stop ${(cfg.channels || []).join(' and ')} messages to this contact`; break;
       case 'if_else': { const f = await facts(pool, run, ev, now, tz), b = (s.branches || []).find(x => matches(x.when, f)); next = b ? b.next : s.elseNext; say = b ? `Takes ${b.label || 'the matching branch'}` : 'Takes else'; break; }
       // Live runs pick a path per run, not per contact, so the test cannot say which one this person would get.
       case 'split': { const p = s.paths?.[0]; next = p?.next; say = `Live runs pick a path at random per run (${(s.paths || []).map(x => x.label || x.pct + '%').join(', ')}). The test follows ${p?.label || (p?.pct ?? '') + '%'}`; break; }
@@ -1090,14 +1381,16 @@ async function pass(system, { fx, send, now = new Date() } = {}) {
     const enrolled = await enrolPass(system, now).catch(() => { system.log?.('workflows: enrol failed'); return null; });
     const runs = await advancePass(system, now, fx).catch(() => { system.log?.('workflows: advance failed'); return null; });
     const webhooks = await deliver(system, { send, now }).catch(() => { system.log?.('workflows: webhooks failed'); return null; });
-    return { enrolled, runs, webhooks };
+    const slack = await deliverSlack(system, { send, now }).catch(() => { system.log?.('workflows: Slack delivery failed'); return null; });
+    return { enrolled, runs, webhooks, slack };
   } finally { inflight.delete(system); }
 }
 
 module.exports = {
   MAX_STEPS, ENROL_BATCH, PAUSED_MINUTES, MAX_WAIT_DAYS, ENDPOINT_PAUSE_AFTER, HTTP_TIMEOUT_MS,
   TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS,
-  cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue,
+  cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue, laterSteps,
   publishContext, create, saveDraft, publish, setStatus, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
-  endpoints, inbound, deliver, sign, blocked, httpsPost, advance, pass, REASON, TRIGGER_ALIAS, STEP_ALIAS, OP_ALIAS
+  taskList, taskAction, attentionCount, ownerAttention, readAlert,
+  endpoints, inbound, deliver, deliverSlack, sign, blocked, httpsPost, advance, pass, REASON, TRIGGER_ALIAS, STEP_ALIAS, OP_ALIAS
 };

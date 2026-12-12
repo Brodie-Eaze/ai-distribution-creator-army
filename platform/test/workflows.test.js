@@ -210,8 +210,8 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   const template = async (channel, body, subject = channel === 'email' ? 'Hello' : null) =>
     Number((await row('INSERT INTO message_templates(name,channel,subject,body) VALUES($1,$2,$3,$4) RETURNING id', ['t', channel, subject, body])).id);
   // Only the workflow under test is live: everything earlier is archived and its runs end.
-  const live = async (d, name = 'Test') => {
-    await pool.query("UPDATE workflows SET status='archived' WHERE status<>'archived'");
+  const live = async (d, name = 'Test', keep = []) => {
+    await pool.query("UPDATE workflows SET status='archived' WHERE status<>'archived' AND NOT(id=ANY($1))", [keep]);
     await pool.query("UPDATE workflow_runs SET status='stopped' WHERE status IN ('waiting','running')");
     await pool.query('UPDATE events SET workflows_done_at=now() WHERE workflows_done_at IS NULL');
     const id = await wf.create(pool, { name });
@@ -582,6 +582,10 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
       const ep = await wf.endpoints.create(system, { name: 'Money check', url: 'https://hooks.example.test/m' });
       const money = await require('../backend/lib/custom-values').save(pool, { name: 'Money check value', value: 'before' });
       await platform.settings.save(pool, { owner_notify_email: 'owner@example.test' });
+      await platform.settings.saveSlack(system, { slack_webhook_url: 'https://hooks.slack.com/services/test/money' });
+      const target = await wf.create(pool, { name: 'Enrol target' });
+      await wf.saveDraft(pool, target, { def: def('registered', [step('end', 'end')], { reenter: true }) });
+      assert.deepEqual((await wf.publish(pool, target, { confirm: true })).errors, []);
       const steps = [
         { id: 'i', type: 'if_else', config: {}, branches: [{ label: 'Bought', when: { match: 'all', rules: [{ field: 'contact.bought', op: 'is', value: 'false' }] }, next: 'sp' }], elseNext: 'sp' },
         { id: 'sp', type: 'split', config: {}, paths: [{ pct: 50, next: 'w' }, { pct: 50, next: 'w' }] },
@@ -590,13 +594,24 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
         step('z', 'add_to_workshop', { workshop: 'next_open' }), step('n', 'notify_creator', { topic: 'sale', channels: ['in_app', 'email'], templates: { email } }),
         step('o', 'notify_owner', { text: 'Sale', email: true }), step('h', 'webhook', { endpoint_id: ep.id, fields: ['amount'] }),
         step('u', 'update_custom_value', { custom_value_id: String(money.id), value: 'after sale' }),
-        step('g', 'workflow_goal', { event_types: ['payout.paid'], fallback: 'continue' }), step('e', 'end')];
+        step('g', 'workflow_goal', { event_types: ['payout.paid'], fallback: 'continue' }),
+        step('aw', 'add_workflow', { workflow_id: String(target) }), step('rw', 'remove_workflow', { workflow_id: String(target) }),
+        step('d', 'drip', { batch: 1, amount: 1, unit: 'minutes' }), step('ta', 'task', { title: 'Review' }),
+        step('no', 'note', { text: 'Reviewed' }), step('te', 'team_email', { to: 'team@example.test', subject: 'Sale', body: 'Review' }),
+        step('sl', 'slack', { text: '{{workflow_name}}' }), step('up', 'update_field', { field: 'last_name', value: 'Updated' }),
+        step('oo', 'opt_out', { channels: ['email','sms'] }), step('ap', 'approval', { text: 'Continue?' }),
+        step('go', 'goto', { target_step: 'e' }), step('e', 'end')];
       assert.deepEqual(Object.keys(wf.STEPS).filter(k => !steps.some(s => s.type === k)), []);
-      const wid = await live(def('sale_made', steps, { reenter: true }));
+      const wid = await live(def('sale_made', steps, { reenter: true }), 'Test', [target]);
       const c = await contact();
       await emit('sale.created', { contactId: c, creatorId: creator.id, data: { amount: 2500, currency: 'aud' } });
       const fx = { addToWorkshop: async () => {}, notifyInApp: async () => {}, workshop: async () => null };
-      await drive(fx, async () => (await runOf(wid, c))?.status !== 'waiting', 2 * MIN, 10);
+      await drive(fx, async () => {
+        const run = await runOf(wid, c);
+        const approval = run && await row("SELECT id FROM owner_tasks WHERE run_id=$1 AND kind='approval' AND status='open'", [run.id]);
+        if (approval) await wf.taskAction(system, approval.id, 'approve');
+        return run?.status === 'done';
+      }, 2 * MIN, 10);
       const r = await runOf(wid, c);
       assert.equal(r.status, 'done', r.why);
       const o = await outcomes(r.id);
@@ -700,7 +715,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const c = wf.catalogue();
     assert.deepEqual(c.triggers.map(x => x.type), ['creator_approved', 'link_clicked', 'registered', 'attended', 'no_show', 'sale_made', 'commission_available', 'payout_marked',
       'inbound_webhook', 'contact_tag']);
-    assert.ok(c.steps.length === 15 && c.facts.includes('now.weekday'));
+    assert.ok(c.steps.length === 26 && c.facts.includes('now.weekday'));
     assert.doesNotMatch(JSON.stringify(c), /[–—]/);
   });
 });

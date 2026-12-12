@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { ENDS, LANED, newRule } from './model.mjs';
-import { CHANNEL, DAYS, FACT, FILTER, MERGE, TOPIC, UNIT, valuesFor } from './parts.jsx';
+import { ENDS, LANED, laterSteps, newRule } from './model.mjs';
+import { CHANNEL, DAYS, FACT, FILTER, MERGE, SLACK_MERGE, TOPIC, UNIT, valuesFor } from './parts.jsx';
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 export const Field = ({ label, children }) => <label className="wf-field"><span>{label}</span>{children}</label>;
@@ -10,11 +10,11 @@ const Num = ({ value, set, can, label, signed }) => <input aria-label={label} di
 const Checks = ({ on = [], set, pairs, can }) => <div className="wf-checks">{pairs.map(([k, l]) => <label key={k}><input type="checkbox" disabled={!can} checked={on.includes(k)} onChange={e => set(e.target.checked ? [...on, k] : on.filter(x => x !== k))} />{l}</label>)}</div>;
 
 /** A message box with merge field buttons that drop {{field}} at the cursor. */
-function Message({ value, set, can, label, max }) {
+function Message({ value, set, can, label, max, merges = MERGE }) {
   const ref = useRef(null);
   const merge = k => { const t = ref.current, v = String(value ?? ''), at = t?.selectionStart ?? v.length; set(`${v.slice(0, at)}{{${k}}}${v.slice(at)}`); };
   return <Field label={label}><textarea ref={ref} aria-label={label} disabled={!can} value={value ?? ''} maxLength={max} onChange={e => set(e.target.value)} />
-    <span className="wf-merge">{MERGE.map(([k, l]) => <button key={k} type="button" disabled={!can} onClick={() => merge(k)}>{l}</button>)}<span className="num">{String(value ?? '').length}</span></span></Field>;
+    <span className="wf-merge">{merges.map(([k, l]) => <button key={k} type="button" disabled={!can} onClick={() => merge(k)}>{l}</button>)}<span className="num">{String(value ?? '').length}</span></span></Field>;
 }
 
 export function Rules({ when, set, cat, can }) {
@@ -46,9 +46,40 @@ function Template({ c, setC, channel, cat, can }) {
 }
 
 /** The settings for one step. Each step type reads the config keys backend/lib/workflows.js validates. */
-function Config({ s, def, cat, can, setC, stepName }) {
+function Config({ s, def, cat, can, setC, stepName, workflowId }) {
   const c = s.config || {}, o = cat.options, events = cat.events, others = Object.values(def.steps).filter(x => x.id !== s.id).map(x => [x.id, stepName(x.id)]);
+  const later = [...laterSteps(def, s)].map(id => [id, stepName(id)]);
   switch (s.type) {
+    case 'goto': return <Field label="Go to"><Pick label="Go to" can={can} value={c.target_step} set={v => setC({ target_step: v })} pairs={later} /></Field>;
+    case 'add_workflow': case 'remove_workflow': return <Field label="Workflow"><Pick label="Workflow" can={can} value={c.workflow_id} set={v => setC({ workflow_id: v })} pairs={[...(s.type === 'remove_workflow' ? [['all', 'All other workflows']] : []), ...o.workflows.filter(w => w.id !== workflowId && (s.type === 'remove_workflow' || w.status === 'published')).map(w => [w.id, w.name])]} /></Field>;
+    case 'drip': return <>
+      <Field label="Runs per batch"><Num label="Runs per batch" can={can} value={c.batch} set={v => setC({ batch: v })} /></Field>
+      <div className="wf-two"><Field label="Every"><Num label="Every" can={can} value={c.amount} set={v => setC({ amount: v })} /></Field><Field label="Unit"><Pick label="Unit" can={can} none={null} value={c.unit} set={v => setC({ unit: v })} pairs={UNIT} /></Field></div>
+    </>;
+    case 'task': return <>
+      <Message label="Task title" can={can} value={c.title} max={200} set={v => setC({ title: v })} />
+      <Field label="Due in days, optional"><Num label="Due in days" can={can} value={c.due_days} set={v => setC({ due_days: v })} /></Field>
+    </>;
+    case 'note': return <Message label="Note" can={can} value={c.text} max={2000} set={v => setC({ text: v })} />;
+    case 'approval': return <>
+      <Message label="Ask the owner" can={can} value={c.text} max={2000} set={v => setC({ text: v })} />
+      <Field label="If rejected or timed out"><Pick label="If rejected or timed out" can={can} none="End the workflow" value={c.reject_step} set={v => setC({ reject_step: v })} pairs={later} /></Field>
+      <Field label="Timeout in days, optional"><Num label="Timeout in days" can={can} value={c.timeout_days} set={v => setC({ timeout_days: v })} /></Field>
+    </>;
+    case 'slack': return <>
+      <Message label="Slack message" can={can} value={c.text} max={2000} set={v => setC({ text: v })} merges={[...SLACK_MERGE, ...o.customValues.map(v => ['custom_values.' + v.key, v.name])]} />
+      <p className="wf-mute small">Set the Slack webhook in <a href="/admin/connectors/integrations">Settings</a>. Contact fields and personal join links are not allowed.</p>
+    </>;
+    case 'team_email': return <>
+      <Field label="Team email address"><input type="email" aria-label="Team email address" disabled={!can} value={c.to ?? ''} onChange={e => setC({ to: e.target.value })} /></Field>
+      <Message label="Subject" can={can} value={c.subject} max={200} set={v => setC({ subject: v })} />
+      <Message label="Message" can={can} value={c.body} max={5000} set={v => setC({ body: v })} />
+    </>;
+    case 'update_field': return <>
+      <Field label="Contact field"><Pick label="Contact field" can={can} value={c.field} set={v => setC({ field: v })} pairs={[['first_name', 'First name'], ['last_name', 'Last name']]} /></Field>
+      <Message label="New value" can={can} value={c.value} max={200} set={v => setC({ value: v })} />
+    </>;
+    case 'opt_out': return <Field label="Stop messages by"><Checks can={can} on={c.channels} set={v => setC({ channels: v })} pairs={CHANNEL.filter(([k]) => k !== 'in_app')} /></Field>;
     case 'wait': {
       const off = +c.offset_minutes || 0, side = off < 0 ? 'before' : off > 0 ? 'after' : 'at';
       return <>
@@ -74,7 +105,7 @@ function Config({ s, def, cat, can, setC, stepName }) {
       <Field label="Send by"><Checks can={can} on={c.channels} set={v => setC({ channels: v })} pairs={CHANNEL} /></Field>
       {['email', 'sms'].filter(ch => c.channels?.includes(ch)).map(ch => <Field key={ch} label={ch === 'email' ? 'Email template' : 'SMS template'}><Pick label={`${ch} template`} can={can} none="Built in" value={c.templates?.[ch]} set={v => setC({ templates: { ...c.templates, [ch]: v || undefined } })} pairs={o.templates.filter(t => t.channel === ch).map(t => [t.id, t.name])} /></Field>)}
     </>;
-    case 'notify_owner': return <Message label="Alert text" can={can} value={c.text} max={300} set={v => setC({ text: v })} />;
+    case 'notify_owner': return <><Message label="Alert text" can={can} value={c.text} max={300} set={v => setC({ text: v })} /><label className="wf-check"><input type="checkbox" disabled={!can} checked={!!c.email} onChange={e => setC({ email: e.target.checked })} />Also email the owner if an address is set</label></>;
     case 'webhook': return <>
       <Field label="Endpoint"><Pick label="Endpoint" can={can} value={c.endpoint_id} set={v => setC({ endpoint_id: v })} pairs={o.endpoints.map(x => [x.id, x.name])} /></Field>
       <Field label="Fields to send"><input aria-label="Fields to send" disabled={!can} value={(c.fields || []).join(', ')} placeholder="amount, workshop_id" onChange={e => setC({ fields: e.target.value.split(/[\s,]+/).filter(Boolean) })} /></Field>
@@ -91,12 +122,12 @@ function Config({ s, def, cat, can, setC, stepName }) {
   return null;
 }
 
-export function StepForm({ s, def, cat, can, put, drop, stepName }) {
+export function StepForm({ s, def, cat, can, put, drop, stepName, workflowId }) {
   const T = cat.steps[s.type]; if (!T) return null;
   return (
     <div className="wf-form">
       <Field label="Step name, optional"><input aria-label="Step name" disabled={!can} value={s.name || ''} maxLength={80} placeholder={T.label} onChange={e => put({ name: e.target.value })} /></Field>
-      <Config s={s} def={def} cat={cat} can={can} stepName={stepName} setC={p => put({ config: { ...s.config, ...p } })} />
+      <Config s={s} def={def} cat={cat} can={can} stepName={stepName} workflowId={workflowId} setC={p => put({ config: { ...s.config, ...p } })} />
       {s.type === 'if_else' && <>{s.branches?.map(b => (
         <section key={b.id} className="wf-box">
           <div className="wf-row"><input aria-label="Branch name" disabled={!can} value={b.label} maxLength={50} onChange={e => put({ branches: s.branches.map(x => x.id === b.id ? { ...x, label: e.target.value } : x) })} className="wf-title-in" />{can && s.branches.length > 1 && <button className="btn ghost small" onClick={() => put({ branches: s.branches.filter(x => x.id !== b.id) })}>Remove</button>}</div>

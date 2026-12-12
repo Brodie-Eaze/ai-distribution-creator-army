@@ -41,3 +41,23 @@ test('builder screen text: no dashes in copy and no green', () => {
     assert.doesNotMatch(text, /green|#0f0\b|#00ff00|#22c55e|#16a34a|#10b981/i, f);
   }
 });
+
+test('builder jump and approval pointers stay in sync when copying and deleting steps', async () => {
+  const m = await import(path.join(SRC, 'model.mjs'));
+  const d = { trigger: { type: 'registered', filters: {} }, settings: { reenter: false }, start: 'branch', steps: {
+    branch: { id: 'branch', type: 'if_else', branches: [{ id: 'b', label: 'Yes', when: { match: 'all', rules: [m.newRule()] }, next: 'jump' }], elseNext: null },
+    jump: { id: 'jump', type: 'goto', config: { target_step: 'end' }, next: 'approve' },
+    approve: { id: 'approve', type: 'approval', config: { text: 'Continue?', reject_step: 'end' }, next: 'end' },
+    end: { id: 'end', type: 'end', config: {} }
+  } };
+  assert.deepEqual([...m.laterSteps(d,d.steps.jump)],['approve','end']);
+  assert.deepEqual([...wf.laterSteps(d,d.steps.jump)],['approve','end']);
+  const copy = m.duplicateAt(d,'branch',{from:'branch',slot:'elseNext'});
+  const copied = Object.values(copy.steps).filter(s=>!Object.hasOwn(d.steps,s.id));
+  const end = copied.find(s=>s.type==='end').id;
+  assert.equal(copied.find(s=>s.type==='goto').config.target_step,end);
+  assert.equal(copied.find(s=>s.type==='approval').config.reject_step,end);
+  const removed = m.remove(d,'end');
+  assert.equal(removed.steps.jump.config.target_step,'');
+  assert.equal(removed.steps.approve.config.reject_step,'');
+});

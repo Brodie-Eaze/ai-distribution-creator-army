@@ -7,7 +7,7 @@ const pages = require('./html-pages');
 const sections = {
   'custom-values': 'Custom values', 'link-templates': 'Link templates', workshops: 'Workshops',
   attribution: 'Attribution', funnels: 'Funnels', 'html-pages': 'HTML pages', workflows: 'Workflows',
-  'connectors/integrations': 'Apps', unattributed: 'Unattributed sales'
+  'connectors/integrations': 'Apps', unattributed: 'Unattributed sales', tasks: 'Tasks'
 };
 const link = (url, label) => `<a href="${e(url)}">${e(label)}</a>`;
 const field = (key, label, value = '', type = 'text') => `<label class="field">${e(label)}<input type="${type}" name="${key}" value="${e(value)}"></label>`;
@@ -34,6 +34,13 @@ function owner(key, d, csrf) {
   const edit = r => hidden('id',r.id) + hidden('rev',r.rev);
   const person = () => select('creator_id','Creator',d.creators.map(c => [c.id,c.display_name]));
   let body = '', actions = '';
+  if (key === 'tasks') {
+    body = table(['Task or approval','Subject','Due',''],d.list.map(t => [
+      `<b>${e(t.kind === 'approval' ? 'Approval' : 'Task')}</b><p>${e(t.title).replace(/\n/g,'<br>')}</p>` + link(`/admin/workflows/${t.workflow_id}`,t.workflow_name),
+      [t.contact_id ? `Contact ${e(t.contact_id)}` : '',t.creator_id ? link(`/admin/creators/${t.creator_id}`,`Creator ${t.creator_id}`) : ''].filter(Boolean).join('<br>'),
+      date(t.due_at), t.kind === 'approval' ? button(`${t.id}/approve`,'Approve') + button(`${t.id}/reject`,'Reject') : button(`${t.id}/done`,'Done')
+    ]),['check','No open tasks','Tasks and approval requests from workflows appear here.']);
+  }
   if (key === 'custom-values') {
     const fields = r => (r ? edit(r) : type('',true)) + named(r) + area('value','Value',r?.value);
     actions = form('save','Add value',fields(),false,'primary');
@@ -127,7 +134,9 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'connectors/integrations') {
-    const dev = form('settings','Platform settings',require('./platform').settings.KEYS.map(k => field(k,k.replaceAll('_',' '),d.settings[k])).join('')) + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
+    const dev = form('settings','Platform settings',require('./platform').settings.KEYS.map(k => field(k,k.replaceAll('_',' '),d.settings[k])).join('') +
+      `<p>Slack webhook: ${d.settings.slack_webhook_url === 'set' ? 'set' : 'not set'}</p>` + field('slack_webhook_url','Slack webhook URL','','password') +
+      '<p class="hint">Leave blank to keep the current URL.</p><label class="check"><input type="checkbox" name="clear_slack"> Clear Slack webhook</label>') + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
     body = require('./apps-views').apps(d,csrf) + `<details class="devtools"><summary>Developer tools</summary><div class="devact">${dev}</div>` + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +
       heading('Partner apps') + table(['Name','Status','Keys','Actions'],d.apps.map(a => [link(path+'?app='+a.id,a.name),e(a.status),a.active_keys,form(`${a.id}/key`,'Issue key',field('label','Label') + plugins.SCOPES.map(k => `<label><input type="checkbox" name="${k}"> ${k}</label>`).join('')) + button(`${a.id}/${a.status === 'suspended' ? 'activate' : 'suspend'}`,a.status === 'suspended' ? 'Activate' : 'Suspend')])) + heading('Webhooks') + table(['Name','Endpoint','Status','Actions'],d.endpoints.map(v => [link(path+'?webhook='+v.id,v.name),e(v.url),e(v.status),button(`${v.id}/rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/remove`,'Delete','Delete this endpoint') + button(`${v.id}/retry`,'Retry failed deliveries') + button(`${v.id}/${v.status === 'paused' ? 'unpause' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause')]));
     if (d.keys) body += heading('App keys') + table(['Label','Scopes','Status','Actions'],d.keys.map(k => [e(k.label),e(k.scopes.join(', ')),k.revoked_at ? 'Revoked' : 'Active',k.revoked_at ? '' : form(`${d.app}/revoke-key`,'Revoke key',hidden('key',k.id)) + form(`${d.app}/rotate-key`,'Rotate key',hidden('key',k.id))]));

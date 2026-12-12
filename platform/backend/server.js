@@ -155,7 +155,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     let body; try { body = JSON.parse(await readBody(req, 20000)); } catch (e) { if (e.status === 413) throw e; return json(400, { error: 'invalid_json' }); }
     try { return json(200, await connectors.ingest(system, tok, body)); } catch (e) { if (e.status === 400) return json(400, { error: 'invalid_request' }); throw e; }
   };
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => adminViews.attention.run({ count: 0 }, async () => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     let u;
@@ -225,6 +225,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         if (u.pathname.startsWith('/admin/')) {
           if (!adminSession(c)) fail(401); checkCsrf(b, c.ca_admin);
+          adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
           const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
@@ -446,6 +447,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           res.setHeader('Set-Cookie', cookie('ca_login', signed, 43200));
           return send(res, 200, hubViews.adminLogin('', csrf(signed)));
         }
+        adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
+        const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
         const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
         const month = await groupedMetrics(pool, null, new Date(Date.now() - 30 * 86400000));
@@ -455,10 +458,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Change log record names: handles and display names only, behind the admin session.
         const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
           accounts: Object.fromEntries((await accounts.list(store)).map(r => [String(r.id), r.handle])), creators: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { total, range, owed, names, logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);
+        adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
         const t = csrf(c.ca_admin);
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
@@ -583,7 +587,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (!res.headersSent) send(res, status, inApp ? appError(heading, message, u.pathname.startsWith('/admin') ? '/admin' : '/hub') : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
       else res.destroy();
     }
-  });
+  }));
   server.system = system;
   server.on('close', () => system.close());
   server.requestTimeout = 15000;

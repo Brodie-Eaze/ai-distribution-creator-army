@@ -26,7 +26,7 @@ const engines = require('./lib/engine-routes');
 const mobileApi = require('./lib/mobile-api');
 const ROOT = path.join(__dirname, '..', 'frontend');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -228,7 +228,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
           const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
-          if (engine) return engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
+          if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
           let x = /^\/admin\/campaigns\/(?:(save)|(\d{1,18})\/(save|launch|pause|resume|end|top-up|delete))$/.exec(u.pathname);
           if (x) {
             if (x[1]) return redirect(res, `/admin/campaigns/${await content.saveCampaign(pool, null, b)}`);
@@ -461,7 +461,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!adminSession(c)) return redirect(res, '/admin', 302);
         const t = csrf(c.ca_admin);
         const engine = await engines.admin(system,u,t);
-        if (engine) return send(res,200,engine.html);
+        if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.
         if (u.pathname === '/admin/search.json') {
           const [cr, ks, ac] = await Promise.all([store.creators(), content.performance(pool), accounts.list(store)]);

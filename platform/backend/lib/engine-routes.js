@@ -193,6 +193,7 @@ async function admin(s,u,csrf,body,file) {
   const key = Object.keys(view.sections).find(k => u.pathname === `/admin/${k}` || u.pathname.startsWith(`/admin/${k}/`));
   if (!key) return null;
   const base = `/admin/${key}`, tail = u.pathname.slice(base.length);
+  if (key === 'workflows') { const r = await require('./workflow-builder').route(s,tail,u.searchParams,csrf,body); if (r) return r; }
   let secret;
   if (body) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl)\/)?([a-z-]+)$/.exec(tail);

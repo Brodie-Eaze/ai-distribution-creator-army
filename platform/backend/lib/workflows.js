@@ -988,7 +988,8 @@ async function copyVersionToDraft(pool, id, version) {
 }
 const list = pool => rows(pool, `SELECT w.id,w.name,w.folder,w.status,w.version,w.sys,w.updated_at,w.draft->'trigger'->>'type' AS trigger,
   (SELECT count(*)::int FROM workflow_runs r WHERE r.workflow_id=w.id) AS enrolled,
-  (SELECT count(*)::int FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status IN ('waiting','running')) AS active
+  (SELECT count(*)::int FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status IN ('waiting','running')) AS active,
+  (SELECT count(*)::int FROM workflow_runs r WHERE r.workflow_id=w.id AND r.status='done') AS finished
   FROM workflows w ORDER BY w.updated_at DESC, w.id DESC`);
 const get = async (pool, id) => await first(pool, 'SELECT * FROM workflows WHERE id=$1', [id]) || fail(404);
 const versions = (pool, id) => rows(pool, 'SELECT version,published_at FROM workflow_versions WHERE workflow_id=$1 ORDER BY version DESC', [id]);
@@ -1097,6 +1098,6 @@ module.exports = {
   MAX_STEPS, ENROL_BATCH, PAUSED_MINUTES, MAX_WAIT_DAYS, ENDPOINT_PAUSE_AFTER, HTTP_TIMEOUT_MS,
   TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS,
   cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue,
-  create, saveDraft, publish, setStatus, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
+  publishContext, create, saveDraft, publish, setStatus, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
   endpoints, inbound, deliver, sign, blocked, httpsPost, advance, pass, REASON, TRIGGER_ALIAS, STEP_ALIAS, OP_ALIAS
 };

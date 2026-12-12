@@ -98,7 +98,13 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     while ((await worker.pass(server.system)).enrolled?.events === worker.ENROL_BATCH) {}
     const run = await row('SELECT id FROM workflow_runs WHERE workflow_id=$1 AND creator_id=$2',[w,c.id]);
     assert.ok(run);
-    assert.match(await page('workflows?id='+w+'&run='+run.id),/Execution log/);
+    const wfApi = async (p,b) => { const res = await (b === undefined ? request('/admin/workflows/api'+p,undefined,owner) : adminPost('/admin/workflows/api'+p,b)); return {status:res.status,body:await res.json()}; };
+    assert.match(await page('workflows/'+w),/id="wf-root"[^>]*data-id="\d+"/);
+    const detail = (await wfApi('/'+w)).body;
+    assert.equal(detail.workflow.status,'published'); assert.equal(detail.changed,false);
+    assert.ok(detail.runs.some(r => r.id === String(run.id)));
+    assert.equal(Object.values(detail.counts).reduce((n,c) => n + (c.passed || 0),0) >= 1,true);
+    assert.ok((await wfApi('/runs/'+run.id)).body.log.length);
     assert.ok(await row("SELECT id FROM mobile_notifications WHERE creator_id=$1 AND key='welcome'",[c.id]));
     await post('workflows/'+w+'/pause',{});
     await post('connectors/integrations/app',{name:'Engine partner'});
@@ -119,6 +125,60 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     assert.match(await page('unattributed'),/Engine transfer/);
     await post('unattributed/'+sale.id+'/credit',{creator_id:c.id,touched_on:'2026-01-03',reason:'Verified transfer'});
     assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1',[sale.id])).amount),485);
+  });
+  await t.test('workflow builder: page, JSON API, saving through validate, publishing and owner-only access',async () => {
+    const wfApi = async (p,b,headers = owner) => { const res = await (b === undefined ? request('/admin/workflows/api'+p,undefined,headers) : request('/admin/workflows/api'+p,b,headers)); return {status:res.status,body:await res.json().catch(() => null)}; };
+    const post = (p,b) => wfApi(p,{csrf:adminCsrf,...b});
+    // Owner only, and every write needs the CSRF token.
+    assert.equal((await request('/admin/workflows/api')).status,302);
+    assert.equal((await request('/admin/workflows/api',{csrf:adminCsrf,name:'x'})).status,401);
+    assert.equal((await wfApi('',{name:'No token'})).status,403);
+    // The list page mounts the bundle; its assets are served and cache-busted.
+    const html = await page('workflows');
+    const js = /src="(\/workflows\/builder\.js\?v=[0-9a-f]{12})"/.exec(html)?.[1], css = /href="(\/workflows\/builder\.css\?v=[0-9a-f]{12})"/.exec(html)?.[1];
+    assert.ok(js && css,'builder assets linked');
+    for (const a of [js,css]) assert.equal((await request(a)).status,200,a);
+    const list = await wfApi('');
+    assert.equal(list.status,200);
+    assert.ok(list.body.workflows.some(w => w.sys === 'workshop_reminders'));
+    assert.equal(list.body.catalog.triggers.registered.label,'Registered for a workshop');
+    assert.ok(list.body.catalog.steps.if_else && list.body.catalog.events.some(([k]) => k === 'sale.created'));
+    // Create, save a branching definition, read it back with errors per step.
+    const {body:{id}} = await post('',{name:'Builder journey',folder:'Tests'});
+    assert.match(id,/^\d+$/);
+    const st = (sid,type,config,extra = {}) => ({id:sid,type,config,...extra});
+    const def = {trigger:{type:'registered',filters:{workshop:''}},settings:{reenter:false},start:'a',steps:{
+      a:st('a','if_else',{},{branches:[{id:'b1',label:'Bought',when:{match:'all',rules:[{field:'contact.bought',op:'is',value:'true'}]},next:'t'}],elseNext:'w'}),
+      t:st('t','add_tag',{tag:'buyer'}), w:st('w','wait',{kind:'duration',amount:0,unit:'days'},{next:'e'}), e:st('e','end',{})}};
+    const saved = await post('/'+id,{action:'save',def,name:'Builder journey renamed'});
+    assert.equal(saved.status,200);
+    assert.deepEqual(saved.body.errors.map(x => x.step),['w']);
+    const got = (await wfApi('/'+id)).body;
+    assert.equal(got.workflow.name,'Builder journey renamed');
+    assert.deepEqual(Object.keys(got.workflow.def.steps).sort(),['a','e','t','w']);
+    assert.equal(got.workflow.def.steps.a.branches[0].next,'t');
+    assert.equal(got.changed,true);
+    // Publishing refuses until every error is fixed, then pins version 1.
+    assert.equal((await post('/'+id,{action:'publish',confirm:true})).body.errors.length,1);
+    def.steps.w.config.amount = 1;
+    assert.deepEqual((await post('/'+id,{action:'save',def})).body.errors,[]);
+    assert.equal((await post('/'+id,{action:'publish',confirm:true})).body.version,1);
+    assert.equal((await wfApi('/'+id)).body.changed,false);
+    // Plain messages for bad input; unreadable definitions are refused, not stored.
+    const bad = await post('/'+id,{action:'save',def:{steps:[]}});
+    assert.equal(bad.status,400); assert.match(bad.body.error,/could not be read/);
+    assert.equal((await post('/'+id,{action:'nope'})).status,400);
+    assert.equal((await wfApi('/99999999')).status,404);
+    // Folder, pause, copy, archive.
+    await post('/'+id,{action:'folder',folder:'Moved'});
+    await post('/'+id,{action:'pause'});
+    const after = (await wfApi('')).body.workflows.find(w => w.id === id);
+    assert.equal(after.folder,'Moved'); assert.equal(after.status,'paused');
+    const copy = (await post('',{name:'Builder copy',from:id})).body.id;
+    assert.equal((await wfApi('/'+copy)).body.workflow.def.steps.a.type,'if_else');
+    await post('/'+copy,{action:'archive'});
+    assert.equal((await wfApi('')).body.workflows.find(w => w.id === copy).status,'archived');
+    assert.match(await page('workflows/'+id),/<title>Builder journey renamed/);
   });
   await t.test('real mobile sign-in, scoped reads, idempotency, and creator-visible financial privacy',async t => {
     let mail;

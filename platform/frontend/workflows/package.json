@@ -1,0 +1,13 @@
+{
+  "name": "creator-army-workflow-builder",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --format=esm --target=es2020 --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=builder.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

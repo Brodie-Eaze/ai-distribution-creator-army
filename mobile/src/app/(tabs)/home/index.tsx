@@ -100,7 +100,7 @@ export default function Home() {
                 </Story>
               )}
               {when && (
-                <Story label={days === 0 ? 'Live today' : 'Workshop'} fresh={days !== null && days <= 1} onPress={() => shareText(link ?? h.next_workshop!.label)}>
+                <Story label={days === 0 ? 'Live today' : 'Workshop'} fresh={days !== null && days <= 1} onPress={() => router.push('/workshop')}>
                   <View style={styles.storyIn}>
                     <T style={{ fontSize: 9, fontWeight: '700', color: colors.muted }}>{when.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}</T>
                     <T style={{ fontSize: 20, fontWeight: '500', lineHeight: 22 }}>{when.getDate()}</T>

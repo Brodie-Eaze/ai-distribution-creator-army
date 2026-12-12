@@ -7,9 +7,8 @@ const portal = require('./portal'), hub = require('./hub'), content = require('.
 const path = require('./path-views'), views = require('./views'), uploads = require('./uploads');
 
 const errors = {400:'invalid_request',401:'unauthorized',403:'forbidden',404:'not_found',409:'conflict',413:'too_large',422:'locked',429:'rate_limited',503:'unavailable'};
-const needIdem = /^\/(?:payouts\/request|campaigns\/\d+\/submit|review-posts|account\/delete)$/;
+const needIdem = /^\/(?:payouts\/request|campaigns\/\d+\/submit|account\/delete)$/;
 const fresh = (s,c) => s.store.bySession({role:'creator',id:c.id,binding:c.dashboard_token_hash}).then(x => x || fail(401));
-const approved = async (s,c) => (await first(s.pool,"SELECT count(*)::int n FROM submissions WHERE creator_id=$1 AND status='approved'",[c.id])).n;
 async function get(s,c,p,q) {
   const {pool} = s;
   switch (p) {
@@ -47,11 +46,10 @@ async function get(s,c,p,q) {
       return {available:e.available,open_request:e.open_request,blocked_reason:e.open_request ? 'Wait until your open payout request is closed.' : null,explain:['Your links stop working and your hub closes.','Request anything available to pay out first.','The team reviews your request and removes personal details while retaining required financial records.']};
     }
   }
-  const m = /^\/(campaigns|payouts|posts\/review|posts\/campaign)\/(\d{1,18})$/.exec(p);
+  const m = /^\/(campaigns|payouts|posts\/campaign)\/(\d{1,18})$/.exec(p);
   if (!m) fail(404);
   if (m[1] === 'campaigns') return data.campaign(s,c,m[2]);
   if (m[1] === 'posts/campaign') return data.postDetail(s,c,m[2]);
-  if (m[1] === 'posts/review') return data.reviewPost(await first(pool,'SELECT * FROM submissions WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
   return data.payout(await first(pool,'SELECT * FROM payout_requests WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
 }
 async function write(s,c,p,method,b,ip,file,limited) {
@@ -101,12 +99,7 @@ async function write(s,c,p,method,b,ip,file,limited) {
         const d = await data.campaign(s,c,k.id), accounts = d.accounts.filter(a => a.platform === post.platform);
         if (d.cta.kind === 'submit' && accounts.length) submittable.push({campaign_id:k.id,title:k.title,accounts});
       }
-      return [200,{platform:post.platform,submittable,review_open:await approved(s,c)<3}];
-    }
-    case 'POST /review-posts': {
-      if (await approved(s,c)>=3) fail(409,'Your first three posts are approved.');
-      const r = await hub.submit(pool,c.id,b);
-      return [201,{id:r.id,approved:await approved(s,c),of:3}];
+      return [200,{platform:post.platform,submittable}];
     }
     case 'POST /accounts': {
       if (limited(`content-account:${c.id}`)) fail(429);

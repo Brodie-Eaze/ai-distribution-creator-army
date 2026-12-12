@@ -304,8 +304,7 @@ async function review(pool, id, decision, code, details) {
 
 // Bell: recent events from existing tables. shortcut: no read state, the count is the last 7 days; add a seen_at column if creators ask for unread.
 const notifications = (pool, creatorId) => rows(pool, `SELECT * FROM (
-  SELECT reviewed_at AS ts,CASE WHEN status='approved' THEN 'Post approved' ELSE 'Post not approved' END AS title,'/hub/review' AS href FROM submissions WHERE creator_id=$1 AND reviewed_at IS NOT NULL
-  UNION ALL SELECT c.ts,'Commission earned','/hub/payouts' FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status<>'clawback_owed' AND p.status='seat'
+  SELECT c.ts,'Commission earned' AS title,'/hub/payouts' AS href FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status<>'clawback_owed' AND p.status='seat'
   UNION ALL SELECT paid_at,'Payout marked paid','/hub/payouts' FROM payout_requests WHERE creator_id=$1 AND status='paid'
   UNION ALL SELECT payout_details_changed_at,'Payout details changed','/hub/settings#payout' FROM creators WHERE id=$1 AND payout_details_changed_at IS NOT NULL
   UNION ALL SELECT created_at,title,'/hub' FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL

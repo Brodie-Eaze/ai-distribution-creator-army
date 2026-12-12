@@ -4,13 +4,14 @@ const { platforms, types, REJECT_REASONS } = require('./hub');
 
 // Rail groups, Whop style: an untitled top group, then headed groups.
 // One entry per job: Review holds campaign posts and first three posts as tabs; sync issues sit with the overview.
-const tabs = [['', [['overview', '/admin', 'Overview', 'home'], ['applications', '/admin/applications', 'Applications', 'inbox'], ['creators', '/admin/creators', 'Creators', 'users'], ['queues', '/admin/queues', 'Sync issues', 'queue']]],
-  ['Content', [['content', '/admin/content', 'Content kit', 'layers'], ['lesson', '/admin/training', 'Training', 'book'], ['announcement', '/admin/announcements', 'Announcements', 'megaphone']]],
-  ['Campaigns', [['campaigns', '/admin/campaigns', 'All campaigns', 'target'], ['campaign-review', '/admin/campaign-review', 'Review', 'eye'], ['accounts', '/admin/accounts', 'Accounts', 'user'], ['connectors', '/admin/connectors', 'Connectors', 'plug'], ['campaign-settings', '/admin/campaign-settings', 'Campaign settings', 'settings']]],
-  ['Workshops and automation', [['workshops','/admin/workshops','Workshops'],['link-templates','/admin/link-templates','Link templates'],['custom-values','/admin/custom-values','Custom values'],['funnels','/admin/funnels','Funnels'],['html-pages','/admin/html-pages','HTML pages'],['workflows','/admin/workflows','Workflows'],['attribution','/admin/attribution','Attribution'],['connectors/integrations','/admin/connectors/integrations','Integrations and webhooks']]],
-  ['Money', [['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['unattributed','/admin/unattributed','Unattributed sales']]]];
+const tabs = [['', [['overview', '/admin', 'Overview', 'home'], ['applications', '/admin/applications', 'Applications', 'inbox'], ['creators', '/admin/creators', 'Creators', 'users']]],
+  ['Workshops', [['workshops', '/admin/workshops', 'Workshops', 'columns'], ['funnels', '/admin/funnels', 'Funnels', 'layers'], ['html-pages', '/admin/html-pages', 'HTML pages', 'pen']]],
+  ['Links', [['link-templates', '/admin/link-templates', 'Link templates', 'link'], ['custom-values', '/admin/custom-values', 'Custom values', 'tag'], ['attribution', '/admin/attribution', 'Attribution', 'trend']]],
+  ['Content', [['content', '/admin/content', 'Content kit', 'bolt'], ['lesson', '/admin/training', 'Training', 'book'], ['announcement', '/admin/announcements', 'Announcements', 'megaphone'], ['campaigns', '/admin/campaigns', 'Campaigns', 'target']]],
+  ['Money', [['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['unattributed', '/admin/unattributed', 'Unattributed sales', 'inboxtray']]],
+  ['Settings', [['workflows', '/admin/workflows', 'Workflows', 'spark'], ['connectors/integrations', '/admin/connectors/integrations', 'Integrations', 'plug'], ['accounts', '/admin/accounts', 'Social accounts', 'user'], ['campaign-settings', '/admin/campaign-settings', 'Campaign settings', 'settings'], ['queues', '/admin/queues', 'Sync issues', 'queue']]]];
 // Pages that live under another rail item.
-const PARENT = { review: 'campaign-review' };
+const PARENT = { connectors: 'connectors/integrations' };
 // meta is a short provenance line, never prose.
 const h1 = (title, actions = '', meta = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;
 // Badge variants: done states get a check, bad states are destructive, waiting states are outline. Sentence case, no green.
@@ -34,7 +35,7 @@ function shell(title, body, active, csrf, parent = null) {
   const up = parent || (PARENT[active] && cur && cur[3] !== title ? [cur[2], cur[3]] : null);
   const crumbs = `<a href="/admin">Console</a>${up ? `<span aria-hidden="true">/</span><a href="${up[0]}">${escape(up[1])}</a>` : ''}<span aria-hidden="true">/</span><span aria-current="page">${escape(title)}</span>`;
   const foot = userMenu('Owner', 'Console', `<a class="mi" href="/admin/applications?tab=questions">Settings</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
-  const pages = [...all.map(([, , h, t]) => [h, t, 'Pages']), ['/admin/review', 'First three posts', 'Pages'], ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
+  const pages = [...all.map(([, , h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
   return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Owner console', crumbs, right, foot, pages, search: '/admin/search.json',
     rail: tabs.map(([g, items]) => railGroup(g || 'Overview') + items.map(([k, h, t, ic]) => railLink(h, t, ic, k === (PARENT[active] || active))).join('')).join(''), body });
 }

@@ -115,6 +115,18 @@ Response 200:
 ```
 Errors: 400 `invalid_request` "That code did not work. Check it or send a new link." After 5 wrong codes the link is spent and the message becomes "Send a new link to try again." Single use. A new device fires the `new_device` notification.
 
+### POST /auth/apple and POST /auth/google
+
+Apple accepts `{ "identity_token": "...", "full_name": "Sam K" }`. The display name is optional and may be supplied only on the first authorization. Google accepts `{ "id_token": "..." }`. A successful response has exactly the session, expiry and creator fields of `POST /auth/exchange`. A verified identity without a creator account returns HTTP 404 with `error.code = "not_a_creator"`.
+
+In production the server must verify the provider signature, issuer, audience and expiry, and resolve the verified identity to an existing creator before issuing a session. The mobile mock alone accepts any non-empty string as the demo creator, reserves `unknown` for the 404 case and rejects blank tokens with HTTP 400.
+
+For Google, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` for their respective platforms. When supplying or changing the iOS ID, run `npx expo prebuild --platform ios` before rebuilding the checked-in iOS project to register the reversed client ID callback scheme. The development mock supports Google with no client ID. Enable Sign in with Apple for the app identifier and signing profile for device builds.
+
+### GET /auth/agreement
+
+Public read-only creator agreement for the sign-in footer. Returns `{ "text_markdown": "..." }` without a session, creator details or acceptance state. A configured `EXPO_PUBLIC_CREATOR_AGREEMENT_URL` takes precedence.
+
 ### POST /auth/step-up
 
 Emails a 6 digit code for sensitive actions. Auth required.
@@ -482,11 +494,10 @@ Helper for the share extension. Request: `{ "url": "https://..." }`. Response 20
 ```json
 {
   "platform": "tiktok",
-  "submittable": [ { "campaign_id": "3", "title": "...", "accounts": [ { "id": "9", "handle": "samk", "verified": false } ] } ],
-  "review_open": true
+  "submittable": [ { "campaign_id": "3", "title": "...", "accounts": [ { "id": "9", "handle": "samk", "verified": false } ] } ]
 }
 ```
-Uses `content.parsePost`. `review_open` is true while fewer than 3 first posts are approved.
+Uses `content.parsePost`.
 
 ---
 
@@ -529,21 +540,9 @@ Maps to `content.postDetail(store, id, creatorId)`. Response 200:
 }
 ```
 
-### GET /posts/review/{id}
-
-Response 200: the review row as in the list.
-
 ### POST /posts/campaign/{id}/views
 
 Maps to `content.reportViews`. `multipart/form-data` with `views` (whole number) and optional `screenshot` (one image, types and size from `uploads.js`). Response 200: post detail. 409 "The tracking window for this post has closed."
-
-### POST /review-posts
-
-Maps to `hub.submit`. Needs `Idempotency-Key`. Request: `{ "url": "https://...", "platform": "instagram" }`. Response 201: `{ "id": "17", "approved": 1, "of": 3 }`.
-
----
-
-## 9. Accounts (declared social handles)
 
 ### GET /accounts
 
@@ -602,7 +601,7 @@ Maps to `payouts.earnings`. Response 200:
   "open_request": null,
   "destination_label": null,
   "series": [ { "day": "2026-12-12", "earned": 0 } ],
-  "seat_sales": [ { "date": "...", "amount": { "cents": 0, "currency": "aud", "display": "AUD 0.00" }, "state": "Pending until 9 Jan 2027" } ],
+  "seat_sales": [ { "id": "sale-1", "partner_ref": "Partner #1042", "available_on": "2026-12-26T09:00:00Z", "date": "2026-12-12T09:00:00Z", "amount": { "cents": 0, "currency": "aud", "display": "AUD 0.00" }, "state": "Pending until 26 Dec 2026" } ],
   "campaign_earnings": [ { "date": "...", "campaign": "...", "post_id": "55", "amount": { "cents": 0, "currency": "aud", "display": "AUD 0.00" }, "state": "Available", "reversal": false } ],
   "history": [ { "id": "4", "requested_at": "...", "amount": { "cents": 0, "currency": "aud", "display": "AUD 0.00" }, "status": "paid", "reference": "..." } ]
 }

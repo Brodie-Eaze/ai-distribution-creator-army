@@ -14,8 +14,7 @@ function steps(c, s) {
     ['rules', 'Pass the rules check', 'Ten quick scenarios. Nine right to pass. Unlocks your links.', !!c.quiz_passed_at, '/hub/rules', 'Take the rules check'],
     ['password', 'Set a password', 'Sign in with your email instead of a private link.', !!c.password_hash, '/hub/settings', 'Set a password'],
     // Links unlock with the rules check, so the step only counts once both are true.
-    ['links', 'Make a link for each platform', 'One tracking link per platform shows you where people come from.', !!c.quiz_passed_at && s.campaigns > 0, '/hub/links', 'Make a link'],
-    ['review', 'Get your first three posts approved', `${s.approved} of 3 approved. Send each post for review once it is live.`, s.approved >= 3, '/hub/review', 'Send a post for review']
+    ['links', 'Make a link for each platform', 'One tracking link per platform shows you where people come from.', !!c.quiz_passed_at && s.campaigns > 0, '/hub/links', 'Make a link']
   ];
 }
 const dollars = v => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v / 100);

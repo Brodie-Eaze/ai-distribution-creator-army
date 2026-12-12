@@ -87,7 +87,7 @@ const sheet = (trigger, title, inner, cls = '', open = false) => dlg(trigger, ti
 // Range pills under a balance chart (24px, radius 8).
 const rpills = (href, current, list) => `<nav class="rpills" aria-label="Chart range">${list.map(([v, t]) => `<a href="${href}${href.includes('?') ? '&amp;' : '?'}range=${v}"${String(current) === String(v) ? ' aria-current="true"' : ''}>${t}</a>`).join('')}</nav>`;
 // Text rail, no icons (house rule). The collapsed rail shows the label's first letter; the label becomes a tooltip.
-const railLink = (href, label, ic, current) => `<a class="ri" href="${href}"${current ? ' aria-current="page"' : ''}><span class="ri-i" aria-hidden="true">${escape(String(label)[0])}</span><span class="tip">${label}</span></a>`;
+const railLink = (href, label, ic, current) => `<a class="ri" href="${href}"${current ? ' aria-current="page"' : ''}>${ic && ICONS[ic] ? `<span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span>` : `<span class="ri-i" aria-hidden="true">${escape(String(label)[0])}</span>`}<span class="tip">${label}</span></a>`;
 // Rail group heading: shown with the labelled rail (1280 and wider), a small gap on the icon rail.
 const railGroup = label => `<p class="railgrp">${label}</p>`;
 // Search pill with the Cmd+K hint. ui.js focuses the input on Cmd+K or Ctrl+K.
@@ -112,7 +112,7 @@ function frame({ cls, title, home = '/', sub = '', crumbs = '', right = '', rail
 // Numbers as one compact table row (label over value), never boxed tiles. items: [label, valueHtml, tooltip].
 const figTable = (items, label = 'Figures') => `<div class="table-wrap figs"><table aria-label="${escape(label)}"><thead><tr>${items.map(([l, , t]) => `<th scope="col"${t ? ` title="${escape(t)}" class="hastip"` : ''}>${l}</th>`).join('')}</tr></thead><tbody><tr>${items.map(([, v]) => `<td>${v}</td>`).join('')}</tr></tbody></table></div>`;
 const NAV = [['workshops','/hub/workshops','Workshops','link'], ['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'], ['links', '/hub/links', 'Links', 'link'], ['results', '/hub/results', 'Results', 'trend'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Payouts', 'wallet']];
-const GROUPS = { home: [['home', '/hub', 'Overview', 'start'], ['rules', '/hub/rules', 'Rules check', 'rules'], ['review', '/hub/review', 'First three posts', 'review']],
+const GROUPS = { home: [['home', '/hub', 'Overview', 'start'], ['rules', '/hub/rules', 'Rules check', 'rules']],
   content: [['content', '/hub/content', 'Captions and scripts'], ['drop', '/hub/drop', 'Weekly drop'], ['hooks', '/hub/hooks', 'Hooks'], ['offer', '/hub/offer', 'Know the offer']],
   campaigns: [['campaigns', '/hub/campaigns', 'Campaigns'], ['campaign-posts', '/hub/campaign-posts', 'My posts']] };
 const groupOf = active => Object.keys(GROUPS).find(g => GROUPS[g].some(([k]) => k === active));

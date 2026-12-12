@@ -1,3 +1,4 @@
+const accounts = require('../backend/lib/accounts');
 // Connectors, ingest endpoint and owner MCP (build spec section 8, tests 21 to 29).
 const assert = require('node:assert/strict');
 const content = require('../backend/lib/content');
@@ -130,12 +131,14 @@ module.exports = async function connectorTests(t, { pool, env, server, request, 
     assert.equal((await rpc(reader, 'tools/list', {}, { Origin: 'https://evil.example' })).status, 403);
     const list = await (await rpc(reader, 'tools/list')).json();
     assert.ok(list.result.tools.some(x => x.name === 'approve_submission'));
-    const d = await ready(a, 'youtube'), s = await submit(d, a, 'https://www.youtube.com/watch?v=mcpvid1');
+    // Posts are not approved by hand; only a post on an account still waiting to be activated stays pending.
+    const d = await ready(a, 'youtube', false), s = await submit(d, a, 'https://www.youtube.com/watch?v=mcpvid1');
     const denied = await call(reader, 'approve_submission', { submission_id: Number(s), intent: 'Testing scope' });
     assert.equal(denied.error.message, 'insufficient_scope');
     assert.equal((await row('SELECT status FROM content_submissions WHERE id=$1', [s])).status, 'pending');
     assert.equal((await call(reader, 'get_submission', { submission_id: Number(s) })).error.code, -32602);
     const reviewer = await mcpTok(['submissions:read', 'submissions:review']);
+    await accounts.setStatus(pool, [d.acct.id], 'active', { confirmed: true });
     const ok = await call(reviewer, 'approve_submission', { submission_id: Number(s), intent: 'Clearing the queue' });
     assert.equal(ok.result.structuredContent.changed, true);
     assert.equal((await row('SELECT status FROM content_submissions WHERE id=$1', [s])).status, 'approved');

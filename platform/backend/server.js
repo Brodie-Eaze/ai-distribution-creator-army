@@ -118,7 +118,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
     if (name === 'leaderboard') { const r = params.get('range') === 'all' ? 'all' : '30'; return out(hubViews.leaderboard(await hub.leaderboard(store, cr.id, r), r, nonce, opts)); }
     if (name === 'results') return out(pathViews.dashboard(cr, env, await portal.report(pool, cr.id, params), all, ms, nonce, opts));
     if (name === 'payouts') return out(pathViews.payouts(await payouts.earnings(pool, cr), token_, nonce, { ...opts, range: ['7', '90', '365'].includes(params.get('range')) ? params.get('range') : '30' }));
-    if (name === 'review') return out(pathViews.reviewPage(cr, await hub.submissions(pool, cr.id), token_, nonce, opts));
     if (name === 'campaigns') {
       if (extra.id) return out(contentViews.campaign(await content.campaignForCreator(store, cr, extra.id), token_, nonce, opts));
       return out(contentViews.board(await content.board(store, cr, params.get('sort')), params.get('sort'), nonce, opts));
@@ -305,8 +304,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
             return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(c.ca_admin)));
           }
-          x = /^\/admin\/submissions\/(\d{1,18})\/(approve|reject)$/.exec(u.pathname);
-          if (x) { await hub.review(pool, x[1], x[2] === 'approve' ? 'approved' : 'rejected', b.code, b.details); return redirect(res, '/admin/review'); }
           x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications'); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
@@ -385,7 +382,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const lm = /^\/hub\/lessons\/(\d{1,18})\/(complete|undo)$/.exec(u.pathname);
           if (lm) { await hub.complete(pool, creator.id, lm[1], lm[2] === 'undo'); return redirect(res, '/hub/training'); }
           if (u.pathname === '/hub/rules') return renderHub(res, 'rules', creator, b.csrf, new URLSearchParams(), {}, { result: await hub.gradeQuiz(pool, creator.id, b) }).then(async () => {});
-          if (u.pathname === '/hub/review') { await hub.submit(pool, creator.id, b); return redirect(res, '/hub/review'); }
           if (u.pathname === '/hub/content-terms') {
             if (b.confirm !== 'on') fail(400, 'Tick the box to accept the terms.');
             await content.acceptTerms(pool, creator, b.version);
@@ -471,7 +467,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
             ...ac.map(a => ['Accounts', '@' + a.handle, `/admin/accounts/${a.id}`, `${a.platform} · ${a.display_name}`])]), 'application/json');
         }
         if (u.pathname === '/admin/applications') return send(res, 200, adminViews.applications(await store.applications(), t, await hub.questions(pool), u.searchParams));
-        if (u.pathname === '/admin/review') return send(res, 200, adminViews.review(await hub.reviewQueue(store), t));
         if (u.pathname === '/admin/creators') {
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);
@@ -485,7 +480,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const cr = await hub.creatorById(store, a[1]);
           return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), await payouts.earnings(pool, cr), u.searchParams));
         }
-        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
+        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
           return await renderHub(res, a[2] || 'home', cr, '', u.searchParams, { base: `/admin/creators/${cr.id}/view`, readonly: true, banner: `<p class="viewbanner">You are viewing ${views.escape(cr.display_name)}'s hub. Read only.</p>` }, { id: a[3] });
@@ -548,7 +543,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const [ks, ac] = await Promise.all([content.board(store, cr), content.accounts(store, cr.id)]);
         return send(res, 200, JSON.stringify([...ks.map(k => ['Campaigns', k.title, `/hub/campaigns/${k.id}`, k.status]), ...ac.map(a => ['Accounts', '@' + a.handle, '/hub/settings#accounts', a.platform])]), 'application/json');
       }
-      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|review|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
       if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {
         const cr = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         if (!cr) return redirect(res, '/login', 302);

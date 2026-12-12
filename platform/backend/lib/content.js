@@ -359,6 +359,8 @@ async function submit(store, creator, id, b, now = Date.now()) {
       fail(409, 'You have reached the post limit for this campaign.');
     const r = await insertSubmission(db, c, creator.id, a, new URL(String(b.url).trim()).href, post.key, posted, 'creator');
     await audit(db, 'campaign post submitted', `campaign:${id} post:${r}`);
+    // We do not approve posts: a post on an active account counts as soon as it is submitted. Flags and bans still remove it.
+    if (a.status === 'active') await approveIn(db, r);
     return r;
   });
 }
@@ -580,12 +582,12 @@ async function rejectIn(db, id, code, details, action = 'reject') {
   if (action === 'reject') await audit(db, `campaign post reject ${code}`, `post:${id}`);
   return { changed: true };
 }
-// Ban: this post and every pending post by the creator in scope are rejected; approved posts are left for the owner (D7).
+// Ban: this post and every live post by the creator in scope are rejected. Posts are not approved by hand, so a ban reverses what they earned.
 async function banIn(db, campaignId, creatorId, code, note, scope = '') {
   const all = scope === 'all';
   const ids = all ? (await rows(db, 'SELECT id FROM content_campaigns ORDER BY id')).map(r => r.id) : [campaignId];
   for (const cid of ids) await lockCampaign(db, cid);
-  for (const p of await rows(db, `SELECT id FROM content_submissions WHERE creator_id=$1 AND status='pending' AND ${all ? 'true' : 'campaign_id=$2'} ORDER BY id`, all ? [creatorId] : [creatorId, campaignId]))
+  for (const p of await rows(db, `SELECT id FROM content_submissions WHERE creator_id=$1 AND status IN ('pending','approved') AND ${all ? 'true' : 'campaign_id=$2'} ORDER BY id`, all ? [creatorId] : [creatorId, campaignId]))
     await rejectIn(db, p.id, code, note, 'ban');
   for (const cid of all ? (await rows(db, 'SELECT campaign_id AS id FROM content_campaign_members WHERE creator_id=$1', [creatorId])).map(r => r.id) : [campaignId])
     await db.query(`INSERT INTO content_campaign_members(campaign_id,creator_id,status,ban_reason_code,decided_at) VALUES($1,$2,'banned',$3,now())

@@ -1,5 +1,5 @@
 const { shell, h1, act, date } = require('./admin-views');
-const { escape: e, hidden, toolbar, page, emptyState, dlg, copyLink } = require('./portal-views');
+const { escape: e, hidden, page, dlg, copyLink, icon } = require('./portal-views');
 const workflows = require('./workflows');
 const plugins = require('./plugins');
 const pages = require('./html-pages');
@@ -14,13 +14,19 @@ const field = (key, label, value = '', type = 'text') => `<label class="field">$
 const area = (key, label, value = '') => `<label class="field">${label}<textarea rows="6" name="${key}">${e(value)}</textarea></label>`;
 const select = (key, label, pairs, value) => `<label class="field">${label}<select name="${key}">${pairs.map(([k,v]) => `<option value="${e(k)}"${String(k) === String(value) ? ' selected' : ''}>${e(v)}</option>`).join('')}</select></label>`;
 const options = list => list.map(x => [x, x]);
-const table = (heads, rows, empty = 'Nothing here yet') => rows.length ? `<div class="table-wrap"><table><thead><tr>${heads.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : emptyState(empty);
+// Empty state: icon tile, what this list is for, and the action that fills it. empty is a title string or [icon, title, reason, cta].
+const blank = ([ic, title, reason = '', cta = '']) => `<div class="empty"><span class="etile" aria-hidden="true">${icon(ic, 18)}</span><h3>${e(title)}</h3>${reason ? `<p>${e(reason)}</p>` : ''}${cta}</div>`;
+const table = (heads, rows, empty = 'Nothing here yet') => rows.length ? `<div class="table-wrap"><table><thead><tr>${heads.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : blank(Array.isArray(empty) ? empty : ['dots', empty]);
+// One titled block per list, with its own action on the right.
+const sect = (title, inner, action = '') => `<section class="sect"><div class="bhead"><h2>${e(title)}</h2>${action ? `<div class="bact">${action}</div>` : ''}</div>${inner}</section>`;
 const pretty = x => JSON.stringify(x, null, 2);
 const code = x => `<pre>${e(pretty(x))}</pre>`;
-const heading = t => `<h2>${e(t)}</h2>`;
+const heading = t => `<h2 class="subh">${e(t)}</h2>`;
+// Raw records stay available but folded away.
+const details = (label, x) => `<details class="raw"><summary>${e(label)}</summary><pre>${e(pretty(x))}</pre></details>`;
 function owner(key, d, csrf) {
   const path = '/admin/' + key, title = sections[key];
-  const form = (action, label, fields, multipart = false) => dlg(label, label, `<form class="stack" method="post" action="${path}/${action}"${multipart ? ' enctype="multipart/form-data"' : ''}>${hidden('csrf',csrf)}${fields}<button class="btn primary" type="submit">${label}</button></form>`);
+  const form = (action, label, fields, multipart = false, cls = '') => dlg(label, label, `<form class="stack" method="post" action="${path}/${action}"${multipart ? ' enctype="multipart/form-data"' : ''}>${hidden('csrf',csrf)}${fields}<button class="btn primary" type="submit">${label}</button></form>`, cls);
   const button = (action, label, confirm = '') => act(`${path}/${action}`, label, csrf, '', confirm);
   const type = (value, optional = false) => select('workshop_type_id', 'Workshop type', [...(optional ? [['','Global']] : []), ...(d.types || []).filter(t => t.status === 'active').map(t => [t.id,t.name])],value);
   const named = r => field('name','Name',r?.name);
@@ -30,32 +36,37 @@ function owner(key, d, csrf) {
   let body = '', actions = '';
   if (key === 'custom-values') {
     const fields = r => (r ? edit(r) : type('',true)) + named(r) + area('value','Value',r?.value);
-    actions = form('save','Add value',fields());
-    body = table(['Name','Scope','Value','Actions'],d.list.map(r => [e(r.name),e(r.type_name || 'Global'),e(r.value),form('save','Edit',fields(r)) + ' ' + link(`${path}?preview=${r.id}`,'Review deletion')]));
+    actions = form('save','Add value',fields(),false,'primary');
+    body = sect('Values',table(['Name','Scope','Value',''],d.list.map(r => [e(r.name),e(r.type_name || 'Global'),e(r.value),form('save','Edit',fields(r),false,'ghost') + ' ' + link(`${path}?preview=${r.id}`,'Delete')]),
+      ['tag','No custom values yet','Values like the workshop name or price that fill every partner link. Change one and every link updates.',form('save','Add value',fields(),false,'primary')]));
     const customField = r => named(r) + (r ? edit(r) : select('model','Record',options(['contact','registration'])) + select('data_type','Field type',options(require('./custom-values').fields.FIELD_TYPES))) +
       field('query_key','Link parameter',r?.query_key) + field('placeholder','Placeholder',r?.placeholder) + area('options','Options, one per line',(r?.options || []).join('\n')) +
       `<label><input type="checkbox" name="capture"${r?.capture ? ' checked' : ''}> Save this link parameter on registration</label>`;
-    actions += form('field','Add custom field',customField());
-    body += heading('Custom fields on links') + table(['Field','Record','Parameter','Actions'],d.fields.map(f => [e(f.name),e(f.model),e(f.query_key),form('field','Edit field',customField(f)) + link(path+'?field='+f.id,'Review deletion')]));
-    if (d.field) body += heading('Field usage') + code(d.fieldUses) + button(d.field.id+'/delete-field','Delete field','Delete this custom field');
-    if (d.preview) body += heading('Deletion preview') + code(d.preview) + button(`${d.id}/delete`,'Delete value','Delete this value');
+    body += sect('Custom fields on links',table(['Field','Saved on','Link parameter',''],d.fields.map(f => [e(f.name),e(f.model),e(f.query_key),form('field','Edit',customField(f),false,'ghost') + link(path+'?field='+f.id,'Delete')]),
+      ['columns','No custom fields yet','Add a field like a source or offer code. It rides on every partner link and is saved with each registration.']),d.fields.length ? form('field','Add custom field',customField(),false,'outline') : form('field','Add custom field',customField(),false,'outline'));
+    if (d.field) body += sect('Where this field is used',details('Usage',d.fieldUses)) + button(d.field.id+'/delete-field','Delete field','Delete this custom field');
+    if (d.preview) body += sect('Before you delete',details('What changes',d.preview)) + button(`${d.id}/delete`,'Delete value','Delete this value');
   }
   if (key === 'link-templates') {
     const fields = r => (r ? edit(r) : slug() + type()) + named(r) + select('destination','Destination', [['app','Workshop page'],['url','External URL']],r?.destination) + field('destination_url','External URL',r?.destination_url,'url') + area('params','Custom link parameters (JSON)',pretty(r?.params || []));
-    actions = form('save','Create template',fields());
-    body = table(['Template','Workshop type','Links','Status','Actions'],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,e(r.status),
+    actions = form('save','Create template',fields(),false,'primary');
+    body = sect('Templates',table(['Template','Workshop type','Partner links','Status',''],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,e(r.status),
       form('save','Edit',fields(r)) + form(`${r.id}/reassign`,'Reassign',hidden('rev',r.rev) + type(r.workshop_type_id) + select('session_id','Session',[['','Next session of this type'],...d.sessions.filter(w => !['ended','cancelled'].includes(w.status)).map(w => [w.id,w.title])],r.session_id)) +
-      `<form method="get" class="inline">${hidden('override',r.id)}${person()}<button class="btn">Partner fields</button></form>` + link(`${path}?preview=${r.id}`,'Review removal')]));
+      `<form method="get" class="inline">${hidden('override',r.id)}${person()}<button class="btn">Partner fields</button></form>` + link(`${path}?preview=${r.id}`,'Remove')]),
+      ['link','No link templates yet','A template is the link every partner gets. Point it at a workshop type and every partner link follows when dates change.',form('save','Create template',fields(),false,'primary')]));
     if (d.template) body += form(`${d.template}/override`,'Save partner fields',hidden('creator_id',d.creator) + hidden('rev',d.override?.rev) + area('params','Replacement parameters (JSON)',pretty(d.override?.params || [])));
-    if (d.preview) body += heading('Removal preview') + code(d.usage) + code(d.preview) + (!Number(d.usage.clicks) && !Number(d.usage.touches) ? form(`${d.id}/delete`,'Delete template',hidden('rev',d.preview.rev) + '<label><input name="confirm" type="checkbox" required> Delete this template and its partner fields</label>') : '') + form(`${d.id}/archive`,'Archive template',hidden('rev',d.preview.rev) + '<p>Posted links will use the workshop page.</p>');
+    if (d.preview) body += sect('Before you remove it',details('Usage',d.usage) + details('What changes',d.preview)) + (!Number(d.usage.clicks) && !Number(d.usage.touches) ? form(`${d.id}/delete`,'Delete template',hidden('rev',d.preview.rev) + '<label><input name="confirm" type="checkbox" required> Delete this template and its partner fields</label>') : '') + form(`${d.id}/archive`,'Archive template',hidden('rev',d.preview.rev) + '<p>Posted links will use the workshop page.</p>');
   }
   if (key === 'workshops') {
     const tf = r => (r ? edit(r) : slug()) + named(r) + field('display_locale','Date locale',r?.display_locale);
     const sf = w => field('title','Session title',w?.title) + select('zoom_kind','Kind',options(['meeting','webinar']),w?.zoom_kind) + type(w?.workshop_type_id) + field('date','Local date',w?.local?.slice(0,10),'date') + field('time','Local time',w?.local?.slice(11,16),'time') + field('timezone','Timezone',w?.timezone || 'Australia/Brisbane') + area('agenda','Agenda',w?.agenda) + select('confirmation_template_id','Confirmation message',[['','None'],...d.templates.map(t=>[t.id,t.name])],w?.confirmation_template_id) + field('duration_minutes','Duration in minutes',w?.duration_minutes,'number') + field('capacity','Capacity',w?.capacity,'number') + field('attended_min_minutes','Minutes required for attendance',w?.attended_min_minutes,'number') + select('zoom_sends_emails','Zoom sends emails',options(['yes','no']),w?.zoom_sends_emails === false ? 'no' : 'yes') + (w ? '<label><input type="checkbox" name="confirm">Confirm reschedule</label>' : '');
-    actions = form('type','Add workshop type',tf()) + form('session','Add session',sf());
-    body = (!d.zoom ? `<p>${link('/admin/connectors/integrations','Connect Zoom')} to schedule live sessions.</p>` : '') + heading('Workshop types') + table(['Name','Slug','Status','Actions'],d.types.map(r => [e(r.name),e(r.slug),e(r.status),form('type','Edit',tf(r))])) + heading('Sessions') +
-      table(['Session','Starts (Brisbane)','Status','Actions'],d.sessions.map(w => [link(`${path}?session=${w.id}`,w.title),date(w.starts_at),e(w.status),['draft','scheduled'].includes(w.status) ? form(`${w.id}/save`,'Reschedule',sf(w)) + (w.status === 'draft' && d.zoom ? button(`${w.id}/schedule`,'Schedule on Zoom') : '') + (w.status === 'scheduled' ? button(`${w.id}/${w.registration_open ? 'close' : 'open'}`,w.registration_open ? 'Close registration' : 'Open registration') : '') + button(`${w.id}/cancel`,'Cancel session','Cancel this session') : '']));
-    body += form('template','Add message template',named() + select('channel','Channel',options(['email','sms'])) + field('subject','Email subject') + area('body','Message'));
+    actions = form('session','Add session',sf(),false,'primary');
+    body = (!d.zoom ? `<div class="notice">${icon('info',16)}<span>Zoom is not connected. Sessions save as drafts until you ${link('/admin/connectors/integrations','connect Zoom')}.</span></div>` : '') +
+      sect('Sessions',table(['Session','Starts (Brisbane)','Status',''],d.sessions.map(w => [link(`${path}?session=${w.id}`,w.title),date(w.starts_at),e(w.status),['draft','scheduled'].includes(w.status) ? form(`${w.id}/save`,'Reschedule',sf(w)) + (w.status === 'draft' && d.zoom ? button(`${w.id}/schedule`,'Schedule on Zoom') : '') + (w.status === 'scheduled' ? button(`${w.id}/${w.registration_open ? 'close' : 'open'}`,w.registration_open ? 'Close registration' : 'Open registration') : '') + button(`${w.id}/cancel`,'Cancel session','Cancel this session') : '']),
+      ['users','No sessions yet','Add a date for a workshop type. Partner links send people to the next open session on their own.',form('session','Add session',sf(),false,'primary')]));
+    body += sect('Workshop types',table(['Name','Slug','Status',''],d.types.map(r => [e(r.name),e(r.slug),e(r.status),form('type','Edit',tf(r),false,'ghost')]),
+      ['target','No workshop types yet','A type is a workshop you run again and again, like a weekly intro. Sessions and link templates hang off it.',form('type','Add workshop type',tf(),false,'primary')]),form('type','Add workshop type',tf(),false,'outline'));
+    body += sect('Message templates','',form('template','Add message template',named() + select('channel','Channel',options(['email','sms'])) + field('subject','Email subject') + area('body','Message'),false,'outline'));
     if (d.w) {
       const w = d.w;
       body += form(w.id+'/replay','Set replay',field('replay_url','Replay URL',w.replay_url,'url') + field('replay_expires_date','Expiry date','','date') + field('replay_expires_time','Expiry time','','time')) +
@@ -65,14 +76,15 @@ function owner(key, d, csrf) {
     if (d.guests) body += heading('Registrants and attendance') + table(['Name','Email','Status','Minutes','Attendance'],d.guests.map(g => [e(`${g.first_name} ${g.last_name}`),e(g.email),e(g.status),g.attended_minutes,e(g.outcome)])) + (d.zoom ? button(`${d.id}/attendance`,'Import attendance') : '');
   }
   if (key === 'attribution') {
-    body = `<form class="stack" method="get">${field('email','Contact email','','email')}${field('link','Tracking link ID','','number')}<button class="btn">Find attribution</button></form>`;
+    body = `<form class="findbar" method="get">${field('email','Contact email','','email')}${field('link','Tracking link ID','','number')}<button class="btn primary">Look up</button></form>`;
     if (d.linkAttribution) body += table(['Link touch','When','Source','Campaign'],d.linkAttribution.map(t => [e(t.side),date(t.ts),e(t.utm_source || t.session_source),e(t.utm_campaign)]),'No attributed clicks on this link');
-    if (d.timeline) body += heading('First attribution') + code(d.timeline.first_attribution) + heading('Latest attribution') + code(d.timeline.latest_attribution) + table(['When','Event','Creator'],d.timeline.items.map(x => [date(x.at),e(x.event || x.kind || x.type),e(x.creator_code)]));
-    body += table(['When','Source','Contact'],d.touches.map(x => [date(x.ts),e(x.session_source),x.contact_id ? link(`${path}?contact=${x.contact_id}`,x.contact_id) : 'Anonymous']));
+    if (d.timeline) body += details('First touch',d.timeline.first_attribution) + details('Latest touch',d.timeline.latest_attribution) + table(['When','Event','Creator'],d.timeline.items.map(x => [date(x.at),e(x.event || x.kind || x.type),e(x.creator_code)]));
+    body += sect('Recent clicks',table(['When','Source','Contact'],d.touches.map(x => [date(x.ts),e(x.session_source),x.contact_id ? link(`${path}?contact=${x.contact_id}`,x.contact_id) : 'Anonymous']),['trend','No clicks yet','Every click on a partner link lands here with its source, so you can see who brought each registration.']));
   }
   if (key === 'funnels') {
-    actions = form('create','Create funnel',named() + slug());
-    body = table(['Funnel','Status','Steps','Views','Registrations'],d.list.map(f => [link(`${path}?id=${f.id}`,f.name),e(f.status),f.steps,f.views_30,f.registrations_30]));
+    actions = form('create','Create funnel',named() + slug(),false,'primary');
+    body = sect('Funnels',table(['Funnel','Status','Steps','Views, 30 days','Registrations, 30 days'],d.list.map(f => [link(`${path}?id=${f.id}`,f.name),e(f.status),f.steps,f.views_30,f.registrations_30]),
+      ['layers','No funnels yet','A funnel is the pages someone sees after they click a partner link. Split test each step.',form('create','Create funnel',named() + slug(),false,'primary')]));
     if (d.f) {
       const f = d.f;
       body += heading(f.name) + form(`${f.id}/settings`,'Funnel settings',named(f) + field('slug','URL slug',f.slug) + `<label><input type="checkbox" name="creators_can_link"${f.creators_can_link ? ' checked' : ''}> Available for creator links</label>`) + form(`${f.id}/step`,'Add step',slug() + select('kind','Kind',options(['page','thank_you']))) + button(`${f.id}/publish`,'Publish funnel') + button(`${f.id}/draft`,'Unpublish') + button(`${f.id}/default`,'Use as default destination');
@@ -85,8 +97,9 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'html-pages') {
-    actions = form('create','Create page',named() + slug() + type('',true)) + form('limits','Page settings',pages.SETTING_KEYS.map(k => field(k,pages.SETTING_LABELS[k],d.settings[k])).join(''));
-    body = table(['Page','Status','Public address'],d.list.map(s => [link(`${path}?id=${s.id}`,s.funnel_name),e(s.status),link(s.url,s.url)]));
+    actions = form('limits','Settings',pages.SETTING_KEYS.map(k => field(k,pages.SETTING_LABELS[k],d.settings[k])).join(''),false,'outline') + form('create','Upload page',named() + slug() + type('',true),false,'primary');
+    body = sect('Pages',table(['Page','Status','Public address'],d.list.map(s => [link(`${path}?id=${s.id}`,s.funnel_name),e(s.status),link(s.url,s.url)]),
+      ['pen','No HTML pages yet','Bring your own landing page as HTML or a ZIP. Run variations against each other and keep the winner.',form('create','Upload page',named() + slug() + type('',true),false,'primary')]));
     if (d.p) {
       const {step,variants} = d.p;
       body += heading(step.funnel_name || step.slug) + form(`${step.id}/variant`,'Add variation',named()) + form(`${step.id}/settings`,'Registration form',select('form_mode','Which form collects registrations',options(pages.MODES),step.form_mode) + area('consent_text','Consent text',step.consent_text)) +
@@ -98,8 +111,9 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'workflows') {
-    actions = form('create','Create workflow',named());
-    body = table(['Workflow','Status','Runs'],d.list.map(w => [link(`${path}?id=${w.id}`,w.name),e(w.status),w.enrolled]));
+    actions = form('create','Create workflow',named(),false,'primary');
+    body = sect('Workflows',table(['Workflow','Status','Runs'],d.list.map(w => [link(`${path}?id=${w.id}`,w.name),e(w.status),w.enrolled]),
+      ['spark','No workflows yet','Send reminders, tag contacts or ping a creator when something happens. Each one runs on its own once enabled.',form('create','Create workflow',named(),false,'primary')]));
     if (d.w) {
       const w = d.w, cat = workflows.catalogue();
       const add = select('trigger','Trigger',cat.triggers.map(t => [t.type,t.label]),w.draft.trigger.type) + select('reenter','Allow repeat enrolment',options(['no','yes']),w.draft.settings.reenter ? 'yes' : 'no') +
@@ -107,7 +121,7 @@ function owner(key, d, csrf) {
         field('amount','Wait duration','','number') + select('unit','Wait unit',options(cat.units)) + select('topic','Creator notification',options(cat.topics)) + field('tag','Contact tag') + field('subject','Email subject') + area('message','Email or SMS message') + area('config','Advanced step configuration (JSON)');
       body += heading(w.name) + form(`${w.id}/append`,'Add workflow step',add) + form(`${w.id}/save`,'Edit definition',select('trigger','Trigger',cat.triggers.map(t => [t.type,t.label]),w.draft.trigger.type) + area('def','Workflow definition (JSON)',pretty(w.draft)) + `<p class="hint">Supported steps: ${cat.steps.map(s => e(s.type)).join(', ')}</p>`) + button(`${w.id}/publish`,'Enable workflow','Enable this workflow for new events') + (w.status === 'published' ? button(`${w.id}/pause`,'Disable') : w.status === 'paused' ? button(`${w.id}/resume`,'Resume') : '') +
         heading('Execution log') + table(['Started','Version','Step','Status'],d.runs.map(r => [link(`${path}?id=${w.id}&run=${r.id}`,date(r.started_at)),r.version,e(r.step),e(r.status)]));
-      if (d.run) body += code(d.run.log);
+      if (d.run) body += details('Run log',d.run.log);
     }
   }
   if (key === 'connectors/integrations') {
@@ -120,10 +134,11 @@ function owner(key, d, csrf) {
     if (d.secret) body = `<section class="panel"><h2>Copy this secret now</h2><code>${e(d.secret)}</code></section>` + body;
   }
   if (key === 'unattributed') {
-    actions = form('record','Record manual sale',field('gross_cents','Sale in cents','','number') + field('fee_cents','Fee in cents','0','number') + field('sold_on','Sale date','','date') + field('note','Evidence note'));
-    body = table(['Date','Sale','Fee','Net','Evidence','Credit'],d.list.map(r => [date(r.ts),e(`${r.currency} ${(r.gross/100).toFixed(2)}`),e((r.fee/100).toFixed(2)),e((r.net/100).toFixed(2)),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]));
+    actions = form('record','Record a sale',field('gross_cents','Sale in cents','','number') + field('fee_cents','Fee in cents','0','number') + field('sold_on','Sale date','','date') + field('note','Evidence note'),false,'primary');
+    body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),e(`${r.currency} ${(r.gross/100).toFixed(2)}`),e((r.fee/100).toFixed(2)),e((r.net/100).toFixed(2)),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]),
+      ['inbox','Nothing to assign','Seat sales no partner link can claim land here, so you can credit the right creator by hand.']));
   }
-  return shell(title,h1(title,actions) + `<section class="sect">${toolbar('','','',{end:''})}${body}</section>`,key,csrf);
+  return shell(title,h1(title,actions) + `<div class="engine">${body}</div>`,key,csrf);
 }
 function workshopHub(d, csrf, nonce, opts) {
   const links = table(['Workshop','Next session','Your link'],d.links.map((l,i) => [e(l.template),e(l.next_session_date),copyLink(l.url,`workshop-link-${i}`,l.template)]),'No workshop links yet');

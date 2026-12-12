@@ -303,29 +303,6 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); }
   });
 
-  await t.test('post review rejects only with a valid reason code, shows it in plain English and audits every decision', async () => {
-    assert.equal((await post(as, '/hub/review', { url: 'https://instagram.com/p/p0post', platform: 'instagram' })).status, 303);
-    const sub = await row('SELECT id FROM submissions WHERE creator_id=$1 ORDER BY id DESC', [a.creator.id]);
-    const { cookie, key } = await adminLogin();
-    assert.match(await page('/admin/review', cookie), /p0post/);
-    const reject = body => request(`/admin/submissions/${sub.id}/reject`, { csrf: key, ...body }, { Cookie: cookie });
-    assert.equal((await request(`/admin/submissions/${sub.id}/reject`, { code: 'other', details: 'x' }, { Cookie: cookie })).status, 403);
-    assert.equal((await reject({})).status, 400);
-    assert.equal((await reject({ code: 'looks_bad' })).status, 400);
-    assert.equal((await reject({ code: '__proto__' })).status, 400);
-    assert.equal((await reject({ code: 'other' })).status, 400);
-    assert.equal((await row('SELECT status FROM submissions WHERE id=$1', [sub.id])).status, 'pending');
-    assert.equal((await reject({ code: 'missing_or_unclear_proof', details: 'The post is private.' })).status, 303);
-    const saved = await row('SELECT status,reason_code,reason FROM submissions WHERE id=$1', [sub.id]);
-    assert.deepEqual(saved, { status: 'rejected', reason_code: 'missing_or_unclear_proof', reason: 'The post is private.' });
-    const html = await page('/hub/review', as.cookie);
-    assert.match(html, /Not approved/); assert.match(html, /we could not see the post/); assert.match(html, /The post is private\./);
-    assert.match(await page('/hub', as.cookie), /Post not approved/);
-    assert.equal((await request(`/admin/submissions/${sub.id}/approve`, { csrf: key }, { Cookie: cookie })).status, 303);
-    const audit = (await pool.query('SELECT action FROM admin_audit WHERE target=$1', [String(sub.id)])).rows.map(r => r.action);
-    assert.ok(audit.includes('post review rejected missing_or_unclear_proof')); assert.ok(audit.includes('post review approved'));
-  });
-
   await t.test('custom application questions render, are required when set, and are stored encrypted with the application', async () => {
     const { cookie, key } = await adminLogin();
     assert.equal((await request('/admin/questions/save', { csrf: key, label: 'Which city do you post from?', required: 'on' }, { Cookie: cookie })).status, 303);

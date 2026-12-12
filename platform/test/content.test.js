@@ -347,12 +347,12 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     await refuse(content.postAction(pool, p1, 'reject', { code: 'nope' }), 400);
     await refuse(content.postAction(pool, p1, 'reject', { code: 'other' }), 400);
     await content.postAction(pool, p1, 'ban', { code: 'policy_or_safety_issue', details: 'Test ban' });
-    assert.deepEqual((await all('SELECT status FROM content_submissions WHERE id=ANY($1) ORDER BY id', [[p1, p2, p3]])).map(r => r.status), ['rejected', 'rejected', 'pending']);
+    assert.deepEqual((await all('SELECT status FROM content_submissions WHERE id=ANY($1) ORDER BY id', [[p1, p2, p3]])).map(r => r.status), ['rejected', 'rejected', 'approved']);
     assert.equal((await row('SELECT status FROM content_campaign_members WHERE campaign_id=$1 AND creator_id=$2', [a, c.cr.id])).status, 'banned');
     await refuse(submit(c, a), 409);
     const d = await ready(b), s = await submit(d, b);
     await content.postAction(pool, s, 'flag', { note: 'Looks odd' });
-    await refuse(approve(s), 409);
+    assert.ok((await row('SELECT flagged_at FROM content_submissions WHERE id=$1', [s])).flagged_at);
     for (const action of ['campaign post ban policy_or_safety_issue', 'campaign post flag']) assert.ok(await row('SELECT 1 FROM admin_audit WHERE action=$1', [action]), action);
     await content.postAction(pool, s, 'reject', { code: 'other', details: 'Not on brief' });
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='campaign post reject other' AND target=$1", [`post:${s}`]));

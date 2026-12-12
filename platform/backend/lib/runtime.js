@@ -1,0 +1,73 @@
+const { Pool } = require('pg');
+const { privacy } = require('./security');
+const { migrate } = require('./db');
+const { upgradePrivacy, upgradeReviewFixes } = require('./upgrade');
+const { Store } = require('./store');
+const hub = require('./hub');
+const { reconcileFees } = require('./payments');
+const connectors = require('./connectors');
+const content = require('./content');
+function configuration(env) {
+  const invalid = [];
+  try { if (!['postgres:', 'postgresql:'].includes(new URL(env.DATABASE_URL).protocol)) throw 0; } catch { invalid.push('DATABASE_URL'); }
+  if (!/^[a-f\d]{64}$/i.test(env.DATA_KEY || '')) invalid.push('DATA_KEY');
+  if (typeof env.HMAC_KEY !== 'string' || env.HMAC_KEY.trim().length < 32) invalid.push('HMAC_KEY');
+  if (typeof env.ADMIN_PASSWORD !== 'string' || !env.ADMIN_PASSWORD.trim()) invalid.push('ADMIN_PASSWORD');
+  try {
+    const u = new URL(env.PUBLIC_URL);
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash || u.pathname !== '/') throw 0;
+  } catch { invalid.push('PUBLIC_URL'); }
+  return invalid;
+}
+const errorLabel = error => `${String(error.name || 'Error').replace(/[^\w]/g, '')} ${String(error.code || '').replace(/[^\w]/g, '')}`.trim();
+function runtime(pool, env, log) {
+  let busy, owned = false, stopped = false, lastProblem;
+  const state = { ready: false, pool, retryInterval: 30000, feeInterval: 900000 };
+  const problem = line => { state.ready = false; if (line !== lastProblem) log(line); lastProblem = line; };
+  const poolError = () => problem('system: DATABASE_URL unavailable');
+  pool?.on?.('error', poolError);
+  state.refresh = () => {
+    if (busy || stopped) return busy;
+    busy = (async () => {
+      const invalid = configuration(env);
+      if (invalid.length) return problem(`system: missing or invalid ${invalid.join(', ')}`);
+      try {
+        env.PUBLIC_URL = new URL(env.PUBLIC_URL).origin;
+        if (!state.pool) {
+          state.pool = new Pool({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 5000 }); owned = true;
+          state.pool.on('error', poolError);
+        }
+        const p = privacy(env);
+        await migrate(state.pool);
+        await upgradePrivacy(state.pool, p, env); await upgradeReviewFixes(state.pool, p);
+        await hub.backfill(state.pool); await hub.seed(state.pool); await hub.seed2(state.pool); await connectors.seed(state.pool);
+        state.privacy = p; state.store = new Store(state.pool, p, env); state.ready = true; lastProblem = null;
+      } catch (error) { problem(`system: DATABASE_URL connect/migration failed ${errorLabel(error)}`); }
+    })().finally(() => { busy = null; });
+    return busy;
+  };
+  state.disable = () => problem('system: DATABASE_URL unavailable');
+  state.initial = state.refresh();
+  const timer = setInterval(state.refresh, state.retryInterval); timer.unref();
+  let feeJob;
+  state.reconcileFees = () => {
+    if (!state.ready || feeJob || stopped) return feeJob;
+    feeJob = reconcileFees(state.pool, env, log).catch(() => log('stripe: fee reconciliation failed')).finally(() => { feeJob = null; });
+    return feeJob;
+  };
+  const feeTimer = setInterval(state.reconcileFees, state.feeInterval); feeTimer.unref();
+  // Connector sweep: checked every minute, runs only once the owner sets an interval (D5). Empty means only Fetch now runs.
+  let sweepJob, lastSweep = Date.now();
+  state.sweep = async (now = Date.now()) => {
+    if (!state.ready || sweepJob || stopped) return sweepJob;
+    const minutes = Number((await content.settings(state.pool).catch(() => ({}))).sweep_minutes);
+    if (!minutes || now - lastSweep < minutes * 60000) return;
+    lastSweep = now;
+    sweepJob = connectors.sweep(state, log).catch(() => log('connectors: sweep failed')).finally(() => { sweepJob = null; });
+    return sweepJob;
+  };
+  const sweepTimer = setInterval(state.sweep, 60000); sweepTimer.unref();
+  state.close = async () => { stopped = true; clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
+  return state;
+}
+module.exports = { runtime, errorLabel };

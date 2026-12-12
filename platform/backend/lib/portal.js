@@ -1,0 +1,164 @@
+const { transaction } = require('./db');
+const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const { tokenHash } = require('./security');
+const DAY = 86400000;
+const platforms = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 'email', 'other'];
+const platformNames = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', email: 'Email', other: 'Other' };
+const statuses = ['pending', 'paid', 'reversed', 'clawback_owed'];
+const eventTypes = ['click', 'registration', 'attended', 'partner', 'commission', 'reversal', 'paid'];
+const columns = ['label', 'clicks', 'registrations', 'attended', 'partners', 'earned', 'conversion'];
+function period(value, now = new Date()) {
+  const range = ['7', '30', '90', 'all'].includes(value) ? value : '30';
+  const since = range === 'all' ? new Date(0) : new Date(+now - Number(range) * DAY);
+  return { range, since, until: now, previous: range === 'all' ? null : new Date(+since - Number(range) * DAY) };
+}
+function name(value, message) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || [...text].length > 60 || /[\u0000-\u001f\u007f]/.test(text)) fail(400, message);
+  return text;
+}
+const limitMessage = 'You can have 50 active links. Archive a link before adding or restoring another.';
+async function activeSlot(db, creatorId) {
+  const count = await first(db, 'SELECT count(*)::int AS n FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL', [creatorId]);
+  if (count.n >= 50) fail(409, limitMessage);
+}
+async function createLink(pool, creatorId, body) {
+  const label = name(body.label, 'Enter a label with 1 to 60 characters.');
+  if (!platforms.includes(body.source)) fail(400, 'Choose a platform from the list.');
+  return transaction(pool, async db => {
+    await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
+    await activeSlot(db, creatorId);
+    const used = new Set((await rows(db, 'SELECT campaign FROM creator_links WHERE creator_id=$1', [creatorId])).map(r => r.campaign));
+    const slug = label.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'link';
+    let campaign = slug;
+    for (let n = 2; used.has(campaign); n++) {
+      const suffix = '-' + n; campaign = slug.slice(0, 40 - suffix.length).replace(/-$/, '') + suffix;
+    }
+    return first(db, 'INSERT INTO creator_links(creator_id,label,source,campaign) VALUES($1,$2,$3,$4) RETURNING *', [creatorId, label, body.source, campaign]);
+  });
+}
+async function archiveLink(pool, creatorId, id, restore) {
+  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) fail(404);
+  await transaction(pool, async db => {
+    await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
+    const link = await first(db, 'SELECT * FROM creator_links WHERE creator_id=$1 AND id=$2', [creatorId, id]);
+    if (!link) fail(404);
+    if (restore && link.archived_at) await activeSlot(db, creatorId);
+    await db.query('UPDATE creator_links SET archived_at=CASE WHEN $1 THEN NULL ELSE COALESCE(archived_at,now()) END WHERE creator_id=$2 AND id=$3', [restore, creatorId, id]);
+  });
+}
+async function settings(store, creatorId, body) {
+  const display = name(body.display_name, 'Enter a display name with 1 to 60 characters.');
+  await rows(store.pool, 'UPDATE creators SET display_name=$1 WHERE id=$2', [store.privacy.encrypt(display, 'creators.display_name'), creatorId]);
+}
+
+// Registration time fixes a link's attribution; later clicks and registrations cannot move earlier payments.
+const attribution = `WITH reg AS (
+  SELECT r.id,r.email_hmac,r.ts,r.attended_at,COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source
+  FROM registrations r LEFT JOIN LATERAL (
+    SELECT utm FROM clicks WHERE creator_id=$1 AND cookie_id=r.cookie_id AND ts<=r.ts ORDER BY ts DESC,id DESC LIMIT 1
+  ) k ON true LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign'
+  WHERE r.creator_id=$1
+), pay AS (
+  SELECT p.*,COALESCE(r.campaign,'') AS campaign,COALESCE(r.source,'') AS attr_source
+  FROM payments p LEFT JOIN LATERAL (
+    SELECT campaign,source FROM reg WHERE email_hmac=p.email_hmac AND ts<=p.ts ORDER BY ts DESC,id DESC LIMIT 1
+  ) r ON true WHERE EXISTS (SELECT 1 FROM commissions c WHERE c.payment_id=p.id AND c.creator_id=$1)
+), partners AS (
+  SELECT DISTINCT ON (email_hmac) * FROM pay WHERE email_hmac IS NOT NULL AND gross>refunded_amount AND status='seat'
+  ORDER BY email_hmac,ts,id
+)`;
+const blank = () => ({ clicks: 0, registrations: 0, attended: 0, partners: 0, money: {}, conversion: 0 });
+function sorted(items, sort, dir) {
+  return items.sort((a, b) => {
+    let comparison;
+    if (sort === 'label') comparison = a.label.localeCompare(b.label);
+    else if (sort === 'earned') {
+      // Compare like currencies in a stable order without adding different currencies together.
+      for (const currency of [...new Set([...Object.keys(a.money), ...Object.keys(b.money)])].sort()) {
+        comparison = (a.money[currency] || 0) - (b.money[currency] || 0); if (comparison) break;
+      }
+    } else comparison = a[sort] - b[sort];
+    return (comparison || 0) * (dir === 'asc' ? 1 : -1) || a.label.localeCompare(b.label);
+  });
+}
+async function ledger(pool, creatorId, range, status = '') {
+  return (await rows(pool, `SELECT c.ts,c.status,c.amount,c.reversed_amount,p.id AS payment_id,p.gross,p.net,p.currency,p.fee_pending
+    FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND p.ts>=$2 AND p.ts<$3
+    AND ($4='' OR c.status=$4) ORDER BY c.ts DESC,c.id DESC`, [creatorId, range.since, range.until, statuses.includes(status) ? status : '']))
+    .map(r => ({ date: r.ts.toISOString(), payment_id: r.payment_id, reference: 'Partner ' + tokenHash(String(r.payment_id)).slice(0, 6),
+      gross: Number(r.gross), net: Number(r.net), amount: Number(r.amount) - Number(r.reversed_amount), status: r.status, currency: r.currency, fee_pending: r.fee_pending }))
+    .concat((await rows(pool, `SELECT e.id,e.ts,e.status,e.amount,e.reversed_amount,k.title FROM content_earnings e JOIN content_campaigns k ON k.id=e.campaign_id
+      WHERE e.creator_id=$1 AND e.ts>=$2 AND e.ts<$3 AND ($4='' OR e.status=$4) ORDER BY e.ts DESC,e.id DESC`, [creatorId, range.since, range.until, statuses.includes(status) ? status : '']))
+      // Campaign lines carry no sale, so gross and net are zero and each line counts on its own in the totals.
+      .map(r => ({ date: r.ts.toISOString(), payment_id: 'content-' + r.id, reference: 'Campaign: ' + r.title, gross: 0, net: 0, amount: Number(r.amount) - Number(r.reversed_amount), status: r.status, currency: 'aud', fee_pending: false })))
+    .sort((a, b) => a.date < b.date ? 1 : -1);
+}
+function ledgerTotals(entries) {
+  const totals = {}, payments = new Set();
+  for (const r of entries) {
+    const total = totals[r.currency] ||= { gross: 0, net: 0, amount: 0 };
+    total.amount += r.amount;
+    if (!payments.has(r.payment_id)) {
+      total.gross += r.gross; total.net += r.net; payments.add(r.payment_id);
+    }
+  }
+  return totals;
+}
+function csv(entries) {
+  const quote = value => '"' + String(value).replace(/"/g, '""') + '"';
+  const amount = (value, currency) => `${currency.toUpperCase()} ${(value / 100).toFixed(2)}`;
+  // Creator download: commission only, never the cash, fees or net behind it.
+  const values = entries.map(r => [r.date, r.reference, amount(r.amount, r.currency), r.status.replaceAll('_', ' ')]);
+  for (const [currency, total] of Object.entries(ledgerTotals(entries))) values.push([`Total (${currency.toUpperCase()})`, '', amount(total.amount, currency), '']);
+  return [['Date', 'Partner reference', 'Commission', 'Status'], ...values].map(r => r.map(quote).join(',')).join('\r\n') + '\r\n';
+}
+async function report(pool, creatorId, params) {
+  const range = period(params.get('range')), sort = columns.includes(params.get('sort')) ? params.get('sort') : 'label', dir = params.get('dir') === 'desc' ? 'desc' : 'asc';
+  const status = statuses.includes(params.get('status')) ? params.get('status') : '';
+  const type = eventTypes.includes(params.get('type')) ? params.get('type') : '';
+  const current = (await groupedMetrics(pool, creatorId, range.since, range.until))[creatorId] || emptyMetrics();
+  const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
+  const links = (await rows(pool, 'SELECT id,label,source,campaign,archived_at FROM creator_links WHERE creator_id=$1 ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
+  const main = { ...blank(), label: 'Main link', campaign: '', source: '', archived_at: null };
+  const byCampaign = new Map([['', main], ...links.map(l => [l.campaign, l])]), bySource = new Map();
+  const performance = await rows(pool, `${attribution}, activity AS (
+    SELECT COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source,k.ts,1 AS clicks,0 AS registrations,0 AS attended,0 AS partners,'' AS currency,0::bigint AS earned
+      FROM clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
+    UNION ALL SELECT campaign,source,ts,0,1,0,0,'',0 FROM reg
+    UNION ALL SELECT campaign,source,attended_at,0,0,1,0,'',0 FROM reg WHERE attended_at IS NOT NULL
+    UNION ALL SELECT campaign,attr_source,ts,0,0,0,1,'',0 FROM partners
+    UNION ALL SELECT p.campaign,p.attr_source,p.ts,0,0,0,0,p.currency,c.amount-c.reversed_amount FROM pay p JOIN commissions c ON c.payment_id=p.id
+      WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
+  ) SELECT campaign,source,currency,sum(clicks)::int AS clicks,sum(registrations)::int AS registrations,sum(attended)::int AS attended,sum(partners)::int AS partners,sum(earned) AS earned
+    FROM activity WHERE ts>=$2 AND ts<$3 GROUP BY campaign,source,currency`, [creatorId, range.since, range.until]);
+  for (const r of performance) {
+    if (!bySource.has(r.source)) bySource.set(r.source, { ...blank(), source: r.source, label: platformNames[r.source] || r.source || 'Direct' });
+    for (const target of [byCampaign.get(r.campaign) || main, bySource.get(r.source)]) {
+      for (const key of ['clicks', 'registrations', 'attended', 'partners']) target[key] += r[key];
+      if (r.currency) target.money[r.currency] = (target.money[r.currency] || 0) + Number(r.earned);
+    }
+  }
+  for (const r of [...byCampaign.values(), ...bySource.values()]) r.conversion = r.clicks ? r.registrations / r.clicks * 100 : 0;
+  const chartSince = new Date(Math.max(+range.since, Date.UTC(range.until.getUTCFullYear(), range.until.getUTCMonth(), range.until.getUTCDate()) - 364 * DAY));
+  const daily = await rows(pool, `WITH days AS (
+    SELECT generate_series(date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC'),date_trunc('day',$3::timestamptz AT TIME ZONE 'UTC'),interval '1 day') AS day
+  ), events AS (
+    SELECT ts,1 AS clicks,0 AS registrations FROM clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3
+    UNION ALL SELECT ts,0,1 FROM registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3
+  ) SELECT to_char(d.day,'YYYY-MM-DD') AS day,COALESCE(sum(e.clicks),0)::int AS clicks,COALESCE(sum(e.registrations),0)::int AS registrations
+    FROM days d LEFT JOIN events e ON (e.ts AT TIME ZONE 'UTC')::date=d.day::date GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
+  // Reversals are dated only when a refund lands after payout (clawback rows); earlier refunds show in the seat sales table.
+  const events = await rows(pool, `${attribution}, events AS (
+    SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,COALESCE(l.label,'Main link') AS label,0::bigint AS amount,'' AS currency
+      FROM clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
+    UNION ALL SELECT r.id,r.ts,'registration','',COALESCE(l.label,'Main link'),0,'' FROM reg r LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=r.campaign
+    UNION ALL SELECT id,attended_at,'attended','','',0,'' FROM reg WHERE attended_at IS NOT NULL
+    UNION ALL SELECT id,ts,'partner','','',0,'' FROM partners
+    UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency
+      FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
+    UNION ALL SELECT c.id,c.paid_at,'paid','','',c.amount-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status='paid' AND c.paid_at IS NOT NULL
+  ) SELECT ts,kind,platform,label,amount,currency FROM events WHERE ts>=$2 AND ts<$3 AND ($4='' OR kind=$4) ORDER BY ts DESC,id DESC,kind LIMIT 30`, [creatorId, range.since, range.until, type]);
+  return { range, sort, dir, status, type, current, previous, links: [main, ...sorted(links, sort, dir)], platforms: sorted([...bySource.values()], sort, dir), daily, events, ledger: await ledger(pool, creatorId, range, status) };
+}
+module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="AI Distribution">
+  <!-- Breakaway: the ring around the origin holds for 210 degrees, then drifts outward and breaks into dashes and nodes. -->
+  <circle cx="24" cy="24" r="6" fill="currentColor"/>
+  <path d="M24 7A17 17 0 1 1 15.5 38.72" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+  <path d="M9.5 35.33A18.4 18.4 0 0 1 5.64 25.28" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+  <path d="M5.17 17.88A19.8 19.8 0 0 1 6.52 14.7" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="10.37" cy="7.76" r="2.5" fill="currentColor"/>
+</svg>

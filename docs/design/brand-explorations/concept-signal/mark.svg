@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" role="img" aria-label="AI Distribution">
+  <!-- origin dot plus two rings that share its left edge: one signal spreading outward -->
+  <circle cx="7.5" cy="16" r="3.5" fill="currentColor"/>
+  <circle cx="11" cy="16" r="8" stroke="currentColor" stroke-width="2"/>
+  <circle cx="16" cy="16" r="13" stroke="currentColor" stroke-width="2"/>
+</svg>

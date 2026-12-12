@@ -1,0 +1,27 @@
+import { useState } from 'react';
+import { useApi } from '../lib/hooks';
+import { LoadError, Row, Screen, Segmented, Skeleton, T } from '../ui';
+
+type Board = { me: { rank: number | null; of: number | null }; items: { rank: number; name: string; me: boolean; partners: number; registrations: number; clicks: number }[] };
+
+export default function Leaderboard() {
+  const [range, setRange] = useState<'30' | 'all'>('30');
+  const lb = useApi<Board>(`/leaderboard?range=${range}`);
+  const d = lb.data;
+  return (
+    <Screen edges={[]} onRefresh={lb.refresh} refreshing={lb.refreshing}>
+      <Segmented options={[{ key: '30', label: '30 days' }, { key: 'all', label: 'All time' }]} value={range} onChange={setRange} />
+      <LoadError error={lb.error} updatedAt={lb.updatedAt} />
+      {!d ? (
+        <Skeleton lines={8} />
+      ) : (
+        <>
+          {d.me.rank && <T v="h2">You are #{d.me.rank} of {d.me.of}.</T>}
+          {d.items.map((r) => (
+            <Row key={`${r.rank}-${r.name}`} dot={r.me} title={`#${r.rank} ${r.me ? `${r.name} (you)` : r.name}`} subtitle={`${r.partners} sales. ${r.registrations} sign-ups. ${r.clicks} clicks.`} />
+          ))}
+        </>
+      )}
+    </Screen>
+  );
+}

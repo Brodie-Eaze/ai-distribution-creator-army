@@ -1,0 +1,57 @@
+{
+  "base_url": "",
+  "batch_size": null,
+  "request_gap_seconds": null,
+  "platforms": {
+    "tiktok": {
+      "mcp_tool": "",
+      "input_field": "",
+      "url_field": "",
+      "views_field": "",
+      "profile_tool": "",
+      "profile_input_field": "",
+      "posted_field": "",
+      "followers_field": ""
+    },
+    "instagram": {
+      "mcp_tool": "",
+      "input_field": "",
+      "url_field": "",
+      "views_field": "",
+      "profile_tool": "",
+      "profile_input_field": "",
+      "posted_field": "",
+      "followers_field": ""
+    },
+    "youtube": {
+      "mcp_tool": "",
+      "input_field": "",
+      "url_field": "",
+      "views_field": "",
+      "profile_tool": "",
+      "profile_input_field": "",
+      "posted_field": "",
+      "followers_field": ""
+    },
+    "x": {
+      "mcp_tool": "",
+      "input_field": "",
+      "url_field": "",
+      "views_field": "",
+      "profile_tool": "",
+      "profile_input_field": "",
+      "posted_field": "",
+      "followers_field": ""
+    },
+    "facebook": {
+      "mcp_tool": "",
+      "input_field": "",
+      "url_field": "",
+      "views_field": "",
+      "profile_tool": "",
+      "profile_input_field": "",
+      "posted_field": "",
+      "followers_field": ""
+    }
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+platform/uploads/
+mobile/ios/Pods/
+mobile/ios/build/
+mobile/.expo/
+mobile/dist/
+*.log
+.DS_Store
+ADMIN-LOGIN.txt

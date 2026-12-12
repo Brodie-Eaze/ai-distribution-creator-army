@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="AI Distribution">
+  <path d="M24 10v29M24 18c0 11-14 9-14 21M24 18c0 11 14 9 14 21" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  <g fill="currentColor">
+    <circle cx="24" cy="10" r="6"/>
+    <circle cx="10" cy="39" r="4"/><circle cx="24" cy="39" r="4"/><circle cx="38" cy="39" r="4"/>
+  </g>
+</svg>

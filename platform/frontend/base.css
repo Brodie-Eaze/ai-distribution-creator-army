@@ -1,0 +1,34 @@
+/* shared base for all variations */
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+video{display:block}
+:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.rv{opacity:0;transform:translateY(12px);transition:opacity .5s cubic-bezier(.2,.8,.2,1),transform .6s cubic-bezier(.2,.8,.2,1)}
+.rv.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+/* ===== iPhone ===== */
+.frame{position:relative;aspect-ratio:9/19.3;border-radius:calc(var(--pw,260px)*.175);padding:calc(var(--pw,260px)*.014);
+ background:linear-gradient(90deg,#5d6066 0%,#f2f3f4 3%,#b9bcc1 7%,#d6d8db 30%,#c4c7cb 50%,#d6d8db 70%,#b9bcc1 93%,#f2f3f4 97%,#5d6066 100%);
+ box-shadow:0 0 0 .5px rgba(0,0,0,.95),inset 0 1px 1px rgba(255,255,255,.9),inset 0 -1px 1px rgba(0,0,0,.35),0 50px 90px rgba(0,0,0,.75),0 18px 30px rgba(0,0,0,.5)}
+.refl .frame{-webkit-box-reflect:below 14px linear-gradient(transparent 66%,rgba(255,255,255,.16))}
+.sbtn{position:absolute;width:calc(var(--pw,260px)*.013);border-radius:2px;background:linear-gradient(90deg,#55585d,#e3e5e8 45%,#9a9da2);box-shadow:0 0 0 .5px rgba(0,0,0,.6)}
+.sbtn.l{left:calc(var(--pw,260px)*-.009)}.sbtn.r{right:calc(var(--pw,260px)*-.009)}
+.sbtn.a{top:16%;height:5%}.sbtn.v1{top:24%;height:9%}.sbtn.v2{top:35%;height:9%}.sbtn.p{top:27%;height:14%}
+.bezel{height:100%;border-radius:calc(var(--pw,260px)*.162);background:#000;padding:calc(var(--pw,260px)*.03);box-shadow:inset 0 0 0 1px #1b1c1e}
+.screen{position:relative;height:100%;border-radius:calc(var(--pw,260px)*.135);overflow:hidden;background:#0b0b0c;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;color:#fff}
+.screen>video,.screen>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.screen::after{content:"";position:absolute;inset:0;z-index:8;pointer-events:none;background:linear-gradient(118deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.035) 28%,transparent 42%)}
+.vshade{position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.42),transparent 17%,transparent 60%,rgba(0,0,0,.55));pointer-events:none}
+.island{position:absolute;top:1.6%;left:50%;transform:translateX(-50%);width:33%;height:4.4%;border-radius:999px;background:#000;z-index:9}
+.island::after{content:"";position:absolute;right:13%;top:50%;width:calc(var(--pw,260px)*.034);height:calc(var(--pw,260px)*.034);transform:translateY(-50%);border-radius:50%;background:radial-gradient(circle at 35% 35%,#2b3a55,#0a0d14 60%)}
+.sb{position:absolute;top:2.35%;left:9%;right:9%;z-index:9;display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:calc(var(--pw,260px)*.05);font-weight:600;letter-spacing:-.01em;line-height:1}
+.sb .t{padding-left:5%}.sb .r{display:flex;align-items:center;gap:calc(var(--pw,260px)*.016)}
+.sig{display:flex;align-items:flex-end;gap:1.5px;height:calc(var(--pw,260px)*.034)}
+.sig i{width:calc(var(--pw,260px)*.009);background:#fff;border-radius:1px}.sig i:nth-child(1){height:35%}.sig i:nth-child(2){height:55%}.sig i:nth-child(3){height:78%}.sig i:nth-child(4){height:100%}
+.bat{position:relative;width:calc(var(--pw,260px)*.074);height:calc(var(--pw,260px)*.036);border-radius:calc(var(--pw,260px)*.011);border:1px solid rgba(255,255,255,.45);padding:1.5px}
+.bat::before{content:"";display:block;height:100%;width:78%;background:#fff;border-radius:1.5px}
+.bat::after{content:"";position:absolute;right:-3.5px;top:30%;height:40%;width:2px;border-radius:0 2px 2px 0;background:rgba(255,255,255,.45)}
+.home{position:absolute;bottom:1.3%;left:50%;transform:translateX(-50%);width:36%;height:calc(var(--pw,260px)*.014);border-radius:9px;background:rgba(255,255,255,.85);z-index:9}
+.paidc{position:absolute;top:7.4%;left:0;right:0;z-index:5;text-align:center;font-size:calc(var(--pw,260px)*.044);font-weight:500;text-shadow:0 1px 8px rgba(0,0,0,.5)}

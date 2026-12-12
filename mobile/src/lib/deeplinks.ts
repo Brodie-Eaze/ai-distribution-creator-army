@@ -1,0 +1,85 @@
+// Maps every deep link the server sends (push, inbox, email, universal link) to an app route.
+// Only known shapes are accepted. Anything else returns null so a crafted link cannot open an arbitrary screen.
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const RANGES = ['7', '30', '90', 'all'];
+const EVENT_TYPES = ['click', 'registration', 'attended', 'partner', 'commission', 'reversal', 'paid'];
+
+function query(q: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of q.split('&')) {
+    if (!pair) continue;
+    const [k, v = ''] = pair.split('=');
+    try {
+      out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    } catch {
+      // Malformed escape. Skip the pair.
+    }
+  }
+  return out;
+}
+
+export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): string | null {
+  if (typeof url !== 'string' || !url) return null;
+  let rest: string;
+  const scheme = url.match(/^creatorarmy:\/\/(.*)$/i);
+  const web = url.match(/^https:\/\/[^/?#]+\/m\/(.*)$/i);
+  if (scheme) rest = scheme[1];
+  else if (web) rest = web[1];
+  else if (url.startsWith('/')) rest = url.slice(1).replace(/^m\//, '');
+  else return null;
+
+  const [pathAndQuery] = rest.split('#');
+  const [path, q = ''] = pathAndQuery.split('?');
+  const seg = path.split('/').filter(Boolean);
+  const params = query(q);
+
+  switch (seg[0]) {
+    case undefined:
+    case 'home':
+      return '/home';
+    case 'earnings': {
+      if (seg[1] === 'results') {
+        const parts: string[] = [];
+        if (RANGES.includes(params.range)) parts.push(`range=${params.range}`);
+        if (EVENT_TYPES.includes(params.type)) parts.push(`type=${params.type}`);
+        return parts.length ? `/results?${parts.join('&')}` : '/results';
+      }
+      if (seg[1] === 'payouts' && ID.test(seg[2] ?? '')) return `/payouts/${seg[2]}`;
+      return '/earnings';
+    }
+    case 'posts':
+      if ((seg[1] === 'campaign' || seg[1] === 'review') && ID.test(seg[2] ?? '')) return `/posts/${seg[1]}/${seg[2]}`;
+      return '/post';
+    case 'campaigns':
+      return ID.test(seg[1] ?? '') ? `/campaigns/${seg[1]}` : '/post';
+    case 'content':
+      if (seg[1] === 'kit' && ID.test(seg[2] ?? '')) return `/kit/${seg[2]}`;
+      if (seg[1] === 'learn' && ID.test(seg[2] ?? '')) return `/lessons/${seg[2]}`;
+      if (seg[1] === 'learn') return '/training';
+      // shortcut: drop, kit and hooks links all open the Post feed, which carries this week's drop and the kit.
+      return '/post';
+    case 'me':
+      if (seg[1] === 'payout') return '/me/payout';
+      if (seg[1] === 'notifications') return '/me/notifications';
+      return '/me';
+    case 'post':
+      return '/post';
+    case 'celebrate':
+      return '/celebrate';
+    case 'notifications':
+      return '/notifications';
+    case 'auth':
+      if (opts.allowAuth && /^[A-Za-z0-9_-]{20,128}$/.test(params.t ?? '')) return `/m/auth?t=${params.t}`;
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** The route a tapped push should open, from the payload's data. */
+export function routeFromNotificationData(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  return routeFromUrl(d.deep_link ?? d.url);
+}

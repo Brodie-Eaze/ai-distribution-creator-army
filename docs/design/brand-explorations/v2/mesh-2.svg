@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="AI Distribution">
+  <path stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M24 5 41 15v18L24 43 7 33V15L24 5ZM7 15l17 10 17-10M24 25v18"/>
+  <g fill="currentColor">
+    <circle cx="24" cy="25" r="6"/>
+    <circle cx="24" cy="5" r="3"/><circle cx="41" cy="15" r="3"/><circle cx="41" cy="33" r="3"/>
+    <circle cx="24" cy="43" r="3"/><circle cx="7" cy="33" r="3"/><circle cx="7" cy="15" r="3"/>
+  </g>
+</svg>

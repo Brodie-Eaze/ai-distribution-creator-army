@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="AI Distribution">
+  <!-- A's left leg (filled so its cuts sit flush on the cap and base lines) + shared stem + D bowl; crossbar stops at the stem; its continuation inside the D carries the accent -->
+  <path d="M2.865 28.375 H5.885 L17.135 3.625 H14.115 Z" fill="currentColor"/>
+  <path d="M16 27 H15 V5 H16 A11 11 0 0 1 16 27 Z" stroke="currentColor" stroke-width="2.75" stroke-linejoin="miter"/>
+  <path d="M8.6 19 H15" stroke="currentColor" stroke-width="2.75" stroke-linejoin="miter"/>
+  <path d="M15 19 H21.5" stroke="var(--accent, currentColor)" stroke-width="2.75"/>
+</svg>

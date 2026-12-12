@@ -7,7 +7,6 @@ import { GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../
 import { STEP_ROUTE } from '../../../components/path';
 import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
-import { bareLink } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import { setBadge } from '../../../lib/notifications';
 import { useSession } from '../../../lib/session';
@@ -91,7 +90,6 @@ export default function Home() {
             {link && (
               <View style={{ marginTop: 18 }}>
                 <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
-                <T v="caption" muted style={{ textAlign: 'center', marginTop: 10 }} onPress={() => { haptic.light(); copy(link); }}>{bareLink(link)}</T>
               </View>
             )}
 

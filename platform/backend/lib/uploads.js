@@ -54,7 +54,10 @@ const MEDIA = { ...TYPES, mp4: 'video/mp4', mov: 'video/quicktime' };
 function mediaType(b) {
   const img = imageType(b);
   if (img) return img;
-  if (b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp') return b.toString('latin1', 8, 10) === 'qt' ? 'mov' : 'mp4';
+  // ftyp also opens HEIC and AVIF photos, so only video brands pass.
+  const brand = b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp' ? b.toString('latin1', 8, 12) : '';
+  if (brand === 'qt  ') return 'mov';
+  if (/^(isom|iso\d|mp4\d|avc1|M4V |dash)$/.test(brand)) return 'mp4';
   return null;
 }
 async function saveMedia(env, buf) {
@@ -82,7 +85,8 @@ async function serveMedia(env, req, res, name, ext) {
   }
   res.writeHead(status, { ...head, 'Content-Length': end - start + 1 });
   if (req.method === 'HEAD') { res.end(); return true; }
-  require('node:fs').createReadStream(file, { start, end }).pipe(res);
+  const stream = require('node:fs').createReadStream(file, { start, end });
+  stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
   return true;
 }
 module.exports = { MAX, TYPES, NAME, imageType, multipart, save, read, MEDIA_MAX, MEDIA_NAME, mediaType, saveMedia, serveMedia };

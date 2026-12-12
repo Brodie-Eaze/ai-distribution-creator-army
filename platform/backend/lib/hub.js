@@ -56,7 +56,7 @@ function imageUrl(value) {
   try { const u = new URL(value); if (u.protocol === 'https:') return u.toString(); } catch { /* fall through */ }
   fail(400, 'Images must be an https link.');
 }
-async function saveItem(pool, kind, b) {
+async function saveItem(pool, kind, b, media = null) {
   if (!kinds.includes(kind)) fail(404);
   const item = {
     title: text(b.title, 140, 'Give it a title of up to 140 characters.'),
@@ -71,15 +71,19 @@ async function saveItem(pool, kind, b) {
     position: Math.max(0, Math.min(9999, parseInt(b.position, 10) || 0)),
     published: b.published === 'on' || b.published === true
   };
+  if (kind === 'content') {
+    if (media) Object.assign(item, { media_url: media.url, media_kind: media.kind });
+    else if (b.remove_media === 'on') Object.assign(item, { media_url: '', media_kind: '' });
+  }
   if (item.video_url && videoEmbed(item.video_url) === null) fail(400, 'Videos must be a YouTube, Loom or Vimeo link.');
   const values = [item.title, item.section, item.platform, item.item_type, item.body, item.image_url, item.video_url, item.pinned, item.position, item.published, item.link_url];
   if (/^\d+$/.test(b.id || '')) {
-    const r = await first(pool, `UPDATE hub_items SET title=$1,section=$2,platform=$3,item_type=$4,body=$5,image_url=$6,video_url=$7,pinned=$8,position=$9,published=$10,link_url=$11,updated_at=now()
-      WHERE id=$12 AND kind=$13 AND deleted_at IS NULL RETURNING id`, [...values, b.id, kind]);
+    const r = await first(pool, `UPDATE hub_items SET title=$1,section=$2,platform=$3,item_type=$4,body=$5,image_url=$6,video_url=$7,pinned=$8,position=$9,published=$10,link_url=$11,media_url=COALESCE($14,media_url),media_kind=COALESCE($15,media_kind),updated_at=now()
+      WHERE id=$12 AND kind=$13 AND deleted_at IS NULL RETURNING id`, [...values, b.id, kind, item.media_url ?? null, item.media_kind ?? null]);
     if (!r) fail(404); return r.id;
   }
-  return (await first(pool, `INSERT INTO hub_items(title,section,platform,item_type,body,image_url,video_url,pinned,position,published,link_url,kind)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [...values, kind])).id;
+  return (await first(pool, `INSERT INTO hub_items(title,section,platform,item_type,body,image_url,video_url,pinned,position,published,link_url,kind,media_url,media_kind)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, [...values, kind, item.media_url || '', item.media_kind || ''])).id;
 }
 async function deleteItem(pool, kind, id) {
   const r = await first(pool, 'UPDATE hub_items SET deleted_at=now() WHERE id=$1 AND kind=$2 AND deleted_at IS NULL RETURNING id', [id, kind]);
@@ -87,6 +91,14 @@ async function deleteItem(pool, kind, id) {
 }
 const items = (pool, kind, all = false) => rows(pool, `SELECT * FROM hub_items WHERE kind=$1 AND deleted_at IS NULL ${all ? '' : 'AND published'}
   ORDER BY ${kind === 'announcement' || kind === 'drop' ? 'pinned DESC,created_at DESC' : 'min(id) OVER (PARTITION BY section),position,id'}`, [kind]);
+// A creator sees items for their niche plus the ones for everyone. No niche picked: everything.
+const forAudience = (list, audience) => list.filter(i => !audience || !i.section || i.section === 'Anyone' || i.section === audience).sort((a, b) => !!b.media_url - !!a.media_url);
+const audiences = async pool => ['Anyone', ...(await rows(pool, "SELECT DISTINCT section FROM hub_items WHERE kind IN ('content','drop') AND section NOT IN ('','Anyone') AND deleted_at IS NULL ORDER BY section")).map(r => r.section)];
+async function setAudience(pool, creatorId, value) {
+  const list = await audiences(pool), v = String(value || '');
+  if (v && !list.includes(v)) fail(400, 'Pick a niche from the list.');
+  await pool.query('UPDATE creators SET audience=$1 WHERE id=$2', [v === 'Anyone' ? '' : v, creatorId]);
+}
 const item = (pool, kind, id) => first(pool, 'SELECT * FROM hub_items WHERE id=$1 AND kind=$2 AND deleted_at IS NULL', [id, kind]);
 async function lessons(pool, creatorId) {
   const done = new Set((await rows(pool, 'SELECT lesson_id FROM lesson_progress WHERE creator_id=$1', [creatorId])).map(r => String(r.lesson_id)));
@@ -403,5 +415,5 @@ async function seed2(pool) {
   });
 }
 
-module.exports = { seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
+module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
   leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };

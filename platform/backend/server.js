@@ -111,7 +111,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     if (name === 'offer') return out(pathViews.offer(nonce, opts));
     if (name === 'content') {
       const q = { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' };
-      const [list, stats, links] = await Promise.all([hub.items(pool, 'content').then(l => l.filter(i => i.item_type !== 'hook')), hub.postStats(pool, cr.id), hub.campaignLinks(pool, cr.id)]);
+      const [list, stats, links] = await Promise.all([hub.items(pool, 'content').then(l => hub.forAudience(l, cr.audience).filter(i => i.item_type !== 'hook')), hub.postStats(pool, cr.id), hub.campaignLinks(pool, cr.id)]);
       return out(hubViews.content(cr, env, list, q, views.content('disclosure'), nonce, opts, { csrf: token_, stats, links }), { images: true });
     }
     if (name === 'training') return out(hubViews.training(await hub.lessons(pool, cr.id), token_, nonce, opts), { frames: true });
@@ -126,7 +126,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (extra.id) return out(contentViews.post(await content.postDetail(store, extra.id, cr.id), token_, nonce, opts));
       return out(contentViews.posts(await content.creatorPosts(pool, cr.id), params.get('tab'), nonce, opts));
     }
-    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(await content.accounts(store, cr.id), token_, opts)));
+    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(await content.accounts(store, cr.id), token_, opts), await hub.audiences(pool)));
   };
   // Machine endpoints: bearer tokens, no cookies, no CSRF. Every auth failure is 401 with an empty body.
   const machine = async (req, res, u) => {
@@ -175,12 +175,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const raw = await readBody(req,pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
+        const mediaUpload = u.pathname === '/admin/items/content/save' && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
           await handleStripe(pool, parseBody(raw), env, p, log); return send(res, 200, '{}', 'application/json');
         }
-        const form = upload || pageUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
+        const form = upload || pageUpload || mediaUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
         const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
         if (['/api/apply', '/api/register'].includes(u.pathname)) {
           const guard = submissionGuard(b, `${u.pathname}:${ip}`, limited);
@@ -292,7 +293,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (x) { await portal.archiveLink(pool, (await hub.creatorById(store, x[1])).id, x[2], x[3] === 'restore'); return redirect(res, `/admin/creators/${x[1]}`); }
           x = /^\/admin\/items\/(content|lesson|announcement)\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) {
-            if (x[2]) await hub.saveItem(pool, x[1], b); else await hub.deleteItem(pool, x[1], x[3]);
+            if (x[2]) await hub.saveItem(pool, x[1], b, form?.files?.media?.length ? await uploads.saveMedia(env, form.files.media) : null); else await hub.deleteItem(pool, x[1], x[3]);
             return redirect(res, adminViews.kindPath[x[1]]);
           }
           x = /^\/admin\/payouts\/(\d{1,18})\/(paid|cancel)$/.exec(u.pathname);
@@ -373,6 +374,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const app = /^\/hub\/apps\/(\d{1,18})\/(approve|revoke)$/.exec(u.pathname);
           if (app) { await engines.plugins.links.decide(system,creator.id,app[1],app[2] === 'approve' ? 'approved' : 'revoked'); return redirect(res,'/hub/workshops'); }
           if (u.pathname === '/hub/password') { await hub.setPassword(pool, creator, b); return redirect(res, '/hub/settings?saved=password'); }
+          if (u.pathname === '/hub/niche') { await hub.setAudience(pool, creator.id, b.audience); return redirect(res, '/hub/settings?saved=1'); }
           if (u.pathname === '/hub/settings') { await hub.settings(store, creator, b); return redirect(res, '/hub/settings?saved=1'); }
           if (u.pathname === '/hub/payout-details') {
             if (limited(`payout-details:${creator.id}`)) fail(429);
@@ -518,6 +520,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
         fail(404);
       }
+      m = uploads.MEDIA_NAME.exec(u.pathname);
+      if (m && ['GET', 'HEAD'].includes(req.method)) { if (await uploads.serveMedia(env, req, res, m[1], m[2])) return; fail(404); }
       m = uploads.NAME.exec(u.pathname);
       if (m) {
         // Only the owner and the creator whose snapshot uses it can open a screenshot.

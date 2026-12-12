@@ -34,7 +34,7 @@ async function syncInbox(s,c) {
       UNION ALL SELECT 'membership:'||id||':'||status,'application_decided','Campaign application reviewed','Open the campaign to see the decision.','creatorarmy://campaigns/'||campaign_id,decided_at FROM content_campaign_members WHERE creator_id=$1 AND status IN ('approved','declined')
       UNION ALL SELECT 'campaign:'||id,'new_campaign','New campaign',title,'creatorarmy://campaigns/'||id,launched_at FROM content_campaigns WHERE status='live'
       UNION ALL SELECT 'details:'||payout_details_changed_at::text,'payout_details_changed','Payout details changed','If this was not you, contact the team.','creatorarmy://me/payout',payout_details_changed_at FROM creators WHERE id=$1
-      UNION ALL SELECT 'item:'||id,kind,title,'Open the app for details.',CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE kind IN ('announcement','drop') AND published AND deleted_at IS NULL
+      UNION ALL SELECT 'item:'||id,kind,title,'Open the app for details.',CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
     ) n WHERE n.at >= $2 ON CONFLICT(creator_id,source) DO NOTHING`,[c.id,c.created_at]);
 }
 const unread = async (s,c) => (await first(s.pool,'SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL',[c.id])).n;
@@ -75,10 +75,10 @@ async function links(s,c,q) {
 }
 async function kit(s,c,q) {
   const [list,links,stats] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id)]);
-  const items = list.filter(i => i.item_type !== 'hook' && (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
+  const items = hub.forAudience(list,c.audience).filter(i => i.item_type !== 'hook' && (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
     const url = mainLink(s,c) + (links[i.platform] ? '?' + new URLSearchParams({utm_source:i.platform,utm_campaign:links[i.platform]}) : '');
     const copy_text = `${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
-    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0};
+    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
 }

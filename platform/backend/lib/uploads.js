@@ -47,4 +47,42 @@ const NAME = /^\/uploads\/([a-f0-9]{40}\.(png|jpg|webp))$/;
 async function read(env, name) {
   try { return await fs.readFile(path.join(dir(env), name)); } catch { return null; }
 }
-module.exports = { MAX, TYPES, NAME, imageType, multipart, save, read };
+// Content kit media: reels and images the owner uploads for creators to post. Public by unguessable content hash,
+// since every file is made to be posted publicly.
+const MEDIA_MAX = 100 * 1024 * 1024;
+const MEDIA = { ...TYPES, mp4: 'video/mp4', mov: 'video/quicktime' };
+function mediaType(b) {
+  const img = imageType(b);
+  if (img) return img;
+  if (b.length > 12 && b.toString('latin1', 4, 8) === 'ftyp') return b.toString('latin1', 8, 10) === 'qt' ? 'mov' : 'mp4';
+  return null;
+}
+async function saveMedia(env, buf) {
+  if (buf.length > MEDIA_MAX) throw Object.assign(new Error('Too large'), { status: 413, publicMessage: 'Files can be up to 100 MB.' });
+  const ext = mediaType(buf);
+  if (!ext) throw Object.assign(new Error('Bad type'), { status: 400, publicMessage: 'Upload an MP4 or MOV video, or a PNG, JPEG or WebP image.' });
+  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 40) + '.' + ext, d = path.join(dir(env), 'media');
+  await fs.mkdir(d, { recursive: true });
+  try { await fs.writeFile(path.join(d, name), buf, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  return { url: '/media/' + name, kind: ext === 'mp4' || ext === 'mov' ? 'video' : 'image' };
+}
+const MEDIA_NAME = /^\/media\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/;
+// Streams with Range support so phones and browsers can play and seek video.
+async function serveMedia(env, req, res, name, ext) {
+  const file = path.join(dir(env), 'media', name);
+  let size;
+  try { size = (await fs.stat(file)).size; } catch { return false; }
+  const head = { 'Content-Type': MEDIA[ext], 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0, end = size - 1, status = 200;
+  if (m && (m[1] || m[2])) {
+    start = m[1] ? +m[1] : Math.max(0, size - +m[2]); end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return true; }
+    status = 206; head['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  res.writeHead(status, { ...head, 'Content-Length': end - start + 1 });
+  if (req.method === 'HEAD') { res.end(); return true; }
+  require('node:fs').createReadStream(file, { start, end }).pipe(res);
+  return true;
+}
+module.exports = { MAX, TYPES, NAME, imageType, multipart, save, read, MEDIA_MAX, MEDIA_NAME, mediaType, saveMedia, serveMedia };

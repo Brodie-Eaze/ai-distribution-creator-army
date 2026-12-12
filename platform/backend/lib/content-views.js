@@ -139,7 +139,7 @@ const PERF_HEAD = first => `<thead><tr>${first}<th scope="col" class="num">Spend
 function campaigns(list, csrf) {
   const used = k => k.budget_cents == null ? '<span class="zero">Not set</span>' : `<span class="bused">${dollars(k.spent)} of ${dollars(k.budget_cents)}${meter(Number(k.budget_cents) ? Number(k.spent) / Number(k.budget_cents) : 0)}</span>`;
   const st = k => k.status === 'paused' && k.pause_reason === 'budget_exhausted' ? 'Budget spent' : k.status;
-  return shell('Campaigns', `${h1('Campaigns', '<a class="btn primary" href="/admin/campaigns/new">New campaign</a>')}
+  return shell('Campaigns', `${h1('Campaigns', '<a class="btn" href="/admin/campaign-review">Review posts</a><a class="btn primary" href="/admin/campaigns/new">New campaign</a>')}
 ${list.length ? `<div class="table-wrap"><table class="rowlinks"><thead><tr><th scope="col">Campaign</th><th scope="col">Status</th><th scope="col">Rate</th><th scope="col">Budget used</th><th scope="col" class="num">Counted views</th><th scope="col" class="num">To review</th><th scope="col" class="num">Overdue</th></tr></thead><tbody>${list.map(k => `<tr><td><a href="/admin/campaigns/${k.id}">${escape(k.title)}</a></td><td>${pill(st(k), k.status === 'live' ? 'live' : '')}</td><td>${rateLine(k)}</td><td>${used(k)}</td><td class="num">${num(k.views)}</td><td class="num">${k.pending}</td><td class="num">${k.overdue ? `<a href="/admin/campaign-review?overdue=1">${k.overdue}</a>` : '<span class="zero">0</span>'}</td></tr>`).join('')}</tbody></table></div>`
     : emptyState('No campaigns yet', 'A campaign pays creators for posts about the workshop. You set every number.', '<a class="btn primary" href="/admin/campaigns/new">New campaign</a>')}`, 'campaigns', csrf);
 }

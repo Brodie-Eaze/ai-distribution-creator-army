@@ -147,7 +147,7 @@ function workshopHub(d, csrf, nonce, opts) {
   const apps = table(['Partner app','Status','Action'],d.apps.map(a => [e(a.name),e(a.status),opts.readonly ? '' : (a.status === 'requested' ? act(`/hub/apps/${a.id}/approve`,'Approve',csrf) : '') + act(`/hub/apps/${a.id}/revoke`,'Revoke',csrf)]),'No partner apps');
   const upcoming = table(['Session','Starts'],d.sessions.map(w => [e(w.title),date(w.starts_at)+' Brisbane time']),'No open sessions');
   const campaigns = d.campaigns.length && !opts.readonly ? heading('Campaign link destinations') + table(['Link','Destination'],d.campaigns.map(l => [e(l.label),`<form class="inline" method="post" action="/hub/links/${l.id}/funnel">${hidden('csrf',csrf)}${select('funnel_id','Funnel',[['','Default destination'],...d.targets.map(f => [f.id,f.name])],l.funnel_id)}<button class="btn">Save</button></form>`])) : '';
-  return page('Workshops',h1('Workshops') + upcoming + heading('Your workshop links') + links + campaigns + heading('Connected apps') + apps,'workshops',nonce,opts);
+  return page('Workshops',h1('Workshops') + upcoming + (d.links.length ? heading('Your workshop links') + links : '') + campaigns + (d.apps.length ? heading('Connected apps') + apps : ''),'workshops',nonce,opts);
 }
 function deletionQueue(pending) {
   return pending.length ? '<section class="sect">'+heading('Account deletion requests') +

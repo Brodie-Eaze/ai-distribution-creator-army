@@ -94,7 +94,6 @@ export default function MeTab() {
             <Row first icon="play.rectangle" title="Training" onPress={() => router.push('/training')} />
             <Row icon="checkmark.shield" title="Rules" onPress={() => router.push('/onboarding/rules')} />
             <Row icon="number" title="Disclosure" onPress={() => router.push('/disclosure')} />
-            <Row icon="sparkles" title="Know the offer" onPress={() => router.push('/offer')} />
           </Section>
           <Section>
             <Row first title="Notifications" icon="bell" onPress={() => router.push('/me/notifications')} />

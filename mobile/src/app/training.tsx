@@ -18,7 +18,6 @@ export default function Training() {
           {d.items.map((l, i) => (
             <Row key={l.id} first={i === 0} icon={l.done ? 'checkmark' : 'book'} title={l.title} subtitle={l.section} right={l.done ? <Badge label="Done" /> : undefined} onPress={() => router.push(`/lessons/${l.id}`)} />
           ))}
-          <Row icon="megaphone" title="Know the offer" onPress={() => router.push('/offer')} />
         </Section>
       )}
     </Screen>

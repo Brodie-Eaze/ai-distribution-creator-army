@@ -69,7 +69,6 @@ function Gate() {
         <Stack.Screen name="payout-request" options={sheet} />
         <Stack.Screen name="links" options={{ title: 'Links' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
-        <Stack.Screen name="offer" options={{ title: 'Know the offer' }} />
         <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
         <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
         <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />

@@ -1,7 +1,7 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Image, View } from 'react-native';
-import { GlowCard, Ring } from '../../../components/glow';
+import { Image, StyleSheet, View } from 'react-native';
+import { Bar, Mark, Ring } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
 import { useReminders } from '../../../components/reminders';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -55,8 +55,8 @@ function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: str
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ring size={30}><Image source={require('../../../../assets/icon.png')} style={{ width: '100%', height: '100%' }} /></Ring>
             <View style={{ flex: 1 }}>
-              <T v="sub" style={{ fontWeight: '700' }}>{item.title}</T>
-              <T v="caption" muted>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}{item.posted_count ? ' · Posted' : ''}</T>
+              <T v="sub" style={{ fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
+              <T v="caption" muted>{item.posted_count ? 'Posted' : 'Ready to post'}</T>
             </View>
           </View>
           {item.image_url ? (
@@ -68,12 +68,14 @@ function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: str
               style={{ width: '100%', aspectRatio: ratio, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}
             />
           ) : (
-            <GlowCard style={{ minHeight: 200, justifyContent: 'flex-end' }}>
-              <T style={{ fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.6, color: '#fff' }} numberOfLines={5}>
-                {item.body.replace(/^#ad\s*/i, '').split(/(?<=[.!?])\s/)[0]}
-              </T>
-              <T v="caption" style={{ color: 'rgba(235,235,245,0.6)', marginTop: 12 }}>#ad</T>
-            </GlowCard>
+            <View style={styles.cover}>
+              <Mark size={20} ink="#fff" />
+              <T style={styles.coverText} numberOfLines={4}>{item.title}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
+                <T v="caption" muted>#ad</T>
+              </View>
+            </View>
           )}
           <T numberOfLines={3} style={{ lineHeight: 21 }}>{item.body}</T>
         </View>
@@ -164,3 +166,8 @@ export default function Post() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  cover: { minHeight: 220, padding: 20, gap: 18, justifyContent: 'space-between', borderRadius: 16, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  coverText: { fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
+});

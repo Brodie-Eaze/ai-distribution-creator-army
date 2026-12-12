@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
-import { Aurora, GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
+import { GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
 import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
@@ -65,7 +65,6 @@ export default function Home() {
   const money0 = (c: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: h?.earnings.available.currency ?? 'AUD', currencyDisplay: 'narrowSymbol' }).format(c);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Aurora height={520} />
       <Screen onRefresh={refresh} refreshing={home.refreshing} transparent>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.top}>

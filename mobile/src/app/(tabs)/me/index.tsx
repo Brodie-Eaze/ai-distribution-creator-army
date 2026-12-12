@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { GlowCard, Press, Ring } from '../../../components/glow';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Press, ProgressRing } from '../../../components/glow';
 import { StepUpSheet } from '../../../components/stepup';
 import { config } from '../../../lib/config';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -35,6 +35,8 @@ export default function MeTab() {
   const [name, setName] = useState('');
   const [everywhere, setEverywhere] = useState(false);
   const m = me.data;
+  const level = results.data?.milestones.filter((x) => x.done).length ?? 0;
+  const goal = results.data?.milestones.find((x) => x.next) ?? results.data?.milestones.find((x) => !x.done);
 
   const patch = async (body: Partial<Me>, ok: string) => {
     const r = await act.run(() => api.patch<Me>('/me', body));
@@ -46,40 +48,40 @@ export default function MeTab() {
   };
 
   return (
-    <Screen edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Screen transparent edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
       <LoadError error={me.error} updatedAt={me.updatedAt} onRetry={me.reload} />
       {!m ? (
         <Skeleton lines={8} />
       ) : (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 14 }}>
-            <Ring size={80}>
-              <GlowCard style={{ flex: 1, padding: 0, borderRadius: 40, borderWidth: 0, alignItems: 'center', justifyContent: 'center' }}>
-                <T style={{ fontSize: 28, fontWeight: '500', color: '#fff', letterSpacing: 0.5, paddingHorizontal: 4 }}>
-                  {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
-                </T>
-              </GlowCard>
-            </Ring>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
+              <ProgressRing pct={goal ? goal.have / goal.target : 1} size={88} stroke={4}>
+                <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <T style={{ fontSize: 26, fontWeight: '300', color: colors.ink, letterSpacing: 0.5, paddingHorizontal: 6 }}>
+                    {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
+                  </T>
+                </View>
+              </ProgressRing>
+            </Pressable>
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>
-                  <T v="h2" style={{ fontWeight: '500', fontSize: 20 }}>{n == null ? '–' : n.toLocaleString('en-AU')}</T>
+                  <T style={{ fontWeight: '300', fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '–' : n.toLocaleString('en-AU')}</T>
                   <T v="caption" muted>{l}</T>
                 </View>
               ))}
             </View>
           </View>
           <T v="h2" style={{ fontWeight: '700' }}>{m.display_name}</T>
-          <T v="sub" muted>@{m.code} · AI Distribution creator</T>
+          <T v="sub" muted>@{m.code} · Level {level}{goal ? ` · ${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}</T>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 24 }}>
             <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Edit profile</T></Press>
             <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Leaderboard</T></Press>
           </View>
           <Section title="Account">
-            {results.data && (
-              <Row first icon="star" title="Level" right={String(results.data.milestones.filter((s) => s.done).length)} />
-            )}
-            <Row icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
+            <Row first icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
             <Row icon="person.2" title="Social accounts" onPress={() => router.push('/me/accounts')} />
             <Row icon="link" title="Your links" onPress={() => router.push('/links')} />
             <SwitchRow
@@ -157,7 +159,8 @@ export default function MeTab() {
         </>
       )}
     </Screen>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({ pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary } });
+const styles = StyleSheet.create({ pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' } });

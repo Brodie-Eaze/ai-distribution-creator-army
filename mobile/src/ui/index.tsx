@@ -559,8 +559,8 @@ export function SwitchRow({
           value={value}
           disabled={disabled}
           onValueChange={onChange}
-          trackColor={{ true: colors.ink }}
-          thumbColor={value ? colors.onAccent : undefined}
+          trackColor={{ true: colors.hot }}
+          thumbColor="#fff"
         />
       }
     />

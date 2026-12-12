@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
@@ -203,27 +203,6 @@ const Grad = ({ id, x1 = '0', y1 = '1', x2 = '1', y2 = '0' }: { id: string; x1?:
   </LinearGradient>
 );
 
-// Soft colour light that drifts slowly behind the hero. Pure decoration, so it ignores touches and screen readers.
-export function Aurora({ height }: { height: number }) {
-  const t = useSharedValue(0);
-  useEffect(() => { t.set(withRepeat(withTiming(1, { duration: 9000, easing: Easing.inOut(Easing.sin) }), -1, true)); }, [t]);
-  const a = useAnimatedStyle(() => ({ transform: [{ translateX: -30 + t.get() * 60 }, { translateY: -10 + t.get() * 20 }] }));
-  const b = useAnimatedStyle(() => ({ transform: [{ translateX: 30 - t.get() * 60 }, { scale: 1 + t.get() * 0.15 }] }));
-  const blob = (c: string, o: number) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <Defs><RadialGradient id={'au' + c.slice(1)} cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c} stopOpacity={o} /><Stop offset="1" stopColor={c} stopOpacity="0" /></RadialGradient></Defs>
-      <Rect width="100" height="100" fill={`url(#au${c.slice(1)})`} />
-    </Svg>
-  );
-  return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { height, overflow: 'hidden' }]}>
-      <Animated.View style={[{ position: 'absolute', width: '90%', height: height * 0.9, left: '-20%', top: -height * 0.2 }, a]}>{blob(colors.grad[0], 0.35)}</Animated.View>
-      <Animated.View style={[{ position: 'absolute', width: '90%', height: height * 0.85, right: '-25%', top: -height * 0.1 }, b]}>{blob(colors.grad[2], 0.4)}</Animated.View>
-      <Animated.View style={[{ position: 'absolute', width: '70%', height: height * 0.55, left: '20%', top: height * 0.4 }, a]}>{blob(colors.grad[1], 0.22)}</Animated.View>
-    </View>
-  );
-}
-
 // The earnings line with a neon glow: wide faint strokes under a crisp gradient one.
 export function GlowLine({ values, height = 120 }: { values: number[]; height?: number }) {
   const id = useId().replace(/:/g, '');
@@ -277,10 +256,10 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
 }
 
 // The one big action: full-width brushed-silver pill.
-export function GradButton({ label, icon, onPress, onLongPress }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void }) {
+export function GradButton({ label, icon, onPress, onLongPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
   const id = useId().replace(/:/g, '');
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLongPress={onLongPress} style={{ height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
         <Defs>
           <LinearGradient id={'b' + id} x1="0" y1="0" x2="1" y2="1">

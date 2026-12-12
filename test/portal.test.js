@@ -13,7 +13,9 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
   const portal = require('../lib/portal'), p = privacy(env), store = new Store(pool, p);
   const makeCreator = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const owner = await makeCreator('portal-owner@example.test'), other = await makeCreator('portal-other@example.test');
-  const opened = await request(`/me/${owner.dashboard}`), cookie = cookies(opened), html = await opened.text(), key = csrf(html);
+  // Links unlock after the rules check; the link forms live on /hub/links.
+  await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [owner.creator.id]);
+  const opened = await request(`/me/${owner.dashboard}`), cookie = cookies(opened), html = await (await request('/hub/links', undefined, { Cookie: cookie })).text(), key = csrf(html);
   const post = (route, body = {}, session = cookie) => request(route, { csrf: key, ...body }, { Cookie: session });
   const row = async (sql, values) => (await pool.query(sql, values)).rows[0];
   let link;
@@ -26,7 +28,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(+r.since - +r.previous, 7 * 86400000); assert.equal(portal.period('all', now).previous, null);
   });
   await t.test('portal links validate, trim, suffix collisions and preserve UTM on redirects', async () => {
-    assert.ok(key); assert.match(html, /portal.css/); assert.match(html, /Main link/);
+    assert.ok(key); assert.match(html, /hub.css/); assert.match(html, /Main link/);
     for (const body of [{ label: '', source: 'instagram' }, { label: '  ', source: 'email' }, { label: 'x'.repeat(61), source: 'x' }, { label: 'Valid', source: 'bad' }])
       assert.equal((await post('/me/links', body)).status, 400);
     assert.equal((await post('/me/links', { label: '  First post  ', source: 'instagram', creator_id: other.creator.id })).status, 303);
@@ -58,7 +60,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal((await post(`/me/links/${link.id}/archive`)).status, 303);
     assert.ok((await row('SELECT archived_at FROM creator_links WHERE id=$1', [link.id])).archived_at);
     assert.equal((await request(`/c/${owner.creator.code}?utm_campaign=first-post`)).status, 302);
-    assert.match(await (await request('/me/', undefined, { Cookie: cookie })).text(), /<summary>Archived/);
+    assert.match(await (await request('/hub/links', undefined, { Cookie: cookie })).text(), /<summary>Archived/);
     assert.equal((await post(`/me/links/${link.id}/restore`)).status, 303);
     await pool.query(`INSERT INTO creator_links(creator_id,label,source,campaign) SELECT $1,'Extra '||n,'other','extra-'||n FROM generate_series(1,46) n`, [owner.creator.id]);
     const over = await post('/me/links', { label: 'Too many', source: 'other' }); assert.equal(over.status, 409); assert.match(await over.text(), /50 active links/);
@@ -97,7 +99,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(data.daily.reduce((n, day) => n + day.registrations, 0), 3);
     assert.ok(data.events.some(x => x.kind === 'attended'));
     assert.equal(data.links[0].campaign, '');
-    const consolePage = await request('/me/?range=7&sort=earned&dir=desc', undefined, { Cookie: cookie });
+    const consolePage = await request('/hub/results?range=7&sort=earned&dir=desc', undefined, { Cookie: cookie });
     const consoleHtml = await consolePage.text();
     assert.match(consoleHtml, /<svg/); assert.match(consoleHtml, /Daily activity as a table/); assert.match(consoleHtml, /nonce=/);
     const ids = [...consoleHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(ids).size, ids.length);
@@ -107,12 +109,12 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     await pool.query('INSERT INTO commissions(payment_id,creator_id,amount,ts) VALUES($1,$2,1667,now())', [foreign.id, other.creator.id]);
     const csv = await request('/me/ledger.csv?range=7', undefined, { Cookie: cookie }); assert.equal(csv.status, 200); assert.match(csv.headers.get('content-type'), /text\/csv/);
     const text = await csv.text(); assert.match(text, new RegExp('Partner ' + tokenHash(String(pay.id)).slice(0, 6)));
-    assert.equal(text.split('\r\n')[0], '"Date","Partner reference","Gross collected","Net after fees","Commission","Status"');
+    assert.equal(text.split('\r\n')[0], '"Date","Partner reference","Commission","Status"');
     assert.doesNotMatch(text, /@|ch_portal|Kim|Visitor|portal-owner/); assert.equal(text.trim().split('\r\n').length, 4);
     assert.ok(!text.includes('Partner ' + tokenHash(String(foreign.id)).slice(0, 6))); assert.ok(!text.includes('333.33'));
     const pending = await request('/me/ledger.csv?range=7&status=paid', undefined, { Cookie: cookie }); assert.doesNotMatch(await pending.text(), /Partner [a-f0-9]{6}/);
     assert.equal((await portal.report(pool, owner.creator.id, new URLSearchParams('range=all'))).daily.length, 365);
-    const allHtml = await (await request('/me/?range=all', undefined, { Cookie: cookie })).text(); assert.doesNotMatch(allHtml, /vs previous/);
+    const allHtml = await (await request('/hub/results?range=all', undefined, { Cookie: cookie })).text(); assert.doesNotMatch(allHtml, /vs previous/);
     assert.equal((await portal.report(pool, owner.creator.id, new URLSearchParams('range=invalid'))).range.range, '30');
     for (const sort of ['label', 'clicks', 'registrations', 'attended', 'partners', 'earned', 'conversion']) {
       const asc = await portal.report(pool, owner.creator.id, new URLSearchParams(`range=7&sort=${sort}&dir=asc`));
@@ -141,7 +143,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(report.events.length, 30); assert.ok(report.events.every((event, i) => !i || +event.ts <= +report.events[i - 1].ts));
   });
   await t.test('copy buttons use the clipboard and select the input when clipboard access fails', async () => {
-    const html = await (await request('/me/', undefined, { Cookie: cookie })).text();
+    const html = await (await request('/hub/results', undefined, { Cookie: cookie })).text();
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)[1];
     for (const denied of [false, true]) {
       let click, copied, focused = false, selected = false;
@@ -149,8 +151,8 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
       const button = { dataset: { copy: 'link-main' }, addEventListener(event, handler) { assert.equal(event, 'click'); click = handler; }, closest() { return { nextElementSibling: status }; } };
       require('node:vm').runInNewContext(script, { document: { querySelectorAll() { return [button]; }, getElementById() { return input; } }, navigator: { clipboard: { async writeText(value) { if (denied) throw new Error('denied'); copied = value; } } } });
       await click();
-      if (denied) { assert.equal(focused, true); assert.equal(selected, true); assert.equal(status.textContent, 'Select and copy your link.'); }
-      else { assert.equal(copied, input.value); assert.equal(status.textContent, 'Link copied.'); }
+      if (denied) { assert.equal(focused, true); assert.equal(selected, true); assert.equal(status.textContent, 'Select the text and copy it.'); }
+      else { assert.equal(copied, input.value); assert.equal(status.textContent, 'Copied.'); }
     }
   });
   await t.test('settings encrypt a trimmed display name and sign out clears only the device cookie', async () => {
@@ -159,14 +161,27 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     const saved = await row('SELECT display_name FROM creators WHERE id=$1', [owner.creator.id]); assert.ok(!saved.display_name.includes('New creator')); assert.equal(p.decrypt(saved.display_name, 'creators.display_name'), 'New creator');
     assert.equal((await store.creator(other.creator.code)).display_name, other.creator.display_name);
     const signedOut = await post('/me/signout'); assert.equal(signedOut.status, 303); assert.match(signedOut.headers.get('set-cookie'), /ca_creator=;.*Max-Age=0/);
-    assert.equal((await request(`/me/${owner.dashboard}`)).status, 200);
+    assert.equal((await request(`/me/${owner.dashboard}`)).status, 302);
   });
   await t.test('migration 003 upgrades a database already at 002 without changing existing rows', async () => {
-    await pool.query('DROP TABLE creator_links'); await pool.query("DELETE FROM schema_migrations WHERE name='003-portal.sql'");
-    const before = await row('SELECT count(*)::int AS n FROM creators');
-    await migrate(pool); await migrate(pool);
-    assert.deepEqual(await row('SELECT count(*)::int AS n FROM creators'), before);
-    assert.ok((await row("SELECT to_regclass('creator_links') AS name")).name);
+    // Later migrations reference creator_links, so the upgrade runs on its own schema held at 002 rather than dropping the live table.
+    const schema = 'up002_' + require('node:crypto').randomBytes(8).toString('hex');
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-002-'));
+    await pool.query(`CREATE SCHEMA ${schema}`);
+    const db = new Pool({ ...config, options: `-c search_path=${schema}` });
+    try {
+      for (const file of ['001-system.sql', '002-review.sql']) fs.copyFileSync(path.join(__dirname, '../db/migrations', file), path.join(folder, file));
+      await migrate(db, folder);
+      assert.equal((await db.query("SELECT to_regclass('creator_links') AS name")).rows[0].name, null);
+      await db.query("INSERT INTO applications(email_hmac,payload_enc,ip_hmac,status) VALUES('e','p','i','approved')");
+      await db.query("INSERT INTO creators(application_id,code,display_name,dashboard_token_hash,onboarding_token_hash) SELECT id,'old002','Old','d','o' FROM applications");
+      const saved = (await db.query("SELECT id,code,display_name,status FROM creators")).rows;
+      const before = (await db.query('SELECT count(*)::int AS n FROM creators')).rows[0];
+      await migrate(db); await migrate(db);
+      assert.deepEqual((await db.query('SELECT count(*)::int AS n FROM creators')).rows[0], before);
+      assert.deepEqual((await db.query("SELECT id,code,display_name,status FROM creators")).rows, saved);
+      assert.ok((await db.query("SELECT to_regclass('creator_links') AS name")).rows[0].name);
+    } finally { await db.end(); await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); fs.rmSync(folder, { recursive: true, force: true }); }
     assert.equal(fs.readFileSync(path.join(__dirname, '../db/migrations/003-portal.sql'), 'utf8').includes('creator_links'), true);
   });
   await t.test('node server.js boots and migrates both fresh and 002 databases', async t => {

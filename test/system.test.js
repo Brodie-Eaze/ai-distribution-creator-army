@@ -140,8 +140,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await row("SELECT fee_pending FROM payments WHERE stripe_charge_id='ch_two'")).fee_pending, true);
     // The fixture puts collection after registration in the next second; let that time arrive before reporting.
     if (charge.created * 1000 > Date.now()) await new Promise(resolve => setTimeout(resolve, charge.created * 1000 - Date.now()));
-    const html = await (await request(new URL(links.dashboard).pathname)).text();
-    assert.match(html, /Partners started/); assert.match(html, /AUD/);
+    const html = await (await request('/hub/results', undefined, { Cookie: cookies(await request(new URL(links.dashboard).pathname)) })).text();
+    assert.match(html, /<th[^>]*>Partners<\/th>/); assert.match(html, /AUD|\$\d/);
     const { metrics } = require('../lib/store'); const m = await metrics(pool, creator.id);
     assert.equal(m.all.partners, 1); assert.equal(m.all.clicks, 1); assert.equal(m.all.registrations, 1); assert.equal(m.all.attended, 1);
     assert.equal(m.all.money.aud.pending, 985);
@@ -168,7 +168,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: 'old' }, { Cookie: startCookie })).status, 409);
     assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: version, link_copied: true, disclosure: true, first_post: true }, { Cookie: startCookie })).status, 303);
     const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.agreement_version, version); assert.equal(c.agreement_ip_hmac.length, 64); assert.equal(c.checklist.first_post, true);
-    html = await (await request('/me/', undefined, { Cookie: startCookie })).text(); assert.match(html, /Your creator dashboard/);
+    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /Welcome in/);
   });
   await t.test('late expanded fees correct provisional commissions without duplicate payments', async () => {
     await stripe('evt_fee_correction', 'charge.succeeded', { ...charge, id: 'ch_two' });
@@ -217,8 +217,12 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await t.test('admin decline saves status and concurrent Stripe deliveries produce one commission', async () => {
     assert.equal((await request('/api/apply', { ...applicant, email: 'decline@example.com' })).status, 200);
     const a = await row('SELECT id FROM applications ORDER BY id DESC');
-    assert.equal((await request(`/admin/applications/${a.id}/decline`, { csrf: adminCsrf }, { Cookie: adminCookie })).status, 303);
-    assert.equal((await row('SELECT status FROM applications WHERE id=$1', [a.id])).status, 'declined');
+    assert.equal((await request(`/admin/applications/${a.id}/decline`, { csrf: adminCsrf }, { Cookie: adminCookie })).status, 400);
+    assert.equal((await request(`/admin/applications/${a.id}/decline`, { csrf: adminCsrf, reason: '  ' }, { Cookie: adminCookie })).status, 400);
+    assert.equal((await request(`/admin/applications/${a.id}/decline`, { csrf: adminCsrf, reason: 'Audience outside our region' }, { Cookie: adminCookie })).status, 303);
+    const declined = await row('SELECT status,decline_reason FROM applications WHERE id=$1', [a.id]); assert.equal(declined.status, 'declined');
+    assert.doesNotMatch(declined.decline_reason, /Audience/); assert.equal(require('../lib/security').privacy(env).decrypt(declined.decline_reason, 'applications.decline_reason'), 'Audience outside our region');
+    assert.match(await (await request('/admin/applications?tab=decided', undefined, { Cookie: adminCookie })).text(), /Audience outside our region/);
     const responses = await Promise.all(['evt_parallel_one', 'evt_parallel_two'].map(id => stripe(id, 'charge.succeeded', { ...charge, id: 'ch_parallel' })));
     assert.ok(responses.every(r => r.status === 200));
     assert.equal((await row("SELECT count(*)::int AS n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.stripe_charge_id='ch_parallel'")).n, 1);
@@ -272,7 +276,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const r = (await legacyPool.query('SELECT * FROM registrations WHERE id=$1', [reg.id])).rows[0]; assert.equal(r.creator_id, null); assert.equal(r.suggested_creator_id, c.id); assert.equal(r.needs_review, true);
     const { Store, metrics } = require('../lib/store'), { approvePayment } = require('../lib/payments'); const store = new Store(legacyPool, p);
     assert.equal((await metrics(legacyPool, c.id)).all.money.aud?.pending || 0, 0);
-    await store.pay(c.id); assert.equal((await legacyPool.query('SELECT status FROM commissions')).rows[0].status, 'pending');
+    await require('../lib/payouts').payAll(legacyPool, c.id, 'legacy-ref'); assert.equal((await legacyPool.query('SELECT status FROM commissions')).rows[0].status, 'pending');
     await assert.rejects(approvePayment(legacyPool, pending.id), error => error.status === 409);
     const direct = (await legacyPool.query('SELECT id FROM registrations WHERE email_hmac=$1', [p.email('unverified@example.com')])).rows[0];
     await store.attribute(direct.id); await approvePayment(legacyPool, pending.id);
@@ -282,8 +286,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await t.test('unverified registration never auto-credits and admin attribution requires CSRF', async () => {
     const r = await row("SELECT * FROM registrations WHERE creator_id IS NULL AND suggested_creator_id IS NOT NULL ORDER BY id DESC");
     assert.ok(r); assert.equal(r.suggested_creator_id, creator.id); assert.equal(r.needs_review, true);
-    let html = await (await request('/admin', undefined, { Cookie: adminCookie })).text();
-    assert.match(html, /Unverified registrations/); assert.match(html, /Attribute/);
+    let html = await (await request('/admin/queues', undefined, { Cookie: adminCookie })).text();
+    assert.match(html, /no verified creator/); assert.match(html, /Credit this creator/);
     assert.equal((await request(`/admin/registrations/${r.id}/attribute`, {}, { Cookie: adminCookie })).status, 403);
     assert.equal((await adminPost(`/admin/registrations/${r.id}/attribute`)).status, 303);
     const attributed = await row('SELECT * FROM registrations WHERE id=$1', [r.id]);
@@ -303,7 +307,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     t.after(() => new Promise(resolve => hook.close(resolve))); await new Promise(resolve => hook.listen(0, '127.0.0.1', resolve));
     env.GHL_HOOK = env.GHL_WORKSHOP_HOOK = `http://127.0.0.1:${hook.address().port}`;
     t.after(() => { delete env.GHL_HOOK; delete env.GHL_WORKSHOP_HOOK; });
-    const html = await (await request('/admin', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Unrelayed/); assert.match(html, /Resend/);
+    const html = await (await request('/admin/queues', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Not sent to GHL/); assert.match(html, /Resend/);
     for (const table of ['applications', 'registrations']) {
       const r = await row(`SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS NOT NULL ORDER BY id DESC LIMIT 1`); assert.ok(r.relay_error);
       assert.equal((await request(`/admin/${table}/${r.id}/resend`, {}, { Cookie: adminCookie })).status, 403);
@@ -325,7 +329,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     await stripe('evt_unknown_product', 'charge.succeeded', { ...charge, id: 'ch_unknown', metadata: {} });
     const p = await row("SELECT * FROM payments WHERE stripe_charge_id='ch_unknown'"); assert.equal(p.status, 'needs_review');
     assert.equal((await row('SELECT count(*)::int AS n FROM commissions WHERE payment_id=$1', [p.id])).n, 0);
-    const html = await (await request('/admin', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Approve as seat/);
+    const html = await (await request('/admin/queues', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Approve as seat/);
     assert.equal((await request(`/admin/payments/${p.id}/approve`, {}, { Cookie: adminCookie })).status, 403);
     assert.equal((await adminPost(`/admin/payments/${p.id}/approve`)).status, 303);
     assert.equal((await adminPost(`/admin/payments/${p.id}/approve`)).status, 409);
@@ -369,8 +373,13 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal(server.system.feeInterval, 900000); await server.system.reconcileFees();
     const p = await row("SELECT * FROM payments WHERE stripe_charge_id='ch_job'"); assert.equal(p.fee_pending, false);
     assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1', [p.id])).amount), 470);
-    assert.equal((await request(`/admin/creators/${creator.id}/pay`, {}, { Cookie: adminCookie })).status, 403);
-    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`)).status, 303);
+    assert.equal((await request(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1' }, { Cookie: adminCookie })).status, 403);
+    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`)).status, 400);
+    // Commission is payable 14 days after the sale: Pay all on the day of the sale records nothing for it.
+    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0' })).status, 303);
+    assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending');
+    await pool.query("UPDATE payments SET ts=ts-interval '15 days' WHERE id=$1", [p.id]);
+    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1' })).status, 303);
     const paid = await row('SELECT * FROM commissions WHERE payment_id=$1', [p.id]); assert.equal(paid.status, 'paid'); assert.ok(paid.paid_at);
     await pool.query('UPDATE payments SET fee_pending=true WHERE id=$1', [p.id]);
     await server.system.reconcileFees();
@@ -381,12 +390,16 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const claw = await row("SELECT * FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id]); assert.equal(Number(claw.amount), -235);
     await stripe('evt_paid_refund_full', 'charge.refunded', { ...charge, id: 'ch_job', amount_refunded: 10000 });
     assert.equal(Number((await row("SELECT amount FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id])).amount), -470);
-    const html = await (await request('/admin', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Clawback owed/); assert.match(html, /Commission paid/);
+    assert.match(await (await request('/admin', undefined, { Cookie: adminCookie })).text(), /paid in the last 30 days/);
+    assert.match(await (await request('/admin/creators', undefined, { Cookie: adminCookie })).text(), /owed back/i);
   });
   await t.test('refunds of historical paid payments create clawbacks even while product review is pending', async () => {
     await stripe('evt_paid_review', 'charge.succeeded', { ...charge, id: 'ch_paid_review' });
-    await adminPost(`/admin/creators/${creator.id}/pay`);
     const p = await row("SELECT * FROM payments WHERE stripe_charge_id='ch_paid_review'");
+    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2a' });
+    assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending'); // still inside the 14 day hold
+    await pool.query("UPDATE payments SET ts=ts-interval '15 days' WHERE id=$1", [p.id]);
+    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2' });
     const paid = await row('SELECT * FROM commissions WHERE payment_id=$1', [p.id]); assert.equal(paid.status, 'paid');
     await pool.query("UPDATE payments SET status='needs_review',product_unverified=true WHERE id=$1", [p.id]);
     await stripe('evt_paid_review_refund', 'charge.refunded', { ...charge, id: 'ch_paid_review', metadata: {}, amount_refunded: 10000 });
@@ -450,10 +463,15 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const s = server.system.store, original = s.applications;
     s.applications = async () => { throw Object.assign(new TypeError('private@example.com secret'), { code: 'TEST_ERROR' }); };
     t.after(() => { s.applications = original; });
-    assert.equal((await request('/admin', undefined, { Cookie: adminCookie })).status, 500);
+    assert.equal((await request('/admin/applications', undefined, { Cookie: adminCookie })).status, 500);
     assert.ok(logs.includes('request: TypeError TEST_ERROR')); assert.ok(!logs.join('\n').includes('private@example.com'));
   });
   await require('./portal.test')(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge });
+  await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./connectors.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./accounts.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await t.test('reissuing tokens invalidates old links and sessions', async () => {
     const res = await request(`/admin/creators/${creator.id}/reissue`, { csrf: adminCsrf }, { Cookie: adminCookie }); assert.equal(res.status, 200);
     assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);

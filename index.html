@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Join the Creator Army</title>
-<meta name="claude:search" content="Landing page for the AI Distribution Creator Army. Creators post in their own voice, send their audience to free live workshops and earn 5% of every partner seat sold through their link. Chrome iPhones under a spotlight showing creator videos in TikTok and Instagram Reels screens, an editorial full-bleed moment, three steps, the private Discord, and a finale wall of creator posts behind the application.">
+<meta name="claude:search" content="Landing page for the AI Distribution Creator Army. Creators post in their own voice, send their audience to free live workshops and earn commission on every partner seat sold through their link. Chrome iPhones under a spotlight showing creator videos in TikTok and Instagram Reels screens, an editorial full-bleed moment, three steps, the private Discord, and a finale wall of creator posts behind the application.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="base.css">
@@ -277,7 +277,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 
 <div class="hgrid">
 <div class="copy">
 <h1 id="h1"><span class="w"><span>Join</span></span> <span class="w"><span>the</span></span><br><span class="w"><span>Creator</span></span> <span class="w"><span class="v">Army</span></span></h1>
-<p class="lead rv">Make content you believe in. Send your audience to our free live workshops. Earn 5% of every partner seat you bring in.</p>
+<p class="lead rv">Make content you believe in. Send your audience to our free live workshops. Earn commission on every partner seat you bring in.</p>
 <div class="cta rv"><a class="btn" href="#apply">Apply to create</a><a class="ghost" href="#how">See how it works</a></div>
 </div>
 <div class="railwrap">
@@ -301,7 +301,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 
 <div class="steps">
 <div class="step rv"><div class="stage" data-s="apply"></div><h3>Apply</h3><p>Four minutes. Tell us who you are and who watches you.</p></div>
 <div class="step rv"><div class="stage" data-s="post"></div><h3>Post</h3><p>Your voice, your story. Your link sends people to a free live workshop we run.</p></div>
-<div class="step rv"><div class="stage" data-s="paid"></div><h3>Get paid</h3><p>Every partner seat sold to someone you sent pays you 5%.</p></div>
+<div class="step rv"><div class="stage" data-s="paid"></div><h3>Get paid</h3><p>Every partner seat sold to someone you sent earns you commission.</p></div>
 </div>
 </div>
 </section>
@@ -319,7 +319,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 
 <div class="shade"></div>
 <div class="copy">
 <h2 class="rv">Join the <span class="v">army.</span></h2>
-<p class="rv">Every creator brings their own audience. Every one gets their own link and their own 5%.</p>
+<p class="rv">Every creator brings their own audience. Every one gets their own link and their own commission.</p>
 <a class="btn rv" href="#apply">Apply to create</a>
 </div>
 </section>
@@ -409,7 +409,7 @@ document.getElementById('h1').classList.add('in');rail.classList.add('in');
 const shell=inner=>`<div class="ph"><div class="frame"><span class="sbtn l a"></span><span class="sbtn l v1"></span><span class="sbtn l v2"></span><span class="sbtn r p"></span><div class="bezel"><div class="screen">${inner}<span class="island"></span><div class="sb"><span class="t">9:41</span><span class="r"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="bat"></span></span></div><span class="home"></span></div></div></div></div>`;
 const SCR={apply:`<div class="scr form"><div class="nav"><i>Cancel</i>Apply</div><div class="gh">ABOUT YOU</div><div class="gp"><div class="rw">Name<span>Sarah Lim</span></div><div class="rw">Email<span>sarah@email.com</span></div></div><div class="gh">YOUR CONTENT</div><div class="gp"><div class="rw">Platform<span>Instagram</span></div><div class="rw">Handle<span>@sarah.lim</span></div><div class="rw">Audience<span>Women building a career</span></div></div><div class="gp" style="margin-top:calc(var(--u)*5)"><div class="rw">I'm 18 or over<b class="sw"></b></div></div><div class="go2">Submit application</div></div>`,
  post:null,
- paid:`<div class="scr lock"><style>.stage .scr.lock~.sb .t{visibility:hidden}</style><div class="dt">Thursday</div><div class="tm">9:41</div><div class="nt"><span class="ic"></span><div><b>New partner sign up <i>now</i></b>Jordan Reyes took a partner seat from your link. Your 5% is tracked.</div></div><div class="nt"><span class="ic"></span><div><b>Commission confirmed <i>2h ago</i></b>Your 5% on Maya Torres' seat cleared the refund window.</div></div><div class="nt stack"><span class="ic"></span><div><b>Workshop registration <i>5h ago</i></b>Priya K. registered for Thursday's workshop from your Reel.</div></div></div>`};
+ paid:`<div class="scr lock"><style>.stage .scr.lock~.sb .t{visibility:hidden}</style><div class="dt">Thursday</div><div class="tm">9:41</div><div class="nt"><span class="ic"></span><div><b>New partner sign up <i>now</i></b>Jordan Reyes took a partner seat from your link. Your commission is tracked.</div></div><div class="nt"><span class="ic"></span><div><b>Commission confirmed <i>2h ago</i></b>Your commission on Maya Torres' seat cleared the refund window.</div></div><div class="nt stack"><span class="ic"></span><div><b>Workshop registration <i>5h ago</i></b>Priya K. registered for Thursday's workshop from your Reel.</div></div></div>`};
 document.querySelectorAll('.stage').forEach(el=>{const k=el.dataset.s;el.innerHTML=k==='post'?`<div class="ph">${phone(C[0])}</div>`:shell(SCR[k])});
 // finale wall: posts as real app screens
 const wall=document.getElementById('wall');let tiles='';
@@ -465,6 +465,8 @@ document.getElementById('pts').addEventListener('change',e=>{const v=e.target.va
  if(e.target.checked){const d=document.createElement('div');d.className='row';d.id=id;d.innerHTML=`<b>${v}</b><input type="url" required placeholder="Profile link" aria-label="${v} profile link"><div class="sel"><select required aria-label="${v} audience size"><option value="">Audience size</option>${SZ.map(z=>`<option>${z}</option>`).join('')}</select></div>`;rows.appendChild(d);dd(d.querySelector('select'));d.querySelector('input').focus()}
  else document.getElementById(id)?.remove();prog()});
 f.addEventListener('input',prog);f.addEventListener('change',prog);prog();
+// Extra questions the owner adds in the console show after the standard fields.
+fetch('/api/questions').then(r=>r.ok?r.json():[]).then(qs=>{const at=document.getElementById('ag').closest('label');for(const q of qs){const d=document.createElement('div'),l=document.createElement('label'),t=document.createElement('textarea');d.className='f full';t.id='xq'+q.id;t.dataset.q=q.id;t.rows=2;t.maxLength=1000;t.required=q.required;l.htmlFor=t.id;l.textContent=q.label;if(!q.required){const e=document.createElement('em');e.textContent='Optional';l.append(' ',e)}d.append(l,t);at.before(d)}prog()}).catch(()=>{});
 f.addEventListener('submit',e=>{e.preventDefault();
  if(!f.querySelector('[name=pf]:checked')){err.textContent='Pick at least one platform you post on.';f.querySelector('[name=pf]').focus();return}
  const bad=[...f.querySelectorAll('[required]')].find(x=>!ok(x));
@@ -474,7 +476,7 @@ f.addEventListener('submit',e=>{e.preventDefault();
  const body={first_name:v('fn'),last_name:v('ln'),email:v('em'),phone:v('mo'),location:v('lo'),
   platforms:[...rows.querySelectorAll('.row')].map(r=>({name:r.querySelector('b').textContent,link:r.querySelector('input').value.trim(),audience:r.querySelector('select').value})),
   niche:v('ni'),audience:v('pe'),post_frequency:v('fq'),on_camera:v('cm'),post1:v('l1'),post2:v('l2'),post3:v('l3'),media_kit:v('mk'),brand_work:v('bw'),why:v('wy'),
-  consent:document.getElementById('ag').checked,consent_text:document.querySelector('.tick span').textContent,company:v('hp'),utm,page:location.href.split('#')[0]};
+  consent:document.getElementById('ag').checked,consent_text:document.querySelector('.tick span').textContent,company:v('hp'),utm,page:location.href.split('#')[0],answers:Object.fromEntries([...f.querySelectorAll('[data-q]')].map(x=>[x.dataset.q,x.value.trim()]))};
  btn.disabled=true;btn.textContent='Sending...';
  fetch('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>{if(!r.ok)throw r.status;
   f.style.display='none';document.querySelector('.prog').style.display='none';document.getElementById('done').classList.add('show');document.getElementById('done').scrollIntoView({block:'center'})})

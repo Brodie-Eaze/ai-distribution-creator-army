@@ -276,17 +276,24 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
   );
 }
 
-// The one big action: full-width pill filled with the brand gradient.
+// The one big action: full-width brushed-silver pill.
 export function GradButton({ label, icon, onPress, onLongPress }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void }) {
   const id = useId().replace(/:/g, '');
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLongPress={onLongPress} style={{ height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs><Grad id={'b' + id} y1="0" y2="0" /></Defs>
+        <Defs>
+          <LinearGradient id={'b' + id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#ffffff" />
+            <Stop offset="0.45" stopColor="#d4d4da" />
+            <Stop offset="0.7" stopColor="#f2f2f5" />
+            <Stop offset="1" stopColor="#bdbdc4" />
+          </LinearGradient>
+        </Defs>
         <Rect width="100" height="100" fill={`url(#b${id})`} />
       </Svg>
       {icon}
-      <T style={{ fontSize: 17, fontWeight: '700', color: '#fff' }}>{label}</T>
+      <T style={{ fontSize: 17, fontWeight: '700', color: '#0a0a0a' }}>{label}</T>
     </Press>
   );
 }

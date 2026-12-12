@@ -91,7 +91,7 @@ export default function Home() {
 
             {link && (
               <View style={{ marginTop: 18 }}>
-                <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#fff" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
+                <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
                 <T v="caption" muted style={{ textAlign: 'center', marginTop: 10 }} onPress={() => { haptic.light(); copy(link); }}>{bareLink(link)}</T>
               </View>
             )}

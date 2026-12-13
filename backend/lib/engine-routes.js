@@ -269,6 +269,10 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     send(res,200,views.page('Unsubscribe',method === 'POST' ? '<h1>You have unsubscribed</h1>' : '<h1>Unsubscribe</h1><form method="post"><button>Confirm unsubscribe</button></form>'));
   } else if (method === 'POST' && path === '/hooks/zoom') {
     out = await zoom.webhook(s,{headers:req.headers,raw:await readBody(req,1048576)}); send(res,out.status,out.body ? JSON.stringify(out.body) : '','application/json');
+  } else if (get && (m = /^\/w\/event\/(\d{1,18})\.ics$/.exec(path))) {
+    const w = await first(s.pool,"SELECT * FROM workshops WHERE id=$1 AND status IN ('scheduled','ended','cancelled')",[m[1]]); if (!w) fail(404);
+    res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="workshop.ics"','Cache-Control':'no-cache','X-Robots-Tag':'noindex'});
+    res.end(require('./workshop-dates').ics(w,s.env));
   } else if (get && (m = /^\/w\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path))) {
     const t = await links.bySlug(s.pool,m[1]), cr = await s.store.creator(m[2]); if (!t || !cr) fail(404);
     const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
@@ -281,7 +285,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     redirect(res,dest.href,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
-    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
+    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
   } else if (get && path === '/m/auth') {
     send(res,200,views.page('Sign in to Creator Army','<h1>Sign in to Creator Army</h1><p>Open the app and enter the six-digit code from your email.</p><a href="/login">Open the web hub</a>'));
   } else if (get && path === '/.well-known/apple-app-site-association' && /^[A-Z0-9]{10}$/.test(s.env.APPLE_TEAM_ID || '')) {

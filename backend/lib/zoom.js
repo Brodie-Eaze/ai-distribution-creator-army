@@ -194,6 +194,14 @@ async function webhook(system, { headers, raw, now = Date.now() }) {
       const r = await first(db, `UPDATE workshop_registrants SET first_joined_at=COALESCE(first_joined_at,$3),updated_at=now()
         WHERE workshop_id=$1 AND zoom_registrant_id=$2 RETURNING id`, [w.id, String(p.registrant_id).slice(0, 100), at(p.join_time)]);
       if (r) await audit(db, 'workshop joined', String(r.id));
+    } else if (action === 'updated') {
+      // Zoom's time is never accepted silently: the owner decides through the same reschedule flow (spec 8.4). Our own PATCH echoes our own time, which matches.
+      if (!obj.start_time || w.status !== 'scheduled' || Math.abs(new Date(obj.start_time) - new Date(w.starts_at)) < 60000) return;
+      const theirs = new Date(obj.start_time);
+      if (isNaN(theirs)) return;
+      await db.query('INSERT INTO owner_alerts(creator_id,idempotency_key,body_enc) VALUES(NULL,$1,$2) ON CONFLICT(idempotency_key) DO NOTHING',
+        [`zoom-time:${w.id}:${Math.floor(+theirs / 1000)}`, system.privacy.encrypt(`Zoom time changed outside Creator Army for "${w.title}". Zoom says ${theirs.toISOString()}, Creator Army says ${new Date(w.starts_at).toISOString()}. Nothing has changed here. Use Reschedule on the workshop to accept it.`, 'owner_alerts.body')]);
+      await audit(db, 'workshop zoom time differs', String(w.id), theirs.toISOString());
     } else if (action === 'ended') {
       if (w.status === 'cancelled') return;
       await db.query(`UPDATE workshops SET ended_at=COALESCE(ended_at,$2),status='ended',registration_open=false,

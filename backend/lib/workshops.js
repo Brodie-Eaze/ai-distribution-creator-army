@@ -47,6 +47,11 @@ function clean(b, current = {}) {
     v.timezone = tz || null;
     v.starts_at = str(b.date) || str(b.time) ? (tz ? localInstant(str(b.date), str(b.time), tz) : fail(400, 'Pick a timezone for the start time.')) : null;
   }
+  if ('display_zones' in b) {
+    const zones = (Array.isArray(b.display_zones) ? b.display_zones : String(b.display_zones || '').split(',')).map(z => str(z)).filter(Boolean);
+    if (zones.length > 4 || zones.some(z => !validZone(z))) fail(400, 'Choose up to four valid time zones.');
+    v.display_zones = zones;
+  }
   if ('duration_minutes' in b) v.duration_minutes = intOrNull(b.duration_minutes, 'Duration in minutes', 1, 1440);
   if ('capacity' in b) v.capacity = intOrNull(b.capacity, 'Capacity', 1, 4999);
   if ('attended_min_minutes' in b) v.attended_min_minutes = intOrNull(b.attended_min_minutes, 'Attended threshold in minutes', 0, 1440);
@@ -56,7 +61,7 @@ function clean(b, current = {}) {
 }
 const REQUIRED = { starts_at: 'Start date and time', timezone: 'Timezone', duration_minutes: 'Duration', zoom_sends_emails: 'Zoom sends its own emails' };
 const missing = w => Object.entries(REQUIRED).filter(([k]) => w[k] == null).map(([, label]) => label);
-const COLS = ['title', 'agenda', 'zoom_kind', 'starts_at', 'timezone', 'duration_minutes', 'capacity', 'attended_min_minutes', 'zoom_sends_emails', 'confirmation_template_id'];
+const COLS = ['title', 'agenda', 'zoom_kind', 'starts_at', 'timezone', 'display_zones', 'duration_minutes', 'capacity', 'attended_min_minutes', 'zoom_sends_emails', 'confirmation_template_id'];
 const zoomFail = (e, what) => { if (e?.status) throw e; fail(502, `Zoom did not ${what} (${e?.safe || 'request failed'}).`); };
 const template = (db, id) => id ? first(db, 'SELECT * FROM message_templates WHERE id=$1 AND deleted_at IS NULL', [id]) : null;
 
@@ -106,13 +111,15 @@ async function save(system, id, b = {}) {
     if (moved && await active(db, id) && b.confirm !== 'on') fail(400, 'Moving the start time needs confirm. Registrants hear about it from Zoom only when Zoom sends its own emails.');
     const cols = COLS.filter(k => k in v);
     if (cols.length) await db.query(`UPDATE workshops SET ${cols.map((k, i) => `${k}=$${i + 2}`)},updated_at=now() WHERE id=$1`, [id, ...cols.map(k => v[k])]);
-    if (w.status === 'scheduled') { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
+    // reschedule() asks for Zoom only when the time really moved under the lock, so a double submit makes one PATCH.
+    if (w.status === 'scheduled' && !(b._notify && !moved)) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
     if (moved) {
       // GHL Appointment Status 'rescheduled': one event per live booking, so workflows re-enrol on the new time.
       await emitPerRegistrant(db, id, 'workshop.rescheduled', `wsr:${id}:${+new Date(next.starts_at)}`);
       await cancelQueued(db, id, 'rem:');
       await wakeWorkshopWaits(db, id);
       await audit(db, 'workshop rescheduled', String(id), `${new Date(w.starts_at).toISOString()} to ${new Date(next.starts_at).toISOString()}`);
+      await require('./workshop-dates').moved(db, system, w, next, b._notify);
     }
     await audit(db, 'workshop saved', String(id), cols.join(','));
     return Number(id);
@@ -470,6 +477,6 @@ async function registrants(system, id, viewer) {
 module.exports = {
   REGISTER_BUDGET_MS, REPORT_ERROR_AFTER, JOIN_CTX,
   save, schedule, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
-  list, get, open, registrants, missing, localInstant, replayFor,
+  list, get, open, registrants, missing, localInstant, replayFor, message,
   jobHandlers: { zoom_register: registerJob, zoom_report: importReport, zoom_cancel_registrant: cancelRegistrantJob }
 };

@@ -15,7 +15,8 @@ const NAMESPACES = ['custom_values', 'contact', 'registration', 'partner'];
 // Object.prototype names: never keys, query keys or lookups (a tag {{custom_values.constructor}} must not read Object).
 const RESERVED_KEYS = ['constructor', 'prototype', '__proto__'];
 const own = (o, k) => o != null && Object.hasOwn(o, k) ? o[k] : undefined;
-const COMPUTED = ['next_session_id', 'next_session_starts_at', 'next_session_date', 'next_session_time', 'next_session_timezone', 'next_session_title'];
+const COMPUTED = ['next_session_id', 'next_session_starts_at', 'next_session_date', 'next_session_time', 'next_session_timezone', 'next_session_title',
+  'next_session_weekday', 'next_session_date_long', 'next_session_times', 'next_session_google_calendar_url', 'next_session_outlook_url', 'next_session_ics_url', 'next_session_countdown_iso'];
 
 // One regex, one pass (5.2). Namespace is case sensitive, so {{Custom_Values.k}} is left as literal text.
 // {{opportunity.<key>}} is GHL's name for what we call a registration (spec 2.1) and resolves as {{registration.<key>}}.
@@ -114,7 +115,8 @@ function computedFor(session, locale) {
     next_session_date: locale ? new Intl.DateTimeFormat(locale, { timeZone: tz, dateStyle: DATE_STYLE }).format(at) : `${p.year}-${p.month}-${p.day}`,
     next_session_time: locale ? new Intl.DateTimeFormat(locale, { timeZone: tz, timeStyle: TIME_STYLE }).format(at) : `${p.hour}:${p.minute}`,
     next_session_timezone: tz,
-    next_session_title: session.title
+    next_session_title: session.title,
+    ...require('./workshop-dates').values(session)
   };
 }
 
@@ -129,7 +131,7 @@ async function loadGlobal(db) {
 async function loadTypes(db, now) {
   const types = await rows(db, 'SELECT id,slug,name,display_locale,status FROM workshop_types ORDER BY id');
   const owner = await rows(db, "SELECT workshop_type_id,key,value FROM custom_values WHERE scope='workshop_type'");
-  const next = await rows(db, `SELECT DISTINCT ON (workshop_type_id) id,workshop_type_id,starts_at,timezone,title FROM workshops
+  const next = await rows(db, `SELECT DISTINCT ON (workshop_type_id) id,workshop_type_id,starts_at,timezone,title,duration_minutes,display_zones,ics_sequence,updated_at FROM workshops
     WHERE workshop_type_id IS NOT NULL AND status='scheduled' AND starts_at > $1 ORDER BY workshop_type_id, starts_at, id`, [new Date(now)]);
   return Object.fromEntries(types.map(t => {
     const s = next.find(n => String(n.workshop_type_id) === String(t.id));

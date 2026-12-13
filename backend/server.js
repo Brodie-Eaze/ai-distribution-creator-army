@@ -37,6 +37,7 @@ const googleAuth = require('./lib/google-auth');
 const mobileApi = require('./lib/mobile-api');
 const linkClick = require('./lib/link-click');
 const links = require('./lib/links');
+const workshopDates = require('./lib/workshop-dates');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
@@ -559,7 +560,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) {
         const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
-        return send(res, 200, views.workshop(named, env, null, { cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
+        return send(res, 200, views.workshop(named, env, null, { session: await workshopDates.nextSession(pool).then(w => w && { ...workshopDates.values(w), title: w.title }), cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
       }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {

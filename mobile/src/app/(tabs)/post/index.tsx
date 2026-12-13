@@ -1,4 +1,5 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
+import { plural } from '../../../lib/format';
 import * as SecureStore from 'expo-secure-store';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -90,8 +91,8 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
       </Svg>
       <View style={[styles.top, { top: insets.top + 10 }]} pointerEvents="none">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {isNew && <View style={styles.newDot} />}
-          <T v="sub" style={styles.shadow}>{isNew ? 'New · ' : ''}{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
+          {(isNew || item.hot) && <View style={styles.newDot} />}
+          <T v="sub" style={styles.shadow}>{isNew ? 'New · ' : item.hot ? 'Working now · ' : ''}{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
         </View>
         <T v="sub" style={[styles.shadow, { color: 'rgba(255,255,255,0.7)' }]}>{index + 1} of {total}</T>
       </View>
@@ -102,12 +103,28 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
       )}
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 72 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={{ gap: 8 }}>
+          {!!item.results?.clicks && (
+            <View style={styles.resultRow}>
+              <View style={[styles.resultDot, item.results.sales ? styles.hot : null]} />
+              <T v="sub" style={styles.shadow}>{[
+                item.results.sales && plural(item.results.sales, 'sale', 'sales'),
+                item.results.signups && plural(item.results.signups, 'sign-up', 'sign-ups'),
+                plural(item.results.clicks, 'click', 'clicks'),
+              ].filter(Boolean).join(' · ')} from your posts</T>
+            </View>
+          )}
+          {!item.results?.clicks && !!item.team_signups_7d && (
+            <View style={styles.resultRow}>
+              <View style={[styles.resultDot, item.hot ? styles.hot : null]} />
+              <T v="sub" style={styles.shadow}>{plural(item.team_signups_7d, 'sign-up', 'sign-ups')} across the team this week</T>
+            </View>
+          )}
           <T style={[styles.title, styles.shadow]} numberOfLines={2}>{item.title}</T>
           <T style={[styles.body, styles.shadow]} numberOfLines={3}>{item.body}</T>
         </Pressable>
         <View style={styles.actions}>
           <View style={{ flex: 1, opacity: busy ? 0.6 : 1 }}>
-            <GradButton label={busy ? 'Getting it ready' : 'Share'} disabled={busy} icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={share} />
+            <GradButton label={busy ? 'Getting it ready' : 'Share'} disabled={busy} onPress={share} />
           </View>
           <View style={styles.round}>
             <IconButton name="doc.on.doc" size={20} label="Copy caption and link" onPress={() => copy(item.copy_text, 'Copied with your link')} />
@@ -208,5 +225,8 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  resultDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.7)' },
+  hot: { backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
 });

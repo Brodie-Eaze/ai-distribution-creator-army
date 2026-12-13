@@ -70,7 +70,8 @@ export function useApi<T>(path: string | null) {
     [path],
   );
 
-  return { data, error, loading, refreshing, updatedAt, reload: () => load(false), refresh: () => load(true), replace };
+  const reload = useCallback(() => load(false), [load]), refresh = useCallback(() => load(true), [load]);
+  return { data, error, loading, refreshing, updatedAt, reload, refresh, replace };
 }
 
 /** Runs one change at a time and keeps the server's error text for inline display. */

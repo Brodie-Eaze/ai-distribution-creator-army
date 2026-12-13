@@ -80,7 +80,7 @@ export default function SignIn() {
             cornerRadius={12} style={styles.apple} onPress={() => { if (!action.busy) appleSignIn(); }} />
         )}
         <GoogleSignIn busy={action.busy} onToken={(token) => finish('/auth/google', { id_token: token })} onError={setMessage} />
-        <Button label="Continue with email" icon="envelope.fill" onPress={() => { action.setError(null); setEmailOpen(true); }} />
+        <Button label="Continue with email" onPress={() => { action.setError(null); setEmailOpen(true); }} />
         <T v="caption" muted center style={styles.legal}>
           By continuing you agree to the{' '}
           <T v="caption" color={colors.ink} accessibilityRole="link" onPress={showTerms}>Creator agreement</T>.{'\n'}New here?{' '}

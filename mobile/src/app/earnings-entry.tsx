@@ -16,7 +16,7 @@ export default function EarningsEntry() {
     {!d ? <Skeleton hero /> : !entry ? <EmptyState title="This entry is unavailable." /> : <>
       <Eyebrow>Commission</Eyebrow>
       <Figure m={entry.amount} />
-      <Row first icon="dollarsign.circle" title={readyLine(entry.state)} subtitle={shortDate(entry.date)} />
+      <Row first title={readyLine(entry.state)} subtitle={shortDate(entry.date)} />
     </>}
   </Screen>;
 }

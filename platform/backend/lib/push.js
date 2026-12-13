@@ -58,7 +58,7 @@ const CREATOR_PUSH = {
   'sale.created': { topic: 'sale', title: 'You made a sale', body: 'Your commission is on its way.', deep_link: 'creatorarmy://earnings' },
 };
 for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) => e.creator_id
-  ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type } }) : null);
+  ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type, ref: e.dedupe_key } }) : null);
 
 function creatorHandler({ fetch = globalThis.fetch } = {}) {
   return async (job, s) => {
@@ -67,7 +67,13 @@ function creatorHandler({ fetch = globalThis.fetch } = {}) {
       LEFT JOIN mobile_preferences p ON p.creator_id=c.id
       WHERE c.id=$1 AND d.provider='expo' AND c.status='active' AND COALESCE(p.topics->>$2,'true')<>'false'
         AND NOT EXISTS (SELECT 1 FROM push_sends s WHERE s.job_key=$3 AND s.device_id=d.id) ORDER BY d.id`, [job.data.creator_id, m.topic, job.key]);
-    await send(s, fetch, job.key, list, { title: m.title, body: m.body, data: { deep_link: m.deep_link } });
+    // A sign-up through a tagged creative link names that creative, so the creator knows which post is working.
+    const reg = job.data.type === 'registration.created' && /^reg:(\d+)$/.exec(job.data.ref || '');
+    const post = reg && list.length ? await first(s.pool, `SELECT h.title FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+      AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' JOIN hub_items h ON h.id=substr(k.utm->>'utm_content',2)::bigint
+      WHERE r.id=$1 ORDER BY k.ts DESC LIMIT 1`, [reg[1]]) : null;
+    const body = post ? `Someone signed up from your post "${post.title.slice(0, 80)}".` : m.body;
+    await send(s, fetch, job.key, list, { title: m.title, body, data: { deep_link: m.deep_link } });
   };
 }
 

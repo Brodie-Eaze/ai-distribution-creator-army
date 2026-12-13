@@ -1,23 +1,15 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ago } from '../lib/format';
 import type { Notification } from '../lib/types';
-import { colors, Icon, T, type IconName } from '../ui';
-import { Ring } from './glow';
+import { colors, T } from '../ui';
 
-export const iconFor = (key: string): IconName =>
-  /sale|payout|commission/.test(key) ? 'dollarsign' : /registration|attended|signup/.test(key) ? 'person.2.fill'
-  : /reject|changes|fix|security|removed/.test(key) ? 'exclamationmark' : /campaign|announcement/.test(key) ? 'megaphone.fill'
-  : /drop|kit/.test(key) ? 'bolt.fill' : /posted|nudge|copy/.test(key) ? 'square.and.pencil' : 'bell.fill';
-
-// One activity line, Instagram style: round icon, bold title with the detail after it, time on the right.
+// One activity line: a glowing dot when unread, bold title with the detail after it, time on the right.
 export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => void }) {
   const unread = !n.read_at;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
-      <Ring size={40} filled={unread}>
-        <View style={styles.avatar}><Icon name={iconFor(n.key)} size={17} color={colors.ink} /></View>
-      </Ring>
+      <View style={[styles.dot, unread ? styles.on : styles.off]} />
       <T v="sub" style={{ flex: 1 }} numberOfLines={2}>
         <T v="sub" style={{ fontWeight: '600' }}>{n.title}</T>
         {n.body ? <T v="sub" muted>{'  ' + n.body}</T> : null}
@@ -29,5 +21,7 @@ export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => vo
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  on: { backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  off: { backgroundColor: colors.muted, opacity: 0.35 },
 });

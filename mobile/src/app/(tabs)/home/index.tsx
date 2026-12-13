@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Eyebrow, GlowLine, GradButton, useCountUp } from '../../../components/glow';
 import { Meter } from '../../../components/meter';
-import { plural } from '../../../lib/format';
+import { ago, plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import type { Home, Me, Notification, Results as ResultsData } from '../../../lib/types';
 import { colors, haptic, Icon, IconButton, LoadError, money, Screen, Segmented, shareText, Skeleton, T, useCopy } from '../../../ui';
@@ -18,6 +18,7 @@ export default function Results() {
   const home = useApi<Home>('/home');
   const me = useApi<Me>('/me');
   const inbox = useApi<{ items: Notification[]; unread: number }>('/notifications?limit=10');
+  const board = useApi<{ me: { rank: number | null; of: number | null } }>('/leaderboard?range=30');
   const copy = useCopy();
   const d = r.data, h = home.data, m = me.data, c = d?.current;
   const shown = useCountUp(c?.registrations ?? 0);
@@ -27,7 +28,18 @@ export default function Results() {
   const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
   const link = m?.main_link ?? null;
   const workshop = h?.next_workshop ?? null;
-  const refresh = () => Promise.all([r.refresh(), home.refresh(), me.refresh(), inbox.refresh()]);
+  const next = d?.milestones.find((x) => x.next) ?? null, best = d?.best_creative ?? null;
+  const live = (d?.events ?? []).filter((e) => e.kind !== 'click' && e.kind !== 'partner').slice(0, 6);
+  const refresh = () => Promise.all([r.refresh(), home.refresh(), me.refresh(), inbox.refresh(), board.refresh()]);
+
+  // Results stays live while it is on screen: quiet reloads, no spinner.
+  const { reload: reloadResults } = r, { reload: reloadInbox } = inbox;
+  useFocusEffect(
+    useCallback(() => {
+      const t = setInterval(() => { reloadResults(); reloadInbox(); }, 20000);
+      return () => clearInterval(t);
+    }, [reloadResults, reloadInbox]),
+  );
 
   // A new sale gets its moment once, the first time Results is opened after it lands.
   const sale = inbox.data?.items.find((n) => !n.read_at && ['sale', 'sale_made'].includes(n.key));
@@ -79,8 +91,35 @@ export default function Results() {
               />
             </View>
 
+            {next && (
+              <View style={{ marginTop: 22 }}>
+                <Meter first label={'Next: ' + next.label} value={`${Math.min(next.have, next.target).toLocaleString('en-AU')} of ${next.target.toLocaleString('en-AU')}`} pct={Math.min(1, next.have / next.target)} />
+              </View>
+            )}
+
+            {best && (
+              <Pressable accessibilityRole="button" accessibilityLabel={'Open your best post, ' + best.title} onPress={() => router.push(('/kit/' + best.id) as never)} style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}>
+                <View style={{ flex: 1 }}>
+                  <T v="caption" muted>Your best post</T>
+                  <T v="callout" numberOfLines={1}>{best.title}</T>
+                  <T v="caption" muted>{[best.sales && plural(best.sales, 'sale', 'sales'), best.signups && plural(best.signups, 'sign-up', 'sign-ups'), plural(best.clicks, 'click', 'clicks')].filter(Boolean).join(' · ')}</T>
+                </View>
+                <Icon name="chevron.right" size={14} color={colors.muted} />
+              </Pressable>
+            )}
+
+            {!!board.data?.me.rank && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Open leaderboard" onPress={() => router.push('/leaderboard' as never)} style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}>
+                <View style={{ flex: 1 }}>
+                  <T v="callout">Leaderboard</T>
+                  <T v="caption" muted>Last 30 days</T>
+                </View>
+                <T style={styles.amount}>#{board.data.me.rank}<T v="sub" muted> of {board.data.me.of}</T></T>
+                <Icon name="chevron.right" size={14} color={colors.muted} />
+              </Pressable>
+            )}
             {h && (
-              <Pressable accessibilityRole="button" accessibilityLabel="Open commission" onPress={() => router.push('/earnings')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Open commission" onPress={() => router.push('/earnings')} style={({ pressed }) => [styles.line, board.data?.me.rank ? styles.rule : null, pressed && { opacity: 0.6 }]}>
                 <View style={{ flex: 1 }}>
                   <T v="callout">Commission</T>
                   <T v="caption" muted>{money(h.earnings.pending).amount} on the way</T>
@@ -113,9 +152,23 @@ export default function Results() {
               )}
             </View>
 
+            {!!live.length && (
+              <View style={{ marginTop: 26 }}>
+                <Eyebrow>Live</Eyebrow>
+                {live.map((e, i) => (
+                  <View key={e.ts + e.kind + i} style={[styles.event, !!i && styles.rule]}>
+                    <View style={[styles.dot, /commission|partner/.test(e.kind) && styles.hot]} />
+                    <T v="sub" style={{ flex: 1 }} numberOfLines={1}>{e.text}</T>
+                    {e.amount && e.kind === 'commission' ? <T v="sub">{money(e.amount).amount}</T> : null}
+                    <T v="small" muted>{ago(e.ts)}</T>
+                  </View>
+                ))}
+              </View>
+            )}
+
             {link && (
               <View style={{ marginTop: 24 }}>
-                <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
+                <GradButton label="Share your link" onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
               </View>
             )}
             <View style={{ height: 90 }} />
@@ -133,4 +186,7 @@ const styles = StyleSheet.create({
   rule: { marginTop: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
   amount: { fontSize: 24, lineHeight: 28, fontWeight: '300', letterSpacing: -0.4, color: colors.ink, fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  event: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.55)' },
+  hot: { backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
 });

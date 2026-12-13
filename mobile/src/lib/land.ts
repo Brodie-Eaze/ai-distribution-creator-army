@@ -23,7 +23,7 @@ export async function landAfterSignIn(api: Api, signIn: () => Promise<void>) {
     } catch {
       // Land on Home; onboarding shows again from the path card.
     }
-    router.replace(next ?? '/home');
+    router.replace(next ?? '/post');
     const held = Notifications.getLastNotificationResponse();
     if (held) {
       const route = next ? null : routeFromNotificationData(held.notification.request.content.data);

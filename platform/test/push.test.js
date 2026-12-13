@@ -106,4 +106,32 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   for (const j of jobs) await push.creatorHandler({ fetch: reply(200, msgs => ({ data: msgs.map(() => ({ status: 'ok' })) })) })(j, system);
   assert.deepEqual(calls.flat().map(m => [m.to, m.title, m.data.deep_link]), [['ExponentPushToken[fit]', 'New sign-up', 'creatorarmy://home']], 'sale push skipped because the creator turned sales off');
   assert.ok(!JSON.stringify(calls).includes('$'), 'no amounts in pushes');
+
+  // Every caption a creator copies carries the link, so it must carry the disclosure too.
+  await hub.saveItem(pool, 'content', { title: 'Disclosed', body: '#ad Already disclosed', published: true });
+  await hub.saveItem(pool, 'content', { title: 'Plain', body: 'No disclosure yet', published: true });
+  const fit = await one('SELECT * FROM creators WHERE id=$1', [fitness]);
+  const kit = await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams());
+  assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + fit.code)), 'copied captions open with #ad');
+  assert.ok(kit.items.every(i => !/#ad #ad/.test(i.copy_text)), 'never disclosed twice');
+
+  // Each creative's link is tagged, so a click and the sign-up after it count toward that creative only.
+  const [a, b] = kit.items;
+  assert.ok(kit.items.every(i => i.copy_text.includes('utm_content=k' + i.id)), 'every link names its creative');
+  await pool.query(`INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm) VALUES($1,'ck1','ip','ua',$2),($1,'ck1','ip','ua',$2),($1,'ck2','ip','ua',$3)`,
+    [fitness, { utm_content: 'k' + a.id }, { utm_content: 'k' + b.id }]);
+  await pool.query(`INSERT INTO registrations(creator_id,email_hmac,payload_enc,ip_hmac,cookie_id) VALUES($1,'e1','x','ip','ck1'),($1,'e2','x','ip','nobrowser')`, [fitness]);
+  const tagged = Object.fromEntries((await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams())).items.map(i => [i.id, i.results]));
+  assert.deepEqual(tagged[a.id], { clicks: 2, signups: 1, sales: 0 }, 'sign-up credited to the creative its browser clicked');
+  assert.deepEqual(tagged[b.id], { clicks: 1, signups: 0, sales: 0 }, 'an untagged sign-up credits no creative');
+  assert.equal(tagged[a.id] && (await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams())).items.find(i => i.id === a.id).team_signups_7d, 1, 'team count for the week');
+
+  // The sign-up push names the creative that brought it.
+  const reg = await one("SELECT id FROM registrations WHERE email_hmac='e1'");
+  await platform.events.emit(pool, { type: 'registration.created', dedupeKey: 'reg:' + reg.id, creatorId: fitness, data: {} });
+  await platform.events.dispatch(system);
+  const named = await one("SELECT * FROM jobs WHERE kind='push_creator' AND data->>'ref'=$1", ['reg:' + reg.id]);
+  calls.length = 0;
+  await push.creatorHandler({ fetch: reply(200, msgs => ({ data: msgs.map(() => ({ status: 'ok' })) })) })(named, system);
+  assert.equal(calls.flat()[0].body, `Someone signed up from your post "${a.title}".`);
 });

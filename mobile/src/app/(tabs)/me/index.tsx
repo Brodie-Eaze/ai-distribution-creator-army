@@ -64,15 +64,15 @@ export default function MeTab() {
             <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '600' }}>Edit</T></Press>
           </View>
           <Section title="Account">
-            <Row first icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
-            <Row icon="link" title="Your links" onPress={() => router.push('/links')} />
+            <Row first title="Payout details" onPress={() => router.push('/me/payout')} />
+            <Row title="Your links" onPress={() => router.push('/links')} />
           </Section>
           <Section title="Posting">
-            <Row first icon="checkmark.shield" title="Rules" onPress={() => router.push('/onboarding/rules')} />
-            <Row icon="number" title="Disclosure" onPress={() => router.push('/disclosure')} />
+            <Row first title="Rules" onPress={() => router.push('/onboarding/rules')} />
+            <Row title="Disclosure" onPress={() => router.push('/disclosure')} />
           </Section>
           <Section>
-            <Row first title="Notifications" icon="bell" onPress={() => router.push('/me/notifications')} />
+            <Row first title="Notifications" onPress={() => router.push('/me/notifications')} />
           </Section>
           <Section title="Support">
             {!!config.supportEmail && (

@@ -21,11 +21,12 @@ const segments = ['Pending', 'Ready', 'Paid'] as const;
 type Segment = (typeof segments)[number];
 export default function Earnings() {
   const { segment: requested } = useLocalSearchParams<{ segment?: Segment }>();
-  const segment = requested && segments.includes(requested) ? requested : 'Ready';
   const setSegment = (segment: Segment) => router.setParams({ segment });
   const e = useApi<EarningsFull>('/earnings?range=30'),
     me = useApi<Me>('/me');
   const d = e.data;
+  // Open where the money is: Ready when anything is ready, else Pending.
+  const segment = requested && segments.includes(requested) ? requested : d && !d.available.cents && d.pending.cents ? 'Pending' : 'Ready';
   const refresh = () => Promise.all([e.refresh(), me.refresh()]);
   const curve = (d?.series ?? []).reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + x.earned], []);
   const shown = useCountUp((d?.available.cents ?? 0) / 100);

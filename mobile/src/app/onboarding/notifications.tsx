@@ -10,7 +10,7 @@ export default function TurnOnNotifications() {
   const { api } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const done = () => router.replace('/links');
+  const done = () => router.replace('/post');
 
   const turnOn = async () => {
     setBusy(true);
@@ -24,11 +24,11 @@ export default function TurnOnNotifications() {
 
   return (
     <Screen edges={['bottom']}>
-      <T v="small" muted>Step 3 of 5</T>
+      <T v="small" muted>Step 3 of 3</T>
       <Section title="Updates">
-        <Row first icon="person.badge.plus" title="Workshop sign-ups"/>
-        <Row icon="bolt" title="New posts to share"/>
-        <Row icon="dollarsign.circle" title="Payouts"/>
+        <Row first title="Someone signs up through your link"/>
+        <Row title="You make a sale"/>
+        <Row title="A new creative is ready to post"/>
       </Section>
       <T muted style={{ marginTop: space.lg }}>You choose each topic in Me. Everything also lands in your inbox.</T>
       <View style={{ gap: space.sm, marginTop: space.xl }}>

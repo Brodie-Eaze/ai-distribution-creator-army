@@ -47,7 +47,7 @@ export default function RulesCheck() {
 
   return (
     <Screen edges={['bottom']}>
-      <T v="small" muted>Step 2 of 5</T>
+      <T v="small" muted>Step 2 of 3</T>
       {stage === 'rules' && (
         <>
           <T v="title" style={{ marginTop: space.xs }}>The rules</T>

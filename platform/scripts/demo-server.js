@@ -8,6 +8,7 @@ const { cleanApplication, cleanRegistration } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
 const S = process.argv[2];
 const env = { DATABASE_URL: 'postgresql://localhost/hubdemo', DATA_KEY: 'cd'.repeat(32), HMAC_KEY: 'demo-key-'.repeat(4), ADMIN_PASSWORD: 'demo-admin-local-only',
+  STRIPE_WEBHOOK_SECRET: 'whsec_demo_local_only', STRIPE_SEAT_PRODUCT_IDS: 'prod_demo_seat',
   PUBLIC_URL: 'http://localhost:4502', NEXT_WORKSHOP: '2026-12-18T19:00:00+10:00|Free live workshop: AI Distribution partners' };
 (async () => {
   const pool = new Pool({ host: S, database: 'hubdemo' });

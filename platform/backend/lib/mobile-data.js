@@ -21,7 +21,8 @@ async function prefs(s,c,b) {
       ON CONFLICT(creator_id) DO UPDATE SET topics=mobile_preferences.topics || excluded.topics,show_amounts=COALESCE($3,mobile_preferences.show_amounts)`,[c.id,clean,b.show_amounts ?? null]);
   }
   const p = await first(s.pool,'SELECT * FROM mobile_preferences WHERE creator_id=$1',[c.id]);
-  return {show_amounts:!!p?.show_amounts,topics:Object.entries(topics).map(([key,label]) => ({key,label,enabled:p?.topics[key] !== false,locked:key === 'security'}))};
+  return {show_amounts:!!p?.show_amounts,// Post review and campaigns are not in the app, so their switches are not shown.
+  topics:Object.entries(topics).filter(([key]) => !['post_decision','application_decided','new_campaign'].includes(key)).map(([key,label]) => ({key,label,enabled:p?.topics[key] !== false,locked:key === 'security'}))};
 }
 async function syncInbox(s,c) {
   if (c.preview) return;
@@ -35,7 +36,7 @@ async function syncInbox(s,c) {
       UNION ALL SELECT 'membership:'||id||':'||status,'application_decided','Campaign application reviewed','Open the campaign to see the decision.','creatorarmy://campaigns/'||campaign_id,decided_at FROM content_campaign_members WHERE creator_id=$1 AND status IN ('approved','declined')
       UNION ALL SELECT 'campaign:'||id,'new_campaign','New campaign',title,'creatorarmy://campaigns/'||id,launched_at FROM content_campaigns WHERE status='live'
       UNION ALL SELECT 'details:'||payout_details_changed_at::text,'payout_details_changed','Payout details changed','If this was not you, contact the team.','creatorarmy://me/payout',payout_details_changed_at FROM creators WHERE id=$1
-      UNION ALL SELECT 'item:'||id,kind,title,'Open the app for details.',CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
+      UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE 'From the team.' END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
     ) n WHERE n.at >= $2 ON CONFLICT(creator_id,source) DO NOTHING`,[c.id,c.created_at]);
 }
 const unread = async (s,c) => (await first(s.pool,'SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL',[c.id])).n;
@@ -62,7 +63,7 @@ async function me(s,c) {
 async function earnings(s,c,q) {
   const e = await payouts.earnings(s.pool,c), t = e.totals;
   const amounts = Object.fromEntries(['available','pending','paid','owed'].map(k => [k,money(t[k])]));
-  const state = r => r.kind === 'reversal' ? 'Reversed' : r.held ? 'On hold' : r.state === 'pending' && r.available_on && !r.fee_pending ? `Pending until ${new Date(r.available_on).toLocaleDateString('en-AU')}` : r.state[0].toUpperCase()+r.state.slice(1);
+  const state = r => r.kind === 'reversal' ? 'Reversed' : r.held ? 'On hold' : r.state === 'pending' && r.available_on && !r.fee_pending ? `Pending until ${new Date(r.available_on).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'})}` : r.state[0].toUpperCase()+r.state.slice(1);
   const line = r => ({date:r.date,amount:money(r.amount,r.currency),state:state(r)});
   return {...amounts,can_request:e.canRequest,why_not:path.payoutWhy(e,'') || null,summary:`Pending ${amounts.pending.display}. Paid ${amounts.paid.display}.`,open_request:e.open ? payout(e.open) : null,destination_label:label(c),
     series:path.earnedSeries(e.lines.filter(r => r.currency === 'aud'),['7','90','365'].includes(q.get('range')) ? +q.get('range') : 30),seat_sales:e.lines.filter(r => !r.content).map(r => ({...line(r),id:r.kind+'-'+r.payment_id,partner_ref:'Partner '+tokenHash(String(r.payment_id)).slice(0,6),available_on:r.available_on || null})),
@@ -74,12 +75,31 @@ async function links(s,c,q) {
   const url = mainLink(s,c), items = rest.map(r => ({id:r.id,...linkStats(r),source:r.source,campaign:r.campaign,archived_at:r.archived_at,url:url+'?'+new URLSearchParams({utm_source:r.source,utm_campaign:r.campaign})}));
   return {main:{url,label:main.label,clicks:main.clicks,registrations:main.registrations},items,active:items.filter(r => !r.archived_at).length,limit:50};
 }
+// Each creative's link carries utm_content=k<id>. A sign-up belongs to the creator's latest tagged click on that browser before it; a sale to that sign-up.
+async function creativeStats(pool,creatorId) {
+  const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+    AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' WHERE r.creator_id=$1 ORDER BY r.id,k.ts DESC`;
+  const [clicks,signups,sales] = await Promise.all([
+    rows(pool,`SELECT utm->>'utm_content' AS tag,count(*)::int n FROM clicks WHERE creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' GROUP BY 1`,[creatorId]),
+    rows(pool,`SELECT tag,count(*)::int n FROM (${tagged}) x GROUP BY tag`,[creatorId]),
+    rows(pool,`SELECT x.tag,count(DISTINCT cm.id)::int n FROM (${tagged}) x JOIN payments p ON p.email_hmac=x.email_hmac
+      JOIN commissions cm ON cm.payment_id=p.id AND cm.creator_id=$1 AND cm.status<>'clawback_owed' GROUP BY x.tag`,[creatorId])]);
+  const out = {}, add = (list,key) => { for (const r of list) (out[r.tag.slice(1)] ||= {clicks:0,signups:0,sales:0})[key] = r.n; };
+  add(clicks,'clicks'); add(signups,'signups'); add(sales,'sales');
+  return out;
+}
+// Team-wide sign-ups per creative over the last 7 days: a count only, never who.
+const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
+  FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
+  WHERE r.ts>now()-interval '7 days' ORDER BY r.id,k.ts DESC) x GROUP BY tag`)).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
-  const [list,links,stats] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id)]);
+  const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
+  const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
   const items = hub.forAudience(list,c.audience).filter(i => i.item_type !== 'hook' && (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
-    const url = mainLink(s,c) + (links[i.platform] ? '?' + new URLSearchParams({utm_source:i.platform,utm_campaign:links[i.platform]}) : '');
-    const copy_text = `${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
-    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0};
+    const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
+    // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
+    const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
+    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
 }
@@ -101,8 +121,11 @@ async function home(s,c) {
 async function results(s,c,q) {
   const r = await portal.report(s.pool,c.id,q);
   const ms = hub.milestones((await groupedMetrics(s.pool,c.id,new Date(0)))[c.id] || emptyMetrics()), next = ms.find(x => !x.done);
+  const perf = await creativeStats(s.pool,c.id), score = x => [x.sales,x.signups,x.clicks];
+  const top = Object.entries(perf).sort(([,a],[,b]) => { const x = score(b), y = score(a); return x[0]-y[0] || x[1]-y[1] || x[2]-y[2]; })[0];
+  const item = top && (await hub.items(s.pool,'content')).find(i => String(i.id) === top[0] && i.published);
   return {range:r.range.range,current:counts(r.current),previous:r.previous && counts(r.previous),sentence:sentence(r.current,r.range.range),daily:r.daily,
-    by_link:r.links.map(linkStats),by_platform:r.platforms.map(linkStats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:eventText(e),amount:e.currency ? money(e.amount,e.currency) : null})),milestones:ms.map(x => ({...x,next:x===next}))};
+    by_link:r.links.map(linkStats),by_platform:r.platforms.map(linkStats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),amount:e.currency ? money(e.amount,e.currency) : null})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:item ? {id:item.id,title:item.title,...top[1]} : null};
 }
 const reviewPost = r => ({id:r.id,kind:'review',campaign_title:null,platform:r.platform,url:r.url,status:r.status === 'changes' ? 'rejected' : r.status,reason:hub.REJECT_REASONS[r.reason_code] || null,note:r.reason || null,submitted_at:r.created_at});
 const campaignPost = r => ({id:r.id,kind:'campaign',campaign_title:r.title,platform:r.platform,url:r.url,status:r.status,on_hold:!!r.flagged_at,views:Number(r.views),earned:money(r.earned),available_on:r.first_pending && new Date(+r.first_pending + HOLD),submitted_at:r.submitted_at});

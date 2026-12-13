@@ -62,7 +62,7 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
 <div class="st-prog" role="group" aria-label="Setup progress"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${s.done_count}"><i data-w="${pct}"></i></div></div>
 ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
 <div class="st-grid"><ol class="st-list" aria-label="Setup steps">${list}</ol><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err })}</section></div></div>`;
-  return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, extra: '<script src="/start.js" defer></script>' });
+  return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
 }
 
 // ---- The agreement page ----
@@ -83,16 +83,16 @@ ${accepted ? `<section class="st-acc"><p class="st-done">You accepted this versi
     : post(`${base}/hub/agreement`, csrf, `<h2>Accept the agreement</h2><input type="hidden" name="version" value="${e(v.version)}">${consents}${field('typed_name', 'Type your full name', input('typed_name', { max: 100, req: 1, auto: 'name' }), 'This is your signature. We record the time and your device with it.')}${submit('Accept the agreement')}`)}
 ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class="st-parts">${history.map(h => `<li><span>Version ${e(h.version)}</span><b>${e(date(h.accepted_at))}</b></li>`).join('')}</ul></section>` : ''}</div>`;
   }
-  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, extra: '<script src="/start.js" defer></script>' });
+  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
 }
 
 // Light, print-first page for "Save as PDF". Standalone: no portal shell, no script.
 function printPage(std, version, name) {
   const v = version, parts = agreement.parts(v.body);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${e(parts.title)} | AI Distribution</title><link rel="stylesheet" href="/start.css"></head>
-<body class="stp"><main><p class="stp-brand">AI Distribution &middot; Creator Army</p><h1>${e(parts.title)}</h1><p class="stp-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
+<body class="stp"><main><p class="stp-brand">AI Distribution &middot; Creator Army</p><button class="stp-btn" type="button" data-print>Print or save as PDF</button><h1>${e(parts.title)}</h1><p class="stp-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
 <section><h2>In short</h2>${agreement.toHtml(parts.summary)}</section><section>${agreement.toHtml(parts.clauses)}</section>
-${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main></body></html>`;
+${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
 }
 
 // The thin strips above Home and Earnings: setup progress with the next step, and the payout details reminder.

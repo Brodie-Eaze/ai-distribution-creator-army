@@ -50,4 +50,5 @@ body.stp{margin:0;background:#fff;color:#111;font:400 14px/1.6 Inter,system-ui,s
 body.stp main{max-width:720px;margin:0 auto;padding:40px 24px}
 .stp-brand{font-weight:600;letter-spacing:-.01em;margin:0 0 24px}
 .stp h1{font-size:28px;font-weight:600;margin:0 0 6px}.stp h2{font-size:16px;margin:24px 0 6px}.stp ul{margin:6px 0 6px 20px}.stp-meta{color:#555;font-size:12px}
-@media print{body.stp main{padding:0}.stp h2{break-after:avoid}.stp p,.stp li{orphans:3;widows:3}}
+@media print{.stp-btn{display:none}body.stp main{padding:0}.stp h2{break-after:avoid}.stp p,.stp li{orphans:3;widows:3}}
+.stp-btn{float:right;font:500 13px Inter,system-ui,sans-serif;padding:8px 14px;border:1px solid #bbb;border-radius:8px;background:#f2f2f2;cursor:pointer}

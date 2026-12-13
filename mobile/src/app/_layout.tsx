@@ -54,7 +54,7 @@ function Gate() {
       <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="celebrate" options={sheet} />

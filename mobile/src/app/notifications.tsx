@@ -1,23 +1,40 @@
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View, RefreshControl, SectionList, StyleSheet } from 'react-native';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { ActivityIndicator, RefreshControl, SectionList } from 'react-native';
 import { ActivityRow } from '../components/activity';
 import { routeFromUrl } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
 import type { Notification } from '../lib/types';
-import { Button, colors, EmptyState, haptic, LoadError, SIDE, Skeleton, space, T, useToast } from '../ui';
+import { colors, EmptyState, LoadError, SIDE, Skeleton, space, T, useToast } from '../ui';
 
 type Inbox = { unread: number; items: Notification[]; next_cursor: string | null };
 
 function group(iso: string) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(iso) >= today ? 'Today' : 'Earlier';
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const t = new Date(iso).getTime();
+  return t >= day.getTime() ? 'Today' : t >= day.getTime() - 6 * 864e5 ? 'This week' : 'Earlier';
 }
 
+// Instagram folds repeats: three sign-ups in a row become one line.
+const FOLD: Record<string, (n: number) => string> = {
+  registration: (n) => `${n} people signed up through your link.`,
+  content: (n) => `${n} new creatives are ready to post.`,
+};
+export type Folded = Notification & { count: number };
+export function fold(list: Notification[]): Folded[] {
+  const out: Folded[] = [];
+  for (const n of list) {
+    const last = out[out.length - 1];
+    if (last && FOLD[n.key] && last.key === n.key) {
+      last.count += 1;
+      last.body = FOLD[n.key](last.count);
+    } else out.push({ ...n, count: 1 });
+  }
+  return out;
+}
 
 export default function InboxScreen() {
   const { api } = useSession();
@@ -25,27 +42,24 @@ export default function InboxScreen() {
   const [more, setMore] = useState<Notification[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [readHere, setReadHere] = useState<Set<string>>(new Set());
   const toast = useToast();
   const d = inbox.data;
   const items = [...new Map([...(d?.items ?? []), ...more].map(n => [n.id, n])).values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const next = cursor === undefined ? d?.next_cursor : cursor;
 
-  useEffect(() => {
-    if (d) setBadge(d.unread);
-  }, [d?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const markRead = async (body: { ids: string[] } | { all: true }) => {
     try {
       const r = await api.post<{ unread: number }>('/notifications/read', body);
-      const ids = 'ids' in body ? body.ids : items.map(n => n.id);
-      setReadHere(s => new Set([...s, ...ids]));
       setBadge(r.unread);
       inbox.reload();
     } catch {
       toast('Could not mark as read. Try again.', false);
     }
   };
+
+  useEffect(() => {
+    if (d?.unread) markRead({ all: true });
+  }, [!!d]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (n: Notification) => {
     if (!n.read_at) markRead({ ids: [n.id] });
@@ -67,8 +81,8 @@ export default function InboxScreen() {
     }
   };
 
-  const sections = ['Today', 'Earlier']
-    .map((title) => ({ title, data: items.filter((n) => group(n.created_at) === title) }))
+  const sections = ['Today', 'This week', 'Earlier']
+    .map((title) => ({ title, data: fold(items.filter((n) => group(n.created_at) === title)) }))
     .filter((x) => x.data.length);
 
   return (
@@ -94,49 +108,18 @@ export default function InboxScreen() {
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
         ListHeaderComponent={<>
-          <Stack.Screen options={{headerRight:()=>items.some(n=>!n.read_at && !readHere.has(n.id))?<Button small variant="ghost" label="Mark all read" onPress={()=>markRead({all:true})}/>:null}}/>
           <LoadError error={inbox.error} updatedAt={inbox.updatedAt} onRetry={inbox.reload} />
         </>}
         ListEmptyComponent={!d ? <Skeleton lines={6} /> : <EmptyState title="You're all caught up." />}
         ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.muted} style={{ marginTop: space.lg }} /> : undefined}
         renderSectionHeader={({ section }) => (
-          <T v="label" accessibilityRole="header" style={{ marginTop: space.lg, marginBottom: 4 }}>
+          <T accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', marginTop: space.lg, marginBottom: 6 }}>
             {section.title}
           </T>
         )}
-        renderItem={({ item: n }) => {
-          const unread = !n.read_at && !readHere.has(n.id);
-          return (
-            <Swipeable
-              key={unread ? 'unread' : 'read'}
-              containerStyle={{backgroundColor:colors.bg}}
-              friction={2}
-              rightThreshold={40}
-              onSwipeableWillOpen={() => { haptic.select(); markRead({ ids: [n.id] }); }}
-              enabled={unread}
-              renderRightActions={(_p, _t, s) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Mark read"
-                  onPress={() => {
-                    markRead({ ids: [n.id] });
-                    s.close();
-                  }}
-                  style={styles.swipeAction}
-                >
-                  <T v="row" color={colors.white}>Mark read</T>
-                </Pressable>
-              )}
-            >
-              <View style={{ backgroundColor: colors.bg }}><ActivityRow n={{ ...n, read_at: unread ? null : n.read_at ?? new Date().toISOString() }} onPress={() => open(n)} /></View>
-            </Swipeable>
-          );
-        }}
+        renderItem={({ item: n }) => <ActivityRow n={n} onPress={() => open(n)} />}
       />
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  swipeAction: { backgroundColor: colors.secondary, justifyContent: 'center', paddingHorizontal: space.lg, borderRadius: 10, marginVertical: 4 },
-});

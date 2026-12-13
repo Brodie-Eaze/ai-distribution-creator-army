@@ -16,9 +16,11 @@ import { colors, EmptyState, haptic, Icon, IconButton, LoadError, shareText, Ske
 const SEEN_KEY = 'seen_creatives';
 const poster = (k: KitItem) => (k.media_kind === 'image' ? k.media_url : null) ?? k.image_url;
 
-function Cover() {
+// A text-only post fills the frame with its words, like a Threads text post.
+function Cover({ text }: { text: string }) {
   return (
     <View style={styles.cover}>
+      <T style={styles.coverText} numberOfLines={7}>{text}</T>
     </View>
   );
 }
@@ -64,7 +66,7 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
         <Reel uri={video} active={active} muted={muted} onToggle={onToggleSound} />
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={StyleSheet.absoluteFill}>
-          {img ? <Image source={{ uri: img }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <Cover />}
+          {img ? <Image source={{ uri: img }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <Cover text={item.body.split(/\n{2,}/)[0]} />}
         </Pressable>
       )}
       <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -108,8 +110,8 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
               <T v="sub" style={styles.shadow}>{plural(item.team_signups_7d, 'sign-up', 'sign-ups')} across the team this week</T>
             </View>
           )}
-          <T style={[styles.title, styles.shadow]} numberOfLines={2}>{item.title}</T>
-          <T style={[styles.body, styles.shadow]} numberOfLines={3}>{item.body}</T>
+          {!!img && <T style={[styles.title, styles.shadow]} numberOfLines={2}>{item.title}</T>}
+          {!!img && <T style={[styles.body, styles.shadow]} numberOfLines={3}>{item.body}</T>}
         </Pressable>
         <View style={styles.actions}>
           <View style={{ flex: 1, opacity: busy ? 0.6 : 1 }}>
@@ -205,7 +207,8 @@ export default function Creatives() {
 }
 
 const styles = StyleSheet.create({
-  cover: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0c0c0c' },
+  cover: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 120, backgroundColor: '#0c0c0c' },
+  coverText: { fontSize: 28, lineHeight: 35, fontWeight: '700', letterSpacing: -0.3 },
   top: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between' },
   newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#ffffff', shadowOffset: { width: 0, height: 0 } },
   sound: { position: 'absolute', right: 20, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },

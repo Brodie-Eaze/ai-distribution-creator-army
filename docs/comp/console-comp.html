@@ -42,7 +42,7 @@ kbd{font-family:Inter,sans-serif;font-size:12px;font-weight:500;color:var(--t2);
 .who{font-size:14px;color:var(--t2)}
 
 /* page */
-.wrap{max-width:1280px;margin:0 auto;padding:32px 32px 96px}
+.wrap{max-width:1600px;margin:0;padding:32px 40px 96px}
 .crumb{font-size:14px;color:var(--t2);margin-bottom:8px}
 .crumb a:hover{color:var(--t1)}
 .ph{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:24px}
@@ -244,6 +244,14 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 .pal footer{display:flex;gap:20px;padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--t2)}
 
 .comp-tag{position:fixed;right:16px;bottom:16px;z-index:50;font-size:12px;font-weight:500;color:var(--t2);background:var(--s2);border:1px solid var(--line2);border-radius:4px;padding:4px 10px}
+
+/* Fits any window: columns stack, the sidebar narrows, wide tables scroll inside their panel. */
+.wrap{width:100%;box-sizing:border-box}
+.tbl,.panel table{max-width:100%}
+.panel{overflow-x:auto}
+@media (max-width:1200px){.home,.prof{grid-template-columns:minmax(0,1fr)}.board,.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.strip{grid-template-columns:1fr 1fr}.form{grid-template-columns:1fr}}
+@media (max-width:900px){.app{grid-template-columns:200px minmax(0,1fr)}.wrap{padding:24px 20px 80px}}
+@media (max-width:700px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.board,.grid4{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>

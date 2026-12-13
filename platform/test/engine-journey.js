@@ -211,6 +211,9 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       await expect(await signIn({exp:0}),400,'expired identity');
       assert.equal(JSON.parse(await expect(await signIn({sub:'unknown',email:'nobody@example.test'}),404,'unmatched identity')).error.code,'not_a_creator');
     }
+    // The first sign-in is the creator's own and gets no notice; every later device does.
+    const {rows:[seen]} = await pool.query("SELECT (SELECT count(*) FROM mobile_notifications WHERE creator_id=$1 AND key='new_device')::int AS notes,(SELECT count(*) FROM mobile_sessions WHERE creator_id=$1)::int AS sessions",[c.id]);
+    assert.equal(seen.notes,seen.sessions-1);
     const anon = await expect(await api('/auth/magic-link',{email:'nobody@invalid.test'}),202,'unknown email');
     assert.equal(await expect(await api('/auth/magic-link',{email:data.email}),202,'known email'),anon);
     assert.ok(mail?.link);

@@ -54,7 +54,9 @@ async function exchange(s,b) {
 async function issue(s,db,c,device) {
   const value = token(), label = typeof device === 'string' ? device.trim().slice(0,100) : '';
   const session = await first(db,`INSERT INTO mobile_sessions(creator_id,token_hash,binding,device_label) VALUES($1,$2,$3,$4) RETURNING id, last_seen_at+interval '60 days' AS expires_at`,[c.id,tokenHash(value),c.binding,label]);
-  await db.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link) VALUES($1,$2,'new_device','New sign-in','A device signed in to your creator account.','creatorarmy://me')`,[c.id,'session:'+session.id]);
+  // Only worth a notice when another device is already signed in: the creator just did this sign-in themselves.
+  await db.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link) SELECT $1,$2,'new_device','New sign-in','A device signed in to your creator account.','creatorarmy://me'
+    WHERE EXISTS (SELECT 1 FROM mobile_sessions WHERE creator_id=$1 AND id<>$3 AND last_seen_at>now()-interval '60 days')`,[c.id,'session:'+session.id,session.id]);
   return {session_token:value,expires_at:session.expires_at,creator:{id:c.id,code:c.code,display_name:s.store.decode(c).display_name}};
 }
 async function providerLogin(s,provider,b) {

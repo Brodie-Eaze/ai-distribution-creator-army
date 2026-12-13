@@ -1,4 +1,4 @@
-const { shell, h1, act, date } = require('./admin-views');
+const { shell, h1, act, date, pill } = require('./admin-views');
 const { escape: e, hidden, page, dlg, copyLink, icon } = require('./portal-views');
 const workflows = require('./workflows');
 const plugins = require('./plugins');
@@ -68,7 +68,7 @@ function owner(key, d, csrf) {
     // A template needs a workshop type to point at; with none, send the owner to make one instead of a form that can only fail.
     const noType = !(d.types || []).some(t => t.status === 'active'), create = noType ? `<a class="btn primary" href="/admin/workshops">Add a workshop type first</a>` : form('save','Create template',fields(),false,'primary');
     actions = create;
-    body = sect('Templates',table(['Template','Workshop type','Partner links','Status',''],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,e(r.status),
+    body = sect('Templates',table(['Template','Workshop type','Partner links','Status',''],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,pill(r.status),
       form('save','Edit',fields(r)) + form(`${r.id}/reassign`,'Reassign',hidden('rev',r.rev) + type(r.workshop_type_id) + select('session_id','Session',[['','Next session of this type'],...d.sessions.filter(w => !['ended','cancelled'].includes(w.status)).map(w => [w.id,w.title])],r.session_id)) +
       `<form method="get" class="inline">${hidden('override',r.id)}${person()}<button class="btn">Partner fields</button></form>` + link(`${path}?preview=${r.id}`,'Remove')]),
       ['link','No link templates yet','A template is the link every partner gets. Point it at a workshop type and every partner link follows when dates change.',create]));
@@ -80,9 +80,9 @@ function owner(key, d, csrf) {
     const sf = w => field('title','Session title',w?.title) + select('zoom_kind','Kind',options(['meeting','webinar']),w?.zoom_kind) + type(w?.workshop_type_id) + field('date','Local date',w?.local?.slice(0,10),'date') + field('time','Local time',w?.local?.slice(11,16),'time') + field('timezone','Timezone',w?.timezone || 'Australia/Brisbane') + area('agenda','Agenda',w?.agenda) + select('confirmation_template_id','Confirmation message',[['','None'],...d.templates.map(t=>[t.id,t.name])],w?.confirmation_template_id) + field('duration_minutes','Duration in minutes',w?.duration_minutes,'number') + field('capacity','Capacity',w?.capacity,'number') + field('attended_min_minutes','Minutes required for attendance',w?.attended_min_minutes,'number') + select('zoom_sends_emails','Zoom sends emails',options(['yes','no']),w?.zoom_sends_emails === false ? 'no' : 'yes') + (w ? '<label><input type="checkbox" name="confirm">Confirm reschedule</label>' : '');
     actions = form('session','Add session',sf(),false,'primary');
     body = (!d.zoom ? `<div class="notice"><span>Zoom off · sessions save as drafts</span>${link('/admin/connectors/integrations','Connect Zoom')}</div>` : '') +
-      sect('Sessions',table(['Session','Starts (Brisbane)','Status',''],d.sessions.map(w => [link(`${path}?session=${w.id}`,w.title),date(w.starts_at),e(w.status),['draft','scheduled'].includes(w.status) ? form(`${w.id}/save`,'Reschedule',sf(w)) + (w.status === 'draft' && d.zoom ? button(`${w.id}/schedule`,'Schedule on Zoom') : '') + (w.status === 'scheduled' ? button(`${w.id}/${w.registration_open ? 'close' : 'open'}`,w.registration_open ? 'Close registration' : 'Open registration') : '') + button(`${w.id}/cancel`,'Cancel session','Cancel this session') : '']),
+      sect('Sessions',table(['Session','Starts (Brisbane)','Status',''],d.sessions.map(w => [link(`${path}?session=${w.id}`,w.title),date(w.starts_at),pill(w.status),['draft','scheduled'].includes(w.status) ? form(`${w.id}/save`,'Reschedule',sf(w)) + (w.status === 'draft' && d.zoom ? button(`${w.id}/schedule`,'Schedule on Zoom') : '') + (w.status === 'scheduled' ? button(`${w.id}/${w.registration_open ? 'close' : 'open'}`,w.registration_open ? 'Close registration' : 'Open registration') : '') + button(`${w.id}/cancel`,'Cancel session','Cancel this session') : '']),
       ['users','No sessions yet','Add a date for a workshop type. Partner links send people to the next open session on their own.',form('session','Add session',sf(),false,'primary')]));
-    body += sect('Workshop types',table(['Name','Slug','Status',''],d.types.map(r => [e(r.name),e(r.slug),e(r.status),form('type','Edit',tf(r),false,'ghost')]),
+    body += sect('Workshop types',table(['Name','Slug','Status',''],d.types.map(r => [e(r.name),e(r.slug),pill(r.status),form('type','Edit',tf(r),false,'ghost')]),
       ['target','No workshop types yet','A type is a workshop you run again and again, like a weekly intro. Sessions and link templates hang off it.',form('type','Add workshop type',tf(),false,'primary')]),form('type','Add workshop type',tf(),false,'outline'));
     body += sect('Message templates','',form('template','Add message template',named() + select('channel','Channel',options(['email','sms'])) + field('subject','Email subject') + area('body','Message'),false,'outline'));
     // Nothing set up yet: one first step, not three empty lists.
@@ -100,7 +100,7 @@ function owner(key, d, csrf) {
         form(w.id+'/reminder','Add reminder',select('channel','Channel',options(['email','sms'])) + select('template_id','Template',d.templates.map(v => [v.id,v.name+' ('+v.channel+')'])) + field('minutes_before','Minutes before the session','','number')) +
         table(['Reminder','Minutes before','Actions'],w.reminders.map(r => [e(r.channel),r.minutes_before,form(w.id+'/remove-reminder','Remove reminder',hidden('reminder',r.id))]),'No reminders');
     }
-    if (d.guests) body += heading('Registrants and attendance') + table(['Name','Email','Status','Minutes','Attendance'],d.guests.map(g => [e(`${g.first_name} ${g.last_name}`),e(g.email),e(g.status),g.attended_minutes,e(g.outcome)])) + (d.zoom ? button(`${d.id}/attendance`,'Import attendance') : '');
+    if (d.guests) body += heading('Registrants and attendance') + table(['Name','Email','Status','Minutes','Attendance'],d.guests.map(g => [e(`${g.first_name} ${g.last_name}`),e(g.email),pill(g.status),g.attended_minutes,e(g.outcome)])) + (d.zoom ? button(`${d.id}/attendance`,'Import attendance') : '');
   }
   if (key === 'attribution') {
     body = `<form class="findbar" method="get">${field('email','Contact email','','email')}${field('link','Tracking link ID','','number')}<button class="btn primary">Look up</button></form>`;
@@ -110,7 +110,7 @@ function owner(key, d, csrf) {
   }
   if (key === 'funnels') {
     actions = form('create','Create funnel',named() + slug(),false,'primary');
-    body = sect('Funnels',table(['Funnel','Status','Steps','Views, 30 days','Registrations, 30 days'],d.list.map(f => [link(`${path}?id=${f.id}`,f.name),e(f.status),f.steps,f.views_30,f.registrations_30]),
+    body = sect('Funnels',table(['Funnel','Status','Steps','Views, 30 days','Registrations, 30 days'],d.list.map(f => [link(`${path}?id=${f.id}`,f.name),pill(f.status),f.steps,f.views_30,f.registrations_30]),
       ['layers','No funnels yet','A funnel is the pages someone sees after they click a partner link. Split test each step.',form('create','Create funnel',named() + slug(),false,'primary')]));
     if (d.f) {
       const f = d.f;
@@ -125,7 +125,7 @@ function owner(key, d, csrf) {
   }
   if (key === 'html-pages') {
     actions = form('limits','Settings',pages.SETTING_KEYS.map(k => k === 'pages_same_origin' ? select(k, pages.SETTING_LABELS[k], [['no','No'],['yes','Yes']], d.settings[k] || 'no') : field(k, k === 'pages_host' ? 'Pages web address, like https://pages.yoursite.com' : pages.SETTING_LABELS[k], d.settings[k], k === 'pages_host' ? 'url' : /bytes|files/.test(k) ? 'number' : 'text')).join(''),false,'outline') + form('create','Upload page',named() + slug() + type('',true),false,'primary');
-    body = sect('Pages',table(['Page','Status','Public address'],d.list.map(s => [link(`${path}?id=${s.id}`,s.funnel_name),e(s.status),link(s.url,s.url)]),
+    body = sect('Pages',table(['Page','Status','Public address'],d.list.map(s => [link(`${path}?id=${s.id}`,s.funnel_name),pill(s.status),link(s.url,s.url)]),
       ['pen','No HTML pages yet','Bring your own landing page as HTML or a ZIP. Run variations against each other and keep the winner.',form('create','Upload page',named() + slug() + type('',true),false,'primary')]));
     if (d.p) {
       const {step,variants} = d.p;
@@ -133,13 +133,13 @@ function owner(key, d, csrf) {
         form(`${step.id}/split`,'Traffic split',variants.filter(v => !v.archived_at).map(v => field(`weight_${v.id}`,v.name,v.weight,'number')).join('')) +
         table(['Variation','Status','Version','Actions'],variants.map(v => {
           const common = hidden('variant_id',v.id) + area('consent_text','Consent text',step.consent_text);
-          return [e(v.name),e(v.status),e(v.html_version_id),(v.preview ? link(v.preview,'Preview draft') : '') + form(`${step.id}/paste`,'Paste HTML',common + area('html','HTML document'),true) + form(`${step.id}/file`,'Upload HTML or ZIP',common + field('file','Choose file','','file'),true) + (v.html_version_id ? form(`${step.id}/publish`,'Publish version',hidden('variant',v.id) + hidden('version',v.html_version_id)) : '') + (v.published_version_id ? form(`${step.id}/${v.paused_at ? 'resume' : 'pause'}`,v.paused_at ? 'Republish' : 'Unpublish',hidden('variant',v.id)) : '')];
+          return [e(v.name),pill(v.status),e(v.html_version_id),(v.preview ? link(v.preview,'Preview draft') : '') + form(`${step.id}/paste`,'Paste HTML',common + area('html','HTML document'),true) + form(`${step.id}/file`,'Upload HTML or ZIP',common + field('file','Choose file','','file'),true) + (v.html_version_id ? form(`${step.id}/publish`,'Publish version',hidden('variant',v.id) + hidden('version',v.html_version_id)) : '') + (v.published_version_id ? form(`${step.id}/${v.paused_at ? 'resume' : 'pause'}`,v.paused_at ? 'Republish' : 'Unpublish',hidden('variant',v.id)) : '')];
         }));
     }
   }
   if (key === 'workflows') {
     actions = form('create','Create workflow',named(),false,'primary');
-    body = sect('Workflows',table(['Workflow','Status','Runs'],d.list.map(w => [link(`${path}?id=${w.id}`,w.name),e(w.status),w.enrolled]),
+    body = sect('Workflows',table(['Workflow','Status','Runs'],d.list.map(w => [link(`${path}?id=${w.id}`,w.name),pill(w.status),w.enrolled]),
       ['spark','No workflows yet','Send reminders, tag contacts or ping a creator when something happens. Each one runs on its own once enabled.',form('create','Create workflow',named(),false,'primary')]));
     if (d.w) {
       const w = d.w, cat = workflows.catalogue();
@@ -147,7 +147,7 @@ function owner(key, d, csrf) {
         select('after','Add after',w.draft.start ? Object.values(w.draft.steps).filter(v => !v.next).map(v => [v.id,v.type+' ('+v.id+')']) : [['','Trigger']]) + select('step_type','Step',cat.steps.map(v => [v.type,v.label])) +
         field('amount','Wait duration','','number') + select('unit','Wait unit',options(cat.units)) + select('topic','Creator notification',options(cat.topics)) + field('tag','Contact tag') + field('subject','Email subject') + area('message','Email or SMS message') + area('config','Advanced step configuration (JSON)');
       body += heading(w.name) + form(`${w.id}/append`,'Add workflow step',add) + form(`${w.id}/save`,'Edit definition',select('trigger','Trigger',cat.triggers.map(t => [t.type,t.label]),w.draft.trigger.type) + area('def','Workflow definition (JSON)',pretty(w.draft)) + `<p class="hint">Supported steps: ${cat.steps.map(s => e(s.type)).join(', ')}</p>`) + button(`${w.id}/publish`,'Enable workflow','Enable this workflow for new events') + (w.status === 'published' ? button(`${w.id}/pause`,'Disable') : w.status === 'paused' ? button(`${w.id}/resume`,'Resume') : '') +
-        heading('Execution log') + table(['Started','Version','Step','Status'],d.runs.map(r => [link(`${path}?id=${w.id}&run=${r.id}`,date(r.started_at)),r.version,e(r.step),e(r.status)]));
+        heading('Execution log') + table(['Started','Version','Step','Status'],d.runs.map(r => [link(`${path}?id=${w.id}&run=${r.id}`,date(r.started_at)),r.version,e(r.step),pill(r.status)]));
       if (d.run) body += details('Run log',d.run.log);
     }
   }
@@ -156,10 +156,10 @@ function owner(key, d, csrf) {
       `<p>Slack webhook: ${d.settings.slack_webhook_url === 'set' ? 'set' : 'not set'}</p>` + field('slack_webhook_url','Slack webhook URL','','password') +
       '<p class="hint">Leave blank to keep the current URL.</p><label class="check"><input type="checkbox" name="clear_slack"> Clear Slack webhook</label>') + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
     body = require('./apps-views').apps(d,csrf) + `<details class="devtools"><summary>Developer tools</summary><div class="devact">${dev}</div>` + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +
-      heading('Partner apps') + table(['Name','Status','Keys','Actions'],d.apps.map(a => [link(path+'?app='+a.id,a.name),e(a.status),a.active_keys,form(`${a.id}/key`,'Issue key',field('label','Label') + plugins.SCOPES.map(k => `<label><input type="checkbox" name="${k}"> ${k}</label>`).join('')) + button(`${a.id}/${a.status === 'suspended' ? 'activate' : 'suspend'}`,a.status === 'suspended' ? 'Activate' : 'Suspend')])) + heading('Webhooks') + table(['Name','Endpoint','Status','Actions'],d.endpoints.map(v => [link(path+'?webhook='+v.id,v.name),e(v.url),e(v.status),button(`${v.id}/rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/remove`,'Delete','Delete this endpoint') + button(`${v.id}/retry`,'Retry failed deliveries') + button(`${v.id}/${v.status === 'paused' ? 'unpause' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause')]));
+      heading('Partner apps') + table(['Name','Status','Keys','Actions'],d.apps.map(a => [link(path+'?app='+a.id,a.name),pill(a.status),a.active_keys,form(`${a.id}/key`,'Issue key',field('label','Label') + plugins.SCOPES.map(k => `<label><input type="checkbox" name="${k}"> ${k}</label>`).join('')) + button(`${a.id}/${a.status === 'suspended' ? 'activate' : 'suspend'}`,a.status === 'suspended' ? 'Activate' : 'Suspend')])) + heading('Webhooks') + table(['Name','Endpoint','Status','Actions'],d.endpoints.map(v => [link(path+'?webhook='+v.id,v.name),e(v.url),pill(v.status),button(`${v.id}/rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/remove`,'Delete','Delete this endpoint') + button(`${v.id}/retry`,'Retry failed deliveries') + button(`${v.id}/${v.status === 'paused' ? 'unpause' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause')]));
     if (d.keys) body += heading('App keys') + table(['Label','Scopes','Status','Actions'],d.keys.map(k => [e(k.label),e(k.scopes.join(', ')),k.revoked_at ? 'Revoked' : 'Active',k.revoked_at ? '' : form(`${d.app}/revoke-key`,'Revoke key',hidden('key',k.id)) + form(`${d.app}/rotate-key`,'Rotate key',hidden('key',k.id))]));
-    if (d.deliveries) body += heading('Recent deliveries') + table(['Created','Status','Attempts'],d.deliveries.map(v => [date(v.created_at),e(v.status),v.attempts]));
-    body += heading('Inbound hooks') + table(['Name','Path','Status','Actions'],d.inbound.map(v => [e(v.name),e('/hooks/inbound/'+v.key),e(v.status),button(`${v.id}/inbound-rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/inbound-${v.status === 'paused' ? 'resume' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause') + button(`${v.id}/inbound-delete`,'Delete','Delete this inbound hook')])) + '</details>';
+    if (d.deliveries) body += heading('Recent deliveries') + table(['Created','Status','Attempts'],d.deliveries.map(v => [date(v.created_at),pill(v.status),v.attempts]));
+    body += heading('Inbound hooks') + table(['Name','Path','Status','Actions'],d.inbound.map(v => [e(v.name),e('/hooks/inbound/'+v.key),pill(v.status),button(`${v.id}/inbound-rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/inbound-${v.status === 'paused' ? 'resume' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause') + button(`${v.id}/inbound-delete`,'Delete','Delete this inbound hook')])) + '</details>';
     if (d.secret) body = `<section class="panel"><h2>Copy this secret now</h2><code>${e(d.secret)}</code></section>` + body;
   }
   if (key === 'unattributed') {
@@ -171,7 +171,7 @@ function owner(key, d, csrf) {
 }
 function workshopHub(d, csrf, nonce, opts) {
   const links = table(['Workshop','Next session','Your link'],d.links.map((l,i) => [e(l.template),e(l.next_session_date),copyLink(l.url,`workshop-link-${i}`,l.template)]),'No workshop links yet');
-  const apps = table(['Partner app','Status','Action'],d.apps.map(a => [e(a.name),e(a.status),opts.readonly ? '' : (a.status === 'requested' ? act(`/hub/apps/${a.id}/approve`,'Approve',csrf) : '') + act(`/hub/apps/${a.id}/revoke`,'Revoke',csrf)]),'No partner apps');
+  const apps = table(['Partner app','Status','Action'],d.apps.map(a => [e(a.name),pill(a.status),opts.readonly ? '' : (a.status === 'requested' ? act(`/hub/apps/${a.id}/approve`,'Approve',csrf) : '') + act(`/hub/apps/${a.id}/revoke`,'Revoke',csrf)]),'No partner apps');
   const upcoming = table(['Session','Starts'],d.sessions.map(w => [e(w.title),date(w.starts_at)+' Brisbane time']),'No open sessions');
   const campaigns = d.campaigns.length && !opts.readonly ? heading('Campaign link destinations') + table(['Link','Destination'],d.campaigns.map(l => [e(l.label),`<form class="inline" method="post" action="/hub/links/${l.id}/funnel">${hidden('csrf',csrf)}${select('funnel_id','Funnel',[['','Default destination'],...d.targets.map(f => [f.id,f.name])],l.funnel_id)}<button class="btn">Save</button></form>`])) : '';
   return page('Workshops',h1('Workshops') + upcoming + (d.links.length ? heading('Your workshop links') + links : '') + campaigns + (d.apps.length ? heading('Connected apps') + apps : ''),'workshops',nonce,opts);

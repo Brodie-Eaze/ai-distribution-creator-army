@@ -1139,3 +1139,39 @@ body.app .lpanel{transition:none}
 .journey li{font-size:13px;line-height:20px;color:#52525b}.journey li.done{color:#f4f4f5}.journey li.now{color:#ff3d77;font-weight:500}
 .jnext{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.jnext p{margin:0;flex:1;min-width:240px;font-size:15px;line-height:22px;color:#f4f4f5}
 .jnext form{margin:0}
+
+/* ===== System: one design for every console page. Six type sizes (12 13 14 16 20 28), three radii (4 8 12), no boxes, no glow, no motion. ===== */
+body.admin{font-size:14px;line-height:20px}
+body.admin h1{font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+body.admin .ph{margin-bottom:20px}
+body.admin .purpose{margin:6px 0 0;font-size:14px;line-height:20px;color:#a1a1aa}
+body.admin .meta,body.admin .hint,body.admin .muted{font-size:13px;line-height:18px;color:#a1a1aa}
+body.admin .lead,body.admin .lead1,body.admin .jnext p{font-size:16px;line-height:24px}
+body.admin th,body.admin .field>label,body.admin label.field{font-size:12px;line-height:16px}
+body.admin .lbig{font-size:28px;line-height:36px;font-weight:400}
+/* Sections: no boxes. A small grey label over a hairline. */
+body.admin .lpanel,body.admin .panel,body.admin .card,body.admin .lcard,body.admin .seccard{border:0;border-radius:0;background:none;box-shadow:none;padding:0;margin:0 0 32px}
+body.admin .lpanel>h2,body.admin .panel>h2,body.admin .card>h2,body.admin .sh>h2,body.admin .lhead>h2,body.admin .h18{margin:0 0 4px;padding:0 0 8px;border-bottom:1px solid #27272a;font-size:13px;line-height:18px;font-weight:500;color:#a1a1aa;letter-spacing:0}
+body.admin .lhead,body.admin .sh{border:0;margin:0}
+body.admin .table-wrap{border:0;border-radius:0;background:none;box-shadow:none}
+body.admin table td{font-size:14px}body.admin tbody tr{border-bottom:1px solid #1f1f23}
+/* Three radii. */
+body.admin .btn,body.admin input,body.admin select,body.admin textarea,body.admin .pop,body.admin .rpills,body.admin .rpills a,body.admin .fbtn,body.admin .searchbar{border-radius:8px}
+body.admin dialog,body.admin .sheet,body.admin .dlg-panel{border-radius:12px}
+body.admin .check input,body.admin .av24,body.admin kbd{border-radius:4px}
+/* Status words: white normal, pink needs you, grey inactive. */
+.st{font-size:13px;color:#f4f4f5;white-space:nowrap}.st-need{color:#ff3d77}.st-off{color:#71717a}
+/* Nothing moves. */
+body.admin *,body.admin *::before,body.admin *::after{animation:none!important;transition:none!important}
+body.admin .btn,body.admin .lrow,body.admin .ptable tr{box-shadow:none!important}
+/* The page scrolls, never the table. */
+body.admin .table-wrap{max-height:none;overflow-x:auto;overflow-y:visible}
+body.admin .lbig{background:none;-webkit-text-fill-color:currentColor;color:#f4f4f5}
+/* Row actions anywhere: one button, then the Actions menu. */
+body.admin td.rowacts{white-space:nowrap;text-align:right}body.admin td.rowacts>*{display:inline-flex;vertical-align:middle;margin-left:8px}
+body.admin details.racts{position:relative}body.admin details.racts .pop{position:absolute;right:0;left:auto;top:calc(100% + 4px);z-index:30;min-width:180px;padding:4px;background:#141416;border:1px solid rgba(255,255,255,.1);border-radius:12px}
+body.admin details.racts .pop form,body.admin details.racts .pop .dlg{display:block;margin:0}
+body.admin details.racts .pop .mi{display:block;width:100%;height:auto;text-align:left;padding:8px 12px;border-radius:8px;background:none;border:0;color:#e4e4e7;font-size:14px;cursor:pointer}
+body.admin details.racts .pop .mi:hover{background:rgba(255,255,255,.06)}
+body.admin tr:has(details[open]){position:relative;z-index:40}
+body.admin .empty h3,body.admin .lempty{font-size:16px;line-height:24px;font-weight:400;color:#a1a1aa}

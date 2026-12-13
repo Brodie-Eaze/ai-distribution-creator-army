@@ -380,3 +380,18 @@ document.addEventListener('click', e => {
   const m = e.target.closest('a[data-after]');
   if (m) setTimeout(() => document.getElementById(m.dataset.after)?.submit(), 400);
 });
+// One plain button per row: a table cell with several actions keeps the first and folds the rest into an Actions menu.
+// Dialogs move to the body first, so a dialog opened from the menu is not hidden inside the closed menu.
+document.addEventListener('DOMContentLoaded', () => {
+  if (!document.body.classList.contains('admin')) return;
+  for (const td of document.querySelectorAll('td')) {
+    const items = [...td.children].filter(x => !x.matches('dialog'));
+    if (items.length < 2 || !items.every(x => x.matches('form,.dlg,a,button'))) continue;
+    const menu = document.createElement('details');
+    menu.className = 'menu racts';
+    menu.innerHTML = '<summary class="btn sm">Actions</summary><div class="pop"></div>';
+    for (const x of items.slice(1)) { x.querySelectorAll('dialog').forEach(d => document.body.append(d)); x.querySelectorAll('.btn').forEach(b => b.classList.add('mi')); if (x.matches('a,button')) x.classList.add('mi'); menu.lastChild.append(x); }
+    td.classList.add('rowacts');
+    td.append(menu);
+  }
+});

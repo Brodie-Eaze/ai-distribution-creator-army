@@ -19,15 +19,25 @@ const SECTIONS = {
 // Pages that live under another rail item.
 const PARENT = { 'campaign-review': 'campaigns' };
 const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
+// One line under each list page's title saying what the page is for. Detail pages keep their own line.
+const PURPOSE = { creators: 'Everyone posting for you and what each one needs next.', applications: 'People who want to join. Interview them, then approve or decline.',
+  workshops: 'The live Zoom workshops creator links send people to.', funnels: 'Pages people pass through on the way to a workshop.', 'html-pages': 'Your own HTML pages, hosted here.',
+  'link-templates': 'The links creators share. Change a template and every link built from it follows.', 'custom-values': 'Values your pages and links fill in, like the workshop date.',
+  attribution: 'Which creator gets the credit for each sign-up and sale.', content: 'Posts and media creators can share from the app.', lesson: 'Short lessons creators see in the app.',
+  announcement: 'Messages shown on every creator\'s home screen.', campaigns: 'Paid posting campaigns creators can join.', payouts: 'Commission owed to creators. You send the transfer, then record it here.',
+  unattributed: 'Seat sales with no creator attached. Assign one so they get paid.', 'connectors/integrations': 'Connect the services this platform uses.', workflows: 'Steps that run on their own when something happens.',
+  accounts: 'Creator social accounts connected for tracking.', 'campaign-settings': 'Campaign terms, limits and other settings you rarely change.', tasks: 'Approvals and jobs waiting on you.', preview: 'See the app the way a creator sees it.' };
 // meta is a short provenance line, never prose.
 const h1 = (title, actions = '', meta = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;
 // Badge variants: done states get a check, bad states are destructive, waiting states are outline. Sentence case, no green.
 const OK = new Set(['approved', 'paid', 'active', 'joined', 'ok', 'ready', 'connected', 'verified']);
-const BAD = new Set(['suspended', 'error', 'refused', 'rejected', 'banned', 'declined', 'cancelled', 'overdue', 'flagged', 'not approved', 'budget spent']);
-const WAIT = new Set(['pending', 'not set up', 'waiting', 'applied', 'draft', 'not active', 'off', 'hidden', 'paused', 'needs creator sign-in', 'on hold', 'no password', 'agreement pending']);
 const sentence = t => { const x = String(t ?? ''); return /^[a-z]/.test(x) ? x[0].toUpperCase() + x.slice(1).replace(/_/g, ' ') : x; };
-const pill = (text, cls = '') => { const k = String(text).toLowerCase().replace(/_/g, ' '), v = cls || (OK.has(k) ? 'ok' : BAD.has(k) || k.startsWith('flagged') ? 'danger' : WAIT.has(k) ? 'outline' : '');
-  return `<span class="pill${v ? ' ' + v : ''}">${v === 'live' ? '<span class="dot" aria-hidden="true"></span>' : v === 'ok' ? '<svg class="pchk" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}${escape(sentence(text))}</span>`; };
+// Status is plain words in one of three tones: white when normal, pink when it needs you, grey when inactive.
+const NEED = new Set(['pending', 'waiting', 'applied', 'not set up', 'needs creator sign-in', 'no password', 'agreement pending', 'needs agreement', 'needs password', 'error', 'refused', 'overdue', 'budget spent', 'owner not confirmed']);
+const OFF = new Set(['declined', 'cancelled', 'rejected', 'banned', 'suspended', 'draft', 'not active', 'off', 'hidden', 'paused', 'archived', 'not approved', 'on hold', 'reversed', 'refunded']);
+const pill = (text, cls = '') => { const k = String(text).toLowerCase().replace(/_/g, ' ');
+  const tone = cls === 'danger' || NEED.has(k) || k.startsWith('flagged') ? ' st-need' : cls === 'outline' && !OK.has(k) || OFF.has(k) ? ' st-off' : '';
+  return `<span class="st${tone}">${escape(sentence(text))}</span>`; };
 // Query string for a list page, dropping empty values.
 const qs = (path, o) => { const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString(); return escape(path + (s ? '?' + s : '')); };
 // Filter tabs above a table (shadcn TabsList), each with its row count.
@@ -46,7 +56,8 @@ function shell(title, body, active, csrf, parent = null) {
   const foot = '', umenu = userMenu('Owner', 'AI Distribution', `<a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
   const pages = [...NAV.map(([, h, t]) => [h, t, 'Pages']), ...Object.values(SECTIONS).flat().map(([, h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
   // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
-  const withTabs = group && !parent && cur && !body.includes('class="utabs"') ? body.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : body;
+  const purposed = !parent && PURPOSE[active] && !/<header class="ph"><div><h1>.*?<\/h1><p class="meta">/.test(body) ? body.replace(/(<header class="ph"><div><h1>.*?<\/h1>)/, `$1<p class="purpose">${PURPOSE[active]}</p>`) : body;
+  const withTabs = group && !parent && cur && !purposed.includes('class="utabs"') ? purposed.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : purposed;
   const said = attention.getStore()?.said, withSaid = !said ? withTabs : withTabs.includes('</header>') ? withTabs.replace('</header>', `</header><p class="said" role="status">${escape(said)}</p>`) : `<p class="said" role="status">${escape(said)}</p>` + withTabs;
   const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
   const card = count ? `<div class="sbcard"><p class="sbct">Needs you</p><p class="sbcd">${count} thing${count === 1 ? '' : 's'} waiting for you.</p><a class="btn wide" href="/admin#attention-list">Open</a></div>` : '';

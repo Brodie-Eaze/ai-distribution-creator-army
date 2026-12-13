@@ -166,7 +166,7 @@ function render(content, ctx) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<title>${esc(seo.title || '')}</title>${meta('description', seo.description, 'name')}${noindex ? '<meta name="robots" content="noindex">' : ''}`
     + `${meta('og:title', seo.title)}${meta('og:description', seo.description)}${seo.share_image && https(seo.share_image) ? meta('og:image', seo.share_image) : ''}`
-    + `<link rel="stylesheet" href="/hub.css"><link rel="stylesheet" href="/funnel.css"></head>`
+    + `<link rel="stylesheet" href="${require('./portal-views').HUB_CSS}"><link rel="stylesheet" href="/funnel.css"></head>`
     + `<body class="${CLASS.body}"><main class="${CLASS.main}">${sections}</main></body></html>`;
 }
 

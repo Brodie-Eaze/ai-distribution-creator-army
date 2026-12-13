@@ -793,13 +793,37 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .v-hchart .v-pd{background:var(--pink);box-shadow:0 0 0 4px rgba(255,61,119,.2)}
 @media (max-width:1200px){.v-hct{grid-template-columns:repeat(3,minmax(0,1fr))}.v-cine{grid-template-columns:1fr}.v-cine::before{display:none}}
 @media (prefers-reduced-motion:reduce){.v-row.v-out,.v-fe.new,.v-cine .st,.v-gp,.v-zero,.v-qr{animation:none!important}.v-spill,.v-gp .v-av{transition:none!important}}
+
+/* Menu v2: quiet glass rail, Higgsfield-like. */
+.side{background:linear-gradient(180deg,#0b0b0d,#050506 60%);border-right:1px solid rgba(255,255,255,.05);padding:14px 10px 14px}
+.brand{gap:10px;padding:6px 10px 20px}
+.brand b{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.brand small{display:block;font-size:12px;color:rgba(255,255,255,.45);font-weight:400;margin-top:1px}
+.rail{gap:1px}
+.ri{position:relative;height:38px;padding:0 10px;gap:12px;border:0;border-radius:10px;font-size:14px;color:rgba(255,255,255,.55);transition:color .15s,background .15s}
+.ri:hover{color:#fff;background:rgba(255,255,255,.05)}
+.ri[aria-current]{color:#fff;font-weight:500;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 14px rgba(0,0,0,.4)}
+.ri[aria-current]::before{content:"";position:absolute;left:-10px;top:10px;bottom:10px;width:2px;border-radius:2px;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.6)}
+.ri .ri-g{color:rgba(255,255,255,.45)}.ri .ri-g svg{stroke-width:1.7}
+.ri-n{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:rgba(255,255,255,.08);color:rgba(255,255,255,.7);font-size:12px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.ri-n.hot{background:#ff3d77;color:#fff;box-shadow:0 0 12px rgba(255,61,119,.45)}
+.rws{position:relative;display:block;height:96px;margin:14px 0 10px;border-radius:12px;overflow:hidden;background:var(--img) center 30%/cover;color:#fff;text-decoration:none}
+.rws::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,.15) 70%)}
+.rws span{position:absolute;left:12px;right:12px;bottom:10px;font-size:12px;line-height:16px;color:rgba(255,255,255,.7)}
+.rws b{display:block;font-size:13px;font-weight:500;color:#fff}
+.rws:hover{filter:brightness(1.1)}
+.rme{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:#fff;text-decoration:none}
+.rme:hover{background:rgba(255,255,255,.05)}
+.rme i{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#ff3d77,#7a2cff);flex:none}
+.rme b{display:block;font-size:13px;font-weight:500}.rme small{display:block;font-size:12px;color:rgba(255,255,255,.45)}
+.rfoot{border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
 </style>
 </head>
 <body>
 <div class="app">
 
 <aside class="side" aria-label="Main">
-  <div class="brand"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="AI Distribution"><defs><linearGradient id="hot" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset="0.5" stop-color="#ff3d77"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><circle cx="24" cy="12.6" r="5.4" fill="url(#hot)"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg><b>AI Distribution</b></div>
+  <div class="brand"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="AI Distribution"><defs><linearGradient id="hot" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset="0.5" stop-color="#ff3d77"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><circle cx="24" cy="12.6" r="5.4" fill="url(#hot)"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg><b>AI Distribution<small>Creator Army</small></b></div>
   <nav class="rail"><a class="ri" href="#home"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span><span class="tip">Home</span></a><a class="ri" href="#creators"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 21a6.5 6.5 0 0 1 13 0M16 3.5a4 4 0 0 1 0 7.5M18 14.5a6 6 0 0 1 3.5 6.5"/></svg></span><span class="tip">Creators</span></a><a class="ri" href="#workshops"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM9.5 4v16M14.5 4v16"/></svg></span><span class="tip">Workshops</span></a><a class="ri" href="#links"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><span class="tip">Links</span></a><a class="ri" href="#content"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="tip">Content</span></a><a class="ri" href="#payouts"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6M16.5 14h.01"/></svg></span><span class="tip">Payouts</span></a><a class="ri" href="#tasks"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.8 2.8L16 9.5"/></svg></span><span class="tip">Tasks</span></a><a class="ri" href="#preview"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></span><span class="tip">Preview</span></a></nav>
   <nav class="rail rfoot"><a class="ri" href="#settings"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9M14 17H5M17 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></span><span class="tip">Settings</span></a></nav>
 </aside>
@@ -1933,6 +1957,17 @@ function hFeed(){const el=$('#hFeed');if(!el)return;
   el.innerHTML=ev.slice(0,7).map((x,n)=>`<div class="v-fe${first||!hSeen.has(x.k)?' new':''}" style="animation-delay:${first?n*50:0}ms">${av(x.who)}<span class="tx">${x.t}</span><span class="amt">${x.amt||''}</span><span class="when">${x.when}</span></div>`).join('');
   ev.forEach(x=>hSeen.add(x.k))}
 hNeed();hWs();hTop();hFeed();
+
+// Menu v2: counts that need the owner, a live workshop strip, and the account row.
+(function(){
+  const n={creators:[4,0],payouts:[2,0],tasks:[11,1]};
+  $$('.side .rail:not(.rfoot) .ri').forEach(a=>{const k=a.hash.slice(1); if(n[k])a.insertAdjacentHTML('beforeend',`<span class="ri-n${n[k][1]?' hot':''}">${n[k][0]}</span>`)});
+  const f=$('.side .rfoot');
+  f.insertAdjacentHTML('beforebegin',`<a class="rws" href="#workshops" style="--img:url(${KIMG[4]})"><span><b>Next workshop</b><em id="rwsT" style="font-style:normal">Sun 20 Dec, 6:30 pm</em></span></a>`);
+  const T=Date.parse('2026-12-20T18:30:00+10:00');
+  const tick=()=>{const d=Math.max(0,T-Date.now()),D=Math.floor(d/864e5),H=Math.floor(d/36e5)%24,M=Math.floor(d/6e4)%60; $('#rwsT').textContent=`Sun 20 Dec · in ${D}d ${H}h`};
+  tick(); setInterval(tick,30000);
+})();
 </script>
 </body>
 </html>

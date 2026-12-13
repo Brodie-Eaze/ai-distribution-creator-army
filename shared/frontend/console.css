@@ -1348,3 +1348,7 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kseg input:checked+span{color:#0a0a0a;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .kseg input:focus-visible+span{outline:0;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
 .kseg input:checked:focus-visible+span{box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.35)}
+/* Invite sheet: paired fields and the platform pills */
+.v-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.v-fld .v-pf{display:flex;flex-wrap:wrap;margin-top:8px;border-radius:18px}
+@media (max-width:560px){.v-two{grid-template-columns:1fr}}

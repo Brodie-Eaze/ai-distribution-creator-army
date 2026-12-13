@@ -1341,3 +1341,10 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kp-art .kp-v,.kp-bg video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .kp-art .kp-v{z-index:0}.kp-art .kt-t,.kp-art .kp-lb,.kp-art .kf-play{z-index:1}
 .kp-art:has(.kp-v)::after{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,rgba(0,0,0,.5),transparent 30%,transparent 70%,rgba(0,0,0,.55));pointer-events:none}
+/* Type and platform pickers match the console's pill switchers */
+.kseg{gap:2px;padding:4px;background:#111113;border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.kseg span{height:32px;line-height:32px;padding:0 16px;font-size:14px;color:rgba(255,255,255,.6)}
+.kseg label:hover input:not(:checked)+span{color:rgba(255,255,255,.9)}
+.kseg input:checked+span{color:#0a0a0a;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.kseg input:focus-visible+span{outline:0;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.kseg input:checked:focus-visible+span{box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.35)}

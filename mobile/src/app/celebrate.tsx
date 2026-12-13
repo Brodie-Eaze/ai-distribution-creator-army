@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Eyebrow } from '../components/glow';
 import { useReducedMotion } from 'react-native-reanimated';
-import { readyLine, shortDate } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import type { EarningsFull } from '../lib/types';
 import { Button, colors, EmptyState, haptic, LoadError, money, Screen, Skeleton, T } from '../ui';
@@ -49,13 +48,6 @@ export default function Celebrate() {
           <View style={{ height: 14 }} />
           <Eyebrow>Commission earned</Eyebrow>
           <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>+{money(sale.amount).amount}</T>
-          <T v="sub" muted>
-            {sale.available_on && /^pending/i.test(sale.state)
-              ? 'Ready to pay out on ' + shortDate(sale.available_on)
-              : readyLine(sale.state)
-                  .replace('Ready on', 'Ready to pay out on')
-                  .replace('Ready now', 'Ready to pay out now')}
-          </T>
         </View>
       ) : e.loading ? (
         <Skeleton />

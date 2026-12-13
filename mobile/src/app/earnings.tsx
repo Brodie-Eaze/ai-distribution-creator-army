@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { GradButton } from '../components/glow';
-import { readyLine, shortDate } from '../lib/format';
+import { shortDate } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import type { EarningsFull, Me } from '../lib/types';
 import {
@@ -52,9 +52,9 @@ export default function Earnings() {
       {d ? (
         <>
           <View style={{ marginBottom: 22 }}>
-            <T v="small" muted>Ready to pay out</T>
+            <T v="small" muted>Available</T>
             <T style={styles.figure}>{money(d.available).amount}</T>
-            <T v="sub" muted>{money(d.pending).amount} pending · {money(d.paid).amount} paid</T>
+            <T v="sub" muted>{money(d.pending).amount} pending</T>
             <View style={{ marginTop: 16 }}>
               {me.data?.payout_details.on_file === false ? (
                 <GradButton label="Add payout details" onPress={() => router.push('/me/payout')} />
@@ -78,7 +78,7 @@ export default function Earnings() {
                   first={!i}
                   key={l.href}
                   title={l.title}
-                  subtitle={shortDate(l.date) + ' · ' + (segment === 'Pending' ? readyLine(l.state) : segment)}
+                  subtitle={shortDate(l.date)}
                   right={l.amount}
                   onPress={() => router.push(l.href)}
                 />

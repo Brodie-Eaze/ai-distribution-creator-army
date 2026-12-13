@@ -21,7 +21,7 @@ export default function PayoutRequest() {
   return <Screen sheet title="Request payout" edges={['bottom']}>
     <LoadError error={balance.error} updatedAt={balance.updatedAt} onRetry={balance.reload} />
     {d ? <>
-      <Eyebrow>Ready to pay out</Eyebrow>
+      <Eyebrow>Available</Eyebrow>
       <Figure m={d.available} />
       <T v="sub" muted>To {d.destination_label ?? 'your payout account'}</T>
       {!!act.error && <T color={colors.danger}>{act.error.message}</T>}

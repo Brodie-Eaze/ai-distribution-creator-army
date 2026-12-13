@@ -85,7 +85,7 @@ export default function Results() {
             {overview.map((o) => (
               <Row key={o.label} label={o.label} value={o.value.toLocaleString('en-AU')} note={o.change !== null ? `${o.change > 0 ? '+' : ''}${o.change}%` : undefined} />
             ))}
-            {h && <Row label="Commission" value={money(h.earnings.available).amount} sub={`${money(h.earnings.pending).amount} on the way`} onPress={() => router.push('/earnings')} />}
+            {h && <Row label="Commission" value={money(h.earnings.available).amount} sub={`${money(h.earnings.pending).amount} pending`} onPress={() => router.push('/earnings')} />}
 
             {!!posts.length && (
               <>

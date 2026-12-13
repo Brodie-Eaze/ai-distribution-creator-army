@@ -237,6 +237,7 @@ Response 200:
 {
   "id": "123",
   "display_name": "Sam",
+  "photo_url": null,
   "code": "sam-k",
   "status": "active",
   "main_link": "https://<PUBLIC_URL>/c/sam-k",

@@ -84,3 +84,6 @@ export function ago(iso: string, now = Date.now()) {
   if (s < 86400) return `${Math.round(s / 3600)}h`;
   return `${Math.round(s / 86400)}d`;
 }
+
+/** Ring fill for the streak, 0 to 1. Fills over a week and starts again after day 7. No streak, empty ring. */
+export const streakRing = (p: Posting | null | undefined) => (p && p.streak > 0 ? ((p.streak - 1) % 7 + 1) / 7 : 0);

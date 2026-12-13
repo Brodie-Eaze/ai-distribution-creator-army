@@ -50,20 +50,18 @@ export function Photo({ uri, label, style, children }: { uri: string | null; lab
   );
 }
 
-/** 4:5 tile for the kit grid and the Home row. */
+/** 4:5 tile for the kit grid: the picture alone, title and type underneath so no text sits on a face. */
 export function KitTile({ item, onPress, width }: { item: KitItem; onPress: () => void; width?: number }) {
   return (
     <Press
       accessibilityRole="button"
       accessibilityLabel={`${item.title}. ${kitChip(item)}`}
       onPress={onPress}
-      style={[{ aspectRatio: 4 / 5, borderRadius: 12, borderCurve: 'continuous', overflow: 'hidden' }, width ? { width } : { flex: 1 }]}
+      style={width ? { width } : { flex: 1 }}
     >
-      <Photo uri={kitImage(item)} style={StyleSheet.absoluteFill}>
-        <Fade from={0.4} opacity={0.85} />
-        <GlassChip label={kitChip(item)} style={styles.tileChip} />
-        <Text style={styles.tileTitle} numberOfLines={2} maxFontSizeMultiplier={1.2}>{item.title}</Text>
-      </Photo>
+      <Photo uri={kitImage(item)} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: 16, borderCurve: 'continuous' }} />
+      <Text style={styles.tileTitle} numberOfLines={2} maxFontSizeMultiplier={1.3}>{item.title}</Text>
+      <Text style={styles.tileSub} numberOfLines={1} maxFontSizeMultiplier={1.3}>{kitChip(item)}</Text>
     </Press>
   );
 }
@@ -92,8 +90,8 @@ export function KitBanner({ item, onPress }: { item: KitItem; onPress: () => voi
 const styles = StyleSheet.create({
   chip: { height: 22, paddingHorizontal: 8, borderRadius: 11, overflow: 'hidden', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.2)', alignSelf: 'flex-start' },
   chipText: { fontSize: 11, fontWeight: '500', color: colors.ink },
-  tileChip: { position: 'absolute', left: 10, top: 10 },
-  tileTitle: { position: 'absolute', left: 10, right: 10, bottom: 10, fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8 },
+  tileTitle: { marginTop: 10, fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink },
+  tileSub: { marginTop: 2, fontSize: 12, lineHeight: 16, color: colors.muted },
   bannerBody: { position: 'absolute', left: 16, right: 16, bottom: 16 },
   bannerSmall: { fontSize: 12, color: 'rgba(255,255,255,0.65)' },
   bannerTitle: { fontSize: 20, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2, color: colors.ink, marginTop: 4 },

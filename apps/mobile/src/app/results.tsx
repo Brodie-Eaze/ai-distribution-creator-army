@@ -48,7 +48,7 @@ export default function Results() {
             <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{resultsLine(d.current)}</T>
           </Enter>
           {days.length > 1 && (
-            <Enter i={1} style={{ marginHorizontal: -16, marginTop: 14 }}>
+            <Enter i={1} style={{ marginHorizontal: -20, marginTop: 14 }}>
               <AreaChart days={days} average={range === '30'} />
             </Enter>
           )}

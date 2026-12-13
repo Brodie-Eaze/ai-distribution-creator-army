@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
-import { colors, haptic } from '../ui';
+import { colors, haptic, useToast } from '../ui';
 import { Press } from './glow';
 
 /** True for a moment after flash(). Drives the in-place "Copied" state. */
@@ -18,21 +18,23 @@ export function useFlash(ms = 1600) {
   return [on, flash] as const;
 }
 
-/** Copies to the clipboard with a haptic and turns the button into "Copied" in place. No toast. */
+/** Copies to the clipboard with a haptic, turns the button into "Copied" in place and drops a "Copied" toast. */
 export function useCopyFlash(strong = true) {
   const [on, flash] = useFlash();
+  const toast = useToast();
   const copy = useCallback(
     async (text: string) => {
       try {
         await Clipboard.setStringAsync(text);
         (strong ? haptic.success : haptic.light)();
         flash();
+        toast('Copied');
         return true;
       } catch {
         return false;
       }
     },
-    [flash, strong],
+    [flash, strong, toast],
   );
   return [on, copy] as const;
 }
@@ -70,7 +72,7 @@ export function PillButton({
   height?: number;
 }) {
   const solid = variant === 'solid';
-  const fg = solid ? '#0a0a0a' : colors.ink;
+  const fg = disabled ? colors.offInk : solid ? '#0a0a0a' : colors.ink;
   const shown = done && doneLabel ? doneLabel : label;
   return (
     <Press
@@ -82,7 +84,7 @@ export function PillButton({
       onPress={onPress}
       style={[
         styles.pill,
-        { minHeight: height, borderRadius: height / 2, backgroundColor: solid ? '#fff' : done ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)', opacity: disabled ? 0.35 : 1 },
+        { minHeight: height, borderRadius: height / 2, backgroundColor: disabled ? colors.offBg : solid ? '#fff' : done ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)' },
         !solid && styles.glass,
         style,
       ]}

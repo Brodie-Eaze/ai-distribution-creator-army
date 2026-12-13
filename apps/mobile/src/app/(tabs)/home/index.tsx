@@ -1,18 +1,19 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
-import { Enter, Press, ProgressRing, Silhouette } from '../../../components/glow';
+import { Enter, Press } from '../../../components/glow';
+import { Avatar, CountdownRow, SectionHead } from '../../../components/home';
 import { Fade, GlassChip, KitTile, Photo } from '../../../components/kit-ui';
 import { kitChip, kitImage, platformLabel, PLATFORMS } from '../../../components/kit';
 import { STEP_ROUTE } from '../../../components/path';
 import { PillButton, useCopyFlash } from '../../../components/pill';
-import { greeting, resultsLine, streakLine, workshopWhen } from '../../../lib/format';
+import { dayLabel, greeting, resultsLine, streakLine, streakRing, timeLabel, untilLine, workshopWhen } from '../../../lib/format';
 import { useApi, useNow } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
 import type { Home as Dashboard, KitItem, Me, Notification, Results } from '../../../lib/types';
-import { choose, colors, haptic, Icon, IconButton, LoadError, Screen, shareText, Skeleton, T, useToast } from '../../../ui';
+import { choose, colors, haptic, Icon, IconButton, LoadError, Screen, SIDE, Skeleton, T, useToast } from '../../../ui';
 
 const FIRST_PLATFORMS = PLATFORMS.filter((p) => !['email', 'other'].includes(p));
 
@@ -22,14 +23,11 @@ export default function Home() {
   const inbox = useApi<{ items: Notification[]; unread: number }>('/notifications?limit=10');
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const week = useApi<Results>('/results?range=7');
-  const res = useApi<Results>('/results?range=all');
   const { api } = useSession();
   const toast = useToast();
   const now = useNow(30000);
   const h = home.data, m = me.data, pick = h?.post_of_day ?? null;
   const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
-  const level = res.data?.milestones.filter((x) => x.done).length ?? 0;
-  const goal = res.data?.milestones.find((x) => x.next) ?? res.data?.milestones.find((x) => !x.done);
 
   // Celebrate a sale once per notification.
   const sale = inbox.data?.items.find((n) => !n.read_at && ['sale', 'sale_made'].includes(n.key));
@@ -77,9 +75,8 @@ export default function Home() {
     choose('Where did you post it?', FIRST_PLATFORMS.map(platformLabel), (i) => void send(FIRST_PLATFORMS[i]));
   };
 
-  const link = m?.main_link && !m.path.steps.some((s) => s.key === 'rules' && !s.done) ? m.main_link : null;
   const next = m?.path.steps.find((s) => !s.done && STEP_ROUTE[s.key]);
-  const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), kit.refresh(), week.refresh(), res.refresh()]);
+  const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), kit.refresh(), week.refresh()]);
   const first = h?.greeting_name?.split(' ')[0] ?? '';
   const more = (kit.data?.items ?? []).filter((k) => !k.banner && k.id !== pick?.id).slice(0, 6);
   const when = h?.next_workshop ? new Date(h.next_workshop.starts_at) : null;
@@ -92,23 +89,21 @@ export default function Home() {
         <View style={styles.top}>
           <View style={{ flex: 1 }}>
             <T accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.hello}>{greeting(first)}</T>
-            {!!streak && h && <T v="small" muted style={{ marginTop: 2 }} numberOfLines={2} maxFontSizeMultiplier={1.2}>{streak}</T>}
           </View>
           <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}. Your profile`} onPress={() => router.navigate('/me')} hitSlop={6}>
-            <ProgressRing pct={goal ? goal.have / goal.target : 1} size={40}>
-              <Silhouette size={32} />
-            </ProgressRing>
-          </Pressable>
+          <Press accessibilityRole="button" accessibilityLabel={`Your profile. ${h?.posting?.streak ?? 0} day streak`} onPress={() => { haptic.light(); router.navigate('/me'); }} hitSlop={6}>
+            <Avatar uri={m?.photo_url} size={44} ring={streakRing(h?.posting)} />
+          </Press>
         </View>
+        {!!streak && h && <T v="small" muted style={styles.streak} maxFontSizeMultiplier={1.2}>{streak}</T>}
         <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
         {h ? (
           <>
             {next && (
               <Enter i={1}>
-                <Press accessibilityRole="button" onPress={() => router.push(STEP_ROUTE[next.key])} style={styles.step}>
+                <Press accessibilityRole="button" onPress={() => { haptic.light(); router.push(STEP_ROUTE[next.key]); }} style={styles.step}>
                   <View style={{ flex: 1 }}>
-                    <T v="caption" muted>Next step</T>
+                    <T v="caption" color={colors.pink} style={{ fontWeight: '700' }}>Next step</T>
                     <T style={{ fontWeight: '600' }}>{next.title}</T>
                   </View>
                   <Icon name="chevron.right" size={13} color={colors.faint} />
@@ -119,10 +114,10 @@ export default function Home() {
             {pick && (
               <Enter i={1}>
                 <View style={styles.hero}>
-                  <Press accessibilityRole="button" accessibilityLabel={`Today's pick. ${pick.title}`} onPress={() => router.push('/kit/' + pick.id)} style={styles.pick}>
+                  <Press accessibilityRole="button" accessibilityLabel={`Today's pick. ${pick.title}`} onPress={() => { haptic.light(); router.push('/kit/' + pick.id); }} style={styles.pick}>
                     <Photo uri={kitImage(pick)} style={StyleSheet.absoluteFill}>
                       <Fade from={0.35} opacity={0.92} />
-                      <GlassChip label={kitChip(pick, false)} style={{ position: 'absolute', left: 12, top: 12, height: 24, borderRadius: 12 }} />
+                      <GlassChip label={kitChip(pick, false)} style={{ position: 'absolute', left: 16, top: 16, height: 24, borderRadius: 12 }} />
                       <View style={styles.pickText}>
                         <T v="caption" maxFontSizeMultiplier={1.2} style={{ color: 'rgba(255,255,255,0.7)' }}>Today&apos;s pick</T>
                         <T style={styles.pickTitle} numberOfLines={2} maxFontSizeMultiplier={1.2}>{pick.title}</T>
@@ -140,10 +135,10 @@ export default function Home() {
 
             {week.data && (
               <Enter i={3}>
-                <Press accessibilityRole="button" accessibilityLabel={`This week. ${resultsLine(week.data.current)}. See results`} onPress={() => router.push('/results')} style={styles.week}>
+                <Press accessibilityRole="button" accessibilityLabel={`This week. ${resultsLine(week.data.current)}. See results`} onPress={() => { haptic.light(); router.push('/results'); }} style={styles.week}>
                   <View style={{ flex: 1 }}>
                     <T v="caption" muted>This week</T>
-                    <T style={{ fontWeight: '500', marginTop: 2 }}>{resultsLine(week.data.current)}</T>
+                    <T style={{ fontWeight: '500', marginTop: 2 }} numberOfLines={1} adjustsFontSizeToFit>{resultsLine(week.data.current)}</T>
                   </View>
                   <Icon name="chevron.right" size={13} color={colors.faint} />
                 </Press>
@@ -152,34 +147,27 @@ export default function Home() {
 
             {when && (
               <Enter i={4}>
-                <Press accessibilityRole="button" accessibilityLabel={`Next workshop, ${workshopWhen(when, now)}`} onPress={() => router.push('/workshop')} style={styles.ws}>
-                  <View style={{ flex: 1 }}>
-                    <T style={{ fontWeight: '600' }}>Next workshop</T>
-                    <T v="small" muted>{workshopWhen(when, now)}</T>
-                  </View>
-                  {!!link && (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Share your link" hitSlop={8} onPress={() => { haptic.light(); void shareText(link); }} style={styles.share}>
-                      <T style={{ fontWeight: '600', fontSize: 14 }} maxFontSizeMultiplier={1.3}>Share</T>
-                    </Pressable>
-                  )}
-                </Press>
+                <CountdownRow
+                  title="Next workshop"
+                  line={`${dayLabel(when)}, ${timeLabel(when)}`}
+                  chip={untilLine(when, now)}
+                  label={`Next workshop, ${workshopWhen(when, now)}`}
+                  onPress={() => { haptic.light(); router.push('/workshop'); }}
+                />
               </Enter>
             )}
 
             {more.length > 0 && (
               <Enter i={5}>
-                <View style={styles.head}>
-                  <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 }} accessibilityRole="header">More from the kit</T>
-                  <T v="sub" muted onPress={() => router.navigate('/post')} accessibilityRole="link">See all</T>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                  {more.map((k) => <KitTile key={k.id} item={k} width={132} onPress={() => router.push('/kit/' + k.id)} />)}
+                <SectionHead title="More from the kit" action="See all" onAction={() => router.navigate('/post')} />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={148} style={{ marginHorizontal: -SIDE }} contentContainerStyle={{ gap: 12, paddingHorizontal: SIDE }}>
+                  {more.map((k) => <KitTile key={k.id} item={k} width={136} onPress={() => { haptic.light(); router.push('/kit/' + k.id); }} />)}
                 </ScrollView>
               </Enter>
             )}
           </>
         ) : (
-          home.loading && <Skeleton lines={5} hero />
+          home.loading && <Skeleton lines={3} hero />
         )}
       </Screen>
     </View>
@@ -203,18 +191,16 @@ function PlusOne() {
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 },
+  streak: { marginTop: -2, marginBottom: 16 },
   hello: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5, color: colors.ink },
   pdot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.pink, shadowColor: colors.pink, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
-  step: { flexDirection: 'row', alignItems: 'center', minHeight: 56, marginTop: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
-  hero: { marginTop: 16, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, overflow: 'visible' },
-  pick: { aspectRatio: 1.25, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: 'continuous', overflow: 'hidden', width: '100%' },
-  pickText: { position: 'absolute', left: 16, right: 16, bottom: 14, gap: 2 },
+  step: { flexDirection: 'row', alignItems: 'center', minHeight: 56, marginBottom: 16, paddingHorizontal: 16, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pinkSoft },
+  hero: { borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, overflow: 'visible' },
+  pick: { aspectRatio: 1.45, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: 'continuous', overflow: 'hidden', width: '100%' },
+  pickText: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 2 },
   pickTitle: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.2, color: colors.ink },
-  actions: { gap: 10, padding: 12 },
-  plus: { position: 'absolute', right: 16, bottom: 74, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  week: { flexDirection: 'row', alignItems: 'center', minHeight: 64, marginTop: 20, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline, paddingBottom: 12 },
-  ws: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, marginTop: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, borderCurve: 'continuous', backgroundColor: '#141416' },
-  share: { minHeight: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 32, marginBottom: 12 },
+  actions: { gap: 8, padding: 16 },
+  plus: { position: 'absolute', right: 16, bottom: 84, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  week: { flexDirection: 'row', alignItems: 'center', minHeight: 64, marginTop: 24, paddingBottom: 16 },
 });

@@ -36,7 +36,7 @@ export default function KitDetail() {
           )}
           <GlassChip label={kitChip(item)} style={{ position: 'absolute', left: 16, bottom: 16, height: 26, borderRadius: 13, paddingHorizontal: 10 }} />
         </Photo>
-        <View style={{ paddingHorizontal: 16 }}>
+        <View style={{ paddingHorizontal: 20 }}>
           <Enter>
             <T v="title" accessibilityRole="header" style={{ marginTop: 18 }}>{item.title}</T>
             {!!item.media_url && (
@@ -65,5 +65,5 @@ const styles = StyleSheet.create({
   hero: { width: '100%', aspectRatio: 4 / 5 },
   play: { position: 'absolute', left: '50%', top: '50%', width: 64, height: 64, marginLeft: -32, marginTop: -32, borderRadius: 32, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
   caption: { marginTop: 16, padding: 16, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.06)' },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingTop: 12, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

@@ -22,7 +22,7 @@ function listPage(all, csrf, flash, q) {
     <span>${dotOf(a) === null ? '' : `<span class="v-dot${dotOf(a)}"></span>`}${stateOf(a)}${a.decline_reason ? `<small>${e(a.decline_reason)}</small>` : ''}</span><span class="r m">${ago(a.created_at)}</span></div>`;
   const empty = show === 'open' ? 'Nobody is waiting. New applications from the apply form show here.' : 'Nobody here yet.';
   const body = `<section class="screen" id="s-applications"><div class="wrap"><nav class="ptabs"><a href="/admin/creators">Creators</a><a href="/admin/applications" class="on">Applications <span class="v-appn">${waiting}</span></a></nav>
-<div class="ph"><div><h1>Applications</h1><p>People who applied to join, from first form to interview.</p></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
+<div class="ph"><div><h1>Applications</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
 <button class="mi" type="button" data-copy="/#apply">Copy apply link</button><a class="mi" href="/admin/settings#apply">Apply form questions</a></div></details></div></div>
 ${said(flash)}<div class="v-tools"><nav class="v-fil" aria-label="Show">${fil}</nav><label class="v-srch"><input id="apQ" placeholder="Search applications" aria-label="Search applications" autocomplete="off"><kbd>/</kbd></label></div>
 <div class="v-list" id="apList"><div class="v-row v-ap v-hd"><span>Applicant</span><span>Socials</span><span>Stage</span><span class="r">Applied</span></div>${shown.map(row).join('')}<p class="v-more crs-empty" id="apNone"${shown.length ? ' hidden' : ''}>${empty}</p></div></div></section>`;

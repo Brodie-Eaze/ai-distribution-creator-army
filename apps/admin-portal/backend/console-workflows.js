@@ -71,13 +71,13 @@ async function listPage(s, csrf, said) {
   const fixed = (id, trigger, steps, n, at) => `<div class="wf-r" data-wf="${id}" data-href="/admin/workflows/rule-${id}"><div class="wf-s">When <span class="wf-c tr">${e(trigger)}</span> →${steps.map(x => `<span class="wf-c">${e(x)}</span>`).join('<span aria-hidden="true">·</span>')}<span class="wf-lk">Money rule, fixed</span></div>
 <div class="wf-run">${spark(Array(10).fill(0), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(at))}</div>${sw('', true, `${trigger} is always on`, true)}</div>`;
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}
-<div class="ph"><div><h1>Workflows</h1><p>What happens on its own, in plain sentences.</p></div><div class="acts"><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
+<div class="ph"><div><h1>Workflows</h1></div><div class="acts"><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
 <p class="v-said" id="wfSaid" role="status"${said ? '' : ' hidden'}>${said ? `<span>${e(said)}</span>` : ''}</p>
 <div class="wf-head" aria-hidden="true"><span>Workflow</span><span>Runs, 30 days</span><span>Last run</span><span>On</span></div>
 <div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${rules.RATE_BP / 100}%`, `Hold ${rules.COMMISSION_HOLD_DAYS} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
 <p class="wf-hint">Branches, splits and webhooks are in the <a class="lnk" href="/admin/workflows?view=classic">full builder</a>.</p>
 </div></section>
-<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2 id="wfTplT">New workflow</h2><p class="v-shsub">Start from a template. It stays off until you switch it on.</p>
+<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2 id="wfTplT">New workflow</h2>
 <div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${e(t[0])}</b><small>${e(t[1])}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
 <script type="application/json" id="cx-wf">${json({ csrf, list: true })}</script>`;
 }

@@ -31,7 +31,7 @@ export default function TurnOnNotifications() {
   };
 
   return (
-    <OnboardShell step={3} title="Never miss a sign-up" lead="Turn on notifications. You choose each topic later in Me." cta="Turn on notifications" onCta={turnOn} busy={busy} secondary="Not now" onSecondary={done}>
+    <OnboardShell step={3} title="Never miss a sign-up" cta="Turn on notifications" onCta={turnOn} busy={busy} secondary="Not now" onSecondary={done}>
       <View>
         {WHAT.map(([t, b], i) => (
           <View key={t} style={[styles.row, i > 0 && styles.sep]}>

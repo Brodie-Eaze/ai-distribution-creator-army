@@ -67,7 +67,7 @@ function content(c, items, q, disclosure, x, opts) {
   const base = opts.base || '', shown = items.filter(i => (!q.platform || i.platform === q.platform || i.platform === 'any') && (!q.type || i.type === q.type));
   const n = { all: shown.length, reel: shown.filter(i => i.reel).length, image: shown.filter(i => !i.reel).length };
   const rules = dialog('rules', `<p class="kp-k">Before you post</p><h2>Posting rules</h2><div class="prose">${markdown(disclosure.replace(/^# .*\n/, ''))}</div>`);
-  const body = `<div class="wrap">${ph('Content kit', 'Posts to share with your link. Captions copy with #ad and your link.', '<button class="kb kb-g" type="button" data-open="rules">Posting rules</button>')}
+  const body = `<div class="wrap">${ph('Content kit', '', '<button class="kb kb-g" type="button" data-open="rules">Posting rules</button>')}
 <div class="kbar"><nav class="kfil" id="kfil" aria-label="Show"><button class="on" type="button" data-k="all">All <span>${n.all}</span></button><button type="button" data-k="reel">Reels <span>${n.reel}</span></button><button type="button" data-k="image">Images <span>${n.image}</span></button></nav>
 <label class="ksrch"><input id="kq" placeholder="Search content" aria-label="Search content" autocomplete="off"><kbd>/</kbd></label></div>
 ${shown.length ? `<div class="kgrid" id="kgrid">${shown.map(i => tile(i, base)).join('')}</div><p class="m" id="knone" hidden>Nothing matches that search.</p>` : '<p class="m">Nothing here for this filter yet. Try another platform or type.</p>'}</div>${rules}`;
@@ -105,7 +105,7 @@ const EVENT = { click: () => 'A click on your link', registration: () => 'A work
 function results(c, r, x, opts) {
   const base = opts.base || '', m = r.current, range = r.range.range, name = range === 'all' ? 'All time' : `Last ${range} days`;
   const links = r.links.filter(l => !l.archived_at).map(l => ({ ...l, url: l.campaign ? `${x.link}?${new URLSearchParams({ utm_source: l.source, utm_campaign: l.campaign })}` : x.link }));
-  const body = `<div class="wrap">${ph('Results and links', 'What your link and each tracking link brought in.', tabs([['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All']], range, base + '/hub/results', 'Range'))}
+  const body = `<div class="wrap">${ph('Results and links', '', tabs([['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All']], range, base + '/hub/results', 'Range'))}
 <p class="big">${plural(m.clicks, 'click')} · ${plural(m.registrations, 'sign-up')} · ${plural(m.partners, 'new partner')} <em>${name}.</em></p>
 <div class="legend"><span><i class="lg-a"></i>Clicks</span><span><i class="lg-d"></i>Sign-ups</span></div>${trend(r.daily)}
 <div class="sh2">Tracking links<a href="${base}/hub/links">Make a tracking link</a></div>${rows([['Label'], ['Link', 'hm'], ['Clicks', 'n'], ['Sign-ups', 'n'], ['New partners', 'n hm'], ['', 'n']],

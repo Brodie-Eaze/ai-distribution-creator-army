@@ -32,7 +32,7 @@ ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 
     <p class="v-shnote">You see how many links this changes before anything is saved.</p><div class="v-acts"><button class="kb kb-p" type="submit">Preview</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   const bar = `<form class="v-fbar" id="lbar" method="post" action="/admin/links/control/bulk/preview" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}<input type="hidden" name="links" value=""><span><b id="lbarN"></b></span>
 <button class="kb kb-g" type="button" data-open="lcPause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="kb kb-g" type="button" data-open="lcDest">Set destination</button><button class="v-fx" type="button" id="lbarX" aria-label="Clear selection">×</button></form>`;
-  return screen(`${tabs('control')}${head('Links control', 'Pause, redirect or rotate any creator link. Every change can be undone.')}${said(msg)}${filters}${list}${next}${bar}
+  return screen(`${tabs('control')}${head('Links control', '')}${said(msg)}${filters}${list}${next}${bar}
 ${sheet('lcPause', 'Pause links', 'pause', '<label class="v-fld">Reason, shown to the creator<input name="reason" maxlength="200" autocomplete="off"></label>')}${sheet('lcDest', 'Set destination', 'destination', '<label class="v-fld">Destination (https)<input name="destination_url" maxlength="480" autocomplete="off"></label>')}`);
 }
 
@@ -59,7 +59,7 @@ ${sec('History', 'Newest first. Undo restores what the change replaced.', `<div 
 
 function settingsPage(s, csrf, msg, templates) {
   const f = (k, label, hint) => row(label, hint, inp(k, s[k], label));
-  return screen(`${tabs('settings')}${head('Links settings', 'How clicks are counted and which creators earn credit.')}${said(msg)}${form(csrf, '/admin/links/control/settings', `
+  return screen(`${tabs('settings')}${head('Links settings', '')}${said(msg)}${form(csrf, '/admin/links/control/settings', `
 ${sec('Counting', 'Applies to every creator.', `${f('max_active_links', 'Active links per creator', '')}${f('repeat_window_minutes', 'Repeat window, minutes', 'The same person inside this window is one click.')}${f('slug_creator_changes', 'Link name changes a creator may make', '')}${f('alias_days', 'Days an old name keeps working', '')}`)}
 ${sec('Credit', 'Who gets the sale.', `${srow('A typed referral code beats the cookie', '', 'code_wins', s.code_wins, [['on', 'On'], ['off', 'Off']])}${srow('A creator buying through their own link', '', 'self_referral', s.self_referral, [['hold', 'Hold for review'], ['block', 'Block']])}${srow('Credit only creators who finished onboarding', 'Off lets links work from day one.', 'require_onboarding', s.require_onboarding, [['off', 'Off'], ['on', 'On']])}`)}
 ${sec('Links', 'Where they point.', `${srow('A paused link goes to', '', 'paused_behaviour', s.paused_behaviour, [['workshop_page', 'The workshop page']])}${row('Link host', 'Such as https://go.example.com. Empty uses the site.', inp('link_host', s.link_host, 'Link host'))}${srow('Template every new creator gets', '', 'default_template_id', s.default_template_id, [['', 'None'], ...templates.map(t => [t.id, t.name])])}${btn('Save settings')}`)}`)}`);
@@ -69,7 +69,7 @@ ${sec('Links', 'Where they point.', `${srow('A paused link goes to', '', 'paused
 function heldPage(list, csrf, msg) {
   const rows = list.map(c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>${e(c.slug || '')}, ${(c.flags || []).map(e).join(', ') || 'held'}</small></span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
     ${form(csrf, `/admin/commissions/${c.id}/review`, `<input class="v-pin" name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" autocomplete="off"><button class="kb kb-p kb-s" type="submit" name="decision" value="approve">Approve</button><button class="kb kb-g kb-s" type="submit" name="decision" value="void">Void</button>`, 'v-hold')}</div>`).join('');
-  return screen(`${head('Held commissions', 'Nothing moves until you decide. Add a reason with each decision.')}${said(msg)}${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : '<p class="v-more crs-empty">Nothing is held.</p>'}`);
+  return screen(`${head('Held commissions', '')}${said(msg)}${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : '<p class="v-more crs-empty">Nothing is held.</p>'}`);
 }
 
 module.exports = { heldPage, controlPage, bulkPreviewPage, linkPage, settingsPage, screen, head, form, btn, row, inp, sel, sec, said };

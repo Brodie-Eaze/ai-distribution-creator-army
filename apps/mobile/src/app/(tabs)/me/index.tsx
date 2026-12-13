@@ -147,7 +147,6 @@ export default function MeTab() {
               await signOut({ remote: false, notice: 'You are signed out on every device.' });
             }}
           >
-            <T muted>Every phone and browser, this one too.</T>
           </StepUpSheet>
           <View style={{ height: space.xl }} />
         </>

@@ -83,7 +83,7 @@ function connections(d, csrf, said = '') {
   const order = ['AI', 'Workshops and messages', 'Payments', 'View counts', 'Optional'];
   const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid">${list.map(tile).join('')}</div></section>` : ''; }).join('');
   return `<section class="screen" id="s-connections"><div class="wrap">${require('./console-team').tabs('connections')}
-<div class="ph"><div><h1>Connections</h1><p>The services Creator Army uses for workshops, messages and sales. It runs on its own without a CRM.</p></div></div>
+<div class="ph"><div><h1>Connections</h1></div></div>
 ${said ? `<p class="v-said" id="cxSaid" role="status"><span>${e(said)}</span></p>` : '<p class="v-said" id="cxSaid" role="status" hidden></p>'}
 ${groups}<p class="cx-dev"><a href="${P}?view=classic">Developer tools</a><span>Partner apps, webhooks, inbound hooks and the GoHighLevel import.</span></p>
 ${sheets.join('')}</div></section>`;

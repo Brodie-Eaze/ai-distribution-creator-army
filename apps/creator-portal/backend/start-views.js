@@ -16,7 +16,7 @@ const submit = label => `<button class="kb kb-p kb-l" type="submit">${e(label)}<
 // ---- Step panels. Each returns the body of the right hand panel for one step. ----
 function panel(key, s, ctx) {
   const { cr, csrf, base, std, link, origin, err } = ctx, step = s.items.find(i => i.key === key);
-  const head = `<h2>${e(step.title)}</h2><p class="st-why">${e(step.why)}</p>`;
+  const head = `<h2>${e(step.title)}</h2>`;
   if (step.locked) return `${head}<p class="st-lock">${e(step.locked)}</p>`;
   const done = step.done ? '<p class="st-done">Done.</p>' : '';
   switch (key) {
@@ -29,7 +29,7 @@ ${std.pending ? `<p class="st-note">A new version takes effect on ${e(date(std.p
     }
     case 'rules': return `${head}${done}${go(step.done ? 'Take it again' : 'Take the rules check', `${base}/hub/rules`)}`;
     case 'links': return `${head}${done}<div class="st-link"><code id="st-link">${e(link)}</code><button class="kb kb-g kb-s" type="button" data-copy="st-link" data-copied-post="${base}/hub/start/copied" data-csrf="${e(csrf)}">Copy</button></div>
-<p class="st-why">Copying it counts as done. You can make a link for each platform to see where people come from.</p>${go('Make links for each platform', `${base}/hub/links`)}`;
+${go('Make links for each platform', `${base}/hub/links`)}`;
     case 'payout': return `${head}${payoutPanel(s, ctx)}`;
     case 'password': return `${head}${done}${post(`${base}/hub/start/password`, csrf, `${cr.password_hash ? field('current', 'Current password', input('current', { type: 'password', auto: 'current-password', req: 1 })) : ''}${field('password', 'New password', input('password', { type: 'password', auto: 'new-password', req: 1, max: 200 }), 'At least 10 characters.')}${field('confirm', 'Repeat the password', input('confirm', { type: 'password', auto: 'new-password', req: 1, max: 200 }))}${submit(cr.password_hash ? 'Change password' : 'Set password')}`)}`;
     case 'profile': return `${head}${done}${post(`${base}/hub/profile`, csrf, `${field('photo', 'Photo', '<input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp">', cr.photo_url ? 'You have a photo. Choose a new one to replace it.' : 'PNG, JPEG or WebP.')}${field('display_name', 'Display name', input('display_name', { value: cr.display_name, max: 60, req: 1 }))}${field('niche', 'What you post about', input('niche', { value: cr.niche || '', max: 60, req: 1 }), 'For example: small business tips.')}${field('bio', 'Short bio', `<textarea id="bio" name="bio" maxlength="280" rows="3">${e(cr.bio || '')}</textarea>`, 'Up to 280 characters. Optional.')}${submit('Save profile')}`, { file: true })}`;

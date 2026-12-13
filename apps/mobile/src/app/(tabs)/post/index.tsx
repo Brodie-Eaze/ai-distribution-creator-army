@@ -105,8 +105,7 @@ function Empty({ text, onAll, cover }: { text: string; onAll?: () => void; cover
   return (
     <View style={styles.empty}>
       <Photo uri={cover} style={styles.emptyPhoto} />
-      <T v="h2" style={{ marginTop: 18 }}>{text}</T>
-      <T muted center style={{ marginTop: 6, marginBottom: 18 }}>New pieces land in the kit each week.</T>
+      <T v="h2" style={{ marginTop: 18, marginBottom: 18 }}>{text}</T>
       {onAll && <PillButton variant="glass" height={44} label="Show all pieces" onPress={onAll} style={{ alignSelf: 'center' }} />}
     </View>
   );

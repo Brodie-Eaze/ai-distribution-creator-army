@@ -16,26 +16,26 @@ function settingsPage(d, { csrf, flash, google }) {
   const input = (name, value, label, extra = '') => `<input class="st-in" name="${name}" value="${e(value)}" aria-label="${e(label)}" autocomplete="off"${extra}>`;
   const zones = team.ZONES.map(([z, l]) => `<option value="${e(z)}"${z === d.timezone ? ' selected' : ''}>${e(l)}</option>`).join('');
   const body = `<section class="screen" id="s-settings"><div class="wrap">${tabs('settings')}
-  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules, the apply form and your alerts. Who can sign in lives in Team.</p></div></div>
+  <div class="ph"><div><h1>Settings</h1></div></div>
   <p class="v-said" id="stSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
   ${google ? '' : '<p class="v-said" role="status"><span>Google sign-in is not set up yet, so no one can join your team. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></span></p>'}
   <form id="stF" novalidate data-save="/admin/settings/save">
-  <section class="st-sec"><div class="st-h"><h2>Business</h2><p>What creators see.</p></div><div class="st-b">
+  <section class="st-sec"><div class="st-h"><h2>Business</h2></div><div class="st-b">
     ${row('Business name', '', input('business_name', d.business_name, 'Business name', ' maxlength="200"'))}
     ${row('Program name', 'Creators see this in the app.', input('program_name', d.program_name, 'Program name', ' maxlength="80" placeholder="Creator Army"'))}
     ${row('Time zone', 'Workshops and payouts follow it.', `<select class="st-in" name="timezone" aria-label="Time zone">${zones}</select>`)}
     ${row('Currency', '', '<span class="st-q">AUD</span>')}
     ${row('Interview booking link', 'Sent to every applicant.', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
   </div></section>
-  <section class="st-sec"><div class="st-h"><h2>Commission</h2><p>How creators earn.</p></div><div class="st-b st-rule">
+  <section class="st-sec"><div class="st-h"><h2>Commission</h2></div><div class="st-b st-rule">
     <p>Creators earn ${c.percent}% of the cash collected, net of Stripe fees. The last creator link clicked within ${c.windowDays} days gets the credit. Commission is held ${c.holdDays} days, then becomes payable.</p>
     <p class="st-lock">Fixed rules. Changing them needs a new agreement.</p>
     <div class="st-r"><span><b>New partner price</b></span><span class="st-q">${e(usd(d.seatPriceCents))} AUD</span></div>
   </div></section>
-  <section class="st-sec"><div class="st-h"><h2>Apply form</h2><p>Drag to reorder.</p></div><div class="st-b">
+  <section class="st-sec"><div class="st-h"><h2>Apply form</h2></div><div class="st-b">
     <div id="stQ"></div><button class="kb kb-g kb-s st-add" type="button" data-qadd>Add a question</button>
   </div></section>
-  <section class="st-sec"><div class="st-h"><h2>Notifications</h2><p>Emails sent to you.</p></div><div class="st-b">
+  <section class="st-sec"><div class="st-h"><h2>Notifications</h2></div><div class="st-b">
     ${row('Send alerts to', 'Alerts do not send until this is set.', input('owner_notify_email', d.owner_notify_email, 'Send alerts to', ' type="email" inputmode="email" placeholder="you@yourcompany.com"'))}
     <label class="st-r"><span><b>Email me when someone applies</b></span>${sw('notify_applications', d.notify.applications, 'Email me when someone applies')}</label>
     <label class="st-r"><span><b>Email me when a payout is requested</b></span>${sw('notify_payouts', d.notify.payouts, 'Email me when a payout is requested')}</label>
@@ -69,7 +69,7 @@ function teamPage(d, { csrf, flash, who, google }) {
   const count = k => d.staff.filter(r => r.status === k).length + (k === 'active' && !who.staffId ? 1 : 0);
   const roles = Object.entries(team.ROLES).filter(([k]) => k !== 'owner' || who.role === 'owner');
   const body = `<section class="screen" id="s-team"><div class="wrap">${tabs('team')}
-  <div class="ph"><div><h1>Team</h1><p>The people who run Creator Army with you. They sign in with their Google work account.</p></div>
+  <div class="ph"><div><h1>Team</h1></div>
     <div class="acts"><button class="kb kb-p" type="button" data-tminv>Invite people</button></div></div>
   <p class="v-said" id="tmSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
   ${google ? '' : '<p class="v-said" role="status"><span>Google sign-in is not set up yet, so invited people cannot join. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></span></p>'}
@@ -122,7 +122,7 @@ function profileForm(r, { action, csrf, submit, back = '' }) {
 }
 function profilePage(r, { csrf, flash }) {
   return `<section class="screen" id="s-profile"><div class="wrap">${tabs('')}
-  <div class="ph"><div><h1>My profile</h1><p>How your team sees you, and what you get told about.</p></div></div>
+  <div class="ph"><div><h1>My profile</h1></div></div>
   ${flash ? said(flash) : '<p class="v-said" role="status" hidden></p>'}
   ${r ? profileForm(r, { action: '/admin/team/profile', csrf, submit: 'Save profile' }) : '<p class="tm-none">You sign in with the owner password, so there is no profile to edit. Invite yourself as an Owner in Team to get one.</p>'}
 </div></section>`;

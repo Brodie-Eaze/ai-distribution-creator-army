@@ -60,7 +60,6 @@ export default function AgreementScreen() {
     <OnboardShell
       step={1}
       title="How this works"
-      lead="Read this once. It takes a minute."
       cta={done ? 'Continue' : 'Agree and continue'}
       onCta={done ? () => router.replace('/onboarding/rules') : accept}
       ctaDisabled={!done && !canAccept(consent, !!link)}

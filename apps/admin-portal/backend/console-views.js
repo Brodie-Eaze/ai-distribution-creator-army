@@ -104,7 +104,7 @@ function creatorsPage(d, csrf, flash, view) {
     ${creators.length ? `<div class="v-row v-cr v-crk v-tot"><span></span><span>Total, ${plural(creators.length, 'creator')}</span><span></span><span class="r">${n0(sum('clicks'))}</span><span class="r">${n0(sum('signups'))}</span><span class="r">${n0(sum('partners'))}</span><span class="r">${e(money(sum('earned'), 'aud'))}</span><span></span></div>` : ''}`;
   const empty = !d.people.length ? '<p class="v-more crs-empty">No creators or applications yet. Share the apply link to get the first one.</p>' : '';
   return `<section class="screen" id="s-creators"><div class="wrap"><nav class="ptabs"><a href="/admin/creators" class="on">Creators</a><a href="/admin/applications">Applications <span class="v-appn">${d.applications}</span></a></nav>
-<div class="ph"><div><h1>Creators</h1><p>Everyone who applied or posts for you, grouped by stage.</p></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
+<div class="ph"><div><h1>Creators</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
 <button class="mi" type="button" data-copy="/#apply">Copy apply link</button><a class="mi" href="/admin/applications">Applications</a><a class="mi" href="/admin/creators?view=classic">Classic list and export</a></div></details><button class="kb kb-p" type="button" data-open="sh-add">Invite creator</button></div></div>
 ${said(flash)}<div class="v-pipe" id="crPipe" aria-label="Pipeline">${pipe}</div>
 <div class="v-tools"><label class="v-srch"><input id="crQ" placeholder="Search creators" aria-label="Search creators" autocomplete="off"><kbd>/</kbd></label><div class="v-tr2"><span class="v-count" id="crCount"></span>
@@ -188,14 +188,14 @@ ${pane('overview', overview)}${pane('activity', `<div class="v-list">${acts}</di
 
 // ---- TASKS: the inbox. Every pane is rendered; console.js moves between them.
 function tasksPage(list, csrf, flash) {
-  if (!list.length) return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1><p>Everything waiting on you. A task clears when the thing behind it is done.</p></div></div>${said(flash)}
+  if (!list.length) return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1></div></div>${said(flash)}
 <div class="v-zero"><h2>You're clear.</h2><p class="v-zs">Nothing is waiting on you. New tasks show here when something needs you.</p></div></div></section>`;
   const groups = ['Decide', 'Pay', 'Fix'].filter(g => list.some(t => t.group === g));
   const rows = groups.map(g => `<div class="v-gh v-gh-static">${g} <span>${list.filter(t => t.group === g).length}</span></div>` + list.filter(t => t.group === g).map(t => `<div class="v-row v-tr go" data-t="${e(t.id)}" tabindex="0"><span class="v-who">${av(t.creator, 'sm') || '<span class="v-avs sm"></span>'}<span>${e(t.title)}</span></span><span class="st"><span class="v-dot ${dotCls(t.dot)}"></span>${e(t.state)}</span><span class="when">${ago(t.ts)}</span></div>`).join('')).join('');
   const panes = list.map(t => `<div class="v-tp" data-tp="${e(t.id)}" hidden aria-live="polite"><p class="v-tk"><span class="v-dot ${dotCls(t.dot)}"></span>${t.group} · ${e(t.state)} · ${ago(t.ts)} ago</p><h2>${e(t.title)}</h2>
     ${t.creator || t.name ? `<div class="v-tw v-tw2">${av(t.creator, 'xxl')}<div><b>${e(t.creator?.name || t.name)}</b></div></div>` : ''}<p class="v-tb">${e(t.body)}</p>
     <div class="v-acts">${action(t.act, csrf, 'kb-p')}${action(t.alt, csrf, 'kb-g')}${t.href ? `<a class="kb kb-t" href="${e(t.href)}">Open</a>` : ''}</div></div>`).join('');
-  return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1><p>Everything waiting on you. A task clears when the thing behind it is done.</p></div></div>${said(flash)}
+  return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1></div></div>${said(flash)}
 <div class="v-inbox"><div class="v-tl" id="tList" aria-label="Tasks">${rows}</div><div id="tPane">${panes}</div></div>
 <p class="v-keys"><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>Enter</kbd>Open the page</span></p></div></section>`;
 }

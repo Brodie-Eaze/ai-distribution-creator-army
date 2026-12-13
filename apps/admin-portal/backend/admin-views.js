@@ -19,14 +19,6 @@ const SECTIONS = {
 // Pages that live under another rail item.
 const PARENT = { 'campaign-review': 'campaigns' };
 const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
-// One line under each list page's title saying what the page is for. Detail pages keep their own line.
-const PURPOSE = { creators: 'Everyone posting for you and what each one needs next.', applications: 'People who want to join. Interview them, then approve or decline.',
-  workshops: 'The live Zoom workshops creator links send people to.', funnels: 'Pages people pass through on the way to a workshop.', 'html-pages': 'Your own HTML pages, hosted here.',
-  'link-templates': 'The links creators share. Change a template and every link built from it follows.', 'custom-values': 'Values your pages and links fill in, like the workshop date.',
-  attribution: 'Which creator gets the credit for each sign-up and sale.', content: 'Posts and media creators can share from the app.', lesson: 'Short lessons creators see in the app.',
-  announcement: 'Messages shown on every creator\'s home screen.', campaigns: 'Paid posting campaigns creators can join.', payouts: 'Commission owed to creators. You send the transfer, then record it here.',
-  unattributed: 'New sales with no creator attached. Assign one so they get paid.', 'connectors/integrations': 'Connect the services this platform uses.', workflows: 'Steps that run on their own when something happens.',
-  accounts: 'Creator social accounts connected for tracking.', 'campaign-settings': 'Campaign terms, limits and other settings you rarely change.', tasks: 'Approvals and jobs waiting on you.', preview: 'See the app the way a creator sees it.' };
 // meta is a short provenance line, never prose.
 const h1 = (title, actions = '', meta = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;
 // Badge variants: done states get a check, bad states are destructive, waiting states are outline. Sentence case, no green.
@@ -56,7 +48,7 @@ function shell(title, body, active, csrf, parent = null) {
   const foot = '', umenu = userMenu('Owner', 'AI Distribution', `<a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
   const pages = [...NAV.map(([, h, t]) => [h, t, 'Pages']), ...Object.values(SECTIONS).flat().map(([, h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
   // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
-  const purposed = !parent && PURPOSE[active] && !/<header class="ph"><div><h1>.*?<\/h1><p class="meta">/.test(body) ? body.replace(/(<header class="ph"><div><h1>.*?<\/h1>)/, `$1<p class="purpose">${PURPOSE[active]}</p>`) : body;
+  const purposed = body; // no explanation line under page titles
   const withTabs = group && !parent && cur && !purposed.includes('class="utabs"') ? purposed.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : purposed;
   const said = attention.getStore()?.said, withSaid = !said ? withTabs : withTabs.includes('</header>') ? withTabs.replace('</header>', `</header><p class="said" role="status">${escape(said)}</p>`) : `<p class="said" role="status">${escape(said)}</p>` + withTabs;
   const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
@@ -160,7 +152,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const nudged = x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${plural(x.nudged, 'creator')}.</p>` : '';
   const pc = (a, b) => b ? ` <span class="fpct">${Math.round(a / b * 100)}%</span>` : '';
   const funnel = `<ol class="funnel"><li><b>${n(t.clicks)}</b> clicks</li><li><b>${n(t.registrations)}</b> sign-ups${pc(t.registrations, t.clicks)}</li><li><b>${n(t.attended)}</b> attended${pc(t.attended, t.registrations)}</li><li><b>${n(t.partners)}</b> partners${pc(t.partners, t.attended || t.registrations)}</li></ol>`;
-  return shell('Home', `<header class="ph"><div><h1>Home</h1><p class="purpose">What needs you, and how your creators are doing.</p></div><div class="phact">${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</div></header>${nudged}
+  return shell('Home', `<header class="ph"><div><h1>Home</h1></div><div class="phact">${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</div></header>${nudged}
 <div class="home"><div class="hmain">
 <section class="hero" data-live><p class="hlabel">Partners, ${rangeName.toLowerCase()}</p><p class="hbig">${n(t.partners)}</p>${funnel}<p class="hnote">${plural(board.length, 'active creator')}</p></section>
 <section class="hsec"><h2>Clicks and sign-ups</h2>${areaChart(x.daily, `Clicks and sign-ups, ${rangeName.toLowerCase()}`)}</section>

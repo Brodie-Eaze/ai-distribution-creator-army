@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createApi, type Api } from './api';
 import { clearToken, getToken, setToken } from './auth';
 import { config } from './config';
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 import { getPreviewToken } from './preview';
-import type { Me } from './types';
+import type { KitItem, Me } from './types';
+
+const WARM = ['/content/kit', '/home', '/results?range=30', '/notifications?limit=30', '/me', '/earnings?range=30'];
 
 type Session = {
   api: Api;
@@ -64,6 +66,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     getToken().then((t) => setSignedIn(!!t));
   }, [api]);
+
+  // Warm every tab's first request once signed in, so switching tabs paints at once. Creative images too.
+  useEffect(() => {
+    if (!signedIn) return;
+    for (const path of WARM) {
+      if (responseCache.has(path)) continue;
+      api.get<unknown>(path).then((data) => {
+        responseCache.set(path, { data, at: Date.now() });
+        if (path === '/content/kit') {
+          for (const k of (data as { items?: KitItem[] }).items ?? []) if (k.image_url) Image.prefetch(k.image_url).catch(() => {});
+        }
+      }).catch(() => {});
+    }
+  }, [api, signedIn]);
 
   const signIn = useCallback(async (token: string) => {
     await setToken(token);

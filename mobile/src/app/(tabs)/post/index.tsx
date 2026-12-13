@@ -3,15 +3,10 @@ import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Bar, Mark, Ring } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
-import { useReminders } from '../../../components/reminders';
-import { useAction, useApi } from '../../../lib/hooks';
-import { useSession } from '../../../lib/session';
+import { useApi } from '../../../lib/hooks';
 import type { CampaignRow, Drop, Home, KitItem } from '../../../lib/types';
 import {
-  Banner,
-  Button,
   Chips,
-  choose,
   colors,
   ContentMenu,
   EmptyState,
@@ -24,40 +19,23 @@ import {
   T,
   shareText,
   useCopy,
-  useToast,
 } from '../../../ui';
 
-function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: string[]; onPosted: () => void }) {
-  const { api } = useSession(),
-    act = useAction(),
-    copy = useCopy(),
-    toast = useToast(),
-    reminders = useReminders();
+// Ideas to post, not tasks to tick off: no posted tracking here.
+function PostItem({ item }: { item: KitItem }) {
+  const copy = useCopy();
   const [ratio, setRatio] = useState(1.5);
-  const mark = async (platform: string) => {
-    const r = await act.run(() =>
-      api.post<{ posted_count: number }>('/content/kit/' + item.id + '/posted', { platform }),
-    );
-    if (r) {
-      onPosted();
-      toast('Marked as posted');
-    }
-  };
   return (
     <View style={{ marginBottom: 32, gap: 10 }}>
       <ContentMenu
         href={'/kit/' + item.id}
         text={item.copy_text}
         label={'Open ' + item.title}
-        onCopy={() => reminders.copied(item.id)}
       >
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ring size={30}><Image source={require('../../../../assets/icon.png')} style={{ width: '100%', height: '100%' }} /></Ring>
-            <View style={{ flex: 1 }}>
-              <T v="sub" style={{ fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
-              <T v="caption" muted>{item.posted_count ? 'Posted' : 'Ready to post'}</T>
-            </View>
+            <T v="sub" style={{ flex: 1, fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
           </View>
           {(item.media_kind === 'image' ? item.media_url : item.image_url) ? (
             <Image
@@ -81,13 +59,9 @@ function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: str
         </View>
       </ContentMenu>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <IconButton name="doc.on.doc" label="Copy caption" onPress={async () => { if (await copy(item.copy_text)) reminders.copied(item.id); }} />
+        <IconButton name="doc.on.doc" label="Copy caption" onPress={() => copy(item.copy_text)} />
         <IconButton name="square.and.arrow.up" label="Share caption" onPress={() => shareText(item.copy_text)} />
-        <View style={{ flex: 1 }} />
-        <Button small variant={item.posted_count ? 'ghost' : 'primary'} label={item.posted_count ? 'Posted' : 'Mark as posted'} disabled={item.posted_count > 0} busy={act.busy}
-          onPress={() => item.platform === 'any' ? choose('Posted on', platforms.map(platformLabel), (i) => mark(platforms[i])) : mark(item.platform)} />
       </View>
-      {!!act.error && <Banner tone="danger" text={act.error.message} />}
     </View>
   );
 }
@@ -129,8 +103,6 @@ export default function Post() {
             <PostItem
               key={item.id}
               item={kit.data?.items.find((k) => k.id === item.id) ?? item}
-              platforms={platforms}
-              onPosted={() => kit.reload()}
             />
           ))
         ) : (

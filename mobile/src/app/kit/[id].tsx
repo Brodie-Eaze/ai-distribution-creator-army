@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { Image, Linking, View } from 'react-native';
 import { platformLabel } from '../../components/kit';
-import { useReminders } from '../../components/reminders';
 import { LinkRow } from '../../components/link-row';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
@@ -12,7 +11,6 @@ export default function KitDetail() {
   // No single item endpoint in API.md. The list is cached, so this is usually instant.
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const copy = useCopy();
-  const reminders = useReminders();
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
   if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
@@ -24,7 +22,7 @@ export default function KitDetail() {
       edges={['bottom']}
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button style={{ flex: 1 }} variant="primary" icon="doc.on.doc" label="Copy caption" onPress={async () => { if (await copy(item.copy_text, 'Copied with your link')) reminders.copied(id); }} />
+          <Button style={{ flex: 1 }} variant="primary" icon="doc.on.doc" label="Copy caption" onPress={() => copy(item.copy_text, 'Copied with your link')} />
           <IconButton name="square.and.arrow.up" size={22} label="Share" onPress={() => shareText(item.copy_text)} />
         </View>
       }

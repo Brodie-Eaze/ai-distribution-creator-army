@@ -141,7 +141,7 @@
 
   // Content kit: the malleable gallery. Every edit is saved to the server straight away.
   const kd = $('#cx-kit'); if (kd) {
-    const data = JSON.parse(kd.textContent), KIT = data.items, grid = $('#kgrid'); let filt = 'all', open = -1, editing = false, undo = null, dragId = null, saidT;
+    const data = JSON.parse(kd.textContent), KIT = data.items, grid = $('#kgrid'), cache = new WeakMap(); let filt = 'all', open = -1, editing = false, undo = null, dragId = null, saidT;
     const label = x => `${data.types[x.type] || 'Post'} · ${data.platforms[x.platform] || 'Any'}`, img = x => x.kind === 'image' ? x.media : x.image;
     const ksay = (t, html) => { const el = $('#ksaid'); if (html) el.innerHTML = html; else el.textContent = t; el.hidden = false; clearTimeout(saidT); saidT = setTimeout(() => { el.hidden = true; }, 8000); };
     const fail = x => ksay(x.message || 'That did not save.');
@@ -150,7 +150,9 @@
       const el = document.createElement('div'), ban = x.banner && x.visible; el.draggable = true; el.dataset.i = i; el.dataset.id = x.id;
       el.className = 'kt' + (ban ? ' khero kban wide' : '') + (!x.visible ? ' hid' : '') + (i === open ? ' on' : ''); css(el, x);
       el.innerHTML = ban ? `<span class="kf-play"></span><div class="kh-copy"><p class="kp-k">Banner · ${esc(label(x))}</p><h2>${esc(x.title || 'Untitled banner')}</h2><p class="kh-cap">${esc(x.caption)}</p><div class="kp-a"><button class="kb kb-p kb-l" type="button" data-kopen="${i}">Open</button><button class="kb kb-g kb-l" type="button" data-kedit="${i}">Edit</button></div></div>`
-        : `<span class="kt-t">${esc(x.title)}</span>${x.kind === 'video' ? `${!x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? `<video class="kt-v" src="${x.media}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}<span class="kt-play"></span>` : ''}<div class="kt-m"><span><b>${esc(data.types[x.type] || 'Post')}</b> · ${esc(data.platforms[x.platform] || 'Any')}</span><span>${x.visible ? 'Posted by ' + x.creators : 'Hidden'}</span></div>`;
+        : `${x.kind === 'video' && !x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? `<video class="kt-v" src="${x.media}#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : ''}
+<div class="kt-top"><span class="kt-chip">${esc(data.types[x.type] || 'Post')}</span>${x.platform && x.platform !== 'any' ? `<span class="kt-chip">${esc(data.platforms[x.platform] || x.platform)}</span>` : ''}${x.visible ? '' : '<span class="kt-chip">Hidden</span>'}</div>
+<div class="kt-foot"><p class="kt-t">${esc(x.title || 'Untitled')}</p><div class="kt-m"><span class="kt-by">${(x.faces || []).length ? `<span class="kt-fs">${x.faces.map(f => `<img src="${esc(f.photo)}" alt="" title="${esc(f.name)}">`).join('')}</span>` : ''}${x.creators ? `<b>${x.creators}</b> posted` : 'Not posted yet'}</span><span class="kt-n"><b>${x.clicks}</b> clicks<i></i><b>${x.signups || 0}</b> sign-ups</span></div></div>`;
       return el;
     };
     const panel = (x, i) => {
@@ -171,7 +173,13 @@
       const q = $('#kq').value.toLowerCase(), cnt = { all: KIT.filter(x => !x.isNew).length, reel: KIT.filter(x => x.visible && x.type === 'reel').length, image: KIT.filter(x => x.visible && x.type !== 'reel').length, hidden: KIT.filter(x => !x.visible).length };
       $$('.kfil button').forEach(b => { b.querySelector('span').textContent = cnt[b.dataset.k]; });
       const list = KIT.map((x, i) => [x, i]).filter(([x]) => (filt === 'all' || (filt === 'hidden' ? !x.visible : x.visible && (filt === 'reel' ? x.type === 'reel' : x.type !== 'reel'))) && x.title.toLowerCase().includes(q));
-      grid.replaceChildren(...list.map(([x, i]) => tile(x, i))); $('#kEmpty').hidden = list.length > 0;
+      // Reuse a tile while its content is unchanged, so opening a piece never reloads every reel on the page.
+      const reuse = ([x, i]) => { const key = JSON.stringify([i, x.id, x.title, x.type, x.platform, x.visible, x.banner, x.creators, x.image, x.media, x.caption, x.clicks, x.signups]), c = cache.get(x);
+        const el = c && c.key === key ? c.el : tile(x, i); cache.set(x, { key, el }); el.classList.toggle('on', i === open); return el; };
+      const els = list.map(reuse);
+      $$('.kpanel', grid).forEach(p => p.remove());
+      if (els.length !== grid.children.length || els.some((el, j) => grid.children[j] !== el)) grid.replaceChildren(...els);
+      $('#kEmpty').hidden = list.length > 0;
       if (open < 0) return; const tiles = $$('.kt', grid), at = tiles.findIndex(e => +e.dataset.i === open); if (at < 0) return;
       const top = tiles[at].offsetTop, end = tiles.reduce((m, e, j) => e.offsetTop === top ? j : m, at); tiles[end].after(panel(KIT[open], open));
     };
@@ -179,10 +187,17 @@
     const scroll = () => setTimeout(() => $('.kpanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
     const patch = async (x, fields, msg) => { try { const r = await post(`/admin/kit/${x.id}/save`, fields); const it = r.item; Object.assign(x, { title: it.title, caption: it.body, type: it.item_type, platform: it.platform, visible: it.published, banner: it.banner }); draw(); ksay(msg(x)); } catch (e) { fail(e); } };
     const saveOrder = async () => { try { await post('/admin/kit/reorder', { ids: KIT.filter(x => !x.isNew).map(x => x.id).join(',') }); } catch (e) { fail(e); } };
+    // A reel plays while the pointer is on it and rests on its frame when the pointer leaves.
+    if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      grid.addEventListener('mouseover', e => { const v = e.target.closest('.kt')?.querySelector('.kt-v'); if (v && v.paused) v.play().catch(() => {}); });
+      grid.addEventListener('mouseout', e => { const t = e.target.closest('.kt'); if (t && !t.contains(e.relatedTarget)) t.querySelector('.kt-v')?.pause(); });
+    }
     grid.addEventListener('click', e => { const b = e.target.closest('[data-kedit]'); if (b) { e.stopPropagation(); open = +b.dataset.kedit; editing = true; draw(); scroll(); return; } const t = e.target.closest('.kt,[data-kopen]'); if (!t) return; const i = +(t.dataset.kopen ?? t.dataset.i); open = open === i && t.classList.contains('kt') ? -1 : i; editing = false; draw(); if (open >= 0) scroll(); });
     document.addEventListener('click', async e => {
       if (!$('#s-content')) return; const x = KIT[open];
-      const f = e.target.closest('.kfil button'); if (f) { filt = f.dataset.k; $$('.kfil button').forEach(b => b.classList.toggle('on', b === f)); draw(); return; }
+      const f = e.target.closest('.kfil button'); if (f) { filt = f.dataset.k; $$('.kfil button').forEach(b => b.classList.toggle('on', b === f));
+        // Tiles glide to their new places instead of popping, where the browser supports it and motion is allowed.
+        if (document.startViewTransition && !matchMedia('(prefers-reduced-motion:reduce)').matches) { $$('.kt', grid).forEach((t, j) => { t.style.viewTransitionName = 'kt' + t.dataset.id.replace(/\W/g, ''); }); document.startViewTransition(draw); } else draw(); return; }
       if (e.target.closest('.kp-x')) { close(); return; }
       if (e.target.closest('#kedit')) { editing = true; draw(); scroll(); return; }
       if (e.target.closest('#kcancel')) { if (x?.isNew) { KIT.splice(open, 1); open = -1; } editing = false; draw(); return; }

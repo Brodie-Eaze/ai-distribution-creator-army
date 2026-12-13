@@ -161,11 +161,17 @@ function salesCsv({ sales: list, people }) {
 
 // ---- Content gallery: every kit item, hidden ones too, with who posted it and what it brought in.
 async function kitPage(s) {
-  const [list, usage, perf] = await Promise.all([hub.items(s.pool, 'content', true), hub.contentUsage(s.pool),
-    rows(s.pool, `SELECT substr(utm->>'utm_content',2)::bigint AS id,count(*)::int clicks FROM counted_clicks WHERE utm->>'utm_content' ~ '^k[0-9]{1,18}$' GROUP BY 1`)]);
-  const clicks = new Map(perf.map(r => [String(r.id), r.clicks]));
+  const [list, usage, perf, posted, joined, { by }] = await Promise.all([hub.items(s.pool, 'content', true), hub.contentUsage(s.pool),
+    rows(s.pool, `SELECT substr(utm->>'utm_content',2)::bigint AS id,count(*)::int clicks FROM counted_clicks WHERE utm->>'utm_content' ~ '^k[0-9]{1,18}$' GROUP BY 1`),
+    rows(s.pool, 'SELECT item_id::text AS id,creator_id::text AS cid FROM creator_posts GROUP BY 1,2 ORDER BY max(posted_at) DESC'),
+    // A sign-up belongs to the creator's latest tagged click on that browser before it, the same rule the creator app uses.
+    rows(s.pool, `SELECT substr(tag,2) AS id,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN counted_clicks k
+      ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]{1,18}$' ORDER BY r.id,k.ts DESC) x GROUP BY 1`),
+    creatorsById(s)]);
+  const clicks = new Map(perf.map(r => [String(r.id), r.clicks])), signups = new Map(joined.map(r => [r.id, r.n])), faces = new Map();
+  for (const r of posted) { const c = by.get(r.cid), f = faces.get(r.id) || []; if (c && photoOf(c) && f.length < 3) faces.set(r.id, [...f, { name: c.display_name, photo: photoOf(c) || '' }]); }
   return list.map(i => ({ id: String(i.id), title: i.title, caption: i.body, type: i.item_type, platform: i.platform, visible: i.published, banner: i.banner && i.published, media: i.media_url, kind: i.media_kind, image: i.image_url,
-    creators: num(usage[i.id]?.creators), posts: num(usage[i.id]?.n), clicks: clicks.get(String(i.id)) || 0, createdAt: i.created_at }));
+    creators: num(usage[i.id]?.creators), posts: num(usage[i.id]?.n), clicks: clicks.get(String(i.id)) || 0, signups: signups.get(String(i.id)) || 0, faces: faces.get(String(i.id)) || [], createdAt: i.created_at }));
 }
 
 module.exports = { STAGES, creatorsPage, creatorProfile, workshopsPage, linksPage, payoutsPage, salesPage, salesCsv, kitPage, evText, subOf };

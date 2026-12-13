@@ -1,0 +1,776 @@
+// Creator Army: Node HTTP, PostgreSQL storage and static files.
+const { createHmac } = require('node:crypto');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const { adminBinding, token, secretEqual, signSession, readSession, verifyStripe } = require('./lib/security');
+const { clientIp, cleanApplication, cleanRegistration, validApplication, validRegistration, validEmail, str, utm, rateLimiter, submissionGuard, readBody, parseBody } = require('./lib/input');
+const { runtime, errorLabel } = require('./lib/runtime');
+const { fail, groupedMetrics, emptyMetrics } = require('./lib/store');
+const portal = require('./lib/portal');
+const hub = require('./lib/hub');
+const payouts = require('./lib/payouts');
+const hubViews = require('../apps/creator-portal/backend/hub-views');
+const adminViews = require('../apps/admin-portal/backend/admin-views');
+const pathViews = require('../apps/creator-portal/backend/path-views');
+const { appError } = require('./lib/portal-views');
+const { handleStripe, approvePayment } = require('./lib/payments');
+const results = require('./lib/results');
+const unattributed = require('./lib/unattributed');
+const { relay } = require('./lib/relay');
+const views = require('./lib/views');
+const content = require('./lib/content');
+const contentViews = require('./lib/content-views');
+const connectors = require('./lib/connectors');
+const mcp = require('./lib/mcp');
+const accounts = require('./lib/accounts');
+const accountsViews = require('../apps/admin-portal/backend/accounts-views');
+const social = require('./lib/social');
+const uploads = require('./lib/uploads');
+const engines = require('./lib/engine-routes');
+const workshopSettings = require('./lib/workshop-settings');
+const mobileApi = require('./lib/mobile-api');
+const preview = require('../apps/creator-portal/backend/creator-preview');
+const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+function cookies(req) {
+  const result = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('='); if (i < 0) continue;
+    try { result[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1)); } catch { /* Ignore malformed browser cookies. */ }
+  }
+  return result;
+}
+function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '', extra = {}) {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
+  res.end(body);
+}
+// After a console action, the next page says what happened: the line rides in a cookie that lives for one page view.
+const redirect = (res, location, status = 303) => {
+  const said = res.resultOf && (res.resultLine ?? results.line(res.resultOf.path, res.resultOf.body));
+  if (said && location.startsWith('/admin')) res.setHeader('Set-Cookie', [].concat(res.getHeader('Set-Cookie') || [], `ca_said=${encodeURIComponent(said)}; Path=/admin; Max-Age=60; HttpOnly; SameSite=Lax${res.resultOf.secure ? '; Secure' : ''}`));
+  res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end();
+};
+async function appFile(req, res, u) {
+  if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
+  if (u.pathname === '/app') return redirect(res, '/app/' + u.search, 302);
+  let relative; try { relative = decodeURIComponent(u.pathname.slice(5)); } catch { return send(res, 400, 'Invalid path'); }
+  if (relative.split('/').some(p => p === '..' || p.startsWith('.')) || relative.includes('\\') || relative.includes('\0')) return send(res, 404, 'Not found');
+  let file = path.join(APP_ROOT, relative || 'index.html'), body;
+  try { body = await fs.promises.readFile(file); }
+  catch {
+    if (path.extname(relative)) return send(res, 404, 'Not found');
+    file = path.join(APP_ROOT, 'index.html'); body = await fs.promises.readFile(file);
+  }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': body.length,
+    'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
+    // React Native Web generates style elements and attributes at runtime.
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com; frame-ancestors 'self'; base-uri 'self'; form-action 'none'" });
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
+async function staticFile(req, res, u) {
+  if (!PUBLIC.test(u.pathname) || u.pathname.includes('..')) return redirect(res, '/', 302);
+  let file, stat;
+  for (const dir of frontendRoots) {
+    const candidate = path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname);
+    try { const s = await fs.promises.stat(candidate); if (s.isFile()) { file = candidate; stat = s; break; } } catch { /* Not in this product's folder; try the next. */ }
+  }
+  if (!file) return redirect(res, '/', 302);
+  const ext = path.extname(file), headers = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Accept-Ranges': 'bytes',
+    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0, end = stat.size - 1, code = 200;
+  // iPhone Safari needs byte ranges for video playback.
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? +range[1] : Math.max(0, stat.size - +range[2]);
+    end = range[1] && range[2] ? Math.min(+range[2], end) : end;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }); return res.end();
+    }
+    code = 206; headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
+  }
+  headers['Content-Length'] = Math.max(0, end - start + 1);
+  res.writeHead(code, headers);
+  if (req.method === 'HEAD' || stat.size === 0) return res.end();
+  const stream = fs.createReadStream(file, { start, end });
+  stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
+}
+async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
+  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
+  // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
+  const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
+  const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
+  if (!env.STRIPE_WEBHOOK_SECRET) log('stripe: STRIPE_WEBHOOK_SECRET not set');
+  const cookie = (name, value, seconds) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`;
+  const sessionCookie = (c, res) => {
+    const signed = signSession({ role: 'creator', id: c.id, binding: c.dashboard_token_hash }, env.HMAC_KEY);
+    res.setHeader('Set-Cookie', cookie('ca_creator', signed, 43200)); return signed;
+  };
+  const adminSession = c => {
+    const session = readSession(c.ca_admin, env.HMAC_KEY);
+    return session?.role === 'admin' && secretEqual(session.binding, adminBinding(env)) ? session : null;
+  };
+  const creatorSession = c => c.ca_preview !== undefined ? preview.creator(system.store, c.ca_preview, env.HMAC_KEY) : system.store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+  const mobile = mobileApi.handler(system, limited);
+  const csrf = value => system.privacy.csrf(value);
+  const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
+  const issue = async result => {
+    const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
+      dashboard_url: `${env.PUBLIC_URL}/me/${result.dashboard}`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
+    const err = await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
+  };
+  // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
+  // Read per request: the owner can change it in the console (workshop-settings copies it into env).
+  const ghlPageOf = () => /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
+  const ghlLink = (code, cid, params) => { const t = new URL(ghlPageOf()); for (const [k, v] of Object.entries({ ...params, creator: code, cid })) if (v) t.searchParams.set(k, v); return t.toString(); };
+  const renderHub = async (res, name, cr, token_, params, opts, extra = {}) => {
+    const { store, pool } = system, nonce = token();
+    const counts = (await pool.query(`SELECT (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,
+      (SELECT count(*)::int FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL) campaigns`, [cr.id])).rows[0];
+    const [allTime, bell] = await Promise.all([groupedMetrics(pool, cr.id, new Date(0)), hub.notifications(pool, cr.id)]);
+    const all = allTime[cr.id] || emptyMetrics(), ms = hub.milestones(all);
+    opts = { ...opts, csrf: token_, who: cr.display_name, bell, level: hub.level(ms), done: { start: !!cr.agreement_accepted_at, rules: !!cr.quiz_passed_at, links: !!cr.quiz_passed_at && counts.campaigns > 0, review: counts.approved >= 3 } };
+    const out = (html, extra = {}) => send(res, 200, html, 'text/html; charset=utf-8', nonce, extra);
+    if (name === 'home') {
+      const [m, board, announcements, drop, earnings, content] = await Promise.all([groupedMetrics(pool, cr.id, new Date(Date.now() - 30 * 86400000)), hub.leaderboard(store, cr.id, '30'), hub.items(pool, 'announcement'), hub.items(pool, 'drop'), payouts.earnings(pool, cr), hub.items(pool, 'content')]);
+      return out(pathViews.start(cr, env, { ...counts, month: m[cr.id] || emptyMetrics(), rank: board.find(r => r.me)?.rank, announcements, drop, earnings, content }, token_, nonce, opts));
+    }
+    if (name === 'workshops') return out(await engines.hubPage(system,cr,token_,nonce,opts));
+    if (name === 'rules') return out(pathViews.rules(cr, views.content('disclosure'), extra.result, token_, hub.quiz().sort(() => Math.random() - .5), nonce, opts));
+    if (name === 'links') return out(pathViews.links(cr, env, await portal.report(pool, cr.id, params), token_, nonce, opts));
+    if (name === 'drop') return out(pathViews.drop(await hub.items(pool, 'drop'), nonce, opts));
+    if (name === 'hooks') return out(pathViews.hooks((await hub.items(pool, 'content')).filter(i => i.item_type === 'hook'), nonce, opts));
+    if (name === 'offer') return out(pathViews.offer(nonce, opts));
+    if (name === 'content') {
+      const q = { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' };
+      const [list, stats, links] = await Promise.all([hub.items(pool, 'content').then(l => hub.forAudience(l, cr.audience).filter(i => i.item_type !== 'hook')), hub.postStats(pool, cr.id), hub.campaignLinks(pool, cr.id)]);
+      return out(hubViews.content(cr, env, list, q, views.content('disclosure'), nonce, opts, { csrf: token_, stats, links }), { images: true });
+    }
+    if (name === 'training') return out(hubViews.training(await hub.lessons(pool, cr.id), token_, nonce, opts), { frames: true });
+    if (name === 'leaderboard') { const r = params.get('range') === 'all' ? 'all' : '30'; return out(hubViews.leaderboard(await hub.leaderboard(store, cr.id, r), r, nonce, opts)); }
+    if (name === 'results') return out(pathViews.dashboard(cr, env, await portal.report(pool, cr.id, params), all, ms, nonce, opts));
+    if (name === 'payouts') return out(pathViews.payouts(await payouts.earnings(pool, cr), token_, nonce, { ...opts, range: ['7', '90', '365'].includes(params.get('range')) ? params.get('range') : '30' }));
+    if (name === 'campaigns') {
+      if (extra.id) return out(contentViews.campaign(await content.campaignForCreator(store, cr, extra.id), token_, nonce, opts));
+      return out(contentViews.board(await content.board(store, cr, params.get('sort')), params.get('sort'), nonce, opts));
+    }
+    if (name === 'campaign-posts') {
+      if (extra.id) return out(contentViews.post(await content.postDetail(store, extra.id, cr.id), token_, nonce, opts));
+      return out(contentViews.posts(await content.creatorPosts(pool, cr.id), params.get('tab'), nonce, opts));
+    }
+    const [accts, links, providers] = await Promise.all([content.accounts(store, cr.id), social.links(pool, cr.id), social.available(system)]);
+    const notice = { platform: params.get('connect'), result: params.get('result') };
+    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(accts, token_, { ...opts, links, providers, notice }), await hub.audiences(pool)));
+  };
+  // Machine endpoints: bearer tokens, no cookies, no CSRF. Every auth failure is 401 with an empty body.
+  const machine = async (req, res, u) => {
+    const json = (status, obj) => send(res, status, JSON.stringify(obj), 'application/json');
+    const deny = status => { req.resume(); return send(res, status, ''); };
+    const { pool } = system;
+    if (u.pathname === '/api/kit/items') {
+      // Weekly content batches: one image or reel per request, posted by scripts/kit-batch.js with an MCP key that has kit:write.
+      if (req.method !== 'POST') return deny(405);
+      const tok = await connectors.authenticate(pool, req.headers.authorization, 'mcp');
+      if (!tok) return deny(401);
+      if (!tok.scopes.includes('kit:write')) return deny(403);
+      if (mcpLimited(String(tok.id))) return deny(429);
+      if (!/^multipart\/form-data/i.test(req.headers['content-type'] || '')) return json(400, { error: 'multipart_required' });
+      const form = uploads.multipart(await readBody(req, uploads.MEDIA_MAX + 200000), req.headers['content-type']);
+      if (!form.files.media?.length) return json(400, { error: 'media_required' });
+      try {
+        const id = await hub.saveItem(pool, 'content', { ...form.fields, published: form.fields.published !== 'off' }, await uploads.saveMedia(env, form.files.media));
+        await require('./lib/push').queueCreative(pool, id);
+        await hub.audit(pool, 'items/content/save (batch key)', String(id));
+        return json(200, { id });
+      } catch (e) { if (e.status === 400 || e.status === 413) return json(e.status, { error: e.publicMessage || e.message }); throw e; }
+    }
+    if (u.pathname === '/mcp') {
+      if (req.method !== 'POST') return deny(405);
+      // DNS rebinding guard: a browser page on another origin cannot reach the owner's tools.
+      if (req.headers.origin && req.headers.origin !== env.PUBLIC_URL) return deny(403);
+      const tok = await connectors.authenticate(pool, req.headers.authorization, 'mcp');
+      if (!tok) return deny(401);
+      let msg; try { msg = JSON.parse(await readBody(req, 20000)); } catch (e) { if (e.status === 413) throw e; return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
+      // Handshake and notifications are not counted; tool calls are.
+      if (!FREE_MCP.test(String(msg?.method || '')) && mcpLimited(String(tok.id))) return send(res, 429, '');
+      const out = await mcp.handle(system, tok, msg);
+      return out ? json(200, out) : send(res, 202, '');
+    }
+    const stamp = String(req.headers['x-ca-timestamp'] || '');
+    const fresh = /^\d{1,12}$/.test(stamp) && Math.abs(Date.now() / 1000 - Number(stamp)) <= 300;
+    const tok = fresh ? await connectors.authenticate(pool, req.headers.authorization, 'ingest') : null;
+    if (!tok) return deny(401);
+    if (ingestLimited(String(tok.id))) return deny(429);
+    if (u.pathname === '/api/connectors/work') return req.method === 'GET' ? json(200, await connectors.workFor(pool, tok)) : deny(405);
+    if (req.method !== 'POST') return deny(405);
+    let body; try { body = JSON.parse(await readBody(req, 20000)); } catch (e) { if (e.status === 413) throw e; return json(400, { error: 'invalid_json' }); }
+    try { return json(200, await connectors.ingest(system, tok, body)); } catch (e) { if (e.status === 400) return json(400, { error: 'invalid_request' }); throw e; }
+  };
+  let workshopAt = 0;
+  const server = http.createServer((req, res) => adminViews.attention.run({ count: 0 }, async () => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (system.ready && Date.now() - workshopAt > 60000) { workshopAt = Date.now(); await workshopSettings.apply(system.pool, env).catch(e => log('workshop settings: ' + errorLabel(e))); }
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    let u;
+    try {
+      u = new URL(req.url, 'http://internal'); const c = cookies(req);
+      // The result line from the last console action: shown once on the next console page, then cleared.
+      if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !/\.\w+$/.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
+      const { store, privacy: p, pool } = system;
+      const ip = p ? p.ip(clientIp(req)) : createHmac('sha256', fallbackIpKey).update(clientIp(req)).digest('hex');
+      if (/^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && preview.read(c.ca_preview, env.HMAC_KEY)) res.creatorPreview = true;
+      // Fail closed even for an expired preview cookie, before parsing uploads or using a real session.
+      if (c.ca_preview !== undefined && /^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && !['GET', 'HEAD'].includes(req.method)) {
+        req.resume(); return send(res, 403, preview.MESSAGE, 'text/plain; charset=utf-8');
+      }
+      if (u.pathname === '/app' || u.pathname.startsWith('/app/')) {
+        if (['GET', 'HEAD'].includes(req.method) && u.searchParams.has('preview')) {
+          const signed = u.searchParams.get('preview');
+          await preview.creator(store, signed, env.HMAC_KEY);
+          const s = preview.read(signed, env.HMAC_KEY);
+          res.setHeader('Set-Cookie', cookie('ca_preview', signed, Math.max(0, Math.floor((s.exp - Date.now()) / 1000))));
+        }
+        return await appFile(req, res, u);
+      }
+      if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
+      if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview);
+      if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {
+        if (/^\/c\/[^/]+$/.test(u.pathname)) return redirect(res, '/', 302);
+        fail(503);
+      }
+      if (['/api/connectors/views', '/api/connectors/work', '/mcp', '/api/kit/items'].includes(u.pathname)) return await machine(req, res, u);
+      if (req.method === 'POST') {
+        // Only signed creators and owners get the larger multipart upload limits.
+        const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
+          && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
+        const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const mediaUpload = (u.pathname === '/admin/items/content/save' && adminSession(c) || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
+        if (u.pathname === '/hooks/stripe') {
+          if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
+          await handleStripe(pool, parseBody(raw), env, p, log); return send(res, 200, '{}', 'application/json');
+        }
+        const form = upload || pageUpload || mediaUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
+        const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
+        // Portfolio file from the application form. Stored privately; only an admin session can open it.
+        if (u.pathname === '/api/apply/media') {
+          if (!form?.files.media) fail(400);
+          if (portfolioLimited(ip)) fail(429);
+          const saved = await uploads.saveMedia(env, form.files.media, 'portfolio');
+          return send(res, 200, JSON.stringify({ name: saved.url.slice('/portfolio/'.length), kind: saved.kind }), 'application/json');
+        }
+        if (['/api/apply', '/api/register'].includes(u.pathname)) {
+          const guard = submissionGuard(b, `${u.pathname}:${ip}`, limited);
+          if (guard) return send(res, guard, guard === 200 && req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? views.thanks() : '{}', 'text/html; charset=utf-8');
+          if (u.pathname === '/api/apply') {
+            const a = cleanApplication(b); if (!validApplication(a)) fail(400);
+            if (system.ready) a.answers = await hub.answers(pool, b.answers);
+            let saved, relayOnly = !system.ready;
+            if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
+            const error = await relay(env, 'GHL_HOOK', a, 'apply', log);
+            if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
+            if (relayOnly && error) return send(res, error === 'GHL_HOOK not set' ? 503 : 502, '{}', 'application/json');
+            return send(res, 200, '{}', 'application/json');
+          }
+          const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
+          const { id, creator } = await engines.register(system,a,c,ip,{workshopId:b.workshop_id});
+          const error = await relay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
+          await store.relayResult('registrations', id, error);
+          return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks()) : send(res, 200, '{}', 'application/json');
+        }
+        if (u.pathname === '/hooks/ghl/registered') {
+          // the workshop page lives in GHL; its workflow posts each sign-up back here so the creator is credited
+          // no shared secret: credit needs a real 43-char click id from that creator's link, so a forged post only lands in admin review
+          let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
+          const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
+          const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
+          const { creator } = await store.register(a, cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip);
+          return send(res, 200, JSON.stringify({ creator: creator?.code || null }), 'application/json');
+        }
+        if (u.pathname === '/hooks/ghl/attended') {
+          if (!secretEqual(req.headers['x-ghl-secret'], env.GHL_INBOUND_SECRET)) fail(401);
+          if (typeof b.email !== 'string' || !validEmail(b.email.trim())) fail(400);
+          await store.attend(b.email); return send(res, 200, '{}', 'application/json');
+        }
+        if (u.pathname === '/admin/login') {
+          if (readSession(c.ca_login, env.HMAC_KEY)?.role !== 'login') fail(403); checkCsrf(b, c.ca_login);
+          if (limited(`login:${ip}`)) fail(429);
+          if (!secretEqual(b.password, env.ADMIN_PASSWORD)) return send(res, 401, hubViews.adminLogin('Please check your password.', csrf(c.ca_login)));
+          const signed = signSession({ role: 'admin', binding: adminBinding(env), nonce: token() }, env.HMAC_KEY);
+          res.setHeader('Set-Cookie', cookie('ca_admin', signed, 43200)); return redirect(res, '/admin');
+        }
+        if (u.pathname.startsWith('/admin/')) {
+          if (!adminSession(c)) fail(401); checkCsrf(b, c.ca_admin);
+          res.resultOf = { path: u.pathname, body: b, secure: !!env.PUBLIC_URL?.startsWith('https:') };
+          adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
+          if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
+          await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
+          // Workshop link and dates, shown at the top of the Workshops page.
+          if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
+          if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }
+          const wd = /^\/admin\/workshops\/dates\/(\d{1,18})\/delete$/.exec(u.pathname);
+          if (wd) { await workshopSettings.removeDate(pool, env, wd[1]); return redirect(res, '/admin/workshops'); }
+          const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
+          if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
+          let x = /^\/admin\/campaigns\/(?:(save)|(\d{1,18})\/(save|launch|pause|resume|end|top-up|delete))$/.exec(u.pathname);
+          if (x) {
+            if (x[1]) return redirect(res, `/admin/campaigns/${await content.saveCampaign(pool, null, b)}`);
+            if (x[3] === 'save') await content.saveCampaign(pool, x[2], b); else await content.campaignAction(pool, x[2], x[3], b);
+            return redirect(res, x[3] === 'delete' ? '/admin/campaigns' : `/admin/campaigns/${x[2]}${x[3] === 'save' && b.from === 'settings' ? '?tab=settings' : ''}`);
+          }
+          x = /^\/admin\/campaigns\/(\d{1,18})\/members\/(\d{1,18})\/(approve|decline|ban|unban)$/.exec(u.pathname);
+          if (x) { if (x[3] === 'ban' && b.confirm !== 'on') fail(400, 'Tick the box to confirm the ban.'); await content.memberAction(pool, x[1], x[2], x[3], b); return redirect(res, `/admin/campaigns/${x[1]}`); }
+          x = /^\/admin\/campaign-posts\/(\d{1,18})\/(approve|reject|ban|flag|unflag|views)$/.exec(u.pathname);
+          if (x) { if (x[2] === 'ban' && b.confirm !== 'on') fail(400, 'Tick the box to confirm the ban.'); if (x[2] === 'views') await content.ownerViews(pool, x[1], b); else await content.postAction(pool, x[1], x[2], b); return redirect(res, `/admin/campaign-posts/${x[1]}`); }
+          x = /^\/admin\/view-snapshots\/(\d{1,18})\/(verify|reject|void)$/.exec(u.pathname);
+          if (x) {
+            await content.snapshotAction(pool, x[1], x[2], b);
+            const v = (await pool.query('SELECT submission_id FROM content_view_snapshots WHERE id=$1', [x[1]])).rows[0];
+            return redirect(res, `/admin/campaign-posts/${v.submission_id}`);
+          }
+          x = /^\/admin\/accounts\/(?:(bulk)|(\d{1,18})\/(activate|suspend))$/.exec(u.pathname);
+          if (x) {
+            const action = x[3] || b.action, ids = x[2] ? [x[2]] : Object.keys(b).filter(k => /^id_\d{1,18}$/.test(k) && b[k] === 'on').map(k => k.slice(3));
+            if (!['activate', 'suspend'].includes(action)) fail(400, 'Choose activate or suspend.');
+            await accounts.setStatus(pool, ids, action === 'activate' ? 'active' : 'suspended', { confirmed: b.confirm === 'on' });
+            return redirect(res, x[2] ? `/admin/accounts/${x[2]}` : '/admin/accounts');
+          }
+          x = /^\/admin\/account-posts\/(\d{1,18})\/(attach|ignore|confirm)$/.exec(u.pathname);
+          if (x) {
+            if (x[2] === 'attach') return redirect(res, `/admin/campaign-posts/${await accounts.attach(store, x[1], b.campaign_id)}`);
+            if (x[2] === 'confirm') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm the post is from this account.'); await accounts.confirmOwner(pool, x[1]); }
+            else await accounts.ignore(pool, x[1]);
+            const p = (await pool.query('SELECT account_id FROM content_account_posts WHERE id=$1', [x[1]])).rows[0];
+            return redirect(res, `/admin/accounts/${p.account_id}`);
+          }
+          x = /^\/admin\/connectors\/([a-z][a-z0-9-]{1,39})\/(save|enable|disable|test|fetch|tokens\/issue)$/.exec(u.pathname);
+          if (x) {
+            let shown = null, note = null;
+            if (x[2] === 'save') await connectors.save(store, x[1], b);
+            else if (x[2] === 'enable' || x[2] === 'disable') await connectors.toggle(store, x[1], x[2] === 'enable');
+            else if (x[2] === 'tokens/issue') shown = await connectors.issue(pool, { purpose: 'ingest', connectorId: x[1], label: b.label });
+            else note = connectors.describe(await (x[2] === 'test' ? connectors.test(system, x[1]) : connectors.fetchNow(system, x[1])), x[2]);
+            if (!shown && !note) return redirect(res, '/admin/connectors/integrations');
+            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown, note));
+          }
+          x = /^\/admin\/(?:connector-tokens\/(\d{1,18})\/(rotate|revoke)|mcp-tokens\/(issue))$/.exec(u.pathname);
+          if (x) {
+            let shown = null;
+            if (x[3]) shown = await connectors.issue(pool, { purpose: 'mcp', label: b.label, scopes: connectors.SCOPES.filter(s => b['scope_' + s.replace(':', '_')] === 'on') });
+            else if (x[2] === 'rotate') shown = await connectors.rotate(pool, x[1]);
+            else await connectors.revoke(pool, x[1]);
+            if (!shown) return redirect(res, '/admin/connectors/integrations');
+            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown));
+          }
+          if (u.pathname === '/admin/campaign-settings/save') { await content.saveSettings(pool, b); return redirect(res, '/admin/campaign-settings'); }
+          x = /^\/admin\/campaign-settings\/terms\/(approve|withdraw)$/.exec(u.pathname);
+          if (x) { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); await content.approveTerms(pool, x[1] === 'approve'); return redirect(res, '/admin/campaign-settings'); }
+          x = /^\/admin\/creators\/(\d{1,18})\/(name|note|reset-password)$/.exec(u.pathname);
+          if (x) {
+            if (x[2] === 'name') await hub.rename(store, x[1], b.display_name);
+            else if (x[2] === 'note') await hub.note(store, x[1], b.note);
+            else await hub.resetPassword(pool, x[1]);
+            return redirect(res, `/admin/creators/${x[1]}${x[2] === 'reset-password' ? '' : '?tab=settings'}`);
+          }
+          x = /^\/admin\/creators\/(\d{1,18})\/links\/(\d{1,18})\/(archive|restore)$/.exec(u.pathname);
+          if (x) { await portal.archiveLink(pool, (await hub.creatorById(store, x[1])).id, x[2], x[3] === 'restore'); return redirect(res, `/admin/creators/${x[1]}?tab=links`); }
+          x = /^\/admin\/items\/(content|lesson|announcement)\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
+          if (x) {
+            if (x[2]) {
+              const id = await hub.saveItem(pool, x[1], b, form?.files?.media?.length ? await uploads.saveMedia(env, form.files.media) : null);
+              if (x[1] === 'content') await require('./lib/push').queueCreative(pool, id);
+            } else await hub.deleteItem(pool, x[1], x[3]);
+            return redirect(res, adminViews.kindPath[x[1]]);
+          }
+          x = /^\/admin\/payouts\/(\d{1,18})\/(paid|cancel)$/.exec(u.pathname);
+          if (x) { if (x[2] === 'paid') await payouts.markPaid(pool, x[1], b.reference); else await payouts.cancel(pool, x[1], b.reason); return redirect(res, '/admin/payouts'); }
+          x = /^\/admin\/creators\/(\d{1,18})\/(rate|payout-details)$/.exec(u.pathname);
+          if (x) {
+            const cr = await hub.creatorById(store, x[1]);
+            if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}?tab=settings`); }
+            // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
+            return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(c.ca_admin)));
+          }
+          x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
+          if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications?tab=questions'); }
+          // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome hook all match.
+          if (u.pathname === '/admin/creators/add') {
+            const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
+            if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
+            a.source = 'Added by the team';
+            const saved = await store.apply(a, 'admin');
+            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(saved.id))));
+          }
+          if (u.pathname === '/admin/settings/interview-url') {
+            const url = String(b.url || '').trim();
+            if (url && !/^https:\/\/[^\s<>"]{4,490}$/.test(url)) fail(400, 'Use a full link starting with https://');
+            if (url) await pool.query("INSERT INTO platform_settings(key,value) VALUES('interview_url',$1) ON CONFLICT(key) DO UPDATE SET value=$1,updated_at=now()", [url]);
+            else await pool.query("DELETE FROM platform_settings WHERE key='interview_url'");
+            return redirect(res, /^\/admin\/applications\/\d{1,18}$/.test(b.back || '') ? b.back : '/admin/applications');
+          }
+          const iv = /^\/admin\/applications\/(\d{1,18})\/interview$/.exec(u.pathname);
+          if (iv) { await store.interview(iv[1], b); return redirect(res, `/admin/applications/${iv[1]}#interview`); }
+          let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
+          if (m) {
+            if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
+            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(m[1]))));
+          }
+          // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
+          if (u.pathname === '/admin/queues/resend-all') {
+            for (const r of (await store.queues()).unrelayed.slice(0, 25)) {
+              const error = await relay(env, r.table === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK', await store.relayPayload(r.table, r.id), 'resend', log);
+              await store.relayResult(r.table, r.id, error);
+            }
+            return redirect(res, '/admin/queues');
+          }
+          m = /^\/admin\/(applications|registrations)\/(\d+)\/resend$/.exec(u.pathname);
+          if (m) {
+            const key = m[1] === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK';
+            const error = await relay(env, key, await store.relayPayload(m[1], m[2]), 'resend', log);
+            await store.relayResult(m[1], m[2], error); return redirect(res, '/admin/queues');
+          }
+          m = /^\/admin\/registrations\/(\d+)\/attribute$/.exec(u.pathname);
+          if (m) { await store.attribute(m[1]); return redirect(res, '/admin/queues'); }
+          m = /^\/admin\/payments\/(\d+)\/approve$/.exec(u.pathname);
+          if (m) { await approvePayment(pool, m[1]); return redirect(res, '/admin/queues'); }
+          m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate)$/.exec(u.pathname);
+          if (m) {
+            if (m[2] === 'pay') { await payouts.payAll(pool, m[1], b.reference); return redirect(res, '/admin/payouts'); }
+            if (m[2] === 'clawbacks') { await payouts.settleClawbacks(pool, m[1]); return redirect(res, '/admin/payouts'); }
+            await store.status(m[1], m[2] === 'deactivate' ? 'inactive' : 'active');
+            return redirect(res, `/admin/creators/${m[1]}`);
+          }
+          // Home nudge: email each creator in the group a fresh welcome (same relay as Reissue), capped so the request stays fast.
+          // Creators list: one row's action (one=action:id) or the ticked rows (action + ids). Reminders are capped like the Home nudge.
+          if (u.pathname === '/admin/creators/bulk') {
+            const [one, oneId] = String(b.one || '').split(':');
+            const action = one || b.action, ids = (oneId ? [oneId] : [].concat(b.ids || []).flatMap(x => String(x).split(','))).filter(x => /^\d{1,18}$/.test(x)).slice(0, 100);
+            if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
+            if (action === 'remind') { let sent = 0; for (const id of ids.slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
+            else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
+            return redirect(res, b.back === '/admin' ? '/admin' : '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
+          }
+          m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
+          if (m) {
+            if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.');
+            const why = m[1] === 'agreement' ? 'agreement not accepted' : 'no password set';
+            const group = (await hub.attention(store)).filter(c => c.why.includes(why)).slice(0, 25);
+            let sent = 0; for (const c of group) sent += (await issue(await store.reissue(c.id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent.';
+            return redirect(res, `/admin?nudged=${group.length}`);
+          }
+          m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
+          if (m) return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.reissue(m[1]))));
+        }
+        if (u.pathname === '/start/' || u.pathname === '/start') {
+          const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+          if (!creator) fail(404); checkCsrf(b, c.ca_creator);
+          await store.onboarding(creator, b, views.agreement().version, ip); return redirect(res, '/start/');
+        }
+        if (u.pathname.startsWith('/me/')) {
+          const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+          if (!creator) fail(404); checkCsrf(b, c.ca_creator);
+          if (u.pathname === '/me/signout') { res.setHeader('Set-Cookie', cookie('ca_creator', '', 0)); return redirect(res, '/'); }
+          if (u.pathname === '/me/settings') { await portal.settings(store, creator.id, b); return redirect(res, '/hub/settings'); }
+          if (u.pathname === '/me/links') await portal.createLink(pool, creator.id, b);
+          else {
+            const link = /^\/me\/links\/(\d+)\/(archive|restore)$/.exec(u.pathname);
+            if (!link) fail(404);
+            await portal.archiveLink(pool, creator.id, link[1], link[2] === 'restore');
+          }
+          return redirect(res, '/hub/links?range=' + portal.period(b.range).range);
+        }
+        if (u.pathname === '/login') {
+          if (readSession(c.ca_clogin, env.HMAC_KEY)?.role !== 'clogin') fail(403); checkCsrf(b, c.ca_clogin);
+          const email = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 200) : '';
+          if (limited(`clogin:${ip}`) || (email && limited(`clogin:${p.email(email)}`))) fail(429);
+          const creator = await hub.login(store, email, b.password);
+          if (!creator) return send(res, 401, hubViews.login(csrf(c.ca_clogin), 'That email and password do not match.'));
+          sessionCookie(creator, res); return redirect(res, '/hub');
+        }
+        if (u.pathname.startsWith('/hub/')) {
+          const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+          if (!creator) fail(404); checkCsrf(b, c.ca_creator);
+          const target = /^\/hub\/links\/(\d{1,18})\/funnel$/.exec(u.pathname);
+          if (target) { if (!creator.quiz_passed_at) fail(403); await engines.funnels.setLinkFunnel(pool,creator.id,target[1],b.funnel_id); return redirect(res,'/hub/workshops'); }
+          const app = /^\/hub\/apps\/(\d{1,18})\/(approve|revoke)$/.exec(u.pathname);
+          if (app) { await engines.plugins.links.decide(system,creator.id,app[1],app[2] === 'approve' ? 'approved' : 'revoked'); return redirect(res,'/hub/workshops'); }
+          if (u.pathname === '/hub/password') { await hub.setPassword(pool, creator, b); return redirect(res, '/hub/settings?saved=password'); }
+          if (u.pathname === '/hub/niche') { await hub.setAudience(pool, creator.id, b.audience); return redirect(res, '/hub/settings?saved=1'); }
+          if (u.pathname === '/hub/settings') { await hub.settings(store, creator, b); return redirect(res, '/hub/settings?saved=1'); }
+          if (u.pathname === '/hub/payout-details') {
+            if (limited(`payout-details:${creator.id}`)) fail(429);
+            await payouts.saveDetails(store, creator, b); return redirect(res, '/hub/settings?saved=payout');
+          }
+          if (u.pathname === '/hub/payouts/request') { await payouts.requestPayout(pool, creator.id); return redirect(res, '/hub/payouts'); }
+          const lm = /^\/hub\/lessons\/(\d{1,18})\/(complete|undo)$/.exec(u.pathname);
+          if (lm) { await hub.complete(pool, creator.id, lm[1], lm[2] === 'undo'); return redirect(res, '/hub/training'); }
+          if (u.pathname === '/hub/rules') return renderHub(res, 'rules', creator, b.csrf, new URLSearchParams(), {}, { result: await hub.gradeQuiz(pool, creator.id, b) }).then(async () => {});
+          if (u.pathname === '/hub/content-terms') {
+            if (b.confirm !== 'on') fail(400, 'Tick the box to accept the terms.');
+            await content.acceptTerms(pool, creator, b.version);
+            return redirect(res, /^\/hub\/campaigns\/\d{1,18}$/.test(b.back || '') ? b.back : '/hub/campaigns');
+          }
+          let cm = /^\/hub\/campaigns\/(\d{1,18})\/(join|apply|leave|submit)$/.exec(u.pathname);
+          if (cm) {
+            if (cm[2] === 'submit') {
+              if (limited(`content-submit:${creator.id}`)) fail(429);
+              return redirect(res, `/hub/campaign-posts/${await content.submit(store, creator, cm[1], b)}`);
+            }
+            if (cm[2] === 'leave') await content.leave(pool, creator, cm[1]); else await content.join(store, creator, cm[1], cm[2] === 'apply', b.pitch);
+            return redirect(res, `/hub/campaigns/${cm[1]}`);
+          }
+          cm = /^\/hub\/campaign-posts\/(\d{1,18})\/views$/.exec(u.pathname);
+          if (cm) {
+            if (limited(`content-views:${creator.id}`)) fail(429);
+            let proof = null;
+            if (form?.files.screenshot?.length) {
+              // Check the post is theirs and can take an update before anything is written to disk.
+              await content.reportable(pool, creator.id, cm[1]);
+              proof = await uploads.save(env, form.files.screenshot);
+            }
+            await content.reportViews(pool, creator, cm[1], b, proof);
+            return redirect(res, `/hub/campaign-posts/${cm[1]}`);
+          }
+          if (u.pathname === '/hub/accounts') {
+            if (limited(`content-account:${creator.id}`)) fail(429);
+            await content.declareAccount(store, creator, b); return redirect(res, '/hub/settings#accounts');
+          }
+          cm = /^\/hub\/accounts\/(\d{1,18})\/disconnect$/.exec(u.pathname);
+          if (cm) { await social.unlink(system, creator, cm[1]); return redirect(res, '/hub/settings#accounts'); }
+          cm = /^\/hub\/accounts\/(\d{1,18})\/remove$/.exec(u.pathname);
+          if (cm) { await content.removeAccount(pool, creator, cm[1], b.confirm === 'on'); return redirect(res, '/hub/settings#accounts'); }
+          if (u.pathname === '/hub/posts' && /^\d{1,18}$/.test(String(b.item))) { await hub.logPost(pool, creator.id, b.item, b.platform); return redirect(res, b.back === 'home' ? '/hub' : '/hub/content'); }
+        }
+        fail(404);
+      }
+      if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
+      let m = /^\/c\/([^/]+)$/.exec(u.pathname);
+      if (m) {
+        let creator;
+        try { creator = await store.creator(m[1]); } catch { system.disable(); return redirect(res, '/', 302); }
+        if (!creator) return redirect(res, '/w/', 302);
+        if (req.method === 'HEAD') return redirect(res, `/w/${creator.code}`, 302);
+        const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
+        const params = utm(Object.fromEntries(u.searchParams));
+        if (c.ca_preview === undefined) {
+          try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
+          res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
+        }
+        const query = new URLSearchParams(params).toString();
+        const dest = await engines.funnels.destination(pool,creator.id,params.utm_campaign);
+        if (dest) return redirect(res,dest + (query ? '?' + query : ''),302);
+        if (ghlPageOf()) return redirect(res, ghlLink(creator.code, cid, params), 302);
+        return redirect(res, `/w/${creator.code}${query ? '?' + query : ''}`, 302);
+      }
+      m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
+      if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
+      if (m) return send(res, 200, views.workshop(m[1] ? await store.creator(m[1]) : null, env));
+      if (u.pathname === '/admin') {
+        if (!adminSession(c)) {
+          const signed = signSession({ role: 'login', nonce: token() }, env.HMAC_KEY);
+          res.setHeader('Set-Cookie', cookie('ca_login', signed, 43200));
+          return send(res, 200, hubViews.adminLogin('', csrf(signed)));
+        }
+        adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
+        const ownerAttention = await engines.workflows.ownerAttention(system);
+        const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
+        const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
+        const month = await groupedMetrics(pool, null, new Date(Date.now() - +range * 86400000));
+        // Scoreboard: every active creator with their numbers for the range, zeros included.
+        const board = all.filter(x => x.status === 'active').map(x => ({ ...x, m: month[x.id] || emptyMetrics() }));
+        const top = all.map(x => ({ ...x, m: month[x.id] || emptyMetrics() })).filter(x => x.m.clicks || x.m.registrations).sort((a, b) => b.m.partners - a.m.partners || b.m.registrations - a.m.registrations || b.m.clicks - a.m.clicks).slice(0, 10);
+        const total = Object.values(month).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended, partners: a.partners + m.partners }), { clicks: 0, registrations: 0, attended: 0, partners: 0 });
+        const owed = Number((await pool.query("SELECT COALESCE(sum(amount-reversed_amount),0) AS v FROM content_earnings WHERE status='pending' AND payout_request_id IS NULL")).rows[0].v);
+        // Change log record names: handles and display names only, behind the admin session.
+        const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
+          accounts: Object.fromEntries((await accounts.list(store)).map(r => [String(r.id), r.handle])), creators: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
+        // Recent activity for the Home panel: real rows only, newest first.
+        const activity = {
+          commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
+          signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
+          names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
+        // Today: every item waiting on the owner, one row each, oldest first, each with the button that finishes it.
+        const today = {
+          apps: (await store.applications()).filter(a => a.status === 'pending'),
+          payouts: (await pool.query("SELECT id,creator_id,amount_cents,currency,requested_at FROM payout_requests WHERE status='requested' ORDER BY requested_at")).rows,
+          sales: (await unattributed.queue(store)).slice(0, 20),
+          stuck: await hub.attention(store) };
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+      }
+      if (u.pathname.startsWith('/admin/')) {
+        if (!adminSession(c)) return redirect(res, '/admin', 302);
+        adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
+        const t = csrf(c.ca_admin);
+        if (u.pathname === '/admin/preview') {
+          const list = (await store.creators()).filter(c => c.status === 'active').sort((a, b) => a.display_name.localeCompare(b.display_name));
+          const id = u.searchParams.get('creator'), selected = id === null ? list[0] : list.find(c => c.id === id);
+          if (id !== null && !selected) fail(404);
+          const signed = selected ? preview.mint(selected.id, env.HMAC_KEY) : '';
+          const url = selected ? new URL('/app/?preview=' + signed, env.PUBLIC_URL).href : '';
+          if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
+          return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
+        }
+        const engine = await engines.admin(system,u,t);
+        if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
+        // Command palette data: names and handles only, read-only, behind the admin session.
+        if (u.pathname === '/admin/search.json') {
+          const [cr, ks, ac] = await Promise.all([store.creators(), content.performance(pool), accounts.list(store)]);
+          return send(res, 200, JSON.stringify([...cr.map(x => ['Creators', x.display_name, `/admin/creators/${x.id}`, x.code]), ...ks.map(k => ['Campaigns', k.title, `/admin/campaigns/${k.id}`, k.status]),
+            ...ac.map(a => ['Accounts', '@' + a.handle, `/admin/accounts/${a.id}`, `${a.platform} · ${a.display_name}`])]), 'application/json');
+        }
+        if (u.pathname === '/admin/applications') return send(res, 200, adminViews.applications(await store.applications(), t, await hub.questions(pool), u.searchParams));
+        m = /^\/admin\/applications\/(\d{1,18})$/.exec(u.pathname);
+        if (m) { const a = (await store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404); const iu = await pool.query("SELECT value FROM platform_settings WHERE key='interview_url'"); return send(res, 200, adminViews.application(a, t, iu.rows[0]?.value || '')); }
+        if (u.pathname === '/admin/creators') {
+          const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+          const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);
+          const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, stage: (x.status !== 'active' ? '3' : !x.agreement_accepted_at ? '1' : !x.password_hash ? '2' : '0'), clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
+          const list = (await store.creators()).map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
+            .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (dir === 'asc' ? 1 : -1));
+          const waiting = (await pool.query("SELECT count(*)::int n FROM applications WHERE status='pending'")).rows[0].n;
+          return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system), waiting));
+        }
+        let a = /^\/admin\/creators\/(\d{1,18})$/.exec(u.pathname);
+        if (a) {
+          const cr = await hub.creatorById(store, a[1]);
+          // Lifetime counts place the creator on the journey bar.
+          const earn = await payouts.earnings(pool, cr);
+          earn.life = (await pool.query(`SELECT (SELECT count(*)::int FROM registrations WHERE creator_id=$1) registrations,
+            (SELECT count(*)::int FROM commissions WHERE creator_id=$1 AND status<>'clawback_owed') partners,
+            (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [cr.id])).rows[0];
+          return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
+        }
+        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
+        if (a) {
+          const cr = await hub.creatorById(store, a[1]);
+          return await renderHub(res, a[2] || 'home', cr, '', u.searchParams, { base: `/admin/creators/${cr.id}/view`, readonly: true, banner: `<p class="viewbanner">You are viewing ${views.escape(cr.display_name)}'s hub. Read only.</p>` }, { id: a[3] });
+        }
+        const kinds = { '/admin/content': 'content', '/admin/training': 'lesson', '/admin/announcements': 'announcement' };
+        if (kinds[u.pathname]) {
+          const kind = kinds[u.pathname], edit = /^\d{1,18}$/.test(u.searchParams.get('edit') || '') ? await hub.item(pool, kind, u.searchParams.get('edit')) : null;
+          return send(res, 200, adminViews.itemsPage(kind, await hub.items(pool, kind, true), edit, t, kind === 'content' ? await hub.contentUsage(pool) : null, u.searchParams));
+        }
+        if (u.pathname === '/admin/campaigns') return send(res, 200, contentViews.campaigns(await content.performance(pool), t));
+        if (u.pathname === '/admin/campaigns/new') return send(res, 200, contentViews.builder(null, t));
+        a = /^\/admin\/campaigns\/(\d{1,18})$/.exec(u.pathname);
+        if (a) {
+          const [k] = await content.performance(pool, a[1]);
+          if (!k) fail(404);
+          return send(res, 200, contentViews.builder(k, t, k.status === 'draft' ? {} : { tab: u.searchParams.get('tab'), perf: k, platforms: await content.platformBreakdown(pool, k.id), members: await content.members(store, k.id) }));
+        }
+        if (u.pathname === '/admin/campaign-review') return send(res, 200, contentViews.review(await content.reviewQueue(store, { overdue: u.searchParams.get('overdue') === '1', flagged: u.searchParams.get('flagged') === '1' ? true : null }), t, { overdue: u.searchParams.get('overdue') === '1', flagged: u.searchParams.get('flagged') === '1' }));
+        a = /^\/admin\/campaign-posts\/(\d{1,18})$/.exec(u.pathname);
+        if (a) return send(res, 200, contentViews.postAdmin(await content.postDetail(store, a[1]), t));
+        if (u.pathname === '/admin/content-accounts') return redirect(res, '/admin/accounts', 302);
+        if (u.pathname === '/admin/accounts') {
+          const f = { platform: u.searchParams.get('platform') || '', status: u.searchParams.get('status') || '', creator: u.searchParams.get('creator') || '', q: str(u.searchParams.get('q') || '', 80) };
+          if (!content.PLATFORMS.includes(f.platform)) f.platform = '';
+          if (!accounts.STATUSES.includes(f.status)) f.status = '';
+          if (!/^\d{1,18}$/.test(f.creator)) f.creator = '';
+          return send(res, 200, accountsViews.list(await accounts.list(store, f), await accounts.list(store), f, t));
+        }
+        a = /^\/admin\/accounts\/(\d{1,18})$/.exec(u.pathname);
+        if (a) return send(res, 200, accountsViews.detail(await accounts.detail(store, a[1], [7, 90, 365].includes(+u.searchParams.get('range')) ? +u.searchParams.get('range') : 30), t));
+        if (u.pathname === '/admin/connectors') return redirect(res, '/admin/connectors/integrations');
+        if (u.pathname === '/admin/campaign-settings') return send(res, 200, contentViews.settingsPage(await content.settings(pool), content.terms(), t));
+        if (u.pathname === '/admin/payouts') return send(res, 200, adminViews.payouts(await hub.pendingPayouts(store), t, await payouts.requests(store), u.searchParams));
+        if (u.pathname === '/admin/payouts.csv') { res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8'); }
+        if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
+        m = /^\/admin\/portfolio\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(u.pathname);
+        if (m) { if (await uploads.serveMedia(env, req, res, m[1], m[2], 'portfolio')) return; fail(404); }
+        fail(404);
+      }
+      m = uploads.MEDIA_NAME.exec(u.pathname);
+      if (m && ['GET', 'HEAD'].includes(req.method)) { if (await uploads.serveMedia(env, req, res, m[1], m[2])) return; fail(404); }
+      m = uploads.NAME.exec(u.pathname);
+      if (m) {
+        // Only the owner and the creator whose snapshot uses it can open a screenshot.
+        let ok = !!adminSession(c);
+        if (!ok) {
+          const cr = await creatorSession(c);
+          ok = !!cr && (await pool.query('SELECT 1 FROM content_view_snapshots v JOIN content_submissions s ON s.id=v.submission_id WHERE v.proof_url=$1 AND s.creator_id=$2 LIMIT 1', [u.pathname, cr.id])).rows.length > 0;
+        }
+        const file = ok ? await uploads.read(env, m[1]) : null;
+        if (!file) fail(404);
+        res.writeHead(200, { 'Content-Type': uploads.TYPES[m[2]], 'Content-Length': file.length, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+        return res.end(req.method === 'HEAD' ? undefined : file);
+      }
+      if (u.pathname === '/api/questions') return send(res, 200, JSON.stringify(system.ready ? await hub.questions(pool) : []), 'application/json');
+      if (u.pathname === '/login') {
+        if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
+        const signed = signSession({ role: 'clogin', nonce: token() }, env.HMAC_KEY);
+        res.setHeader('Set-Cookie', cookie('ca_clogin', signed, 43200));
+        return send(res, 200, hubViews.login(csrf(signed)));
+      }
+      if (u.pathname === '/hub/_preview') {
+        await preview.creator(store, u.searchParams.get('t'), env.HMAC_KEY);
+        const signed = u.searchParams.get('t'), s = preview.read(signed, env.HMAC_KEY);
+        res.creatorPreview = true;
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+        res.setHeader('Set-Cookie', cookie('ca_preview', signed, Math.max(0, Math.floor((s.exp - Date.now()) / 1000))));
+        return redirect(res, '/hub');
+      }
+      if (u.pathname === '/hub/search.json') {
+        const cr = await creatorSession(c);
+        if (!cr) fail(404);
+        const [ks, ac] = await Promise.all([content.board(store, cr), content.accounts(store, cr.id)]);
+        return send(res, 200, JSON.stringify([...ks.map(k => ['Campaigns', k.title, `/hub/campaigns/${k.id}`, k.status]), ...ac.map(a => ['Accounts', '@' + a.handle, '/hub/settings#accounts', a.platform])]), 'application/json');
+      }
+      // Instagram and TikTok login. A plain link starts it (the form-action policy would block a form redirecting off site); the state binds it to this creator.
+      const sc = /^\/hub\/connect\/(instagram|tiktok)(\/callback)?$/.exec(u.pathname);
+      if (sc) {
+        const cr = c.ca_preview === undefined ? await store.bySession(readSession(c.ca_creator, env.HMAC_KEY)) : null;
+        if (!cr) return redirect(res, '/login', 302);
+        if (!sc[2]) { if (limited(`social-connect:${cr.id}`)) fail(429); return redirect(res, await social.start(system, cr, sc[1]), 302); }
+        return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
+      }
+      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {
+        const cr = await creatorSession(c);
+        if (!cr) return redirect(res, '/login', 302);
+        return await renderHub(res, hm[1] || 'home', cr, csrf(cr.preview ? c.ca_preview : c.ca_creator), u.searchParams, cr.preview ? { banner: `<p class="viewbanner">Preview of ${views.escape(cr.display_name)}. Read only.</p>` } : {}, { id: hm[2] });
+      }
+      if (u.pathname === '/me/ledger.csv') {
+        const creator = await creatorSession(c);
+        if (!creator) fail(404);
+        res.setHeader('Content-Disposition', 'attachment; filename="commission-ledger.csv"');
+        return send(res, 200, portal.csv(await portal.ledger(pool, creator.id, portal.period(u.searchParams.get('range')), u.searchParams.get('status'))), 'text/csv; charset=utf-8');
+      }
+      m = /^\/(start|me)(?:\/([\w-]+))?\/?$/.exec(u.pathname);
+      if (m) {
+        if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
+        const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        if (!creator) fail(404);
+        const existing = readSession(c.ca_creator, env.HMAC_KEY);
+        const signed = existing?.role === 'creator' && existing.id === creator.id && existing.binding === creator.dashboard_token_hash ? c.ca_creator : sessionCookie(creator, res);
+        if (m[1] === 'start') return send(res, 200, views.onboarding(creator, env, csrf(signed)));
+        return redirect(res, '/hub', 302);
+      }
+      if (/^\/(me|start)\//.test(u.pathname)) fail(404);
+      return await staticFile(req, res, u);
+    } catch (error) {
+      let status = error.status || 500;
+      // Only a lost connection takes the app offline. A failing query (SQLSTATE outside 08/57P/53) is one 500, not an outage.
+      const code = String(error.code || '');
+      if (error.database && /^[0-9A-Z]{5}$/.test(code) && !/^(08|57P|53)/.test(code)) status = 500;
+      else if (error.database || /^(08|57P)|ECONN|ETIMEDOUT/.test(code)) { system.disable(); status = 503; }
+      if (status === 500) log(`request: ${errorLabel(error)}`);
+      const heading = status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.';
+      const message = error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.');
+      const inApp = /^\/(admin|hub|me|start|login)(\/|$)/.test(u?.pathname || '');
+      if (!res.headersSent) send(res, status, inApp ? appError(heading, message, u.pathname.startsWith('/admin') ? '/admin' : '/hub') : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
+      else res.destroy();
+    }
+  }));
+  server.system = system;
+  server.on('close', () => system.close());
+  server.requestTimeout = 15000;
+  return server;
+}
+async function main() {
+  const server = await createServer({});
+  server.listen(process.env.PORT || 3000, () => console.log('creator army ready'));
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());
+}
+if (require.main === module) main().catch(() => { console.error('startup: failed; check database and required configuration'); process.exitCode = 1; });
+module.exports = { createServer };

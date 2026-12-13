@@ -1,0 +1,11 @@
+node_modules/
+uploads/
+*.log
+.env
+.env.*
+*.tsbuildinfo
+/apps/mobile/
+/docs/
+/qa/
+/marketing/
+/tools/

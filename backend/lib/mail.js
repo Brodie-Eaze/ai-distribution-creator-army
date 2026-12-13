@@ -132,7 +132,8 @@ async function sendTest(system, ownerEmail, key) {
   const id = await platform.outbox.queue(system.pool, system, { channel: 'email', audience: 'owner', to: ownerEmail, subject: `[Test] ${out.subject}`, body: out.text, html: out.html, marketing: false, idempotencyKey: idem, source: 'owner' });
   await system.pool.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['email test sent', key, id ? 'to the signed in owner' : 'duplicate within a minute']);
   const sender = await senders(system);
-  await platform.outbox.drain(system, sender);
+  // Only this message is sent now, so a test never flushes anyone else's queued email early.
+  if (id) await platform.outbox.drain(system, sender, new Date(), id);
   const row = id ? await first(system.pool, 'SELECT status,last_error FROM messages WHERE id=$1', [id]) : null;
   return { status: !id ? 'duplicate' : row.status, message: !id ? 'A test of this email was just sent.' : row.status === 'sent' ? `Sent to ${ownerEmail}.` : row.status === 'queued' ? 'Queued. The email connector is not set up yet, so it has not gone out.' : `Not sent: ${row.last_error || row.status}.`, name: t.name };
 }

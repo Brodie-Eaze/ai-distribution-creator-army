@@ -459,15 +459,15 @@ const isSuppressed = async (db, channel, h) => !!await first(db, 'SELECT 1 AS x 
 
 // senders: { email?: { send({to,subject,body,idempotencyKey}) -> {ref} }, sms?: {...} }. Only channels with a sender are claimed.
 // An adapter throws { retryable: true } for 429, 5xx and network errors, and { suppress: 'stop'|'bounced' } for Twilio 21610 or a hard bounce.
-async function drain(system, senders = {}, now = new Date()) {
+async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const channels = ['email', 'sms'].filter(c => senders[c]?.send);
   const out = { sent: 0, retried: 0, failed: 0, suppressed: 0, deferred: 0 };
   if (!channels.length) return out;
   const { pool } = system;
   await reap(pool, 'messages', 'sending');
   const claimed = await rows(pool, `UPDATE messages SET status='sending',locked_at=now(),attempts=attempts+1
-    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
-    RETURNING *,locked_at::text AS lock`, [channels, CLAIM_BATCH]);
+    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) AND ($3::bigint IS NULL OR id=$3) ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
+    RETURNING *,locked_at::text AS lock`, [channels, CLAIM_BATCH, onlyId]);
   if (!claimed.length) return out;
   const settings = await getSettings(pool);
   const settle = (m, status, error = null, ref = null) => transaction(pool, async db => {

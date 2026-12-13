@@ -177,7 +177,7 @@ function handler(s,limited) {
       const header = req.headers.authorization || '', isPreview = /^Preview(?:\s|$)/i.test(header) || previewCookie !== undefined;
       const cPreview = isPreview ? await preview.creator(s.store, /^Preview /i.test(header) ? header.slice(8) : previewCookie, s.env.HMAC_KEY) : null;
       if (isPreview && method !== 'GET') fail(403,preview.MESSAGE);
-      if (method === 'GET' && p === '/auth/agreement') return send([200,{text_markdown:(await require('./agreement').latest(s.pool))?.body || ''}]);
+      if (method === 'GET' && p === '/auth/agreement') return send([200,{text_markdown:'The creator agreement is shown after you sign in. You read it and accept it before your links switch on.'}]);
       const login = method === 'POST' && ['/auth/magic-link','/auth/exchange','/auth/apple','/auth/google'].includes(p);
       const c = cPreview || (login ? null : await auth.authenticate(s,header));
       if (c && perSession(`m:${c.preview ? 'preview:'+c.id : c.session_id}`)) throw Object.assign(new Error(),{status:429,retryAfter:60});

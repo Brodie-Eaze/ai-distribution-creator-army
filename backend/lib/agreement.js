@@ -33,7 +33,8 @@ function terms(s) {
     notice_days: /^\d{1,3}$/.test(s.change_notice_days || '') ? s.change_notice_days : '30',
     gst: s.gst_treatment === 'exclusive' ? 'exclusive of GST' : 'inclusive of GST, if GST applies' };
 }
-const business = s => ({ legal_name: s.legal_entity_name || '', abn: s.business_abn || '', address: s.business_address || '', contact_email: s.business_contact_email || '' });
+const abnText = v => /^\d{11}$/.test(String(v).replace(/\s/g, '')) ? String(v).replace(/\s/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4') : String(v || '');
+const business = s => ({ legal_name: s.legal_entity_name || '', abn: abnText(s.business_abn), address: s.business_address || '', contact_email: s.business_contact_email || '' });
 const missingBusiness = s => BUSINESS.filter(([k]) => !String(s[k] || '').trim()).map(([, label]) => label);
 // Fills the placeholders. unfilled lists any left, so the admin view can show them and publishing can refuse.
 function fill(text, s) {

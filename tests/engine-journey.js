@@ -232,7 +232,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     for (const match of doc.matchAll(/^### GET ([^\s?]+)/gm)) {
       const p = match[1].replace('{id}',dynamic[match[1]]);
       const body = await expect(await api(p,undefined,headers),200,p);
-      assert.doesNotMatch(body,privateMoney,p);
+      // The agreement is the one creator-facing text that states the commission terms, because the creator is agreeing to them.
+      if (p !== '/onboarding/agreement') assert.doesNotMatch(body,privateMoney,p);
       assert.doesNotMatch(body,/"(?:gross(?:_cents)?|net(?:_cents)?|fee(?:_pending|_cents)?|(?:commission_)?rate_bp|commission_percentage)"\s*:/i,p);
       if (p === '/me') assert.equal(JSON.parse(body).id,c.id);
       if (p === '/home') assert.equal(JSON.parse(body).earnings.available.currency,'aud');

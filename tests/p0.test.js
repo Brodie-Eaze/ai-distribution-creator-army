@@ -71,7 +71,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await row('SELECT payout_method,payout_last3 FROM creators WHERE id=$1', [b.creator.id])).payout_method, 'other');
     // Every change is audited without values and shows in the creator's own bell.
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='payout details changed' AND target=$1", [String(a.creator.id)]));
-    assert.match(bell(await page('/hub', as.cookie)), /Payout details changed/);
+    assert.match(bell(await page('/hub/rules', as.cookie)), /Payout details changed/);
     // The ciphertext is bound to its creator row: copied into another row it does not decrypt.
     assert.equal(payouts.readDetails(store, { id: a.creator.id, payout_details_enc: saved.payout_details_enc }).account_number, '98765432');
     assert.throws(() => payouts.readDetails(store, { id: b.creator.id, payout_details_enc: saved.payout_details_enc }));
@@ -88,16 +88,16 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
   });
 
   await t.test('creator seat sales show amounts and states but never the buyer', async () => {
-    assert.match(await page('/hub', as.cookie), /Level 0<span class="sr"> of 8/);
+    assert.match(await page('/hub/rules', as.cookie), /Level 0<span class="sr"> of 8/);
     await sale(a, 'ch_p0_old', 'buyer-one@example.test', 20);
     await sale(a, 'ch_p0_new', 'buyer-two@example.test', 2);
     const html = await page('/hub/payouts', as.cookie);
-    assert.match(html, /Seat sales/); assert.match(html, /Available/); assert.match(html, /Pending/); assert.match(html, /\$4\.85/); assert.doesNotMatch(html, /\$97\.00|\$100\.00|\$3\.00/);
+    assert.doesNotMatch(html, /seat/i); assert.match(html, /new partner/); assert.match(html, /Ready/); assert.match(html, /Pending/); assert.match(html, /\$4\.85/); assert.doesNotMatch(html, /\$97\.00|\$100\.00|\$3\.00/);
     assert.doesNotMatch(html, /buyer-one|buyer-two|@example|ch_p0/);
-    const home = await page('/hub', as.cookie); assert.match(home, /Earnings/); assert.match(home, /Request payout<\/button>/); assert.doesNotMatch(home, /Request payout<\/button>[^<]*disabled/);
+    const home = await page('/hub/payouts', as.cookie); assert.match(home, /Earnings/); assert.match(home, /Request payout<\/button>/); assert.doesNotMatch(home, /Request payout<\/button>[^<]*disabled/);
     // Two clicks and two paying buyers complete First click and First partner.
-    assert.match(home, /Level 2<span class="sr"> of 8/); assert.match(bell(home), /Commission earned/);
-    assert.doesNotMatch(bell(await page('/hub', bs.cookie)), /Commission earned/);
+    const rules = await page('/hub/rules', as.cookie); assert.match(rules, /Level 2<span class="sr"> of 8/); assert.match(bell(rules), /Commission earned/);
+    assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Commission earned/);
     // No availability date is promised while the refund period is not set by the agreement.
     assert.doesNotMatch(home + html, /refund window|available \d/); assert.match(html, /until the refund period ends/);
     assert.match(html, /href="\/me\/ledger\.csv"/);
@@ -106,7 +106,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.match(consoleHtml, /Seat sales/); assert.doesNotMatch(consoleHtml, /buyer-one|buyer-two/);
     // The admin's read-only view has no link to a ledger that would use the browser's own creator session.
     const view = await page(`/admin/creators/${a.creator.id}/view/hub/payouts`, cookie);
-    assert.match(view, /Seat sales/); assert.doesNotMatch(view, /ledger\.csv/);
+    assert.match(view, /new partner/); assert.doesNotMatch(view, /ledger\.csv/);
   });
 
   await t.test('a creator can hold one open payout request, for available AUD only', async () => {
@@ -132,7 +132,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     await assert.rejects(pool.query("INSERT INTO payout_requests(creator_id,amount_cents) VALUES($1,1)", [a.creator.id]));
     const covered = (await pool.query('SELECT c.* FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.payout_request_id=$1', [requestId])).rows;
     assert.equal(covered.length, 1);
-    assert.match(await page('/hub', as.cookie), /You asked for \$4\.85/);
+    assert.match(await page('/hub/payouts', as.cookie), /You asked for \$4\.85/);
     // Details cannot change while a request is open, and the request records where it goes.
     const swap = await post(as, '/hub/payout-details', { account_name: 'Mallory', bsb: '062000', account_number: '55556666' });
     assert.equal(swap.status, 409); assert.equal((await row('SELECT payout_last3 FROM creators WHERE id=$1', [a.creator.id])).payout_last3, '432');
@@ -154,7 +154,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.ok(cs.length && cs.every(c => c.status === 'paid' && c.paid_at));
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='payout request marked paid' AND target=$1", [String(requestId)]));
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { csrf: key, reference: 'TX-101' }, { Cookie: cookie })).status, 409);
-    assert.match(await page('/hub/payouts', as.cookie), /Ref TX-100/);
+    assert.match(await page('/hub/payouts', as.cookie), /TX-100/);
     // If a refund changes the covered amount, nothing is marked paid.
     const c2 = await make('p0-d@example.test'), s2 = await session(c2);
     await post(s2, '/hub/payout-details', { account_name: 'Dee', bsb: '062000', account_number: '1234567' });
@@ -185,8 +185,8 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await row('SELECT reference FROM payout_requests WHERE id=$1', [requestId])).reference, 'TX-100');
     const theirs = await page('/hub/payouts', bs.cookie);
     assert.doesNotMatch(theirs, /TX-100|\$4\.85|\$97\.00/);
-    assert.match(bell(await page('/hub', as.cookie)), /Payout marked paid/);
-    assert.doesNotMatch(bell(await page('/hub', bs.cookie)), /Payout marked paid/);
+    assert.match(bell(await page('/hub/rules', as.cookie)), /Payout marked paid/);
+    assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Payout marked paid/);
   });
 
   await t.test('a refund after payout is owed back, netted from the next request, and settled when that is paid', async () => {
@@ -194,7 +194,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const claw = await row("SELECT c.* FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.stripe_charge_id='ch_p0_old' AND c.status='clawback_owed'");
     assert.equal(Number(claw.amount), -485); assert.equal(claw.settled_at, null);
     const ledger = await page('/hub/payouts', as.cookie);
-    assert.match(ledger, /Refund after payout, owed back<\/td><td class="num">-\$4\.85/); assert.match(ledger, /owed back/i);
+    assert.match(ledger, /A refund on a new partner<\/span><span class="m hm">Owed back<\/span><span class="n">-\$4\.85/); assert.match(ledger, /owed back/i);
     await sale(a, 'ch_p0_a3', 'buyer-seven@example.test', 20);
     const short = await post(as, '/hub/payouts/request');
     assert.equal(short.status, 409); assert.match(await short.text(), /owe back/);
@@ -208,7 +208,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.ok((await row('SELECT settled_at FROM commissions WHERE id=$1', [claw.id])).settled_at);
     const t2 = (await payouts.earnings(pool, a.creator)).totals;
     assert.equal(t2.owed, 0); assert.equal(t2.paid, 485 + 970 - 485);
-    assert.doesNotMatch(await page('/hub', as.cookie), /owed back/);
+    assert.doesNotMatch(await page('/hub/payouts', as.cookie), /owed back/);
   });
 
   await t.test('a rate override applies to new commissions only', async () => {
@@ -229,7 +229,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal(Number(old.amount), 485); assert.equal(Number(old.reversed_amount), 243);
     // The reversal shows as its own negative line beside the original sale.
     const ledger = await page('/hub/payouts', bs.cookie);
-    assert.match(ledger, /\$4\.85/); assert.match(ledger, /Refund reversal<\/td><td class="num">-\$2\.43/);
+    assert.match(ledger, /\$4\.85/); assert.match(ledger, /A refund on a new partner<\/span><span class="m hm">Reversed<\/span><span class="n">-\$2\.43/);
     assert.equal((await request(`/admin/creators/${b.creator.id}/rate`, { csrf: key, rate: '' }, { Cookie: cookie })).status, 303);
     assert.equal((await row('SELECT commission_rate_bp FROM creators WHERE id=$1', [b.creator.id])).commission_rate_bp, null);
   });

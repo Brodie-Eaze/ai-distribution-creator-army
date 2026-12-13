@@ -11,6 +11,7 @@ const payouts = require('./lib/payouts');
 const hubViews = require('../apps/creator-portal/backend/hub-views');
 const adminViews = require('../apps/admin-portal/backend/admin-views');
 const pathViews = require('../apps/creator-portal/backend/path-views');
+const portalRender = require('../apps/creator-portal/backend/portal-render');
 const { appError } = require('./lib/portal-views');
 const { handleStripe, approvePayment } = require('./lib/payments');
 const results = require('./lib/results');
@@ -32,7 +33,7 @@ const mobileApi = require('./lib/mobile-api');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|console\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|portal\.js|console\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -132,25 +133,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const all = allTime[cr.id] || emptyMetrics(), ms = hub.milestones(all);
     opts = { ...opts, csrf: token_, who: cr.display_name, bell, level: hub.level(ms), done: { start: !!cr.agreement_accepted_at, rules: !!cr.quiz_passed_at, links: !!cr.quiz_passed_at && counts.campaigns > 0, review: counts.approved >= 3 } };
     const out = (html, extra = {}) => send(res, 200, html, 'text/html; charset=utf-8', nonce, extra);
-    if (name === 'home') {
-      const [m, board, announcements, drop, earnings, content] = await Promise.all([groupedMetrics(pool, cr.id, new Date(Date.now() - 30 * 86400000)), hub.leaderboard(store, cr.id, '30'), hub.items(pool, 'announcement'), hub.items(pool, 'drop'), payouts.earnings(pool, cr), hub.items(pool, 'content')]);
-      return out(pathViews.start(cr, env, { ...counts, month: m[cr.id] || emptyMetrics(), rank: board.find(r => r.me)?.rank, announcements, drop, earnings, content }, token_, nonce, opts));
-    }
+    if (portalRender.NAMES.includes(name)) return out(await portalRender.render(system, name, cr, params, opts, extra), name === 'content' ? { images: true } : name === 'training' ? { frames: true } : {});
     if (name === 'workshops') return out(await engines.hubPage(system,cr,token_,nonce,opts));
     if (name === 'rules') return out(pathViews.rules(cr, views.content('disclosure'), extra.result, token_, hub.quiz().sort(() => Math.random() - .5), nonce, opts));
     if (name === 'links') return out(pathViews.links(cr, env, await portal.report(pool, cr.id, params), token_, nonce, opts));
     if (name === 'drop') return out(pathViews.drop(await hub.items(pool, 'drop'), nonce, opts));
     if (name === 'hooks') return out(pathViews.hooks((await hub.items(pool, 'content')).filter(i => i.item_type === 'hook'), nonce, opts));
     if (name === 'offer') return out(pathViews.offer(nonce, opts));
-    if (name === 'content') {
-      const q = { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' };
-      const [list, stats, links] = await Promise.all([hub.items(pool, 'content').then(l => hub.forAudience(l, cr.audience).filter(i => i.item_type !== 'hook')), hub.postStats(pool, cr.id), hub.campaignLinks(pool, cr.id)]);
-      return out(hubViews.content(cr, env, list, q, views.content('disclosure'), nonce, opts, { csrf: token_, stats, links }), { images: true });
-    }
-    if (name === 'training') return out(hubViews.training(await hub.lessons(pool, cr.id), token_, nonce, opts), { frames: true });
-    if (name === 'leaderboard') { const r = params.get('range') === 'all' ? 'all' : '30'; return out(hubViews.leaderboard(await hub.leaderboard(store, cr.id, r), r, nonce, opts)); }
-    if (name === 'results') return out(pathViews.dashboard(cr, env, await portal.report(pool, cr.id, params), all, ms, nonce, opts));
-    if (name === 'payouts') return out(pathViews.payouts(await payouts.earnings(pool, cr), token_, nonce, { ...opts, range: ['7', '90', '365'].includes(params.get('range')) ? params.get('range') : '30' }));
     if (name === 'campaigns') {
       if (extra.id) return out(contentViews.campaign(await content.campaignForCreator(store, cr, extra.id), token_, nonce, opts));
       return out(contentViews.board(await content.board(store, cr, params.get('sort')), params.get('sort'), nonce, opts));
@@ -542,7 +531,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (cm) { await social.unlink(system, creator, cm[1]); return redirect(res, '/hub/settings#accounts'); }
           cm = /^\/hub\/accounts\/(\d{1,18})\/remove$/.exec(u.pathname);
           if (cm) { await content.removeAccount(pool, creator, cm[1], b.confirm === 'on'); return redirect(res, '/hub/settings#accounts'); }
-          if (u.pathname === '/hub/posts' && /^\d{1,18}$/.test(String(b.item))) { await hub.logPost(pool, creator.id, b.item, b.platform); return redirect(res, b.back === 'home' ? '/hub' : '/hub/content'); }
+          if (u.pathname === '/hub/posts' && /^\d{1,18}$/.test(String(b.item))) { await hub.logPost(pool, creator.id, b.item, b.platform); return redirect(res, b.back === 'home' ? '/hub' : /^\/hub\/content\/\d{1,18}$/.test(b.back) ? b.back : '/hub/content'); }
         }
         fail(404);
       }
@@ -732,7 +721,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
       let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
-      if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {
+      if (hm && (!hm[2] || ['campaigns', 'campaign-posts', 'content'].includes(hm[1]))) {
         const cr = await creatorSession(c);
         if (!cr) return redirect(res, '/login', 302);
         return await renderHub(res, hm[1] || 'home', cr, csrf(cr.preview ? c.ca_preview : c.ca_creator), u.searchParams, cr.preview ? { banner: `<p class="viewbanner">Preview of ${views.escape(cr.display_name)}. Read only.</p>` } : {}, { id: hm[2] });

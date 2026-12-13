@@ -187,7 +187,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     assert.equal(Number((await camp(a)).spent_cents), spent + 600 - 200);
     await invariant(a);
     const html = await (await page('/hub/payouts', (await session(c.r)).cookie)).text();
-    assert.match(html, /Campaign earnings/); assert.match(html, /Test campaign/);
+    assert.match(html, /Test campaign/);
     assert.match(await (await page('/me/ledger.csv?range=365', (await session(c.r)).cookie)).text(), /Campaign: Test campaign/);
   });
 

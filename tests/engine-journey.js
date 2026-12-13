@@ -247,7 +247,9 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       }
       const visible = html.replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<[^>]*>/g,' ');
       const labels = [...html.matchAll(/(?:aria-label|alt|title|placeholder|data-tip)="([^"]*)"/gi)].map(m=>m[1]);
-      assert.doesNotMatch([visible,...labels].join(' '),privateMoney,'/hub'+p);
+      // The one sentence the owner approved for Earnings: the rate wording appears nowhere else.
+      const shown = [visible,...labels].join(' ').replace(p === '/payouts' ? /\d+(?:\.\d+)?% of the cash collected, net of fees/g : /^$/,'');
+      assert.doesNotMatch(shown,privateMoney,'/hub'+p);
     }
     const link = JSON.parse(await expect(await api('/links',{label:'Mobile campaign',source:'instagram'},headers),201,'create link'));
     assert.equal(JSON.parse(await expect(await api('/links/'+link.id+'/archive',{},headers),200,'archive link')).id,link.id);

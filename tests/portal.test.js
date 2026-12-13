@@ -101,9 +101,9 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(data.links[0].campaign, '');
     const consolePage = await request('/hub/results?range=7&sort=earned&dir=desc', undefined, { Cookie: cookie });
     const consoleHtml = await consolePage.text();
-    assert.match(consoleHtml, /<svg/); assert.match(consoleHtml, /Daily activity as a table/); assert.match(consoleHtml, /nonce=/);
+    assert.match(consoleHtml, /<svg/); assert.match(consoleHtml, /class="sh2">Activity</); assert.match(consoleHtml, /portal\.js/);
     const ids = [...consoleHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(ids).size, ids.length);
-    const nonce = /<script nonce="([^"]+)"/.exec(consoleHtml)[1]; assert.ok(consolePage.headers.get('content-security-policy').includes(`'nonce-${nonce}'`));
+    assert.doesNotMatch(consolePage.headers.get('content-security-policy'), /unsafe-inline/);
     assert.doesNotMatch(consoleHtml, /private-customer|main@example|portal-other|ch_portal_private|[\u2013\u2014]/);
     const foreign = await row("INSERT INTO payments(stripe_charge_id,gross,fee,net,currency,ts) VALUES('ch_portal_foreign',33333,0,33333,'aud',now()) RETURNING id");
     await pool.query('INSERT INTO commissions(payment_id,creator_id,amount,ts) VALUES($1,$2,1667,now())', [foreign.id, other.creator.id]);
@@ -143,7 +143,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(report.events.length, 30); assert.ok(report.events.every((event, i) => !i || +event.ts <= +report.events[i - 1].ts));
   });
   await t.test('copy buttons use the clipboard and select the input when clipboard access fails', async () => {
-    const html = await (await request('/hub/results', undefined, { Cookie: cookie })).text();
+    const html = await (await request('/hub/links', undefined, { Cookie: cookie })).text();
     const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)[1];
     for (const denied of [false, true]) {
       let click, copied, focused = false, selected = false;

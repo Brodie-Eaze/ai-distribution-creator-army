@@ -1,0 +1,30 @@
+// Renders the redesigned creator pages for server.js. One shell context per request, then the page.
+const { first, fail } = require('../../../backend/lib/store');
+const hub = require('../../../backend/lib/hub');
+const portal = require('../../../backend/lib/portal');
+const views = require('../../../backend/lib/views');
+const data = require('./portal-data');
+const pages = require('./portal-pages');
+
+const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'payouts'];
+// Home, Content kit (and one piece), Training, Leaderboard, Results and Earnings. opts.csrf is the session token for the forms.
+async function render(system, name, cr, params, opts, extra = {}) {
+  const { pool, store } = system, csrf = opts.csrf;
+  const items = await data.kit(system, cr, await hub.postStats(pool, cr.id)), x = await data.context(system, cr, items);
+  if (name === 'home') {
+    const d = await data.today(pool, cr, items);
+    return pages.home(cr, { ...d, more: items.filter(i => i.id !== d.pick?.id && !i.posted).slice(0, 4), announcements: await hub.items(pool, 'announcement'), celebration: await data.celebration(pool, cr) }, x, csrf, opts);
+  }
+  if (name === 'content' && extra.id) {
+    const i = items.find(k => String(k.id) === String(extra.id));
+    if (!i) fail(404);
+    const today = await first(pool, `SELECT 1 AS yes FROM creator_posts WHERE creator_id=$1 AND item_id=$2 AND (posted_at AT TIME ZONE '${data.TZ}')::date=(now() AT TIME ZONE '${data.TZ}')::date LIMIT 1`, [cr.id, i.id]);
+    return pages.item(cr, i, csrf, !!today, x, opts);
+  }
+  if (name === 'content') return pages.content(cr, items, { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' }, views.content('disclosure'), x, opts);
+  if (name === 'training') return pages.training(await hub.lessons(pool, cr.id), csrf, x, opts);
+  if (name === 'leaderboard') { const range = params.get('range') === 'all' ? 'all' : '30'; return pages.leaderboard(await hub.leaderboard(store, cr.id, range), range, x, opts); }
+  if (name === 'results') return pages.results(cr, await portal.report(pool, cr.id, params), x, opts);
+  return pages.earnings(cr, x.earnings, x, csrf, opts, params.get('show'));
+}
+module.exports = { NAMES, render };

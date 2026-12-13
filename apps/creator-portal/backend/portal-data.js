@@ -1,0 +1,77 @@
+// Data for the redesigned creator portal: the shell (profile, badges, bell, palette) and the pieces Home needs.
+// Every query is scoped to the session creator. Nothing here returns another creator's name, email or amounts.
+const { first, rows, groupedMetrics, emptyMetrics } = require('../../../backend/lib/store');
+const hub = require('../../../backend/lib/hub');
+const payouts = require('../../../backend/lib/payouts');
+const { HOLD } = require('../../../backend/lib/rules');
+const { nextWorkshop } = require('../../../backend/lib/console-data');
+
+const TZ = 'Australia/Brisbane';
+const mediaPath = p => /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(p || '') ? p : '';
+const mainLink = (env, c) => `${env.PUBLIC_URL}/c/${c.code}`;
+// Every post that carries the link is disclosed, so a copied caption opens with #ad unless the body already says so.
+const withAd = body => /#ad\b|paid partnership/i.test(body) ? body : '#ad ' + body;
+
+// A kit piece as the portal shows it: the tracked link for its platform, and the exact text Copy caption puts on the clipboard.
+function piece(i, env, c, links, stats) {
+  const link = mainLink(env, c) + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
+  const art = mediaPath(i.image_url) || (i.media_kind === 'image' ? mediaPath(i.media_url) : '') || (/^https:\/\//.test(i.image_url || '') ? i.image_url : '');
+  return { id: i.id, title: i.title, platform: i.platform, type: i.item_type, banner: !!i.banner, body: withAd(i.body), link, copy: `${withAd(i.body)}\n\n${link}`,
+    art, video: i.media_kind === 'video' ? mediaPath(i.media_url) : '', download: mediaPath(i.media_url), reel: i.media_kind === 'video' || i.item_type === 'reel',
+    posted: stats.byItem[i.id] || 0, created: i.created_at };
+}
+// The owner's gallery order (kit_position) and visibility come straight from hub.items and hub.forAudience.
+async function kit(system, c, stats) {
+  const { pool, env } = system;
+  const [list, links] = await Promise.all([hub.items(pool, 'content').then(l => hub.forAudience(l, c.audience).filter(i => i.item_type !== 'hook')), hub.campaignLinks(pool, c.id)]);
+  return list.map(i => piece(i, env, c, links, stats));
+}
+
+// The bell: the latest five things that happened, in plain words. No guest names, ever.
+async function bell(pool, c) {
+  const list = await rows(pool, `SELECT * FROM (
+    SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud'
+    UNION ALL SELECT ts,'signup',0,'' FROM registrations WHERE creator_id=$1
+    UNION ALL SELECT paid_at,'paid',amount_cents,'' FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
+    UNION ALL SELECT payout_details_changed_at,'details',0,'' FROM creators WHERE id=$1
+    UNION ALL SELECT created_at,'note',0,title FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
+    UNION ALL SELECT max(created_at),'kit',count(*),'' FROM hub_items WHERE kind='content' AND published AND deleted_at IS NULL AND created_at>now()-interval '7 days' HAVING count(*)>0
+    UNION ALL SELECT p.posted_at,'posted',0,i.title FROM creator_posts p JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1
+  ) n WHERE ts IS NOT NULL AND ts>now()-interval '60 days' ORDER BY ts DESC LIMIT 5`, [c.id]);
+  return list.map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t }));
+}
+
+// Context for the shell on every redesigned page.
+async function context(system, c, items) {
+  const { pool, store, env } = system;
+  const [board, lessons, earnings, ws, notes] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c)]);
+  const me = board.find(r => r.me);
+  const newest = items.reduce((m, i) => +new Date(i.created) > m ? +new Date(i.created) : m, 0);
+  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link: mainLink(env, c), code: c.code,
+    kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel })), newest: newest ? new Date(newest).toISOString() : '',
+    lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
+    workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes, holdDays: HOLD / 86400000 };
+}
+
+// Home: today's pick, when the creator last posted, and the week sentence.
+async function today(pool, c, items) {
+  const withArt = items.filter(i => i.art || i.video);
+  const pick = hub.postOfDay(withArt.length ? withArt : items);
+  const week = (await groupedMetrics(pool, c.id, new Date(Date.now() - 7 * 86400000)))[c.id] || emptyMetrics();
+  const seen = await first(pool, `SELECT to_char(max((posted_at AT TIME ZONE '${TZ}')::date),'YYYY-MM-DD') AS last,
+    COALESCE(bool_or(item_id=$2 AND (posted_at AT TIME ZONE '${TZ}')::date=(now() AT TIME ZONE '${TZ}')::date),false) AS pick_today FROM creator_posts WHERE creator_id=$1`, [c.id, pick?.id ?? 0]);
+  return { pick, week: { clicks: week.clicks, signups: week.registrations, partners: week.partners }, lastPosted: seen.last, postedToday: seen.pick_today };
+}
+
+// The newest commission from the last three days, with the dates the referral clicked, signed up and joined.
+// The page shows it once per browser; there is no seen flag in the database.
+async function celebration(pool, c) {
+  const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,
+    (SELECT min(g.ts) FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
+    (SELECT min(k.ts) FROM clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
+    FROM commissions cm JOIN payments p ON p.id=cm.payment_id
+    WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
+  return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: new Date(+new Date(r.joined_at) + HOLD) } : null;
+}
+
+module.exports = { TZ, kit, context, today, celebration, mainLink, mediaPath };

@@ -20,11 +20,11 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     const before = (await row('SELECT count(*)::int n FROM hub_items')).n; await hub.seed(pool);
     assert.equal((await row('SELECT count(*)::int n FROM hub_items')).n, before);
     for (const route of ['/hub', '/hub/content', '/hub/training', '/hub/leaderboard', '/hub/results', '/hub/payouts', '/hub/settings']) {
-      const r = await page(route, aCookie); assert.equal(r.status, 200, route); assert.match(r.html, /hub\.css/);
+      const r = await page(route, aCookie); assert.equal(r.status, 200, route); assert.match(r.html, /(hub|portal)\.css/);
       assert.equal((await request(route)).status, 302, route);
     }
     const content = await page('/hub/content?platform=tiktok', aCookie);
-    assert.match(content.html, /data-toast="Copied with your link">Copy with link<\/button>/); assert.match(content.html, /paid partnership/i); assert.doesNotMatch(content.html, /The model in three lines/);
+    assert.match(content.html, /paid partnership/i); assert.doesNotMatch(content.html.split('id="pal"')[0], /The model in three lines/);
     assert.match((await page('/hub/training', aCookie)).r.headers.get('content-security-policy'), /frame-src https:\/\/www\.youtube-nocookie\.com/);
     assert.doesNotMatch((await page('/hub', aCookie)).r.headers.get('content-security-policy'), /frame-src/);
   });
@@ -97,7 +97,8 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     assert.equal((await post('/admin/items/lesson/save', { title: 'Vid', body: 'Body', video_url: 'https://evil.com/v' })).status, 400);
     assert.equal((await post('/admin/items/content/save', { title: 'Brand new post', body: 'Hello <script>', platform: 'tiktok', item_type: 'caption', published: 'on' })).status, 303);
     const item = await row("SELECT id FROM hub_items WHERE title='Brand new post'");
-    const shown = (await page('/hub/content', aCookie)).html; assert.match(shown, /Brand new post/); assert.match(shown, /Hello &lt;script&gt;/);
+    const shown = (await page('/hub/content', aCookie)).html; assert.match(shown, /Brand new post/);
+    assert.match((await page(`/hub/content/${item.id}`, aCookie)).html, /Hello &lt;script&gt;/);
     assert.equal((await post('/admin/items/content/save', { id: String(item.id), title: 'Brand new post', body: 'Hidden now', platform: 'tiktok', item_type: 'caption' })).status, 303);
     assert.doesNotMatch((await page('/hub/content', aCookie)).html, /Brand new post/);
     assert.equal((await post(`/admin/items/content/${item.id}/delete`)).status, 303);

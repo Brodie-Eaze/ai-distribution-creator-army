@@ -173,7 +173,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // The fixture puts collection after registration in the next second; let that time arrive before reporting.
     if (charge.created * 1000 > Date.now()) await new Promise(resolve => setTimeout(resolve, charge.created * 1000 - Date.now()));
     const html = await (await request('/hub/results', undefined, { Cookie: cookies(await request(new URL(links.dashboard).pathname)) })).text();
-    assert.match(html, /<th[^>]*><a[^>]*>Partners<\/a><\/th>/); assert.match(html, /AUD|\$\d/);
+    assert.match(html, /New partners/); assert.match(html, /\b1 new partner\b/);
     const { metrics } = require('../backend/lib/store'); const m = await metrics(pool, creator.id);
     assert.equal(m.all.partners, 1); assert.equal(m.all.clicks, 1); assert.equal(m.all.registrations, 1); assert.equal(m.all.attended, 1);
     assert.equal(m.all.money.aud.pending, 985);
@@ -501,6 +501,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./portal.test')(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge });
   await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./portal-redesign.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

@@ -30,7 +30,7 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     const id = await mk('Console banner');
     let r = await post(`/admin/kit/${id}/save`, { banner: '1' });
     assert.equal(r.status, 200); assert.equal((await row('SELECT banner,published FROM hub_items WHERE id=$1', [id])).banner, true);
-    assert.match(await (await request('/hub/content', undefined, { Cookie: cCookie })).text(), /post banner/);
+    assert.match(await (await request('/hub/content', undefined, { Cookie: cCookie })).text(), /khero kban/);
     r = await post(`/admin/kit/${id}/save`, { published: '0' });
     assert.deepEqual(await row('SELECT banner,published FROM hub_items WHERE id=$1', [id]), { banner: false, published: false }, 'hiding a banner turns it back into a tile');
     assert.doesNotMatch(await (await request('/hub/content', undefined, { Cookie: cCookie })).text(), /Console banner/);

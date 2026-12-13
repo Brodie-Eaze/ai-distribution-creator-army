@@ -1,0 +1,70 @@
+const assert = require('node:assert/strict');
+const { Store } = require('../backend/lib/store');
+const { privacy } = require('../backend/lib/security');
+const { cleanApplication } = require('../backend/lib/input');
+const hub = require('../backend/lib/hub');
+
+// The creator portal redesign: Home week sentence, no sale price or "seat" wording, kit order, Mark as posted, the bell.
+module.exports = async function portalRedesignTests(t, { pool, env, request, cookies, csrf, applicant, stripe, charge }) {
+  const p = privacy(env), store = new Store(pool, p), DAY = 86400000;
+  const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
+  const w = await make('redesign-w@example.test'), other = await make('redesign-o@example.test');
+  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const get = async (route, s) => (await request(route, undefined, { Cookie: s.cookie })).text();
+  const ws = await session(w), os = await session(other);
+
+  await t.test('Home says this week in real numbers and nobody else\'s', async () => {
+    const id = w.creator.id;
+    await pool.query(`INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,ts) SELECT $1,'rd-'||n,'ip','','{}',now()-n*interval '1 minute' FROM generate_series(1,3) n`, [id]);
+    await pool.query(`INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,ts) SELECT $1,'rd-old-'||n,'ip','','{}',now()-interval '20 days' FROM generate_series(1,5) n`, [id]);
+    for (const email of ['rd-a@example.test', 'rd-b@example.test']) await pool.query("INSERT INTO registrations(creator_id,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at) VALUES($1,$2,$3,'ip','rd-'||$2,now())", [id, p.email(email), p.encrypt('{}', 'registrations.payload_enc')]);
+    assert.match(await get('/hub', ws), /This week your link got 3 clicks, 2 workshop sign-ups and 0 new partners\./);
+    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,'rd-buyer','ip','','{}',$2,$3)", [id, p.email('rd-buyer@example.test'), new Date(Date.now() - DAY)]);
+    assert.equal((await stripe('evt_rd_sale', 'charge.succeeded', { ...charge, id: 'ch_rd_sale', created: Math.floor(Date.now() / 1000), billing_details: { email: 'rd-buyer@example.test' } })).status, 200);
+    assert.match(await get('/hub', ws), /This week your link got 4 clicks, 2 workshop sign-ups and 1 new partner\./);
+    assert.match(await get('/hub', os), /This week your link got 0 clicks, 0 workshop sign-ups and 0 new partners\./);
+  });
+
+  await t.test('creator pages never show the sale price or seat wording', async () => {
+    const routes = ['/hub', '/hub/content', '/hub/results', '/hub/training', '/hub/leaderboard', '/hub/payouts', '/hub/settings', '/hub/rules', '/hub/links', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/campaigns', '/hub/workshops'];
+    const item = (await get('/hub/content', ws)).match(/href="\/hub\/content\/(\d+)"/)[1];
+    for (const route of [...routes, `/hub/content/${item}`]) {
+      const res = await request(route, undefined, { Cookie: ws.cookie }); assert.equal(res.status, 200, route);
+      const html = (await res.text()).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+      assert.doesNotMatch(html, /6,?997|699700|\bseats?\b|\bbought\b/i, route);
+    }
+  });
+
+  await t.test('the content kit follows kit_position and hidden pieces stay out', async () => {
+    const ids = html => [...html.matchAll(/class="kt[^"]*" href="\/hub\/content\/(\d+)"/g)].map(m => +m[1]);
+    const want = (await hub.items(pool, 'content')).map(i => +i.id);
+    const shown = ids((await get('/hub/content', ws)).split('id="pal"')[0]);
+    assert.ok(shown.length > 3); assert.deepEqual(shown, want.filter(id => shown.includes(id)));
+    await pool.query('UPDATE hub_items SET published=false WHERE id=$1', [shown[0]]);
+    assert.ok(!ids((await get('/hub/content', ws)).split('id="pal"')[0]).includes(shown[0]));
+    assert.equal((await request(`/hub/content/${shown[0]}`, undefined, { Cookie: ws.cookie })).status, 404);
+    await pool.query('UPDATE hub_items SET published=true WHERE id=$1', [shown[0]]);
+  });
+
+  await t.test('Mark as posted logs once for the creator and flips to Posted today', async () => {
+    const home = await get('/hub', ws), item = /name="item" value="(\d+)"/.exec(home)[1];
+    assert.match(home, /Mark as posted/); assert.doesNotMatch(home, /Posted today/);
+    assert.equal((await request('/hub/posts', { item, platform: 'instagram', back: 'home' }, { Cookie: ws.cookie })).status, 403, 'CSRF is required');
+    const res = await request('/hub/posts', { csrf: ws.key, item, platform: 'instagram', back: 'home' }, { Cookie: ws.cookie });
+    assert.equal(res.status, 303); assert.equal(res.headers.get('location'), '/hub');
+    assert.equal((await pool.query('SELECT count(*)::int n FROM creator_posts WHERE creator_id=$1 AND item_id=$2', [w.creator.id, item])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int n FROM creator_posts WHERE creator_id=$1', [other.creator.id])).rows[0].n, 0);
+    assert.match(await get('/hub', ws), /Posted today/);
+    const back = await request('/hub/posts', { csrf: ws.key, item, platform: 'instagram', back: `/hub/content/${item}` }, { Cookie: ws.cookie });
+    assert.equal(back.headers.get('location'), `/hub/content/${item}`);
+    const evil = await request('/hub/posts', { csrf: ws.key, item, platform: 'instagram', back: 'https://evil.example' }, { Cookie: ws.cookie });
+    assert.equal(evil.headers.get('location'), '/hub/content');
+  });
+
+  await t.test('the bell lists the latest five updates in plain words with no one else\'s names', async () => {
+    const html = await get('/hub', ws), bell = /<div class="tdrop tnote"[^>]*>[\s\S]*?<div class="tdrop tmenu"/.exec(html)?.[0] || '';
+    assert.match(bell, /Updates/); assert.ok((bell.match(/<small>/g) || []).length <= 5);
+    assert.doesNotMatch(bell, /redesign-|@example|redesign-buyer/);
+    assert.match(html, /Partner · #\d+ of \d+/);
+  });
+};

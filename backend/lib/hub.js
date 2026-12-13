@@ -157,17 +157,18 @@ async function complete(pool, creatorId, lessonId, undo) {
   else await rows(pool, 'INSERT INTO lesson_progress(creator_id,lesson_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [creatorId, lessonId]);
 }
 
-// Leaderboard: display names only. Opted-out creators show as "Hidden creator" to everyone but themselves.
+// Leaderboard: display names and photos only. Opted-out creators show as "Hidden creator", with no photo, to everyone but themselves.
 async function leaderboard(store, viewerId, range) {
   const since = range === 'all' ? new Date(0) : new Date(Date.now() - 30 * 86400000);
   const metrics = await groupedMetrics(store.pool, null, since);
-  const creators = (await rows(store.pool, "SELECT id,display_name,leaderboard_visible FROM creators WHERE status='active'")).map(c => store.decode(c));
+  const creators = (await rows(store.pool, "SELECT id,display_name,leaderboard_visible,photo_url FROM creators WHERE status='active'")).map(c => store.decode(c));
   // Campaign earnings count on the board: AUD cents added in the period, net of reversals.
   const content = {};
   for (const r of await rows(store.pool, "SELECT creator_id,sum(amount-reversed_amount)::bigint AS v FROM content_earnings WHERE ts>=$1 GROUP BY creator_id", [since])) content[r.creator_id] = Number(r.v);
   return creators.map(c => {
     const m = metrics[c.id] || emptyMetrics(), me = String(c.id) === String(viewerId);
-    return { me, name: c.leaderboard_visible || me ? c.display_name : 'Hidden creator', registrations: m.registrations, partners: m.partners, clicks: m.clicks, content: content[c.id] || 0 };
+    const shown = c.leaderboard_visible || me;
+    return { me, name: shown ? c.display_name : 'Hidden creator', photo: shown && /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(c.photo_url || '') ? c.photo_url : '', registrations: m.registrations, partners: m.partners, clicks: m.clicks, content: content[c.id] || 0 };
   }).sort((a, b) => b.partners - a.partners || b.content - a.content || b.registrations - a.registrations || b.clicks - a.clicks || a.name.localeCompare(b.name))
     .map((r, i) => ({ ...r, rank: i + 1 }));
 }
@@ -316,7 +317,7 @@ const QUIZ = [
   ['You message 200 people who never followed you and send them your link.', false, 'No cold messaging. Only people who chose to hear from you.'],
   ['You run a paid search ad on the words "AI Distribution".', false, 'Creators do not run paid ads on AI Distribution\'s name.'],
   ['You say "I have been a partner for a year" when you have not.', false, 'Speak as yourself. Never claim experience you do not have.'],
-  ['You say "Only 3 seats left tonight" when nobody told you that.', false, 'Never invent urgency or deadlines.'],
+  ['You say "Only 3 spots left tonight" when nobody told you that.', false, 'Never invent urgency or deadlines.'],
   ['You tell people the workshop is free, live on Zoom, and they can ask questions at the end.', true, 'All true and approved.']
 ];
 const quiz = () => QUIZ.map(([q], i) => ({ i, q }));
@@ -409,21 +410,21 @@ const STARTER = {
     ['Most people use AI like a search bar', 'instagram', 'caption', 'Most people use AI like a search bar. One question, one answer, close the tab.\n\nI found people who put a whole AI team to work instead. They are running a free live workshop on Zoom where you watch it happen.\n\nSave a free seat here:'],
     ['Watch the agents work live', 'tiktok', 'hook', 'POV: you watch an AI team find leads, write posts and book calls, live on a free Zoom workshop.'],
     ['The model in three lines', 'linkedin', 'caption', 'The model I keep hearing about from AI Distribution:\n\nThe AI agents find leads, make content and book calls.\nThe partner talks to the business and makes the sale.\nTheir team installs, onboards, trains and supports every customer.\n\nThey walk through it on a free live workshop. Seat link:'],
-    ['Meet the agents', 'instagram', 'caption', 'Prospector. IG Setter. Inbox Closer. Content Engine. Social Media Manager.\n\nThese are the AI agents you see working on the free AI Distribution workshop. It is live on Zoom and it costs nothing to watch.\n\nSave a seat:'],
+    ['Meet the agents', 'instagram', 'caption', 'Prospector. IG Setter. Inbox Closer. Content Engine. Social Media Manager.\n\nThese are the AI agents you see working on the free AI Distribution workshop. It is live on Zoom and it costs nothing to watch.\n\nSave your spot:'],
     ['Ask anything at the end', 'facebook', 'caption', 'There is a free live workshop on Zoom where AI Distribution shows the business running, then opens it up for questions. If you have been curious about AI and business, this is a straight way to see it.\n\nSave your seat:'],
     ['What they cover on the call', 'any', 'caption', 'What the free AI Distribution workshop covers:\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nSave a free seat:'],
-    ['30 second talking video', 'tiktok', 'video script', 'Open: "Most people use AI like Google. Ask one thing, close the tab."\nMiddle: "I came across a group that puts a whole AI team to work. Agents that find leads, write content and book calls."\nTurn: "They run a free live workshop on Zoom where you watch it happen and ask anything."\nClose: "The link to save a seat is in my bio." (Say it is a paid partnership and add #ad.)'],
-    ['Short reel script', 'instagram', 'video script', 'Shot 1, you to camera: "This is what an AI team looks like."\nShot 2, screen text: Prospector finds the leads. IG Setter books the calls. Content Engine writes the posts. Inbox Closer follows up.\nShot 3, you to camera: "Free live workshop on Zoom. Link in bio to save a seat." Add the paid partnership label.'],
+    ['30 second talking video', 'tiktok', 'video script', 'Open: "Most people use AI like Google. Ask one thing, close the tab."\nMiddle: "I came across a group that puts a whole AI team to work. Agents that find leads, write content and book calls."\nTurn: "They run a free live workshop on Zoom where you watch it happen and ask anything."\nClose: "The link to save your spot is in my bio." (Say it is a paid partnership and add #ad.)'],
+    ['Short reel script', 'instagram', 'video script', 'Shot 1, you to camera: "This is what an AI team looks like."\nShot 2, screen text: Prospector finds the leads. IG Setter books the calls. Content Engine writes the posts. Inbox Closer follows up.\nShot 3, you to camera: "Free live workshop on Zoom. Link in bio to save your spot." Add the paid partnership label.'],
     ['Story poll', 'instagram', 'story', 'Frame 1: "Do you use AI for one question at a time, or do you put it to work?" Poll: One question / Put it to work.\nFrame 2: "There is a free live workshop where you watch an AI team run a business." Link sticker with your link.'],
     ['Search bar hook', 'any', 'hook', 'Stop using AI like a search bar.'],
-    ['YouTube description block', 'youtube', 'caption', 'Free live workshop: watch AI Distribution partners put an AI team to work, then ask your questions on Zoom. Save a seat here:'],
-    ['Email to your list', 'any', 'email', 'Subject: A free AI workshop worth an hour\n\nHi,\n\nI wanted to pass this on. AI Distribution runs a free live workshop on Zoom. They show their AI agents finding leads, writing content and booking calls, explain how their partners work and answer questions at the end.\n\nIf you are curious, save a seat here:\n\nThis is a paid partnership. I earn a commission if someone I refer becomes a partner.']
+    ['YouTube description block', 'youtube', 'caption', 'Free live workshop: watch AI Distribution partners put an AI team to work, then ask your questions on Zoom. Save your spot here:'],
+    ['Email to your list', 'any', 'email', 'Subject: A free AI workshop worth an hour\n\nHi,\n\nI wanted to pass this on. AI Distribution runs a free live workshop on Zoom. They show their AI agents finding leads, writing content and booking calls, explain how their partners work and answer questions at the end.\n\nIf you are curious, save your spot here:\n\nThis is a paid partnership. I earn a commission if someone I refer becomes a partner.']
   ],
   lesson: [
     ['Start here', 1, 'How your link works', '## Your link\n\nYour main link sends people to the free workshop page. Every click is recorded against you.\n\n## The 90 days\n\nWhen someone clicks your link, sign-ups and payments from that person are credited to you for 90 days. If they later click another creator\'s link, the last link they clicked gets the credit.\n\n## Tracking links\n\nIn **Results** you can make a separate link for each platform or post. Use one per post so you can see which posts bring people in.'],
     ['Start here', 2, 'Posting rules and disclosure', '## The rules\n\n- Disclose every paid post. Use the platform\'s paid partnership label or put #ad where people can see it clearly.\n- Make no income or results claims. Never promise or guarantee an outcome.\n- Do not invent urgency or deadlines.\n- Use only approved product information. The posts in **Content** are approved.\n\nBreaking these rules can end your place in the Creator Army.'],
-    ['Start here', 3, 'What happens at the workshop', '## What people see\n\nThe workshop is free and live on Zoom. It covers:\n\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nYou do not need to explain any of this yourself. Your job is to get people curious enough to save a seat.'],
-    ['Making posts', 1, 'Writing hooks that are true', '## What works\n\nA hook only has to make someone stop and want the next line. Use what is actually on the workshop: the AI agents working live, the search bar comparison, and the free seat.\n\n## What to avoid\n\n- Money figures, income or lifestyle claims.\n- "Only a few spots left" or any deadline you were not given.\n- Saying you are a partner if you are not.'],
+    ['Start here', 3, 'What happens at the workshop', '## What people see\n\nThe workshop is free and live on Zoom. It covers:\n\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nYou do not need to explain any of this yourself. Your job is to get people curious enough to save your spot.'],
+    ['Making posts', 1, 'Writing hooks that are true', '## What works\n\nA hook only has to make someone stop and want the next line. Use what is actually on the workshop: the AI agents working live, the search bar comparison, and the free workshop.\n\n## What to avoid\n\n- Money figures, income or lifestyle claims.\n- "Only a few spots left" or any deadline you were not given.\n- Saying you are a partner if you are not.'],
     ['Making posts', 2, 'Using tracking links per post', '## Set it up\n\n1. Open **Results**.\n2. Under Tracking links, add a label such as "TikTok bio" or "Reel 3 December" and choose the platform.\n3. Copy that link into the post.\n\nAfter a few days, the per-link table shows which posts bring in clicks and sign-ups. Do more of what works.'],
     ['Getting paid', 1, 'How and when you get paid', '## What you earn\n\nYou earn commission when someone you referred becomes a partner. Each payment counts when it is collected. A refund reverses the matching commission.\n\n## Payouts\n\nPayouts are made by the owner by hand and recorded in **Payouts**, where you can see pending, paid and any amount owed back. The creator agreement sets out the full terms.']
   ]

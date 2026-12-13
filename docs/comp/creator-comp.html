@@ -420,6 +420,29 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 .ng{display:grid;place-items:center;width:18px;height:18px;color:rgba(255,255,255,.45)}.ng svg{stroke-width:1.7}
 .nav a.on .ng,.nav a:hover .ng{color:#fff}
 .me{border-top:1px solid rgba(255,255,255,.06);padding:12px 10px 4px}
+
+/* Portal menu v3: identity first, link one tap away, live workshop. */
+.side{width:auto;padding:16px 12px}
+.brand{padding:4px 10px 16px}
+.pme{display:flex;align-items:center;gap:12px;padding:10px;margin:0 0 8px;border-radius:14px;color:#fff;text-decoration:none;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.pme:hover{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03))}
+.pring{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;padding:2px;background:conic-gradient(from 200deg,#ff3d77,#ff8a3d,#c026d3,#ff3d77);flex:none}
+.pring .av{width:42px;height:42px;box-shadow:0 0 0 2px #0a0a0b}
+.pme b{display:block;font-size:15px;font-weight:500;line-height:19px}
+.pme small{display:block;font-size:12px;color:rgba(255,255,255,.5);line-height:16px;margin-top:2px}
+.plink{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:40px;padding:0 6px 0 12px;margin-bottom:6px;border:0;border-radius:999px;background:#111113;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);color:#fff;font:inherit;cursor:pointer;transition:box-shadow .15s}
+.plink:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.plink span{font-size:12px;color:rgba(255,255,255,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plink span b{color:#fff;font-weight:500}
+.plink em{font-style:normal;font-size:12px;font-weight:500;height:28px;line-height:28px;padding:0 12px;border-radius:999px;background:#fff;color:#0a0a0a;flex:none}
+.plink.ok em{background:rgba(255,255,255,.14);color:#fff}
+.nav a .nb{margin-left:auto;font-size:12px;color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
+.nav a .nd{margin-left:auto;width:7px;height:7px;border-radius:50%;background:#ff3d77;box-shadow:0 0 10px rgba(255,61,119,.6)}
+.pws{position:relative;display:block;margin-top:auto;height:118px;border-radius:14px;overflow:hidden;color:#fff;text-decoration:none;background:var(--img) center 30%/cover}
+.pws::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.88),rgba(0,0,0,.1) 75%)}
+.pws span{position:absolute;left:12px;right:12px;bottom:38px;font-size:12px;line-height:16px;color:rgba(255,255,255,.7)}
+.pws b{display:block;font-size:14px;font-weight:500;color:#fff}.pws em{font-style:normal}
+.pws i{position:absolute;left:12px;bottom:10px;font-style:normal;font-size:12px;font-weight:500;height:24px;line-height:24px;padding:0 10px;border-radius:999px;background:rgba(255,255,255,.16);backdrop-filter:blur(10px)}
+.pws:hover{filter:brightness(1.08)}
 </style>
 </head>
 <body>
@@ -432,6 +455,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 <div id="web" class="app">
   <aside class="side">
     <div class="brand"><svg width="22" height="22" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="AI Distribution"><defs><linearGradient id="hot" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset="0.5" stop-color="#ff3d77"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><circle cx="24" cy="12.6" r="5.4" fill="url(#hot)"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg><div><b>Creator Army</b><small>AI Distribution</small></div></div>
+    <a class="pme" href="#leaderboard"><span class="pring"><span class="av" id="pmeav"></span></span><span><b>Maya Reid</b><small>Partner · #1 of 4</small></span></a>
+    <button class="plink" type="button" id="plink"><span>Your link <b>/w/maya-reid</b></span><em>Copy</em></button>
     <div class="grp">Grow</div>
     <nav class="nav" id="wnav">
       <a href="#home" data-r="home"><span class="ng"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span><span class="nl">Home</span></a>
@@ -444,7 +469,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
       <a href="#leaderboard" data-r="leaderboard"><span class="ng"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 21a6.5 6.5 0 0 1 13 0M16 3.5a4 4 0 0 1 0 7.5M18 14.5a6 6 0 0 1 3.5 6.5"/></svg></span><span class="nl">Leaderboard</span></a>
       <a href="#earnings" data-r="earnings"><span class="ng"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6M16.5 14h.01"/></svg></span><span class="nl">Earnings</span></a>
     </nav>
-    <div class="me"><span class="av sm" id="meav"></span><div><b>Maya Reid</b><small>/w/maya-reid</small></div></div>
+    <a class="pws" href="#home" id="pws"><span><b>Next workshop</b><em id="pwsT">Sun 20 Dec, 6:30 pm</em></span><i>Share invite</i></a>
   </aside>
   <main class="main">
     <div class="top"><span class="tl" id="crumb">Home</span>
@@ -543,7 +568,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
       <div class="sh2">How commission works</div>
       <div class="how">
         <div><b>1</b><p>Someone clicks your link. For 90 days, a purchase from them is credited to you.</p></div>
-        <div><b>2</b><p>If they buy the $6,997 AUD partner seat, you earn 5% of it, net of Stripe fees.</p></div>
+        <div><b>2</b><p>If they join as a partner ($6,997 AUD), you earn 5% of the sale, net of Stripe fees.</p></div>
         <div><b>3</b><p>Each commission is held for 14 days, then becomes payable. A refund reverses it.</p></div>
         <div><b>4</b><p>You request a payout. The team pays you by bank transfer and records it here.</p></div>
       </div>
@@ -584,7 +609,7 @@ const KIT=[
  {t:'Why I stopped renting',k:'reel',lb:'Reel 0:24',pf:'Instagram',cap:'I ran the numbers on renting for 5 more years. Then I went to a free workshop. Link in bio.'},
  {t:'3 money myths',k:'reel',lb:'Reel 0:31',pf:'TikTok',cap:'Three things I believed about money until last year. Number 2 cost me the most.'},
  {t:'Workshop invite story',k:'image',lb:'Story image',pf:'Instagram',cap:'Free live workshop this Sunday. Tap the link to save your spot.'},
- {t:'What a partner seat is',k:'image',lb:'Image',pf:'Instagram',cap:'People keep asking what I joined. Here is the short version.'},
+ {t:'What becoming a partner means',k:'image',lb:'Image',pf:'Instagram',cap:'People keep asking what I joined. Here is the short version.'},
  {t:'Free workshop this Sunday',feat:1,k:'reel',lb:'Short 0:45',pf:'YouTube',cap:'Sunday, 6:30 pm Brisbane time. Free. Bring your questions.'},
  {t:'Side income, honestly',k:'image',lb:'Image',pf:'TikTok',cap:'What side income actually looked like for me, month by month.'},
  {t:'Questions I get asked',k:'reel',lb:'Video 0:52',pf:'YouTube',cap:'Answering the five questions I get every week.'},
@@ -622,7 +647,7 @@ console.assert(Math.round(sum(COMM.map(c=>c.amt))*100)===68918,'commission does 
 const money=n=>'$'+n.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
 let after27=false, payReq=false;
 const LINKS=[{label:'Main link',url:LINK,c:71,s:7,p:2},{label:'Instagram bio',url:LINK+'?utm_source=instagram&utm_campaign=bio',c:12,s:1,p:0}];
-const ACT=[['Sun 13 Dec','Someone you referred bought a partner seat','$344.59 on hold until Sun 27 Dec'],['Sun 13 Dec','Workshop sign-up from your link','/w/maya-reid'],['Sat 12 Dec','Someone you referred bought a partner seat','$344.59 on hold until Sat 26 Dec'],['Thu 10 Dec','You posted Why I stopped renting','14 clicks since'],['Wed 18 Nov','You signed the creator agreement','']];
+const ACT=[['Sun 13 Dec','Someone you referred joined as a partner','$344.59 on hold until Sun 27 Dec'],['Sun 13 Dec','Workshop sign-up from your link','/w/maya-reid'],['Sat 12 Dec','Someone you referred joined as a partner','$344.59 on hold until Sat 26 Dec'],['Thu 10 Dec','You posted Why I stopped renting','14 clicks since'],['Wed 18 Nov','You signed the creator agreement','']];
 const BOARD=[{n:'Maya Reid',f:0,p:2,s:8,c:83,me:1},{n:'Jordan Cole',f:7,p:0,s:2,c:18},{n:'Sam Okafor',f:10,p:0,s:1,c:9},{n:'Lee Tran',f:19,p:0,s:0,c:3}];
 const LESSONS=[
  ['Start here','How your link works',1,2,'## Your link\n\nYour main link sends people to the free workshop page. Every click is recorded against you.\n\n## The 90 days\n\nWhen someone clicks your link, sign-ups and payments from that person are credited to you for 90 days. If they later click another creator\'s link, the last link they clicked gets the credit.\n\n## Tracking links\n\nIn **Results** you can make a separate link for each platform or post. Use one per post so you can see which posts bring people in.'],
@@ -650,7 +675,7 @@ function tick(){const c=cdParts();
   $('#topcd').textContent=c.live?'Live now':`in ${c.d}d ${c.h}h ${p2(c.m)}m`}
 
 /* ---------- WEB: Home ---------- */
-$('#meav').style.backgroundImage=img(0);
+$('#pmeav').style.backgroundImage=img(0);
 $('#hhero').style.setProperty('--img',img(0));
 $('#hws').style.setProperty('--img',img(CK[0].img));
 const tile=(x,extra='')=>`<div class="kt${extra}" data-open="${x.id}" style="--img:${img(x.img)}"><span class="kt-t">${esc(x.t)}</span>${x.k==='reel'?'<span class="kt-play">▶</span>':''}<div class="kt-m"><span><b>${x.lb}</b> · ${x.pf}</span><span class="ps">${x.posted?'<span class="wdot"></span>Posted':''}</span></div></div>`;
@@ -739,18 +764,18 @@ function eshow(){const hold=after27||payReq?0:689.18,pay=after27&&!payReq?689.18
   $('#eprev').textContent=after27?'Comp: back to today, Sun 13 Dec':'Comp: preview as Sun 27 Dec';
   const rows=COMM.filter(c=>st(c)===es||(es==='hold'&&st(c)==='req'&&false));
   let h=`<div class="r hd ce-r"><span>Date</span><span>What</span><span>Status</span><span class="n">Amount</span></div>`;
-  h+=rows.length?rows.map(c=>`<div class="r ce-r"><span class="m">${c.d}</span><span>Partner seat bought through your link</span><span class="m">${es==='hold'?'Payable '+c.ready:'Payable now'}</span><span class="n">${money(c.amt)}</span></div>`).join(''):
+  h+=rows.length?rows.map(c=>`<div class="r ce-r"><span class="m">${c.d}</span><span>New partner through your link</span><span class="m">${es==='hold'?'Payable '+c.ready:'Payable now'}</span><span class="n">${money(c.amt)}</span></div>`).join(''):
     `<div class="r" style="grid-template-columns:1fr"><span class="m">${payReq&&es!=='paid'?'In your payout request. Amounts move to Paid once the team records the transfer.':es==='paid'?'Nothing paid yet. Paid payouts show here with the transfer reference.':'Nothing here right now.'}</span></div>`;
   if(payReq&&es==='hold')h=`<div class="r hd ce-r"><span>Date</span><span>What</span><span>Status</span><span class="n">Amount</span></div><div class="r ce-r"><span class="m">Sun 27 Dec</span><span>Payout request</span><span class="m">Requested. Waiting for the transfer.</span><span class="n">${money(689.18)}</span></div>`;
   $('#erows').innerHTML=h;
   // 12 Dec to 27 Dec, 15 days. Today is 13 Dec, or 27 Dec in the preview.
   const pos=d=>((d-12)/15*100).toFixed(2)+'%',today=after27?27:13;
-  $('#etrack').innerHTML=`<div class="ln"></div><div class="fl" style="width:${pos(today)}"></div><span class="head" style="left:${pos(today)}"></span>`+[[12,'Sat 12 and Sun 13 Dec','2 seats bought',' first'],[20,'Sun 20 Dec','Next workshop',''],[27,'Sat 26 and Sun 27 Dec',money(689.18)+' payable',' last']].map(([d,a,b,c])=>`<div class="mk${today>=d?' on':''}${c}" style="left:${pos(d)}"><b>${b}</b><i></i>${a}</div>`).join('')}
+  $('#etrack').innerHTML=`<div class="ln"></div><div class="fl" style="width:${pos(today)}"></div><span class="head" style="left:${pos(today)}"></span>`+[[12,'Sat 12 and Sun 13 Dec','2 new partners',' first'],[20,'Sun 20 Dec','Next workshop',''],[27,'Sat 26 and Sun 27 Dec',money(689.18)+' payable',' last']].map(([d,a,b,c])=>`<div class="mk${today>=d?' on':''}${c}" style="left:${pos(d)}"><b>${b}</b><i></i>${a}</div>`).join('')}
 $('#eseg').onclick=e=>{const b=e.target.closest('button');if(b){es=b.dataset.es;eshow()}};
 const toggle27=()=>{after27=!after27;payReq=false;es=after27?'pay':'hold';eshow();renderApp()};
 $('#eprev').onclick=toggle27;
 $('#ereq').onclick=()=>openSheet(`<button class="kp-x" type="button" data-close>×</button><h2>Request payout</h2><p class="efig">${money(689.18)}</p><p class="esub">To your bank account on file.</p>
-  <p class="shnote">Two commissions from partner seats bought through your link. The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p>
+  <p class="shnote">Two commissions from new partners who joined through your link. The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p>
   <button class="kb kb-p kb-l" type="button" id="reqyes" style="width:100%">Request ${money(689.18)}</button>`);
 
 /* ---------- sheet ---------- */
@@ -838,8 +863,8 @@ const V={
  payout:()=>V.earnings()+`<div class="isheet"><div class="sh"><div class="grab"></div><p class="sht">Request payout</p><div class="fig">${money(689.18)}</div><p>To your payout account. The team sends payouts by hand.</p><button class="ib p w" style="margin-top:34px" data-a="request">Request payout</button></div></div>`,
  payoutd:()=>V.earnings()+`<div class="isheet"><div class="sh"><div class="grab"></div><p class="sht">Payout</p><div class="fig">${money(689.18)}</div><span class="badge">Requested</span><div class="isec">${iRow('Requested','Sun 27 Dec, 9:41 am')}</div><button class="ib g w" style="margin-top:30px" data-a="back">Done</button></div></div>`,
  celebrate:()=>`<div class="cele" style="--img:${img(0)}">${Array.from({length:26},(_,i)=>`<span class="conf" style="left:${(i*37)%370+10}px;top:${(i*53)%160}px;background:${i%3?'#fff':'#ff3d77'};animation-delay:${(i%9)*.12}s;opacity:.0"></span>`).join('')}
-   <div class="cc"><div class="cring">✓</div><h3>A referral bought a seat</h3>
-   <div class="chain"><div><i>1</i><b>Clicked your link</b><span>/w/maya-reid</span></div><div><i>2</i><b>Came to the workshop</b><span>Sun 6 Dec</span></div><div><i>3</i><b>Bought a partner seat</b><span>Sun 13 Dec</span></div></div>
+   <div class="cc"><div class="cring">✓</div><h3>A referral joined as a partner</h3>
+   <div class="chain"><div><i>1</i><b>Clicked your link</b><span>/w/maya-reid</span></div><div><i>2</i><b>Came to the workshop</b><span>Sun 6 Dec</span></div><div><i>3</i><b>Joined as a partner</b><span>Sun 13 Dec</span></div></div>
    <div class="after"><div class="cfig" style="margin-top:22px">+$344.59</div><p>Commission on hold until Sun 27 Dec.<br>A refund before then reverses it.</p></div></div>
    <div class="cb"><button class="ib p w" data-a="toearn">View earnings</button><button class="ib g w" data-a="back">Done</button></div></div>
    <div class="isl"></div><div class="sbar"><span>9:41</span><span class="sr">5G&nbsp;&nbsp;100%</span></div><div class="hind"></div>`,
@@ -907,6 +932,14 @@ $('#mode').onclick=e=>{const b=e.target.closest('button');if(b)location.hash=b.d
 addEventListener('hashchange',route);
 addEventListener('resize',()=>{if(!$('#s-content').hidden&&kopen>=0)kshow()});
 kshow();rshow();tshow();eshow();route();tick();setInterval(tick,1000);
+
+(function(){
+  const b={content:'<span class="nd" aria-label="New pieces"></span>',training:`<span class="nb">${LESSONS.filter(l=>l.done).length} of ${LESSONS.length}</span>`,earnings:'<span class="nb">$689 on hold</span>'};
+  document.querySelectorAll('#wnav a,#wnav2 a').forEach(a=>{const k=a.dataset.r; if(b[k])a.insertAdjacentHTML('beforeend',b[k])});
+  const w=document.getElementById('pws'); w.style.setProperty('--img',`url(${KIMG[4]})`);
+  const T=Date.parse('2026-12-20T18:30:00+10:00'), t=()=>{const d=Math.max(0,T-Date.now());document.getElementById('pwsT').textContent=`Sun 20 Dec · in ${Math.floor(d/864e5)}d ${Math.floor(d/36e5)%24}h`};t();setInterval(t,30000);
+  const l=document.getElementById('plink'); l.onclick=()=>{navigator.clipboard?.writeText(LINK).catch(()=>{}); l.classList.add('ok'); l.querySelector('em').textContent='Copied'; setTimeout(()=>{l.classList.remove('ok');l.querySelector('em').textContent='Copy'},1600)};
+})();
 </script>
 </body>
 </html>

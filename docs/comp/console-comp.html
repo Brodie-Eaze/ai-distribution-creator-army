@@ -839,7 +839,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <div class="ph"><div><h1>Home</h1></div><div class="acts"><a class="kb kb-p" href="#creators">Invite creator</a></div></div>
   <div class="mh"><section class="balance">
     <div>
-      <div class="label" id="hLabel">Seat sales through creators, last 30 days</div>
+      <div class="label" id="hLabel">New sales through creators, last 30 days</div>
       <a class="figure" id="hFig" href="#sales">$13,994.00</a>
       <div class="sub v-fun" id="hFun"><a href="#links">139 clicks</a>, <a href="#workshops">23 sign-ups</a>, <a href="#workshops">0 attended</a>, <a href="#sales">2 partners</a></div>
       <div class="v-cmpl" id="hCmp" hidden></div>
@@ -924,7 +924,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
           <div><dt>Have you promoted a product before?</dt><dd>Yes. A budgeting app, paid per sign-up, for six months.</dd></div>
         </dl></div>
       <div class="sec"><div class="sh"><h2>Interview notes</h2><span class="muted small">Thu 10 Dec · 20 min</span></div>
-        <div class="sf pad">Clear on camera. Understands she is only paid when someone buys a seat. Wants to start with stories, then reels. No red flags.</div></div>
+        <div class="sf pad">Clear on camera. Understands she is only paid when someone joins as a partner. Wants to start with stories, then reels. No red flags.</div></div>
     </div>
     <aside class="sf facts" aria-label="Application facts"><dl>
       <div><dt>Applied</dt><dd>Mon 7 Dec</dd></div>
@@ -1029,7 +1029,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <div class="v-chart" id="lChart"></div>
   <div class="v-list" id="lRows" style="margin-top:36px"></div>
   <h2 class="v-h2"><span class="v-t">Who gets credit</span><span>Last creator link clicked within 90 days wins</span></h2>
-  <label class="v-srch v-qw"><input id="lWho" value="Hannah" placeholder="Type a buyer's name or email" aria-label="Buyer name or email" autocomplete="off"><kbd>/</kbd></label>
+  <label class="v-srch v-qw"><input id="lWho" value="Hannah" placeholder="Type a new partner's name or email" aria-label="Partner name or email" autocomplete="off"><kbd>/</kbd></label>
   <p class="v-said" id="lSaid" role="status" hidden></p>
   <div id="lCard"></div>
   <p class="v-keys"><span><kbd>F</kbd>Filters</span><span><kbd>D</kbd>24h</span><span><kbd>W</kbd>7d</span><span><kbd>T</kbd>30d</span><span><kbd>A</kbd>All</span></p>
@@ -1075,18 +1075,18 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <!-- SALES -->
 <section class="screen" id="s-sales" hidden><div class="wrap"><nav class="ptabs"><a href="#payouts">Payouts 2</a><a href="#sales" class="on">Sales</a></nav>
-  <div class="ph"><div><h1>Sales</h1><p>Every partner seat sold and the creator who gets credit.</p></div>
+  <div class="ph"><div><h1>Sales</h1><p>Every new partner sale and the creator who gets credit.</p></div>
     <div class="acts"><button class="btn btn-s" type="button">Export CSV</button><button class="btn btn-p" type="button">Assign creator</button></div></div>
-  <p class="lead">5 seats sold for $34,985.00.<span class="muted">1 sale from Mon 23 Nov has no creator. Assign one or mark it direct.</span></p>
-  <div class="bar"><input class="inp w" placeholder="Search buyers" aria-label="Search buyers"><span class="selw"><select class="sel" aria-label="Creator"><option>All creators</option><option>No creator</option><option>Maya Reid</option><option>Quinn QA</option></select></span><span class="count">5 sales</span></div>
+  <p class="lead">5 new partners, $34,985.00 in sales.<span class="muted">1 sale from Mon 23 Nov has no creator. Assign one or mark it direct.</span></p>
+  <div class="bar"><input class="inp w" placeholder="Search new partners" aria-label="Search new partners"><span class="selw"><select class="sel" aria-label="Creator"><option>All creators</option><option>No creator</option><option>Maya Reid</option><option>Quinn QA</option></select></span><span class="count">5 sales</span></div>
   <div class="sf clip"><table class="tbl">
-    <thead><tr><th>Date</th><th>Buyer</th><th>Workshop</th><th>Creator credited</th><th>Commission</th><th class="r">Amount</th></tr></thead>
+    <thead><tr><th>Date</th><th>New partner</th><th>Workshop</th><th>Creator credited</th><th>Commission</th><th class="r">Amount</th></tr></thead>
     <tbody>
       <tr><td>Sun 13 Dec</td><td class="nm">Hannah Lowe</td><td>Sun 6 Dec</td><td>Maya Reid</td><td><span class="st"><i class="am"></i>$344.59 on hold</span></td><td class="r">$6,997.00</td></tr>
       <tr><td>Sat 12 Dec</td><td class="nm">Daniel Price</td><td>Sun 6 Dec</td><td>Maya Reid</td><td><span class="st"><i class="am"></i>$344.59 on hold</span></td><td class="r">$6,997.00</td></tr>
       <tr class="flag"><td>Mon 23 Nov</td><td class="nm">Chris Moore</td><td>Sun 22 Nov</td><td><span class="st"><i class="pk"></i>No creator</span></td><td class="muted">None until assigned</td><td class="r">$6,997.00</td></tr>
-      <tr><td>Mon 9 Nov</td><td class="nm">Test buyer 2</td><td>Sun 8 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
-      <tr><td>Mon 2 Nov</td><td class="nm">Test buyer 1</td><td>Sun 1 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
+      <tr><td>Mon 9 Nov</td><td class="nm">Test partner 2</td><td>Sun 8 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
+      <tr><td>Mon 2 Nov</td><td class="nm">Test partner 1</td><td>Sun 1 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
     </tbody></table></div>
 </div></section>
 
@@ -1100,7 +1100,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
     <tbody>
       <tr class="flag"><td><span class="nm">GoHighLevel</span><span class="sub">Token expired Thu 10 Dec</span></td><td>Contacts and follow-up</td><td><span class="st"><i class="rd"></i>Disconnected · 79 not sent</span></td><td>3 days ago</td><td class="chev">Reconnect ›</td></tr>
       <tr><td><span class="nm">Zoom</span><span class="sub">Connected as AI Distribution</span></td><td>Workshop meetings</td><td><span class="st"><i></i>Connected</span></td><td>2 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">Stripe</span><span class="sub">Read only. Never moves money.</span></td><td>Seat sales and fees</td><td><span class="st"><i></i>Connected</span></td><td>5 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">Stripe</span><span class="sub">Read only. Never moves money.</span></td><td>Sales and fees</td><td><span class="st"><i></i>Connected</span></td><td>5 min ago</td><td class="chev">Manage ›</td></tr>
       <tr><td><span class="nm">Email</span><span class="sub">Resend · sending domain verified</span></td><td>Invites and reminders</td><td><span class="st"><i></i>Connected</span></td><td>1 min ago</td><td class="chev">Manage ›</td></tr>
       <tr><td><span class="nm">SMS</span><span class="sub">Twilio</span></td><td>Workshop reminders</td><td><span class="st"><i></i>Connected</span></td><td>1h ago</td><td class="chev">Manage ›</td></tr>
       <tr><td><span class="nm">Google</span><span class="sub">Calendar</span></td><td>Interview booking</td><td><span class="st"><i></i>Connected</span></td><td>10 min ago</td><td class="chev">Manage ›</td></tr>
@@ -1121,7 +1121,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
       <tr><td class="nm">Application approved</td><td>Send set-password link and agreement</td><td class="r">7</td><td>Mon 7 Dec</td><td><span class="st"><i></i>On</span></td></tr>
       <tr class="flag"><td class="nm">Workshop sign-up</td><td>Send contact to GoHighLevel</td><td class="r">23</td><td>3 days ago</td><td><span class="st"><i class="rd"></i>Failing · 79 waiting</span></td></tr>
       <tr><td class="nm">24 hours before a workshop</td><td>Email and SMS reminder</td><td class="r">3</td><td>Sat 5 Dec</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr><td class="nm">Seat sale with a creator link</td><td>Credit the creator, start 14 day hold</td><td class="r">2</td><td>1h ago</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr><td class="nm">Sale with a creator link</td><td>Credit the creator, start 14 day hold</td><td class="r">2</td><td>1h ago</td><td><span class="st"><i></i>On</span></td></tr>
       <tr><td class="nm">Hold ends</td><td>Mark commission payable, tell you</td><td class="r">0</td><td>Next Sat 26 Dec</td><td><span class="st"><i></i>On</span></td></tr>
       <tr><td class="nm">Creator quiet for 14 days</td><td>Send a nudge email</td><td class="r">0</td><td>Never</td><td><span class="st"><i class="gy"></i>Paused</span></td></tr>
     </tbody></table></div>
@@ -1141,7 +1141,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   </div>
   <div class="sec"><div class="sh"><h2>Commission</h2></div>
     <div class="sf figs">
-      <div class="fig"><span>Partner seat</span><b>$6,997.00</b><small>AUD</small></div>
+      <div class="fig"><span>New partner</span><b>$6,997.00</b><small>AUD</small></div>
       <div class="fig"><span>Commission</span><b>5%</b><small>Net of Stripe fees</small></div>
       <div class="fig"><span>Attribution window</span><b>90 days</b><small>Last creator link wins</small></div>
       <div class="fig"><span>Hold</span><b>14 days</b><small>Then payable</small></div>
@@ -1303,7 +1303,7 @@ const KIT=[
  {t:'Why I stopped renting',k:'reel',lb:'Reel 0:24',pf:'Instagram',n:3,c:41,su:6,a:'#3a1424',b:'#0d0a0c',cap:'I ran the numbers on renting for 5 more years. Then I went to a free workshop. Link in bio.'},
  {t:'3 money myths',k:'reel',lb:'Reel 0:31',pf:'TikTok',n:2,c:18,su:2,a:'#2a2117',b:'#0c0b09',cap:'Three things I believed about money until last year. Number 2 cost me the most.'},
  {t:'Workshop invite story',k:'image',lb:'Story image',pf:'Instagram',n:5,c:52,su:9,a:'#26182c',b:'#0b0a0d',cap:'Free live workshop this Sunday. Tap the link to save your spot.'},
- {t:'What a partner seat is',k:'image',lb:'Image',pf:'Instagram',n:1,c:7,su:1,a:'#1c1c20',b:'#09090b',cap:'People keep asking what I joined. Here is the short version.'},
+ {t:'What becoming a partner means',k:'image',lb:'Image',pf:'Instagram',n:1,c:7,su:1,a:'#1c1c20',b:'#09090b',cap:'People keep asking what I joined. Here is the short version.'},
  {t:'Free workshop this Sunday',feat:1,k:'reel',lb:'Short 0:45',pf:'YouTube',n:0,c:0,su:0,a:'#5a1830',b:'#120a0e',cap:'Sunday, 6:30 pm Brisbane time. Free. Bring your questions.'},
  {t:'Side income, honestly',k:'image',lb:'Image',pf:'TikTok',n:4,c:21,su:3,a:'#2b1a12',b:'#0b0908',cap:'What side income actually looked like for me, month by month.'},
  {t:'Questions I get asked',k:'reel',lb:'Video 0:52',pf:'YouTube',n:1,c:0,su:0,a:'#211830',b:'#09080c',cap:'Answering the five questions I get every week.'},
@@ -1439,7 +1439,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 // Faces: KIMG photos, women 0 2 3 4 5 8 9 11 14 15, men the rest.
 const FACE={'Maya Reid':0,'Jordan Cole':7,'Sam Okafor':10,'Lee Tran':19,'Quinn QA':13,'Test Creator':6,'Stage One':12,'Quinn Tester':11,'Riley Shaw':2,'Nina Patel':8,'Portfolio Test':1,'Ava Brooks':9,
  'Olivia Grant':5,'Ben Carter':16,'Priya Shah':15,'Tom Walsh':17,'Ella Nguyen':3,'Jack Morris':18,'Grace Kim':14,'Lucas Ford':1,'Hannah Lowe':14,'Daniel Price':18,'Zoe Adams':2,'Ryan Hughes':6,'Mia Collins':5,'Noah Bell':12,
- 'Chloe Evans':3,'Liam Scott':7,'Ruby Hall':15,'Ethan Ward':16,'Isla Murphy':8,'Chris Moore':17,'Leo Turner':19,'Amelia Cook':11,'Henry Ross':10,'Test buyer 1':13,'Test buyer 2':1};
+ 'Chloe Evans':3,'Liam Scott':7,'Ruby Hall':15,'Ethan Ward':16,'Isla Murphy':8,'Chris Moore':17,'Leo Turner':19,'Amelia Cook':11,'Henry Ross':10,'Test partner 1':13,'Test partner 2':1};
 const face=n=>KIMG[FACE[n]??0];
 const av=(n,c='')=>`<span class="v-av ${c}" style="background-image:url(${face(n)})" aria-hidden="true"></span>`;
 // Result line: says what changed and who now sees it. Optional Undo.
@@ -1471,7 +1471,7 @@ const cum=(a,x,y)=>{let s=0,o=[];for(let i=x;i<=y;i++){s+=i>=0&&i<=29?a[i]:0;o.p
 function homeRender(draw){
   const a=30-hR,b=29,pa=a-hR,pb=a-1,per={7:'7 days',30:'30 days',90:'90 days',365:'12 months'}[hR];
   const seats=SEATS.filter(i=>i>=a&&i<=b).length,ps=SEATS.filter(i=>i>=pa&&i<=pb).length;
-  $('#hLabel').textContent='Seat sales through creators, last '+per;
+  $('#hLabel').textContent='New sales through creators, last '+per;
   if(draw)hCount(seats*6997);else $('#hFig').textContent=money(seats*6997);
   const c=sumR(homeClicks,a,b),s=sumR(homeSign,a,b);
   $('#hFun').innerHTML=`<a href="#links">${c} clicks</a>, <a href="#workshops">${s} sign-ups</a>, <a href="#workshops">0 attended</a>, <a href="#sales">${seats} partner${seats===1?'':'s'}</a>`;
@@ -1606,7 +1606,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='mForm')return;e.prevent
   const f=new FormData(e.target),old={...M};M.code=f.get('code').trim()||old.code;M.link=f.get('link').trim()||old.link;mEdit=false;mFacts();
   const ch=[M.code!==old.code&&`code is now ${M.code}`,M.link!==old.link&&`main link is now ${M.link}`].filter(Boolean);
   say('#mSaid',ch.length?`Saved. Maya's ${ch.join(' and her ')}. Maya sees it in her hub and app now.`:'Nothing changed.',ch.length?()=>{Object.assign(M,old);mFacts()}:null)});
-const MACT=[['Sun 13 Dec','Hannah Lowe bought a partner seat','$344.59 on hold until 27 Dec'],['Sun 13 Dec','Commission hold started, 14 days','',1],['Sat 12 Dec','Daniel Price bought a partner seat','$344.59 on hold until 26 Dec'],['Sat 12 Dec','Commission hold started, 14 days','',1],
+const MACT=[['Sun 13 Dec','Hannah Lowe joined as a partner','$344.59 on hold until 27 Dec'],['Sun 13 Dec','Commission hold started, 14 days','',1],['Sat 12 Dec','Daniel Price joined as a partner','$344.59 on hold until 26 Dec'],['Sat 12 Dec','Commission hold started, 14 days','',1],
  ['Thu 10 Dec','Posted “Why I stopped renting”','14 clicks since'],['Thu 10 Dec','Sign-up contact sent to GoHighLevel','',1],['Tue 8 Dec','Set-password email sent','Not opened'],['Sat 5 Dec','Workshop reminders sent for Sun 6 Dec','',1],['Wed 18 Nov','Signed the agreement',''],['Wed 18 Nov','Set-password link sent','',1],['Thu 12 Nov','Approved as a creator','']];
 let mSys=false;
 function mAct(){$('#mAct').innerHTML=MACT.filter(x=>mSys||!x[3]).map(([d,t,n,sys])=>`<div class="v-row v-ev"><span class="${sys?'f':'m'}">${d}</span><span${sys?' class="f"':''}>${t}</span><span class="m">${n}</span></div>`).join('');
@@ -1669,15 +1669,15 @@ const BUY=[
  {n:'Hannah Lowe',em:'hannah.lowe@example.com',on:'Sun 13 Dec',cr:'Maya Reid',link:'/w/maya-reid',clk:'Wed 2 Dec',touch:'/w/maya-reid/story on Sat 28 Nov, then /w/maya-reid on Wed 2 Dec',com:'$344.59, on hold until Sun 27 Dec',days:11},
  {n:'Daniel Price',em:'daniel.price@example.com',on:'Sat 12 Dec',cr:'Maya Reid',link:'/w/maya-reid',clk:'Thu 3 Dec',touch:'/w/maya-reid on Thu 3 Dec',com:'$344.59, on hold until Sat 26 Dec',days:9},
  {n:'Chris Moore',em:'chris.moore@example.com',on:'Mon 23 Nov',cr:'',link:'/workshop',clk:'Sun 22 Nov',touch:'None. Came to /workshop directly',com:'None until you assign a creator'},
- {n:'Test buyer 2',em:'test2@example.com',on:'Mon 9 Nov',cr:'Quinn QA',link:'/w/quinn-qa',clk:'Sun 8 Nov',touch:'/w/quinn-qa on Sun 8 Nov',com:'$339.85, requested',days:1},
- {n:'Test buyer 1',em:'test1@example.com',on:'Mon 2 Nov',cr:'Quinn QA',link:'/w/quinn-qa',clk:'Sun 1 Nov',touch:'/w/quinn-qa on Sun 1 Nov',com:'$339.85, requested',days:1}];
+ {n:'Test partner 2',em:'test2@example.com',on:'Mon 9 Nov',cr:'Quinn QA',link:'/w/quinn-qa',clk:'Sun 8 Nov',touch:'/w/quinn-qa on Sun 8 Nov',com:'$339.85, requested',days:1},
+ {n:'Test partner 1',em:'test1@example.com',on:'Mon 2 Nov',cr:'Quinn QA',link:'/w/quinn-qa',clk:'Sun 1 Nov',touch:'/w/quinn-qa on Sun 1 Nov',com:'$339.85, requested',days:1}];
 function whoRender(){const q=$('#lWho').value.trim().toLowerCase(),b=q&&BUY.find(x=>(x.n+' '+x.em).toLowerCase().includes(q));
-  if(!b){$('#lCard').innerHTML=q?`<p class="v-more" style="padding:24px 0">No buyer matches “${esc(q)}”. Try a name or email from Sales.</p>`:'';return}
+  if(!b){$('#lCard').innerHTML=q?`<p class="v-more" style="padding:24px 0">No partner matches “${esc(q)}”. Try a name or email from Sales.</p>`:'';return}
   $('#lCard').innerHTML=`<div class="v-cine">
-    <div class="st"><div class="v-cph">${av(b.n)}</div><p class="v-k">Buyer</p><b>${b.n}</b><span class="s">Bought ${b.on} · $6,997.00</span></div>
+    <div class="st"><div class="v-cph">${av(b.n)}</div><p class="v-k">New partner</p><b>${b.n}</b><span class="s">Joined ${b.on} · $6,997.00</span></div>
     <div class="st"><div class="v-cph"><span class="lk">${b.link}</span></div><p class="v-k">Last creator link clicked</p><b>${b.clk}</b><span class="s">${b.days?b.days+' day'+(b.days===1?'':'s')+' before buying':'Same visit'}</span></div>
     <div class="st${b.cr?' win':''}"><div class="v-cph">${b.cr?av(b.cr):'<span class="lk">No creator</span>'}</div><p class="v-k">${b.cr?'Gets the credit':'Nobody is credited yet'}</p><b>${b.cr||'Assign a creator below'}</b><span class="com">${(b.com.match(/^\$[\d,]*\d(\.\d\d)?/)||['$0.00'])[0]}</span><span class="s">${b.com.replace(/^\$[\d,]*\d(\.\d\d)?,?\s*/,'')||'Commission'}</span></div></div>
-   <dl class="v-cdl"><div><dt>Buyer</dt><dd>${b.n} · ${b.em}</dd></div><div><dt>Referring creator</dt><dd>${b.cr?b.cr:`<select class="v-in" id="lAssign" aria-label="Assign creator" style="text-align:left"><option value="">Assign a creator</option>${['Maya Reid','Jordan Cole','Sam Okafor','Lee Tran'].map(n=>`<option>${n}</option>`).join('')}</select>`}</dd></div>
+   <dl class="v-cdl"><div><dt>New partner</dt><dd>${b.n} · ${b.em}</dd></div><div><dt>Referring creator</dt><dd>${b.cr?b.cr:`<select class="v-in" id="lAssign" aria-label="Assign creator" style="text-align:left"><option value="">Assign a creator</option>${['Maya Reid','Jordan Cole','Sam Okafor','Lee Tran'].map(n=>`<option>${n}</option>`).join('')}</select>`}</dd></div>
     <div><dt>Link used</dt><dd>${b.link}</dd></div><div><dt>Links touched before buying</dt><dd>${b.touch}</dd></div><div><dt>Commission</dt><dd>${b.com}</dd></div>
     <div><dt>Rule</dt><dd>Last click within 90 days${b.days?`. Clicked ${b.days} day${b.days===1?'':'s'} before buying.`:'.'}</dd></div></dl>`;
   const a=$('#lAssign');if(a)a.onchange=()=>{if(!a.value)return;const old={...b};b.cr=a.value;b.com='$344.59, on hold until Sun 27 Dec';b.touch='None. Assigned by you';whoRender();
@@ -1713,13 +1713,13 @@ function wTick1(el){let ms=startAt()-Date.now();
   el.innerHTML=[[d,'days'],[hh,'hours'],[mm,'minutes'],[ss,'seconds']].map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join('')}
 setInterval(()=>{if(vis('workshops')||vis('home')||vis('tasks'))wTick()},1000);
 function wRender(){const S=SESS[wS],q=$('#wQ').value.trim().toLowerCase();
-  const tabs=[['reg','Registered',S.guests],['att','Attended',[]],['ns','No-show',[]],['bought','Bought',S.guests.filter(g=>g.b)]].filter(t=>t[2].length);
+  const tabs=[['reg','Registered',S.guests],['att','Attended',[]],['ns','No-show',[]],['bought','Joined',S.guests.filter(g=>g.b)]].filter(t=>t[2].length);
   if(!tabs.find(t=>t[0]===wT))wT='reg';
   $('#wTabs').innerHTML=tabs.map(([k,l,a])=>`<button type="button" data-wt="${k}" class="${k===wT?'on':''}">${l}<span>${a.length}</span></button>`).join('');
   const list=tabs.find(t=>t[0]===wT)[2].filter(g=>(g.n+' '+g.via).toLowerCase().includes(q));
   $('#wHead').textContent=`Guests, ${S.d}`;$('#wBack').hidden=!!S.next;
-  $('#wGuests').innerHTML=wV==='grid'?(list.length?`<div class="v-pg">${list.map(g=>`<div class="v-gp">${av(g.n,'xl')}<b>${g.n}</b><span>${g.b?'Bought a seat':S.next?'Registered':'Waiting on Zoom'}</span></div>`).join('')}</div>`:`<p class="v-more" style="padding:24px 16px">No guests match.</p>`):`<div class="v-row v-gu v-hd"><span>Guest</span><span>Came through</span><span>Registered</span><span>Status</span></div>`+
-   (list.map(g=>`<div class="v-row v-gu"><span class="v-who">${av(g.n)}<span><b style="font-weight:500">${g.n}</b><small>${g.n.toLowerCase().replace(/ /g,'.')}@example.com</small></span></span><span class="v-who">${g.via?av(g.via,'sm')+g.via:'<span class="f">Direct</span>'}</span><span class="m">${g.reg}</span><span>${g.b?'Bought a seat':S.next?'Registered':'Waiting on Zoom'}</span></div>`).join('')||`<p class="v-more" style="padding:24px 16px">No guests match.</p>`);
+  $('#wGuests').innerHTML=wV==='grid'?(list.length?`<div class="v-pg">${list.map(g=>`<div class="v-gp">${av(g.n,'xl')}<b>${g.n}</b><span>${g.b?'Joined as a partner':S.next?'Registered':'Waiting on Zoom'}</span></div>`).join('')}</div>`:`<p class="v-more" style="padding:24px 16px">No guests match.</p>`):`<div class="v-row v-gu v-hd"><span>Guest</span><span>Came through</span><span>Registered</span><span>Status</span></div>`+
+   (list.map(g=>`<div class="v-row v-gu"><span class="v-who">${av(g.n)}<span><b style="font-weight:500">${g.n}</b><small>${g.n.toLowerCase().replace(/ /g,'.')}@example.com</small></span></span><span class="v-who">${g.via?av(g.via,'sm')+g.via:'<span class="f">Direct</span>'}</span><span class="m">${g.reg}</span><span>${g.b?'Joined as a partner':S.next?'Registered':'Waiting on Zoom'}</span></div>`).join('')||`<p class="v-more" style="padding:24px 16px">No guests match.</p>`);
   const by={};S.guests.forEach(g=>{const k=g.via||'';by[k]=(by[k]||0)+1});const tot=S.guests.length;
   $('#wByH').textContent=`Sign-ups by creator link, ${S.d}`;
   $('#wBy').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n],k)=>`<div class="v-rk v-rk2"><span class="k">${k+1}</span><span class="v-who">${c?av(c):'<span class="v-av v-av0"></span>'}<span>${c||'Direct, no creator link'}</span></span><span class="v-bar"><i style="width:${n/tot*100}%"></i></span><span class="r">${n}</span></div>`).join('');
@@ -1740,8 +1740,8 @@ $('#wQ').oninput=wRender;wHero();wRender();
 
 /* ---------- PAYOUTS: To pay, On hold, Paid ---------- */
 const PO=[
- {id:1,who:'Quinn QA',sale:'Test buyer 1, Mon 2 Nov',req:'Fri 11 Dec',amt:339.85,st:'pay'},
- {id:2,who:'Quinn QA',sale:'Test buyer 2, Mon 9 Nov',req:'Sat 12 Dec',amt:339.85,st:'pay'},
+ {id:1,who:'Quinn QA',sale:'Test partner 1, Mon 2 Nov',req:'Fri 11 Dec',amt:339.85,st:'pay'},
+ {id:2,who:'Quinn QA',sale:'Test partner 2, Mon 9 Nov',req:'Sat 12 Dec',amt:339.85,st:'pay'},
  {id:3,who:'Maya Reid',sale:'Daniel Price, Sat 12 Dec',hold:'Sat 26 Dec',amt:344.59,st:'hold'},
  {id:4,who:'Maya Reid',sale:'Hannah Lowe, Sun 13 Dec',hold:'Sun 27 Dec',amt:344.59,st:'hold'}];
 let pT='pay';const pSel=new Set();
@@ -1817,10 +1817,10 @@ pRender();
 
 /* ---------- TASKS: inbox with a focused task on the right ---------- */
 const TK=[
- {g:'Decide',id:'ava',t:'Ava Brooks was interviewed. Approve or decline.',st:'Decide',dot:'',age:'3d',who:'Ava Brooks',href:'#application',b:'Ava interviewed on Thu 10 Dec. Personal finance, 32k on Instagram and 14k on TikTok. Notes say she is clear on camera, understands she is paid only when someone buys a seat, and has no red flags.',act:'Approve Ava',alt:'Decline',done:()=>{CR.find(c=>c.n==='Ava Brooks').st='Approved';crRender();return 'Ava Brooks approved. She gets the set-password link and agreement by email now, and shows under Approved on Creators.'},altDone:'Ava Brooks declined. She gets a polite decline email now.'},
+ {g:'Decide',id:'ava',t:'Ava Brooks was interviewed. Approve or decline.',st:'Decide',dot:'',age:'3d',who:'Ava Brooks',href:'#application',b:'Ava interviewed on Thu 10 Dec. Personal finance, 32k on Instagram and 14k on TikTok. Notes say she is clear on camera, understands she is paid only when someone joins as a partner, and has no red flags.',act:'Approve Ava',alt:'Decline',done:()=>{CR.find(c=>c.n==='Ava Brooks').st='Approved';crRender();return 'Ava Brooks approved. She gets the set-password link and agreement by email now, and shows under Approved on Creators.'},altDone:'Ava Brooks declined. She gets a polite decline email now.'},
  {g:'Decide',id:'apps',t:'3 new applications',st:'Review',dot:'',age:'6h',who:'Quinn Tester',href:'#applications',b:'Quinn Tester, Riley Shaw and Nina Patel applied in the last 2 days. This task clears once each one has an interview booked or a decision.',act:'Review applications',go:'#applications'},
  {g:'Decide',id:'pt',t:'Portfolio Test interview booked for Tue 15 Dec',st:'Booked',dot:'am',age:'2d',who:'Portfolio Test',href:'#applications',b:'20 minute interview on Google Calendar, Tue 15 Dec at 10:00 am. Approve or decline after the call.',act:'Open application',go:'#application'},
- {g:'Decide',id:'sale',t:'$6,997.00 seat sale has no creator',st:'Assign',dot:'',age:'20d',who:'Chris Moore',href:'#sales',b:'Chris Moore bought on Mon 23 Nov after the Sun 22 Nov workshop. No creator link was clicked in the 90 days before. Assign a creator or leave it as a direct sale.',assign:1,act:'Assign creator'},
+ {g:'Decide',id:'sale',t:'$6,997.00 new sale has no creator',st:'Assign',dot:'',age:'20d',who:'Chris Moore',href:'#sales',b:'Chris Moore joined on Mon 23 Nov after the Sun 22 Nov workshop. No creator link was clicked in the 90 days before. Assign a creator or leave it as a direct sale.',assign:1,act:'Assign creator'},
  {g:'Fix',id:'pw',t:'Maya Reid has no password',st:'Waiting on Maya',dot:'am',age:'5d',who:'Maya Reid',href:'#creator',b:'Set-password email sent Tue 8 Dec and not opened. She cannot see her $689.18 until she sets it. This clears when she does.',act:'Resend password link',resend:'Sent. Maya gets a new set-password link by email now. This task clears when she sets her password.'},
  {g:'Fix',id:'jc',t:'Jordan Cole has not signed the agreement',st:'Waiting on Jordan',dot:'am',age:'3d',who:'Jordan Cole',href:'#creators',b:'Jordan is sending sign-ups, 18 clicks and 2 so far, but cannot earn commission until the agreement is signed.',act:'Resend agreement',resend:'Sent. Jordan gets the agreement by email now. This task clears when he signs.'},
  {g:'Fix',id:'so',t:'Stage One never logged in',st:'Inactive',dot:'am',age:'21d',who:'Stage One',href:'#creators',b:'Approved test account. The invite went out 21 days ago and was never used.',act:'Resend invite',resend:'Sent. Stage One gets a fresh invite by email now. This task clears when they sign in.'},
@@ -1828,7 +1828,7 @@ const TK=[
 let tCur=0;const tSnz=new Set();
 function tItems(){ // Pay tasks come straight from payouts, so they clear when the payout is recorded
   const pay=pOf('pay').map(p=>({g:'Pay',id:'po'+p.id,po:p.id,t:`${p.who} asked to be paid ${money(p.amt)}`,st:'Pay',dot:'',age:p.req==='Fri 11 Dec'?'2d':'1d',who:p.who,href:'#payouts',b:`For ${p.sale}. Bank details on file. Send ${money(p.amt)} from your bank, then record it here.`,act:'Record as paid'}));
-  const hold=pOf('hold');const h=hold.length?[{g:'Pay',id:'hold',t:`Maya Reid earned ${money(pSum(hold))}`,st:'On hold until 27 Dec',dot:'am',age:'1d',who:'Maya Reid',href:'#payouts',b:'Two seat sales, Sat 12 Dec and Sun 13 Dec. Each commission is held 14 days, then becomes payable. Nothing to do until then.',act:'See payouts',go:'#payouts'}]:[];
+  const hold=pOf('hold');const h=hold.length?[{g:'Pay',id:'hold',t:`Maya Reid earned ${money(pSum(hold))}`,st:'On hold until 27 Dec',dot:'am',age:'1d',who:'Maya Reid',href:'#payouts',b:'Two new sales, Sat 12 Dec and Sun 13 Dec. Each commission is held 14 days, then becomes payable. Nothing to do until then.',act:'See payouts',go:'#payouts'}]:[];
   return ['Decide','Pay','Fix'].flatMap(g=>[...TK,...pay,...h].filter(x=>x.g===g&&!tSnz.has(x.id)))}
 var tZero=false,hSeen=null;
 function tRender(){const L=tItems();tCur=Math.max(0,Math.min(tCur,L.length-1));
@@ -1907,7 +1907,7 @@ addEventListener('keydown',e=>{const r=document.activeElement?.closest?.('#lRows
 function tFig(x){const c=CR.find(y=>y.n===x.who);
   if(x.po){const p=PO.find(y=>y.id===x.po);return `${money(p.amt)} · requested ${p.req} · ${p.sale}`}
   if(x.id==='hold')return `${money(pSum(pOf('hold')))} on hold · payable Sat 26 Dec and Sun 27 Dec`;
-  if(x.id==='sale')return '$6,997.00 seat · bought Mon 23 Nov · no creator link';
+  if(x.id==='sale')return '$6,997.00 sale · joined Mon 23 Nov · no creator link';
   if(c)return isApp(c)?`${c.st} · ${c.sub} · active ${c.last} ago`:`${c.c} clicks · ${c.s} sign-ups · ${c.p} partners · ${money(c.e)} earned`;
   return x.who}
 function tZeroR(){const el=$('#tZeroB');if(!el)return;const nh=pOf('hold')[0];
@@ -1926,7 +1926,7 @@ function hCount(to){const el=$('#hFig');cancelAnimationFrame(hCount.r);
     cancelAnimationFrame(hCount.r);ch.classList.add('hov');
     const xh=ch.querySelector('.v-xh');xh.style.left=x+'px';const top=r.top-ch.getBoundingClientRect().top;xh.style.top=top+'px';xh.style.height=r.height+'px';
     const pd=ch.querySelector('.v-pd');pd.style.left=x+'px';pd.style.top=(top+P[k][1]/180*r.height)+'px';
-    const day=dayOf(d);$('#hLabel').textContent=`Seat sales through creators, up to ${DOW[day.getDay()]} ${dm(day)}`;
+    const day=dayOf(d);$('#hLabel').textContent=`New sales through creators, up to ${DOW[day.getDay()]} ${dm(day)}`;
     $('#hFig').textContent=money(SEATS.filter(i=>i>=a&&i<=d).length*6997);
     $('#hFun').innerHTML=`<a href="#links">${sumR(homeClicks,a,d)} clicks</a>, <a href="#workshops">${sumR(homeSign,a,d)} sign-ups</a> by then`});
   svg.addEventListener('mouseleave',()=>{ch.classList.remove('hov');homeRender(false)})})();
@@ -1946,9 +1946,9 @@ function hTop(){const el=$('#hTop');if(!el)return;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-hc]');if(!t||CR[+t.dataset.hc].n==='Maya Reid')return;e.preventDefault();location.hash='creators';setTimeout(()=>crPeek(+t.dataset.hc),80)});
 function hFeed(){const el=$('#hFeed');if(!el)return;
   const ev=[...PO.filter(p=>p.st==='paid').map(p=>({k:'po'+p.id,who:p.who,t:`<b>${p.who}</b> payout recorded as paid`,amt:money(p.amt),when:'Now'})),
-   {k:'s4',who:'Hannah Lowe',t:'<b>Hannah Lowe</b> bought a partner seat through Maya Reid',amt:'$6,997.00',when:'Today'},
+   {k:'s4',who:'Hannah Lowe',t:'<b>Hannah Lowe</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'Today'},
    {k:'g1',who:'Priya Shah',t:'<b>Priya Shah</b> signed up for Sun 20 Dec through Maya Reid',when:'Today'},
-   {k:'s3',who:'Daniel Price',t:'<b>Daniel Price</b> bought a partner seat through Maya Reid',amt:'$6,997.00',when:'1d'},
+   {k:'s3',who:'Daniel Price',t:'<b>Daniel Price</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'1d'},
    {k:'r2',who:'Quinn QA',t:'<b>Quinn QA</b> asked to be paid',amt:'$339.85',when:'1d'},
    {k:'g2',who:'Ben Carter',t:'<b>Ben Carter</b> signed up for Sun 20 Dec through Maya Reid',when:'1d'},
    {k:'g3',who:'Tom Walsh',t:'<b>Tom Walsh</b> signed up for Sun 20 Dec through Jordan Cole',when:'3d'},

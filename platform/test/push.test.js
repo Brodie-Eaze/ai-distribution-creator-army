@@ -108,8 +108,8 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   assert.ok(!JSON.stringify(calls).includes('$'), 'no amounts in pushes');
 
   // Every caption a creator copies carries the link, so it must carry the disclosure too.
-  await hub.saveItem(pool, 'content', { title: 'Disclosed', body: '#ad Already disclosed', published: true });
-  await hub.saveItem(pool, 'content', { title: 'Plain', body: 'No disclosure yet', published: true });
+  await hub.saveItem(pool, 'content', { title: 'Disclosed', body: '#ad Already disclosed', published: true }, { url: '/media/a.jpg', kind: 'image' });
+  await hub.saveItem(pool, 'content', { title: 'Plain', body: 'No disclosure yet', published: true }, { url: '/media/b.mp4', kind: 'video' });
   const fit = await one('SELECT * FROM creators WHERE id=$1', [fitness]);
   const kit = await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams());
   assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + fit.code)), 'copied captions open with #ad');

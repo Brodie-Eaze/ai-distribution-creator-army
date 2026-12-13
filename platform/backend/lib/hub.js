@@ -35,7 +35,7 @@ async function login(store, email, password) {
 const backfill = pool => transaction(pool, db => db.query('UPDATE creators c SET email_hmac=a.email_hmac FROM applications a WHERE a.id=c.application_id AND c.email_hmac IS NULL'));
 
 const platforms = ['any', 'instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x'];
-const types = ['caption', 'video script', 'hook', 'story', 'email'];
+const types = ['image', 'reel', 'caption', 'video script', 'hook', 'story', 'email'];
 const kinds = ['content', 'lesson', 'announcement', 'drop'];
 const text = (v, max, message) => { const t = typeof v === 'string' ? v.trim() : ''; if (!t || t.length > max) fail(400, message); return t; };
 const optional = (v, max) => (typeof v === 'string' ? v.trim() : '').slice(0, max);
@@ -62,7 +62,7 @@ async function saveItem(pool, kind, b, media = null) {
     title: text(b.title, 140, 'Give it a title of up to 140 characters.'),
     section: optional(b.section, 80),
     platform: platforms.includes(b.platform) ? b.platform : 'any',
-    item_type: types.includes(b.item_type) ? b.item_type : (kind === 'content' ? 'caption' : ''),
+    item_type: media ? (media.kind === 'video' ? 'reel' : 'image') : types.includes(b.item_type) ? b.item_type : (kind === 'content' ? 'caption' : ''),
     body: kind === 'announcement' || kind === 'lesson' || kind === 'content' ? text(b.body, 20000, 'Add the text.') : '',
     image_url: imageUrl(optional(b.image_url, 500)),
     video_url: optional(b.video_url, 500),

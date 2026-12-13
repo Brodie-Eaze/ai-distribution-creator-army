@@ -96,7 +96,7 @@ async function kit(s,c,q) {
   const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
   // The feed follows the admin Order number, oldest first on a tie.
-  const items = hub.forAudience(list,c.audience).sort((a,b) => a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
+  const items = hub.forAudience(list.filter(i => i.media_url),c.audience).sort((a,b) => a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
     const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
     // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
     const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;

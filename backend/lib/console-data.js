@@ -92,6 +92,12 @@ async function tasks(s, { quiet = false } = {}) {
       body: `${c.display_name} cannot see their earnings until this is done. A fresh invite goes out with new links, and the old ones stop working.`, href: `/admin/creators/${c.id}`,
       act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/admin/tasks' } } });
   }
+  // Setup (spec 3.4): approved more than 10 days ago with the agreement or rules check still open, and money waiting with no payout details.
+  const att = await require('./onboarding').needsAttention(s.pool);
+  for (const o of att.stuck) { const c = who(o.id); if (c) out.push({ id: 'setup-' + o.id, group: 'Fix', title: `${c.name} is stuck in setup`, state: o.label, dot: 'am', ts: o.created_at, name: c.name, creator: c,
+    body: `${c.name} was approved more than 10 days ago and has not finished the agreement or the rules check.`, href: `/admin/creators/${o.id}`, act: { label: 'Open creator', href: `/admin/creators/${o.id}` } }); }
+  for (const id of att.no_payout) { const c = who(id); if (c) out.push({ id: 'nopayout-' + id, group: 'Fix', title: `${c.name} has commission but no payout details`, state: 'Waiting on creator', dot: 'am', ts: new Date(), name: c.name, creator: c,
+    body: 'They cannot be paid until they add payout and tax details.', href: `/admin/creators/${id}`, act: { label: 'Open creator', href: `/admin/creators/${id}` } }); }
   for (const t of await require('./workflows').taskList(s, { quiet })) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
     body: `From the workflow ${t.workflow_name}.`, href: `/admin/workflows/${t.workflow_id}`,
     act: t.kind === 'approval' ? { label: 'Approve', post: `/admin/tasks/${t.id}/approve` } : { label: 'Done', post: `/admin/tasks/${t.id}/done` }, alt: t.kind === 'approval' ? { label: 'Reject', post: `/admin/tasks/${t.id}/reject` } : null });

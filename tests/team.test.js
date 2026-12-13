@@ -123,7 +123,7 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.equal(r.status, 303); assert.equal(r.headers.get('location'), '/admin');
     assert.match(r.headers.getSetCookie().join(';'), /ca_staff=/);
     const login = await (await page('/admin', '')).text();
-    assert.match(login, /Sign in with Google/);
+    assert.match(login, /Continue with Google/);
   });
 
   const roles = {}, item = await require('../backend/lib/hub').saveItem(pool, 'content', { title: 'Team test item', body: 'x', platform: 'any', published: 'on' });

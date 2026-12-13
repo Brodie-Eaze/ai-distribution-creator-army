@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Distribution · Creator Army · Console comp</title>
+<meta name="claude:search" content="Design mock-up of the Creator Army owner console, on sample data. The owner sees new sales through creators, what needs them, money owed to creators, workshops, links, the content kit, payouts, tasks and team settings with invites and permissions. Dark command centre with a sidebar, top search and photo-led creator views.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -915,6 +916,121 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 #s-home .mo-a{font-size:13px;color:var(--mute);transition:color .15s ease-out}#s-home .mo-a:hover{color:#fff}
 #s-home .mo-s{font-size:13px;color:var(--mute);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){#s-home .mo-bar i{transition:none}}
+
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 18px;border-radius:999px;border:0;font:500 14px/1 Inter,sans-serif;letter-spacing:-.005em;cursor:pointer;white-space:nowrap;transition:transform .15s ease-out,background .15s ease-out,box-shadow .15s ease-out,color .15s ease-out}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb:active{transform:scale(.97)}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb:disabled{opacity:.35;cursor:not-allowed;transform:none}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-p{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-p:not(:disabled):hover{background:#f1f1f1;box-shadow:0 8px 28px rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.35)}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-g{color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-g:hover{background:rgba(255,255,255,.2)}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-t{color:rgba(255,255,255,.7);background:none;padding:0 12px}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-t:hover{color:#fff}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-red{color:#fff;background:#e5484d}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-red:hover{background:#f05a5f}
+:is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-s{height:34px;padding:0 14px;font-size:13px}
+/* Team, invites, roles, join preview, my profile */
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.tm-dom{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 28px;font-size:13px;color:var(--mute)}
+#tmDom,#tmQ{height:36px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.04);border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:#fff;font:400 14px Inter,sans-serif;outline:none;transition:box-shadow .15s ease-out}
+#tmDom{width:200px}#tmQ{width:280px}
+#tmDom:focus,#tmQ:focus{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.tm-tools{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.tm-n{font-size:13px;color:var(--mute)}
+.tm-head,.tm-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 120px;align-items:center;gap:16px}
+.tm-head{height:40px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+.tm-row{position:relative;min-height:64px;border-bottom:1px solid var(--line);font-size:14px;transition:background .15s ease-out}
+.tm-row:hover,.tm-row.cf,.tm-row:focus-within{background:linear-gradient(90deg,transparent,#111113 6%,#111113 94%,transparent)}
+.tm-who{display:flex;align-items:center;gap:12px;min-width:0}.tm-who>span:last-child{min-width:0}
+.tm-who b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tm-who em{font-style:normal;font-weight:400;color:var(--faint);margin-left:6px}
+.tm-who small,.tm-st small{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-role{color:rgba(255,255,255,.85)}.tm-st{color:#fff}.tm-st.off,.tm-row.off .tm-who b,.tm-row.off .tm-role{color:var(--faint)}
+.tm-last{color:var(--mute);font-size:13px}
+.tm-act{position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:2px;padding-left:48px;background:linear-gradient(90deg,transparent,#111113 48px);opacity:0;pointer-events:none;transition:opacity .15s ease-out}
+.tm-row:hover .tm-act,.tm-row:focus-within .tm-act,.tm-row.cf .tm-act{opacity:1;pointer-events:auto}
+.tm-b{height:32px;padding:0 12px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.7);font:500 13px Inter,sans-serif;cursor:pointer;white-space:nowrap;transition:background .15s ease-out,color .15s ease-out}.tm-b:hover{background:rgba(255,255,255,.08);color:#fff}
+.tm-cq{font-size:13px;color:rgba(255,255,255,.85);margin-right:8px;white-space:nowrap}
+.tm-act .kb{height:32px!important;padding:0 14px!important;font-size:13px!important}
+.tm-none{padding:28px 0;color:var(--mute)}
+.tm-lab{margin:24px 0 8px;font-size:13px;color:var(--mute)}
+.tm-chips{display:flex;flex-wrap:wrap;gap:6px;min-height:48px;padding:8px;border-radius:12px;background:#141417;border:1px solid var(--line2);cursor:text}
+.tm-chips:focus-within{border-color:rgba(255,255,255,.5)}
+.tm-chip{display:inline-flex;align-items:center;gap:2px;height:30px;padding:0 4px 0 12px;border-radius:999px;background:rgba(255,255,255,.1);font-size:13px;color:#fff;max-width:100%;animation:vin .16s ease-out}
+.tm-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-chip button{width:24px;height:24px;flex:none;border:0;border-radius:50%;background:none;color:rgba(255,255,255,.6);cursor:pointer;font-size:15px;line-height:1}.tm-chip button:hover{background:rgba(255,255,255,.12);color:#fff}
+#tmChipIn{flex:1;min-width:180px;height:30px;border:0;background:none;color:#fff;font:400 14px Inter,sans-serif;outline:none;padding:0 6px}
+.tm-bad{margin-top:8px;font-size:13px;line-height:19px;color:rgba(255,255,255,.75)}
+.tm-ro{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.tm-ro input{margin-top:3px;accent-color:#fff}
+.tm-ro b{display:block;font-weight:500;font-size:14px}.tm-ro small{display:block;font-size:13px;line-height:19px;color:var(--mute)}
+.tm-prev{display:inline-block;margin-top:4px;font-size:14px;color:rgba(255,255,255,.85);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.3)}.tm-prev:hover{color:#fff}
+.tm-pills{display:flex;flex-wrap:wrap;gap:6px}
+.tm-pill{height:32px;padding:0 14px;border-radius:999px;border:0;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:rgba(255,255,255,.75);font:500 13px Inter,sans-serif;cursor:pointer;transition:background .15s ease-out}
+.tm-pill:hover{background:rgba(255,255,255,.12)}.tm-pill.on{background:#fff;color:#0a0a0a;box-shadow:none}
+.tm-rl{margin-top:10px;font-size:13px;line-height:19px;color:var(--mute)}
+.tm-gh,.tm-gr{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px 112px;align-items:center;gap:8px}
+.tm-gh{font-size:12px;color:var(--faint);padding-bottom:8px;border-bottom:1px solid var(--line)}
+.tm-gh span:not(:first-child),.tm-gr>*:not(:first-child){justify-self:center}
+.tm-gr{min-height:44px;border-bottom:1px solid var(--line);font-size:14px}
+.tm-rec{display:inline-flex;align-items:center;gap:8px}
+:is(#tmEd,#s-profile,#s-join) input.sw{width:36px;height:20px;margin:0;padding:0}
+.pd{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pink);flex:none}
+.tm-sens{display:flex;gap:10px;align-items:baseline;margin-top:14px;font-size:13px;line-height:19px;color:var(--mute)}
+.pf-ph{display:flex;align-items:center;gap:20px;margin-top:8px}
+.pf-img{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#141417 center/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:12px;color:var(--faint);flex:none}
+.pf-up{position:relative;cursor:pointer}.pf-up:focus-within{outline:2px solid rgba(255,255,255,.5);outline-offset:2px}
+.pf-note{font-size:13px;color:var(--mute)}
+.pf-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
+.pf-w{grid-column:1/-1}
+.v-fld select,.v-fld textarea{display:block;width:100%;margin-top:8px;padding:0 14px;border-radius:12px;background:#141417;border:1px solid var(--line2);color:#fff;font:400 15px Inter,sans-serif;color-scheme:dark;outline:none}
+.v-fld select{height:44px}.v-fld textarea{padding:12px 14px;line-height:22px;resize:vertical}
+.v-fld select:focus,.v-fld textarea:focus{border-color:rgba(255,255,255,.5)}
+.v-fld input[readonly]{color:var(--mute)}
+.v-fld small{display:block;margin-top:6px;font-size:12px;color:var(--faint)}
+.pf-h{margin:28px 0 4px;font-size:13px;color:var(--mute)}
+.pf-n label{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+#pfMe{max-width:720px}
+#s-join{position:fixed;inset:0;z-index:60;background:#000;overflow-y:auto}
+.jn{max-width:620px;margin:0 auto;padding:88px 24px 96px;animation:vin .22s ease-out}
+.jn-x{position:fixed;top:20px;right:24px;z-index:61}
+.jn-mk svg{display:block;width:40px;height:40px}
+.jn .v-k{margin-top:36px}
+.jn h1{margin-top:8px;font-size:32px;line-height:40px;font-weight:400;letter-spacing:-.02em}
+.jn-s{margin-top:12px;font-size:16px;line-height:24px;color:rgba(255,255,255,.7)}
+.jn-s b{font-weight:500;color:#fff}
+.jn-go{margin-top:32px}
+.jn-f{margin-top:16px;font-size:13px;line-height:19px;color:var(--mute)}
+@media (max-width:700px){
+  .tm-head{display:none}.tm-row{grid-template-columns:minmax(0,1fr) auto;padding:12px 0;row-gap:8px}.tm-role,.tm-last{display:none}
+  .tm-act{position:static;transform:none;opacity:1;pointer-events:auto;grid-column:1/-1;background:none;padding:0;flex-wrap:wrap}
+  .tm-tools{flex-wrap:wrap}#tmQ{width:100%}.pf-g{grid-template-columns:minmax(0,1fr)}
+  .tm-gh,.tm-gr{grid-template-columns:minmax(0,1fr) 44px 44px 72px}.jn{padding-top:72px}.jn h1{font-size:26px;line-height:32px}}
+@media (prefers-reduced-motion:reduce){.tm-chip,.jn{animation:none}.tm-act,.tm-row,.tm-pill{transition:none}}
+
+/* Phone (390): compact rail on top, everything wide scrolls inside itself instead of widening the page */
+@media (max-width:700px){
+  .side{position:sticky;top:0;z-index:25;display:flex;flex-direction:row;align-items:center;gap:8px;height:auto;padding:8px 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .side::-webkit-scrollbar{display:none}
+  .side .brand{height:auto;margin:0;padding:0 8px 0 0;border:0;flex:none}.side .brand b{display:none}
+  .side .rail{display:flex;flex-direction:row;gap:2px;flex:none;margin:0;padding:0;border:0}
+  .side .rail .ri{flex:none;white-space:nowrap}.side .rws{display:none}
+  .top{position:static;height:56px;grid-template-columns:minmax(0,1fr) auto;padding:0 12px;gap:8px}
+  .crumb{display:none}.top .search{grid-column:1;min-width:0}.top .search kbd{display:none}
+  .top .owner b,.top .owner .chev{display:none}.top .owner{padding:0 4px}
+  .tpop{position:fixed;left:12px;right:12px;top:64px;width:auto}
+  .wrap{padding:20px 16px 80px}
+  .ph{flex-wrap:wrap;gap:12px}.ph .acts{flex-wrap:wrap}
+  .tbl{display:block;overflow-x:auto}
+  :is(.v-stl,.v-tl14,.v-pipe,.v-fil,.v-tools,.v-seg,.v-per,.v-cine,.tm-gh,.mo-nx,.ptabs,.kbar,.v-hct){max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .v-stl-g{min-width:560px}.mo-nx{flex-wrap:wrap;row-gap:10px}
+  #s-home .v-money{grid-template-columns:minmax(0,1fr);gap:20px}#s-home .mo-r{align-items:flex-start}
+  .mh .balance{flex-wrap:wrap;gap:12px}.mh .balance>div{min-width:0}#hFun{white-space:normal}
+  .ph>div:first-child{min-width:0;flex:1 1 100%}.ph p{white-space:normal}
+  :is(.v-list,.v-crs,#lRows,#pRows,#wGuests,#tmList){overflow-x:auto}
+  .v-srch{max-width:100%;min-width:0}.v-keys{display:none}.tm-who .v-avs{display:none}
+  #pSoon{overflow-x:auto}.v-ph1{flex-wrap:wrap}#pFig{min-width:0}#pFig p{white-space:normal}
+  .v-cdl>div{grid-template-columns:112px minmax(0,1fr)}.meta{flex-wrap:wrap;white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -934,7 +1050,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
     <div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Recent activity, new items" aria-haspopup="true" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg><i class="bdot"></i></button>
       <div class="tpop" id="bellPop" hidden><p class="v-k">Recent activity</p><div id="bellList"></div><a class="tpl" href="#home">See all on Home</a></div></div>
     <div class="tm"><button class="owner" id="ownBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="omark"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12.6" r="5.4" fill="#ff3d77"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg></span><b>Owner</b><span class="chev">▾</span></button>
-      <div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">AI Distribution</p><button class="mi" type="button" data-go="#settings">Settings</button><button class="mi" type="button" id="signOut">Sign out</button></div></div>
+      <div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">AI Distribution</p><button class="mi" type="button" data-go="#profile">My profile</button><button class="mi" type="button" data-go="#settings">Settings</button><button class="mi" type="button" id="signOut">Sign out</button></div></div>
   </div>
 </header>
 
@@ -1181,7 +1297,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 </div></section>
 
 <!-- CONNECTIONS -->
-<section class="screen" id="s-connections" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#connections" class="on">Connections</a><a href="#workflows">Workflows</a></nav>
+<section class="screen" id="s-connections" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team">Team</a><a href="#connections" class="on">Connections</a><a href="#workflows">Workflows</a></nav>
   <div class="ph"><div><h1>Connections</h1><p>Services this console reads from and sends to.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">Reconnect GoHighLevel</button></div></div>
   <p class="lead">7 of 9 connected.<span class="muted">GoHighLevel stopped 3 days ago. 79 records are waiting to send.</span></p>
@@ -1201,7 +1317,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 </div></section>
 
 <!-- WORKFLOWS -->
-<section class="screen" id="s-workflows" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#connections">Connections</a><a href="#workflows" class="on">Workflows</a></nav>
+<section class="screen" id="s-workflows" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team">Team</a><a href="#connections">Connections</a><a href="#workflows" class="on">Workflows</a></nav>
   <div class="ph"><div><h1>Workflows</h1><p>What happens on its own after each step.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">New workflow</button></div></div>
   <div class="sf clip"><table class="tbl">
@@ -1217,10 +1333,31 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
     </tbody></table></div>
 </div></section>
 
+<!-- TEAM -->
+<section class="screen" id="s-team" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team" class="on">Team</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
+  <div class="ph"><div><h1>Team</h1><p>The people who run Creator Army with you. They sign in with their Google work account.</p></div>
+    <div class="acts"><button class="kb kb-p" type="button" data-tminv>Invite people</button></div></div>
+  <p class="v-said" id="tmSaid" role="status" hidden></p>
+  <label class="tm-dom">Work domain<input id="tmDom" value="example.com" spellcheck="false" aria-describedby="tmDomH"><span id="tmDomH">Sample domain. Only Google accounts on this domain can be invited.</span></label>
+  <div class="tm-tools"><input id="tmQ" type="search" placeholder="Search team" aria-label="Search team" autocomplete="off"><span class="tm-n" id="tmN"></span></div>
+  <div class="tm-head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span></div>
+  <div id="tmList"></div>
+</div></section>
+
+<!-- MY PROFILE -->
+<section class="screen" id="s-profile" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team">Team</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
+  <div class="ph"><div><h1>My profile</h1><p>How your team sees you, and what you get told about.</p></div></div>
+  <p class="v-said" id="pfSaid" role="status" hidden></p>
+  <form id="pfMe" novalidate></form>
+</div></section>
+
+<!-- JOIN PREVIEW: what an invited person sees -->
+<section class="screen" id="s-join" hidden aria-label="Join preview"><a class="kb kb-t jn-x" href="#team">Close preview</a><div class="jn" id="jn"></div></section>
+
 <!-- SETTINGS -->
-<section class="screen" id="s-settings" hidden><div class="wrap"><nav class="ptabs"><a href="#settings" class="on">Settings</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
-  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules, the apply form and who can sign in.</p></div>
-    <div class="acts"><button class="btn btn-s" type="button">Invite teammate</button><button class="btn btn-p" type="button">Save changes</button></div></div>
+<section class="screen" id="s-settings" hidden><div class="wrap"><nav class="ptabs"><a href="#settings" class="on">Settings</a><a href="#team">Team</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
+  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules and the apply form. Who can sign in lives in Team.</p></div>
+    <div class="acts"><button class="btn btn-s" type="button" data-tminv>Invite teammate</button><button class="btn btn-p" type="button">Save changes</button></div></div>
   <div class="sh"><h2>Business</h2></div>
   <div class="sf form">
     <div class="f"><label for="bn">Business name</label><input class="inp" id="bn" value="AI Distribution"></div>
@@ -1250,10 +1387,6 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
       <div><label for="n3"><b>Email me when a connection fails</b></label><input class="sw" type="checkbox" id="n3" checked></div>
       <div><label for="n4"><b>Daily summary at 7:00 am</b></label><input class="sw" type="checkbox" id="n4"></div>
     </div></div>
-  <div class="sec"><div class="sh"><h2>Team</h2></div>
-    <div class="sf clip"><table class="tbl">
-      <thead><tr><th>Person</th><th>Access</th><th class="r">Last sign-in</th></tr></thead>
-      <tbody><tr><td class="nm">You</td><td>Owner · everything</td><td class="r">Now</td></tr></tbody></table></div></div>
 </div></section>
 
 </div>
@@ -1311,6 +1444,30 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <div class="v-acts"><button class="kb kb-p" type="submit">Save session</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
 </form></dialog>
 <dialog id="lSheet" class="v-sheet" aria-label="Link"><form method="dialog" class="v-sh"></form></dialog>
+
+<dialog id="tmInv" class="v-sheet" aria-labelledby="tmInvT"><form class="v-sh" id="tmInvF" novalidate>
+  <button class="kp-x" type="button" data-close aria-label="Close">×</button>
+  <p class="v-k">Team</p>
+  <h2 id="tmInvT" style="margin-top:28px">Invite people</h2>
+  <p class="v-shsub">Add work emails. Paste a list to add many at once.</p>
+  <p class="tm-lab" id="tmChipL">Work emails</p>
+  <div class="tm-chips" id="tmChips"><input id="tmChipIn" inputmode="email" autocomplete="off" spellcheck="false" aria-labelledby="tmChipL"></div>
+  <p class="tm-bad" id="tmBad" role="status" hidden></p>
+  <p class="tm-lab">Role</p><div id="tmRoles" role="radiogroup" aria-label="Role"></div>
+  <p class="v-shnote" id="tmG"></p>
+  <a class="tm-prev" href="#join" data-prev>Preview what they see</a>
+  <div class="v-acts"><button class="kb kb-p" type="submit" id="tmSend" disabled>Send invites</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
+</form></dialog>
+<dialog id="tmEd" class="v-sheet" aria-labelledby="tmEdT"><form class="v-sh" id="tmEdF" novalidate>
+  <button class="kp-x" type="button" data-close aria-label="Close">×</button>
+  <p class="v-k">Edit access</p>
+  <h2 id="tmEdT" style="margin-top:28px"></h2>
+  <p class="v-shsub" id="tmEdS"></p>
+  <p class="tm-lab">Role</p><div id="tmEdR"></div>
+  <p class="tm-lab">What they can do</p><div id="tmEdG"></div>
+  <p class="tm-sens"><i class="pd"></i><span>Record payouts is sensitive. It marks creator commission as paid, so give it only to people who move the money.</span></p>
+  <div class="v-acts"><button class="kb kb-p" type="submit">Save changes</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
+</form></dialog>
 
 <div class="comp-tag">Design comp · sample data</div>
 
@@ -2095,6 +2252,125 @@ addEventListener('keydown',e=>{if(e.key==='Escape')tmClose()});
   g[0].innerHTML='<div class="pg-h">Creators</div>'+CR.map(c=>`<a class="pi" href="${c.n==='Maya Reid'?'#creator':c.n==='Ava Brooks'?'#application':'#creators'}">${c.n}<span>${c.st} · ${c.sub}</span></a>`).join('');
   g[1].innerHTML='<div class="pg-h">Pages</div>'+[['Home','#home'],['Tasks','#tasks'],['Creators','#creators'],['Applications','#applications'],['Workshops','#workshops'],['Links','#links'],['Content','#content'],['Payouts','#payouts'],['Sales','#sales'],['Settings','#settings']].map(([t,h])=>`<a class="pi" href="${h}">${t}<span>Page</span></a>`).join('');
   g[0].querySelector('.pi')?.classList.add('on')})();
+
+/* ---------- Team: internal staff, invites, roles, join preview, my profile (sample data) ---------- */
+let DOM='example.com',tmId=5,tmCf=null,tmChips=[],tmE=null,tmEp=null;
+const AREAS=['Home','Creators','Applications','Workshops','Links','Content','Payouts','Tasks','Settings'];
+const ROLES={Owner:'Everything, including settings and who can sign in.',Admin:'Runs the program and records payouts. Cannot change settings.',Member:'Works with creators, content and tasks. Sees payouts but cannot record them.','Read only':'Sees everything except settings. Cannot change anything.'};
+function preset(r){const top=r==='Owner'||r==='Admin',p={rec:top};
+  AREAS.forEach(a=>{const set=a==='Settings';p[a]={v:top||!set,e:r==='Owner'||(r==='Admin'&&!set)||(r==='Member'&&!['Home','Payouts','Settings'].includes(a))}});return p}
+const roleOf=p=>Object.keys(ROLES).find(r=>JSON.stringify(preset(r))===JSON.stringify(p))||'Custom';
+Object.keys(ROLES).forEach(r=>{const p=preset(r);console.assert(AREAS.every(a=>!p[a].e||p[a].v)&&(!p.rec||p.Payouts.v)&&roleOf(p)===r,'role preset broken: '+r)});
+const D=864e5,NOW=Date.now();
+let TM=[{id:1,n:'You',e:'owner@example.com',r:'Owner',st:'active',last:'Now',you:1},
+ {id:2,n:'Alex Turner',e:'alex.turner@example.com',r:'Admin',st:'active',last:'2h ago'},
+ {id:3,n:'Jamie Lee',e:'jamie.lee@example.com',r:'Member',st:'active',last:'Yesterday'},
+ {id:4,n:'',e:'sam.wright@example.com',r:'Member',st:'invited',sent:NOW-2*D},
+ {id:5,n:'Robin Hart',e:'robin.hart@example.com',r:'Read only',st:'off',prev:'active',last:'Fri 27 Nov'}];
+TM.forEach(t=>t.p=preset(t.r));
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4);return m<1?'just now':m<60?m+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
+const tmName=t=>t.n||t.e;
+function tmRow(t){
+  const ph=t.ph?`<span class="v-av" style="background-image:url(${t.ph})" aria-hidden="true"></span>`:'<span class="v-avs"></span>';
+  const who=t.st==='invited'?`<b>${esc(t.e)}</b><small>Not joined yet</small>`:`<b>${esc(t.n)}${t.you&&t.n!=='You'?'<em>you</em>':''}</b><small>${esc(t.e)}</small>`;
+  const st=t.st==='active'?'Active':t.st==='invited'?`Invited<small>sent ${ago(t.sent)}</small>`:'Deactivated';
+  const B=(k,l)=>`<button class="tm-b" type="button" data-ta="${k}">${l}</button>`;
+  let a;
+  if(tmCf&&tmCf.id===t.id){const q=tmCf.k==='resend'?[`Send ${esc(t.e)} a new invite?`,'Resend']:[`Deactivate ${esc(tmName(t))}? They lose access straight away.`,'Deactivate'];
+    a=`<span class="tm-cq">${q[0]}</span><button class="kb kb-p" type="button" data-ta="yes">${q[1]}</button><button class="kb kb-t" type="button" data-ta="no">Keep</button>`}
+  else a=t.you?B('me','My profile'):t.st==='off'?B('on','Reactivate'):(t.st==='invited'?B('resend','Resend invite')+B('copy','Copy invite link'):'')+B('edit','Edit')+B('off','Deactivate');
+  return `<div class="tm-row${t.st==='off'?' off':''}${tmCf&&tmCf.id===t.id?' cf':''}" data-tm="${t.id}"><div class="tm-who">${ph}<span>${who}</span></div><span class="tm-role">${t.r}</span><span class="tm-st ${t.st}">${st}</span><span class="tm-last">${t.st==='invited'?'Not yet':esc(t.last)}</span><div class="tm-act">${a}</div></div>`}
+function tmRender(){const q=$('#tmQ').value.toLowerCase().trim(),rows=TM.filter(t=>!q||`${t.n} ${t.e} ${t.r}`.toLowerCase().includes(q));
+  $('#tmList').innerHTML=rows.length?rows.map(tmRow).join(''):`<p class="tm-none">No one on the team matches ${esc(q)}.</p>`;
+  const c=k=>TM.filter(t=>t.st===k).length;$('#tmN').textContent=`${c('active')} active · ${c('invited')} invited · ${c('off')} deactivated`}
+$('#tmQ').addEventListener('input',tmRender);
+$('#tmDom').addEventListener('change',e=>{const v=e.target.value.trim().toLowerCase().replace(/^@/,'');
+  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v)){e.target.value=DOM;say('#tmSaid','That is not a domain. Use something like yourcompany.com.');return}
+  const was=DOM;DOM=v;e.target.value=v;say('#tmSaid',`Only Google accounts on ${v} can be invited now.`,()=>{DOM=was;$('#tmDom').value=was})});
+$('#tmList').addEventListener('click',async e=>{const b=e.target.closest('[data-ta]');if(!b)return;const t=TM.find(x=>x.id==b.closest('[data-tm]').dataset.tm),k=b.dataset.ta,was={...t};
+  if(k==='resend'||k==='off'){tmCf={id:t.id,k};tmRender();$(`[data-tm="${t.id}"] [data-ta=yes]`)?.focus();return}
+  if(k==='no'){tmCf=null;tmRender();return}
+  const back=()=>{Object.assign(t,was);tmRender()};
+  if(k==='yes'){const kk=tmCf.k;tmCf=null;
+    if(kk==='resend'){t.sent=Date.now();tmRender();say('#tmSaid',`Sent ${t.e} a new invite.`,back)}
+    else{t.prev=t.st;t.st='off';if(t.prev==='active')t.last='Now';tmRender();say('#tmSaid',`${tmName(t)} can no longer sign in.`,back)}
+    return}
+  if(k==='on'){t.st=t.prev||'active';if(t.st==='invited')t.sent=Date.now();tmRender();say('#tmSaid',`${tmName(t)} can sign in again.`,back);return}
+  if(k==='copy'){const url=location.href.split('#')[0]+'#join';let ok=true;try{await navigator.clipboard.writeText(url)}catch(_){ok=false}
+    say('#tmSaid',ok?`Copied the invite link for ${t.e}.`:`Copy did not work here. The link is ${url}`);return}
+  if(k==='edit')tmEdOpen(t);
+  if(k==='me')location.hash='profile'});
+/* invite sheet */
+function tmInvOpen(){tmChips=[];$('#tmChipIn').value='';$('#tmChipIn').placeholder=`name@${DOM}`;$('#tmBad').hidden=true;
+  $('#tmRoles').innerHTML=Object.entries(ROLES).map(([r,l])=>`<label class="tm-ro"><input type="radio" name="role" value="${r}"${r==='Member'?' checked':''}><span><b>${r}</b><small>${l}</small></span></label>`).join('');
+  $('#tmG').textContent=`People join with Google. Each person gets an email, clicks the invite and signs in with their Google work account on ${DOM}. There is no password to set.`;
+  chipDraw();$('#tmInv').showModal();$('#tmChipIn').focus()}
+function chipAdd(raw){const bad=[],dup=[];
+  raw.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean).forEach(x=>{const m=/^[^@\s]+@([^@\s]+\.[^@\s]+)$/.exec(x);
+    if(!m||m[1]!==DOM)bad.push(x);else if(tmChips.includes(x)||TM.some(t=>t.e===x))dup.push(x);else tmChips.push(x)});
+  const msg=[bad.length?`Not added: ${bad.join(', ')}. Only ${DOM} addresses can join.`:'',dup.length?`Already invited or on the team: ${dup.join(', ')}.`:''].filter(Boolean).join(' ');
+  $('#tmBad').textContent=msg;$('#tmBad').hidden=!msg;chipDraw()}
+function chipDraw(){const box=$('#tmChips');box.querySelectorAll('.tm-chip').forEach(c=>c.remove());
+  $('#tmChipIn').insertAdjacentHTML('beforebegin',tmChips.map((c,i)=>`<span class="tm-chip"><span>${esc(c)}</span><button type="button" data-chip="${i}" aria-label="Remove ${esc(c)}">×</button></span>`).join(''));
+  $('#tmSend').disabled=!tmChips.length;$('#tmSend').textContent=tmChips.length>1?`Send ${tmChips.length} invites`:'Send invite'+(tmChips.length?'':'s')}
+$('#tmChips').addEventListener('click',e=>{const x=e.target.closest('[data-chip]');if(x){tmChips.splice(+x.dataset.chip,1);chipDraw()}$('#tmChipIn').focus()});
+$('#tmChipIn').addEventListener('keydown',e=>{const v=e.target.value;
+  if(['Enter',',',' ',';'].includes(e.key)||(e.key==='Tab'&&v.trim())){e.preventDefault();if(v.trim()){chipAdd(v);e.target.value=''}return}
+  if(e.key==='Backspace'&&!v&&tmChips.length){tmChips.pop();chipDraw()}});
+$('#tmChipIn').addEventListener('paste',e=>{e.preventDefault();chipAdd(e.target.value+' '+e.clipboardData.getData('text'));e.target.value=''});
+$('#tmChipIn').addEventListener('blur',e=>{if(e.target.value.trim()){chipAdd(e.target.value);e.target.value=''}});
+$('#tmInvF').addEventListener('submit',e=>{e.preventDefault();if($('#tmChipIn').value.trim()){chipAdd($('#tmChipIn').value);$('#tmChipIn').value=''}if(!tmChips.length)return;
+  const r=$('#tmInvF').role.value,ids=tmChips.map(m=>{const t={id:++tmId,n:'',e:m,r,st:'invited',sent:Date.now(),p:preset(r)};TM.push(t);return t.id}),n=ids.length;
+  $('#tmInv').close();if(location.hash!=='#team')location.hash='team';
+  setTimeout(()=>{tmRender();say('#tmSaid',`Invited ${n} ${n===1?'person':'people'} as ${r}. They get an email to join with Google.`,()=>{TM=TM.filter(t=>!ids.includes(t.id));tmRender()})},0)});
+$('[data-prev]').addEventListener('click',()=>$('#tmInv').close());
+document.addEventListener('click',e=>{if(e.target.closest('[data-tminv]')){if(!vis('team'))location.hash='team';tmInvOpen()}});
+/* edit sheet: role presets drive the toggles, a toggle that matches no preset is Custom */
+function tmEdOpen(t){tmE=t;tmEp=JSON.parse(JSON.stringify(t.p));$('#tmEdT').textContent=tmName(t);$('#tmEdS').textContent=t.st==='invited'?'Invited, not joined yet':t.e;tmEdDraw();$('#tmEd').showModal()}
+function tmEdDraw(){const r=roleOf(tmEp),sw=(a,k)=>`<input class="sw" type="checkbox" data-p="${a}.${k}" aria-label="${a} ${k==='v'?'view':'edit'}"${tmEp[a][k]?' checked':''}>`;
+  $('#tmEdR').innerHTML=`<div class="tm-pills">${[...Object.keys(ROLES),...(r==='Custom'?['Custom']:[])].map(x=>`<button type="button" class="tm-pill${x===r?' on':''}" data-role="${x}" aria-pressed="${x===r}">${x}</button>`).join('')}</div><p class="tm-rl">${r==='Custom'?'Your own mix of the toggles below.':ROLES[r]}</p>`;
+  $('#tmEdG').innerHTML=`<div class="tm-gh"><span>Area</span><span>View</span><span>Edit</span><span>Record payouts</span></div>`+AREAS.map(a=>`<div class="tm-gr"><span>${a}</span>${sw(a,'v')}${sw(a,'e')}${a==='Payouts'?`<span class="tm-rec"><input class="sw" type="checkbox" data-p="rec" aria-label="Record payouts"${tmEp.rec?' checked':''}><i class="pd" aria-hidden="true"></i></span>`:'<span></span>'}</div>`).join('')}
+$('#tmEdR').addEventListener('click',e=>{const b=e.target.closest('[data-role]');if(b&&b.dataset.role!=='Custom'){tmEp=preset(b.dataset.role);tmEdDraw()}});
+$('#tmEdG').addEventListener('change',e=>{const [a,k]=e.target.dataset.p.split('.'),on=e.target.checked;
+  if(a==='rec'){tmEp.rec=on;if(on)tmEp.Payouts.v=true}
+  else{tmEp[a][k]=on;if(k==='e'&&on)tmEp[a].v=true;if(k==='v'&&!on){tmEp[a].e=false;if(a==='Payouts')tmEp.rec=false}}
+  tmEdDraw();$(`#tmEdG [data-p="${e.target.dataset.p}"]`)?.focus()});
+$('#tmEdF').addEventListener('submit',e=>{e.preventDefault();const t=tmE,was={p:t.p,r:t.r};t.p=tmEp;t.r=roleOf(tmEp);$('#tmEd').close();tmRender();
+  say('#tmSaid',`${tmName(t)} is now ${t.r==='Custom'?'on custom access':t.r}.`,()=>{Object.assign(t,was);tmRender()})});
+/* profile form, shared by the join preview and My profile */
+const TZS=['Brisbane (AEST)','Sydney (AEDT)','Melbourne (AEDT)','Adelaide (ACDT)','Perth (AWST)','Auckland (NZDT)','Los Angeles (PST)','New York (EST)','London (GMT)'];
+const NOTI=[['nApp','New applications',true],['nSale','New sales',true],['nPay','Payout requests',true],['nDay','Daily summary at 7:00 am',false]];
+function pfHTML(id,d,google){return `<div class="pf-ph"><span class="pf-img" id="${id}Img"${d.ph?` style="background-image:url(${d.ph})"`:''}>${d.ph?'':'Photo'}</span><label class="kb kb-g pf-up">${d.ph?'Change photo':'Upload photo'}<input class="vh" type="file" accept="image/*" data-pf="${id}"></label><span class="pf-note" id="${id}Note"></span></div>
+  <div class="pf-g"><label class="v-fld">First name<input name="fn" value="${esc(d.fn||'')}" autocomplete="given-name"></label><label class="v-fld">Last name<input name="ln" value="${esc(d.ln||'')}" autocomplete="family-name"></label>
+  <label class="v-fld">Work email<input name="em" value="${esc(d.e)}" readonly><small>${google?'From your Google account':'Your Google sign in. Change it in Google.'}</small></label><label class="v-fld">Phone<input name="tel" type="tel" value="${esc(d.tel||'')}" autocomplete="tel"></label>
+  <label class="v-fld">Job title<input name="jt" value="${esc(d.jt||'')}" autocomplete="organization-title"></label><label class="v-fld">Time zone<select name="tz">${TZS.map(z=>`<option${z===(d.tz||TZS[0])?' selected':''}>${z}</option>`).join('')}</select></label>
+  <label class="v-fld pf-w">Email signature<textarea name="sig" rows="3">${esc(d.sig||'')}</textarea></label></div>
+  <p class="pf-h">Tell me about</p><div class="pf-n">${NOTI.map(([k,l,on])=>`<label><span>${l}</span><input class="sw" type="checkbox" name="${k}"${(d[k]??on)?' checked':''}></label>`).join('')}</div>`}
+function pfRead(f,ph){const o={ph,e:f.em.value};['fn','ln','tel','jt','tz','sig'].forEach(k=>o[k]=f[k].value.trim());NOTI.forEach(([k])=>o[k]=f[k].checked);return o}
+const PFPH={};
+document.addEventListener('change',e=>{const id=e.target.dataset?.pf;if(!id)return;const f=e.target.files[0],note=$('#'+id+'Note');
+  if(!f)return;if(!/^image\//.test(f.type)||f.size>5e6){note.textContent='Use a JPG or PNG under 5 MB.';e.target.value='';return}
+  const r=new FileReader();r.onload=()=>{PFPH[id]=r.result;const im=$('#'+id+'Img');im.style.backgroundImage=`url(${r.result})`;im.textContent='';note.textContent='Looks good.'};r.readAsDataURL(f)});
+let ME={e:'owner@example.com',tz:TZS[0]};
+function pfMeRender(){PFPH.me=ME.ph;$('#pfMe').innerHTML=pfHTML('me',ME,false)+'<div class="v-acts"><button class="kb kb-p" type="submit">Save profile</button></div>'}
+$('#pfMe').addEventListener('submit',e=>{e.preventDefault();const was=ME;ME=pfRead(e.target,PFPH.me);
+  const apply=()=>{const me=TM.find(t=>t.you);me.n=[ME.fn,ME.ln].filter(Boolean).join(' ')||'You';me.ph=ME.ph;
+    $('.omark').style.cssText=ME.ph?`background:center/cover url(${ME.ph})`:'';$('.omark svg').style.display=ME.ph?'none':''};
+  apply();say('#pfSaid','Profile saved. Your team sees the new details straight away.',()=>{ME=was;apply();pfMeRender()})});
+/* join preview: what an invited person sees, nothing is sent or changed */
+const JMARK='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12.6" r="5.4" fill="#ff3d77"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg>';
+let jnD={};
+function jnRender(step){const inv=[...TM].reverse().find(t=>t.st==='invited'),em=inv?inv.e:`new.person@${DOM}`,r=inv?inv.r:'Member',el=$('#jn');
+  if(step===1){jnD={e:em};el.innerHTML=`<span class="jn-mk">${JMARK}</span><p class="v-k">Step 1 of 3</p><h1>You're invited to AI Distribution · Creator Army</h1><p class="jn-s">You've been invited to join as ${r}. Sign in with the Google work account for <b>${esc(em)}</b>.</p><button class="kb kb-p jn-go" type="button" data-jn="2">Continue with Google</button><p class="jn-f">Only ${esc(DOM)} accounts can join. This is a preview, so nothing is sent and your team does not change.</p>`}
+  if(step===2){el.innerHTML=`<p class="v-k" style="margin-top:0">Step 2 of 3</p><h1>Set up your profile</h1><p class="jn-s">This is how the team sees you.</p><form id="jnF" novalidate style="margin-top:24px">${pfHTML('jn',jnD,true)}<div class="v-acts"><button class="kb kb-p" type="submit">Continue</button><button class="kb kb-t" type="button" data-jn="1">Back</button></div></form>`;
+    $('#jnF').onsubmit=e=>{e.preventDefault();jnD=pfRead(e.target,PFPH.jn);jnRender(3)}}
+  if(step===3)el.innerHTML=`<span class="jn-mk">${JMARK}</span><p class="v-k">Step 3 of 3</p><h1>You're in</h1><p class="jn-s">Welcome${jnD.fn?', '+esc(jnD.fn):''}. Your profile is set up and you can start with Home.</p><div class="v-acts"><a class="kb kb-p" href="#home">Go to Home</a><a class="kb kb-t" href="#team">Back to Team</a></div>`;
+  $('#s-join').scrollTo(0,0)}
+$('#jn').addEventListener('click',e=>{const b=e.target.closest('[data-jn]');if(b)jnRender(+b.dataset.jn)});
+Object.assign(CRUMB,{team:['Settings','Team'],profile:['Settings','My profile'],join:['Settings','Join preview']});
+Object.assign(PARENT,{team:'settings',profile:'settings',join:'settings'});
+function tmRoute(){const h=location.hash.slice(1);if(h==='team')tmRender();if(h==='profile')pfMeRender();if(h==='join')jnRender(1)}
+addEventListener('hashchange',tmRoute);tmRoute();crumb();route();
 </script>
 </body>
 </html>

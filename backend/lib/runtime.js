@@ -74,7 +74,15 @@ function runtime(pool, env, log) {
     return sweepJob;
   };
   const sweepTimer = setInterval(state.sweep, 60000); sweepTimer.unref();
-  state.close = async () => { stopped = true; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
+  // Link health: one GET per distinct destination every 6 hours. Off in demo mode, where no outbound calls are allowed.
+  let healthJob;
+  state.linkHealth = () => {
+    if (!state.ready || healthJob || stopped || env.DEMO_MODE) return healthJob;
+    healthJob = require('./console-links').healthRun(state).catch(e => log('links: health check failed ' + errorLabel(e))).finally(() => { healthJob = null; });
+    return healthJob;
+  };
+  const healthTimer = setInterval(state.linkHealth, 6 * 3600000); healthTimer.unref();
+  state.close = async () => { stopped = true; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
   return state;
 }
 module.exports = { runtime, errorLabel };

@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Eyebrow, GradButton } from '../components/glow';
+import { GradButton } from '../components/glow';
 import { PLATFORMS, platformLabel } from '../components/kit';
-import { bareLink, plural } from '../lib/format';
+import { bareLink } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
-import { Button, Chips, colors, EmptyState, Field, IconButton, LoadError, Screen, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
+import { Button, Chips, choose, colors, EmptyState, Field, Icon, LoadError, Screen, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
 
 export default function LinksScreen() {
   const { api } = useSession();
@@ -52,79 +52,53 @@ export default function LinksScreen() {
 
   const live = d?.items.filter((l) => !l.archived_at) ?? [];
   const archived = d?.items.filter((l) => l.archived_at) ?? [];
-  const linkLine = (l: Link, i: number) => (
-    <View key={l.id} style={[styles.line, !!i && styles.rule]}>
+  // Tap a link for its actions, like Instagram's Links list. No hidden long-press.
+  const actions = (url: string, l?: Link) => {
+    const opts = l?.archived_at ? ['Restore'] : ['Copy link', 'Share', ...(l ? ['Archive'] : [])];
+    choose(l?.label ?? 'Main link', opts, (i) => {
+      const o = opts[i];
+      if (o === 'Copy link') copy(url);
+      else if (o === 'Share') shareText(url);
+      else if (l) toggle(l);
+    });
+  };
+  const item = (title: string, l: { url: string; clicks: number; registrations: number }, onPress: () => void, muted = false) => (
+    <Pressable key={l.url} accessibilityRole="button" accessibilityLabel={title + ', link actions'} onPress={onPress} style={({ pressed }) => [styles.line, pressed && { opacity: 0.5 }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <T v="callout" numberOfLines={1}>{l.label}</T>
-        <T v="small" muted numberOfLines={1} ellipsizeMode="middle">{platformLabel(l.source)} · {bareLink(l.url)}</T>
-        <T v="caption" muted style={{ marginTop: 4 }}>{plural(l.registrations, 'sign-up', 'sign-ups')}</T>
+        <T style={[styles.title, muted && { color: colors.muted }]} numberOfLines={1}>{title}</T>
+        <T v="small" muted numberOfLines={1} ellipsizeMode="middle">{bareLink(l.url)}</T>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <T style={styles.num}>{l.clicks}</T>
-        <T v="caption" muted>clicks</T>
+        <T style={styles.num}>{l.registrations.toLocaleString('en-AU')}</T>
+        <T v="caption" muted>{l.registrations === 1 ? 'sign-up' : 'sign-ups'}</T>
       </View>
-      {l.archived_at ? (
-        <Pressable accessibilityRole="button" disabled={atCap} onPress={() => toggle(l)} style={{ opacity: atCap ? 0.4 : 1, paddingLeft: 8 }}>
-          <T v="small">Restore</T>
-        </Pressable>
-      ) : (
-        <IconButton name="doc.on.doc" label="Copy link" onPress={() => copy(l.url)} />
-      )}
-    </View>
+      <Icon name="chevron.right" size={12} color={colors.faint} />
+    </Pressable>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen transparent edges={[]} onRefresh={links.refresh} refreshing={links.refreshing}>
+      <Screen transparent edges={[]} onRefresh={links.refresh} refreshing={links.refreshing}
+        footer={d ? <GradButton label="Share your link" onPress={() => shareText(d.main.url)} /> : undefined}>
         <LoadError error={links.error} updatedAt={links.updatedAt} />
         {!d ? (
-          <Skeleton hero lines={6} />
+          <Skeleton lines={6} />
         ) : (
           <>
-            <View style={{ marginBottom: 26 }}>
-              <Eyebrow>{d.main.label}</Eyebrow>
-              <T style={styles.url} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{bareLink(d.main.url)}</T>
-              <View style={styles.stats}>
-                <View>
-                  <T style={styles.big}>{d.main.clicks}</T>
-                  <T v="caption" muted>clicks</T>
-                </View>
-                <View>
-                  <T style={styles.big}>{d.main.registrations}</T>
-                  <T v="caption" muted>sign-ups</T>
-                </View>
-                <T v="caption" muted style={{ alignSelf: 'flex-end', marginLeft: 'auto' }}>30 days</T>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}><GradButton label="Copy link" onPress={() => copy(d.main.url)} /></View>
-                <Pressable accessibilityRole="button" onPress={() => shareText(d.main.url)} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.6 }]}>
-                  <T style={{ fontWeight: '600' }}>Share</T>
-                </Pressable>
-              </View>
-            </View>
-
-            <View style={styles.head}>
-              <Eyebrow>Tracking links</Eyebrow>
-              <Pressable accessibilityRole="button" disabled={atCap} onPress={() => setOpen(true)} style={{ opacity: atCap ? 0.4 : 1 }}>
-                <T v="sub" style={{ fontWeight: '600' }}>New link</T>
-              </Pressable>
-            </View>
-            {atCap && <T v="small" muted style={{ marginBottom: 6 }}>{d.limit} links max. Archive one to add another.</T>}
-            {live.length === 0 ? (
-              <T muted style={{ paddingVertical: 14 }}>Make a link for each platform you post on.</T>
-            ) : (
-              live.map((l, i) => (
-                <Pressable key={l.id} onLongPress={() => toggle(l)} accessibilityHint="Hold to archive">
-                  {linkLine(l, i)}
-                </Pressable>
-              ))
-            )}
+            <T v="small" muted style={{ marginBottom: 4 }}>Sign-ups in the last 30 days</T>
+            {item('Main link', d.main, () => actions(d.main.url))}
+            {live.map((l) => item(l.label, l, () => actions(l.url, l)))}
+            <Pressable accessibilityRole="button" disabled={atCap} onPress={() => setOpen(true)} style={({ pressed }) => [styles.line, { opacity: atCap ? 0.4 : pressed ? 0.5 : 1 }]}>
+              <T style={[styles.title, { flex: 1 }]}>Add link</T>
+              <Icon name="plus" size={14} color={colors.ink} />
+            </Pressable>
+            {atCap && <T v="small" muted>{d.limit} links max. Archive one to add another.</T>}
 
             {archived.length > 0 && (
-              <View style={{ marginTop: 26 }}>
-                <Eyebrow>Archived</Eyebrow>
-                {archived.map(linkLine)}
-              </View>
+              <>
+                <T v="small" muted style={{ marginTop: 28, marginBottom: 4 }}>Archived</T>
+                {archived.map((l) => item(l.label, l, () => actions(l.url, l), true))}
+              </>
             )}
 
             <Sheet visible={open} title="New link" onClose={() => setOpen(false)}>
@@ -148,12 +122,7 @@ export default function LinksScreen() {
 }
 
 const styles = StyleSheet.create({
-  url: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink, marginTop: 10 },
-  stats: { flexDirection: 'row', gap: 28, marginTop: 18, marginBottom: 20 },
-  big: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
-  ghost: { height: 52, paddingHorizontal: 22, borderRadius: 26, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
-  num: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
+  title: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  num: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

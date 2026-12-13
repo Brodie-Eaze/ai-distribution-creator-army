@@ -1,15 +1,16 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { Enter, Press } from '../../../components/glow';
+import { AreaChart } from '../../../components/chart';
 import { Avatar, CountdownRow, SectionHead } from '../../../components/home';
 import { Fade, GlassChip, KitTile, Photo } from '../../../components/kit-ui';
 import { kitChip, kitImage, platformLabel, PLATFORMS } from '../../../components/kit';
 import { STEP_ROUTE } from '../../../components/path';
 import { PillButton, useCopyFlash } from '../../../components/pill';
-import { dayLabel, greeting, resultsLine, streakLine, streakRing, timeLabel, untilLine, workshopWhen } from '../../../lib/format';
+import { dayLabel, greeting, plural, resultsLine, streakLine, streakRing, timeLabel, untilLine, workshopWhen } from '../../../lib/format';
 import { useApi, useNow } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
 import type { Home as Dashboard, KitItem, Me, Notification, Results } from '../../../lib/types';
@@ -81,6 +82,8 @@ export default function Home() {
   const more = (kit.data?.items ?? []).filter((k) => !k.banner && k.id !== pick?.id).slice(0, 6);
   const when = h?.next_workshop ? new Date(h.next_workshop.starts_at) : null;
   const streak = streakLine(h?.posting);
+  const wk = week.data;
+  const days = useMemo(() => (wk?.daily ?? []).map((x) => ({ label: dayLabel(x.day + 'T12:00:00'), clicks: x.clicks, signups: x.registrations })), [wk]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -113,40 +116,47 @@ export default function Home() {
 
             {pick && (
               <Enter i={1}>
-                <View style={styles.hero}>
-                  <Press accessibilityRole="button" accessibilityLabel={`Today's pick. ${pick.title}`} onPress={() => { haptic.light(); router.push('/kit/' + pick.id); }} style={styles.pick}>
-                    <Photo uri={kitImage(pick)} style={StyleSheet.absoluteFill}>
-                      <Fade from={0.35} opacity={0.92} />
-                      <GlassChip label={kitChip(pick, false)} style={{ position: 'absolute', left: 16, top: 16, height: 24, borderRadius: 12 }} />
-                      <View style={styles.pickText}>
-                        <T v="caption" maxFontSizeMultiplier={1.2} style={{ color: 'rgba(255,255,255,0.7)' }}>Today&apos;s pick</T>
-                        <T style={styles.pickTitle} numberOfLines={2} maxFontSizeMultiplier={1.2}>{pick.title}</T>
+                <Press accessibilityRole="button" accessibilityLabel={`Today's pick. ${pick.title}`} onPress={() => { haptic.light(); router.push('/kit/' + pick.id); }} style={styles.pick}>
+                  <Photo uri={kitImage(pick)} style={StyleSheet.absoluteFill}>
+                    <Fade from={0.3} opacity={0.96} />
+                    <GlassChip label={kitChip(pick, false)} style={{ position: 'absolute', left: 16, top: 16, height: 26, borderRadius: 13 }} />
+                    <View style={styles.pickBottom}>
+                      <T v="caption" maxFontSizeMultiplier={1.2} style={{ color: 'rgba(255,255,255,0.7)' }}>Today&apos;s pick</T>
+                      <T style={styles.pickTitle} numberOfLines={2} maxFontSizeMultiplier={1.2}>{pick.title}</T>
+                      <View style={styles.actions}>
+                        <PillButton style={{ flex: 1.4 }} label="Copy caption" doneLabel="Copied" done={copiedCaption} onPress={() => void copyCaption(pick.copy_text)} />
+                        <PillButton style={{ flex: 1 }} variant="glass" label="Mark posted" doneLabel="Posted" done={posted} onPress={markPosted} />
                       </View>
-                    </Photo>
-                  </Press>
-                  <View style={styles.actions}>
-                    <PillButton label="Copy caption and link" doneLabel="Copied" done={copiedCaption} onPress={() => void copyCaption(pick.copy_text)} />
-                    <PillButton variant="glass" label="Mark as posted" doneLabel="Posted" done={posted} onPress={markPosted} />
+                    </View>
                     {plus > 0 && <PlusOne key={plus} />}
-                  </View>
-                </View>
-              </Enter>
-            )}
-
-            {week.data && (
-              <Enter i={3}>
-                <Press accessibilityRole="button" accessibilityLabel={`This week. ${resultsLine(week.data.current)}. See results`} onPress={() => { haptic.light(); router.push('/results'); }} style={styles.week}>
-                  <View style={{ flex: 1 }}>
-                    <T v="caption" muted>This week</T>
-                    <T style={{ fontWeight: '500', marginTop: 2 }} numberOfLines={1} adjustsFontSizeToFit>{resultsLine(week.data.current)}</T>
-                  </View>
-                  <Icon name="chevron.right" size={13} color={colors.faint} />
+                  </Photo>
                 </Press>
               </Enter>
             )}
 
+            {wk && (
+              <Enter i={3}>
+                <Press accessibilityRole="button" accessibilityLabel={`This week. ${resultsLine(wk.current)}. See results`} onPress={() => { haptic.light(); router.push('/results'); }} style={styles.week}>
+                  <View style={styles.weekHead}>
+                    <T v="caption" muted>This week</T>
+                    <Icon name="chevron.right" size={13} color={colors.faint} />
+                  </View>
+                  <View style={styles.figRow}>
+                    <Text style={styles.fig} maxFontSizeMultiplier={1.2}>{wk.current.clicks.toLocaleString('en-AU')}</Text>
+                    <T muted style={{ marginBottom: 10 }}>{wk.current.clicks === 1 ? 'click' : 'clicks'}</T>
+                  </View>
+                  <T style={{ color: 'rgba(255,255,255,0.75)' }} numberOfLines={1} adjustsFontSizeToFit>{`${plural(wk.current.registrations, 'sign-up', 'sign-ups')} · ${plural(wk.current.partners, 'new partner', 'new partners')}`}</T>
+                </Press>
+                {wk.current.clicks > 0 && days.length > 1 && (
+                  <View style={{ marginHorizontal: -SIDE, marginTop: 8 }}>
+                    <AreaChart days={days} height={110} />
+                  </View>
+                )}
+              </Enter>
+            )}
+
             {when && (
-              <Enter i={4}>
+              <Enter i={4} style={{ marginTop: 20 }}>
                 <CountdownRow
                   title="Next workshop"
                   line={`${dayLabel(when)}, ${timeLabel(when)}`}
@@ -160,8 +170,8 @@ export default function Home() {
             {more.length > 0 && (
               <Enter i={5}>
                 <SectionHead title="More from the kit" action="See all" onAction={() => router.navigate('/post')} />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={148} style={{ marginHorizontal: -SIDE }} contentContainerStyle={{ gap: 12, paddingHorizontal: SIDE }}>
-                  {more.map((k) => <KitTile key={k.id} item={k} width={136} onPress={() => { haptic.light(); router.push('/kit/' + k.id); }} />)}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={168} style={{ marginHorizontal: -SIDE }} contentContainerStyle={{ gap: 12, paddingHorizontal: SIDE }}>
+                  {more.map((k) => <KitTile key={k.id} item={k} width={156} onPress={() => { haptic.light(); router.push('/kit/' + k.id); }} />)}
                 </ScrollView>
               </Enter>
             )}
@@ -196,11 +206,13 @@ const styles = StyleSheet.create({
   hello: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5, color: colors.ink },
   pdot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.pink, shadowColor: colors.pink, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   step: { flexDirection: 'row', alignItems: 'center', minHeight: 56, marginBottom: 16, paddingHorizontal: 16, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pinkSoft },
-  hero: { borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, overflow: 'visible' },
-  pick: { aspectRatio: 1.45, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: 'continuous', overflow: 'hidden', width: '100%' },
-  pickText: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 2 },
-  pickTitle: { fontSize: 22, lineHeight: 27, fontWeight: '700', letterSpacing: -0.2, color: colors.ink },
-  actions: { gap: 8, padding: 16 },
-  plus: { position: 'absolute', right: 16, bottom: 84, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  week: { flexDirection: 'row', alignItems: 'center', minHeight: 64, marginTop: 24, paddingBottom: 16 },
+  pick: { aspectRatio: 0.8, borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', width: '100%', backgroundColor: colors.card },
+  pickBottom: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 2 },
+  pickTitle: { fontSize: 26, lineHeight: 31, fontWeight: '700', letterSpacing: -0.4, color: colors.ink },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  plus: { position: 'absolute', right: 20, bottom: 86, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  week: { marginTop: 32 },
+  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  figRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  fig: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

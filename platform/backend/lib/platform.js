@@ -270,7 +270,7 @@ async function backfillContacts(system) {
 // ---------- Events and bus ----------
 const EVENT_TYPES = ['creator.approved', 'link.clicked', 'registration.created', 'attendance.recorded', 'attendance.no_show', 'sale.created',
   'commission.created', 'commission.reversed', 'commission.available', 'payout.requested', 'payout.paid', 'inbound.received',
-  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled'];
+  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled'];
 const PII_KEYS = new Set(['email', 'phone', 'name', 'first_name', 'last_name', 'join_url', 'body']);
 // Rejects PII keys at any depth; money keys must be integer cents.
 function checkData(data, path = '') {
@@ -507,7 +507,7 @@ async function drain(system, senders = {}, now = new Date()) {
 }
 
 // ---------- Jobs ----------
-const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync'];
+const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant'];
 // runAt is required: the caller owns the timing. Returns the id, or null when the key already exists.
 async function enqueue(db, { kind, key, runAt, data = {} }) {
   if (!JOB_KINDS.includes(kind)) throw new Error(`Unknown job kind: ${kind}`);

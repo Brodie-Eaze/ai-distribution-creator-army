@@ -99,6 +99,9 @@ async function addRegistrant(system, w, person, { timeoutMs } = {}) {
   if (!registrantId || typeof r.join_url !== 'string' || !/^https:\/\//.test(r.join_url)) throw zoomError('Zoom returned no join link');
   return { registrant_id: registrantId, join_url: r.join_url };
 }
+// Cancels one registrant (Zoom: PUT /{meetings|webinars}/{id}/registrants/status, action cancel). Email may be '' for a forgotten contact.
+const cancelRegistrant = (system, w, r) => api(system, 'PUT', `/${product(w)}/${w.zoom_id}/registrants/status`,
+  { action: 'cancel', registrants: [{ id: r.id, ...(r.email ? { email: r.email } : {}) }] });
 const isFull = (w, e) => FULL_CODES[w.zoom_kind].includes(e?.zoomCode);
 
 // Double-encode a UUID that starts with / or contains // (Zoom 3.5).
@@ -205,6 +208,6 @@ async function webhook(system, { headers, raw, now = Date.now() }) {
 
 module.exports = {
   TIMEOUT_MS, SIGNATURE_WINDOW_MS, REPORT_PAGE_SIZE, REPORT_DELAYS_MINUTES, FULL_CODES,
-  audit, token, api, createWorkshop, updateWorkshop, cancelWorkshop, addRegistrant, isFull, participants, startUrl, test, verify, webhook, localStart,
+  audit, token, api, createWorkshop, updateWorkshop, cancelWorkshop, addRegistrant, cancelRegistrant, isFull, participants, startUrl, test, verify, webhook, localStart,
   _clearTokens: () => tokens.clear()
 };

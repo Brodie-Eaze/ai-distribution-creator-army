@@ -7,6 +7,11 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 export const Field = ({ label, children }) => <label className="wf-field"><span>{label}</span>{children}</label>;
 const Pick = ({ value, set, pairs, none = 'Pick one', can, label }) => <select aria-label={label} disabled={!can} value={value ?? ''} onChange={e => set(e.target.value)}>{none !== null && <option value="">{none}</option>}{pairs.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
 const Num = ({ value, set, can, label, signed }) => <input aria-label={label} disabled={!can} inputMode="numeric" value={value ?? ''} onChange={e => set(e.target.value === '' ? '' : signed && e.target.value === '-' ? '-' : +e.target.value.replace(signed ? /[^\d-]/g : /\D/g, '') || 0)} />;
+// A comma separated list kept as typed, so separators survive between keystrokes; the config gets the words.
+function Words({ value = [], set, can, label, placeholder }) {
+  const [text, setText] = useState(value.join(', '));
+  return <input aria-label={label} disabled={!can} value={text} placeholder={placeholder} onChange={e => { setText(e.target.value); set(e.target.value.split(/[\s,]+/).filter(Boolean)); }} />;
+}
 const Checks = ({ on = [], set, pairs, can }) => <div className="wf-checks">{pairs.map(([k, l]) => <label key={k}><input type="checkbox" disabled={!can} checked={on.includes(k)} onChange={e => set(e.target.checked ? [...on, k] : on.filter(x => x !== k))} />{l}</label>)}</div>;
 
 /** A message box with merge field buttons that drop {{field}} at the cursor. */
@@ -48,7 +53,7 @@ function Template({ c, setC, channel, cat, can }) {
 /** The settings for one step. Each step type reads the config keys backend/lib/workflows.js validates. */
 function Config({ s, def, cat, can, setC, stepName, workflowId }) {
   const c = s.config || {}, o = cat.options, events = cat.events, others = Object.values(def.steps).filter(x => x.id !== s.id).map(x => [x.id, stepName(x.id)]);
-  const later = [...laterSteps(def, s)].map(id => [id, stepName(id)]);
+  const later = [...laterSteps(def, s)].map(id => [id, stepName(id)]), workshopTrigger = !def.trigger.type || !!cat.triggers[def.trigger.type]?.workshop;
   switch (s.type) {
     case 'goto': return <Field label="Go to"><Pick label="Go to" can={can} value={c.target_step} set={v => setC({ target_step: v })} pairs={later} /></Field>;
     case 'add_workflow': case 'remove_workflow': return <Field label="Workflow"><Pick label="Workflow" can={can} value={c.workflow_id} set={v => setC({ workflow_id: v })} pairs={[...(s.type === 'remove_workflow' ? [['all', 'All other workflows']] : []), ...o.workflows.filter(w => w.id !== workflowId && (s.type === 'remove_workflow' || w.status === 'published')).map(w => [w.id, w.name])]} /></Field>;
@@ -68,7 +73,6 @@ function Config({ s, def, cat, can, setC, stepName, workflowId }) {
     </>;
     case 'slack': return <>
       <Message label="Slack message" can={can} value={c.text} max={2000} set={v => setC({ text: v })} merges={[...SLACK_MERGE, ...o.customValues.map(v => ['custom_values.' + v.key, v.name])]} />
-      <p className="wf-mute small">Set the Slack webhook in <a href="/admin/connectors/integrations">Settings</a>. Contact fields and personal join links are not allowed.</p>
     </>;
     case 'team_email': return <>
       <Field label="Team email address"><input type="email" aria-label="Team email address" disabled={!can} value={c.to ?? ''} onChange={e => setC({ to: e.target.value })} /></Field>
@@ -81,12 +85,12 @@ function Config({ s, def, cat, can, setC, stepName, workflowId }) {
     </>;
     case 'opt_out': return <Field label="Stop messages by"><Checks can={can} on={c.channels} set={v => setC({ channels: v })} pairs={CHANNEL.filter(([k]) => k !== 'in_app')} /></Field>;
     case 'wait': {
-      const off = +c.offset_minutes || 0, side = off < 0 ? 'before' : off > 0 ? 'after' : 'at';
+      const set = c.offset_minutes !== '' && c.offset_minutes != null, off = +c.offset_minutes || 0, side = !set ? '' : off < 0 ? 'before' : off > 0 ? 'after' : 'at';
       return <>
-        <Field label="Wait"><Pick label="Wait" can={can} none={null} value={c.kind} set={v => setC({ kind: v })} pairs={[['duration', 'For a set time'], ['until_workshop', 'Until the workshop'], ['until_date', 'Until a date']]} /></Field>
+        <Field label="Wait"><Pick label="Wait" can={can} none={null} value={c.kind} set={v => setC({ kind: v })} pairs={[['duration', 'For a set time'], ...(workshopTrigger || c.kind === 'until_workshop' ? [['until_workshop', 'Until the workshop']] : []), ['until_date', 'Until a date']]} /></Field>
         {c.kind === 'duration' && <div className="wf-two"><Field label="How long"><Num label="How long" can={can} value={c.amount} set={v => setC({ amount: v })} /></Field><Field label="Unit"><Pick label="Unit" can={can} none={null} value={c.unit} set={v => setC({ unit: v })} pairs={UNIT} /></Field></div>}
-        {c.kind === 'until_workshop' && <div className="wf-two"><Field label="When"><Pick label="When" can={can} none={null} value={side} set={v => setC({ offset_minutes: v === 'at' ? 0 : (v === 'before' ? -1 : 1) * (Math.abs(off) || 60) })} pairs={[['before', 'Before it starts'], ['at', 'As it starts'], ['after', 'After it starts']]} /></Field>
-          {side !== 'at' && <Field label="Minutes"><Num label="Minutes" can={can} value={Math.abs(off)} set={v => setC({ offset_minutes: (side === 'before' ? -1 : 1) * (+v || 0) })} /></Field>}</div>}
+        {c.kind === 'until_workshop' && <div className="wf-two"><Field label="When"><Pick label="When" can={can} value={side} set={v => setC({ offset_minutes: v === 'at' ? 0 : (v === 'before' ? -1 : 1) * (Math.abs(off) || 60) })} pairs={[['before', 'Before it starts'], ['at', 'As it starts'], ['after', 'After it starts']]} /></Field>
+          {(side === 'before' || side === 'after') && <Field label="Minutes"><Num label="Minutes" can={can} value={Math.abs(off)} set={v => setC({ offset_minutes: (side === 'before' ? -1 : 1) * (+v || 0) })} /></Field>}</div>}
         {c.kind === 'until_date' && <Field label="Date and time"><input type="datetime-local" aria-label="Date and time" disabled={!can} value={c.at ?? ''} onChange={e => setC({ at: e.target.value })} /></Field>}
         {c.kind !== 'duration' && <Field label="If that time has passed"><Pick label="If that time has passed" can={can} value={c.if_past} set={v => setC({ if_past: v })} pairs={[['continue', 'Carry on'], ['end', 'End the workflow'], ['specific_step', 'Go to a step']]} /></Field>}
         {c.kind !== 'duration' && c.if_past === 'specific_step' && <Field label="Go to"><Pick label="Go to" can={can} value={c.target_step} set={v => setC({ target_step: v })} pairs={others} /></Field>}
@@ -100,15 +104,16 @@ function Config({ s, def, cat, can, setC, stepName, workflowId }) {
     case 'send_sms': return <Template c={c} setC={setC} channel="sms" cat={cat} can={can} />;
     case 'add_tag': case 'remove_tag': return <Field label="Tag"><input aria-label="Tag" disabled={!can} value={c.tag ?? ''} maxLength={40} onChange={e => setC({ tag: e.target.value.toLowerCase() })} /></Field>;
     case 'add_to_workshop': return <Field label="Workshop"><Pick label="Workshop" can={can} none={null} value={c.workshop} set={v => setC({ workshop: v })} pairs={[['next_open', 'Next open session'], ...o.workshops.map(w => [w.id, w.title])]} /></Field>;
+    case 'remove_from_workshop': return <Field label="Workshop"><Pick label="Workshop" can={can} none={workshopTrigger ? null : 'Pick one'} value={c.workshop} set={v => setC({ workshop: v })} pairs={[...(workshopTrigger ? [['trigger', 'From the trigger']] : []), ...o.workshops.map(w => [w.id, w.title])]} /></Field>;
     case 'notify_creator': return <>
       <Field label="Topic"><Pick label="Topic" can={can} value={c.topic} set={v => setC({ topic: v })} pairs={cat.topics.map(t => [t, TOPIC[t] || t])} /></Field>
       <Field label="Send by"><Checks can={can} on={c.channels} set={v => setC({ channels: v })} pairs={CHANNEL} /></Field>
-      {['email', 'sms'].filter(ch => c.channels?.includes(ch)).map(ch => <Field key={ch} label={ch === 'email' ? 'Email template' : 'SMS template'}><Pick label={`${ch} template`} can={can} none="Built in" value={c.templates?.[ch]} set={v => setC({ templates: { ...c.templates, [ch]: v || undefined } })} pairs={o.templates.filter(t => t.channel === ch).map(t => [t.id, t.name])} /></Field>)}
+      {['email', 'sms'].filter(ch => c.channels?.includes(ch)).map(ch => <Field key={ch} label={ch === 'email' ? 'Email template' : 'SMS template'}><Pick label={`${ch} template`} can={can} value={c.templates?.[ch]} set={v => setC({ templates: { ...c.templates, [ch]: v || undefined } })} pairs={o.templates.filter(t => t.channel === ch).map(t => [t.id, t.name])} /></Field>)}
     </>;
-    case 'notify_owner': return <><Message label="Alert text" can={can} value={c.text} max={300} set={v => setC({ text: v })} /><label className="wf-check"><input type="checkbox" disabled={!can} checked={!!c.email} onChange={e => setC({ email: e.target.checked })} />Also email the owner if an address is set</label></>;
+    case 'notify_owner': return <><Message label="Alert text" can={can} value={c.text} max={300} set={v => setC({ text: v })} /><label className="wf-check"><input type="checkbox" disabled={!can} checked={!!c.email} onChange={e => setC({ email: e.target.checked })} />Also email the owner</label></>;
     case 'webhook': return <>
       <Field label="Endpoint"><Pick label="Endpoint" can={can} value={c.endpoint_id} set={v => setC({ endpoint_id: v })} pairs={o.endpoints.map(x => [x.id, x.name])} /></Field>
-      <Field label="Fields to send"><input aria-label="Fields to send" disabled={!can} value={(c.fields || []).join(', ')} placeholder="amount, workshop_id" onChange={e => setC({ fields: e.target.value.split(/[\s,]+/).filter(Boolean) })} /></Field>
+      <Field label="Fields to send"><Words label="Fields to send" can={can} value={c.fields} set={v => setC({ fields: v })} placeholder="amount, workshop_id" /></Field>
     </>;
     case 'update_custom_value': return <>
       <Field label="Custom value"><Pick label="Custom value" can={can} value={c.custom_value_id} set={v => setC({ custom_value_id: v })} pairs={o.customValues.map(x => [x.id, x.name])} /></Field>

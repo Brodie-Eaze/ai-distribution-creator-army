@@ -237,11 +237,12 @@ async function register(system, input = {}, saveReferral) {
     if (old) {
       await db.query(`UPDATE workshop_registrants SET last_creator_id=COALESCE($2,last_creator_id),first_creator_id=COALESCE(first_creator_id,$2),
         registration_id=COALESCE(registration_id,$3),updated_at=now() WHERE id=$1`, [old.id, creatorId, reg?.id || null]);
-      // A row Zoom refused, or one left pending with no retry queued (retries ran out), gets a fresh attempt instead of a dead end.
-      const stuck = old.status === 'failed' || (old.status === 'pending' && !await first(db, `SELECT 1 AS x FROM jobs WHERE kind='zoom_register'
+      // A row Zoom refused, one a workflow cancelled, or one left pending with no retry queued (retries ran out), gets a fresh
+      // attempt instead of a dead end.
+      const stuck = ['failed', 'cancelled'].includes(old.status) || (old.status === 'pending' && !await first(db, `SELECT 1 AS x FROM jobs WHERE kind='zoom_register'
         AND data->>'registrant_id'=$1 AND status IN ('queued','running')`, [String(old.id)]));
       if (stuck) {
-        if (old.status === 'failed' && w.capacity != null && await active(db, w.id) >= w.capacity) fail(409, 'That session is full. Pick another one.');
+        if (old.status !== 'pending' && w.capacity != null && await active(db, w.id) >= w.capacity) fail(409, 'That session is full. Pick another one.');
         await db.query("UPDATE workshop_registrants SET status='pending',zoom_error=NULL,updated_at=now() WHERE id=$1", [old.id]);
         await audit(db, 'workshop registrant retried on sign up', String(old.id));
         return { status: 'pending', registrant_id: Number(old.id), email: String(input.email).trim(), first_name: input.first_name, last_name: input.last_name };
@@ -301,6 +302,38 @@ async function connect(system, registrantId, person, timeoutMs) {
     await audit(db, 'workshop registrant registered', String(g.id));
     return { status: 'registered', registrant_id: Number(g.id), join_url: z.join_url };
   });
+}
+
+// One person leaves one session, inside the caller's transaction (the workflow step remove_from_workshop). The row is
+// cancelled and its join link dropped, its queued confirmation, resend and reminder messages stop, a job cancels it in
+// Zoom, and registration.cancelled lets workflows react. Counts and capacity read the status, so they drop at once.
+// key makes it repeatable: the event and the Zoom job are deduped on it. Result: { status: 'cancelled' | 'none' | 'closed' }.
+async function cancelRegistration(db, { workshopId, contactId, key, runId = null }) {
+  if (!/^\d{1,18}$/.test(String(workshopId ?? ''))) return { status: 'none' };
+  const w = await first(db, 'SELECT * FROM workshops WHERE id=$1 FOR UPDATE', [workshopId]);
+  const g = w && await first(db, "SELECT * FROM workshop_registrants WHERE workshop_id=$1 AND contact_id=$2 AND status IN ('pending','registered') FOR UPDATE", [w.id, contactId]);
+  if (!g) return { status: 'none' };
+  if (w.status !== 'scheduled' || w.started_at || g.outcome) return { status: 'closed' }; // attendance is history: it stays
+  await db.query("UPDATE workshop_registrants SET status='cancelled',join_url_enc=NULL,updated_at=now() WHERE id=$1", [g.id]);
+  await db.query(`UPDATE messages SET status='cancelled',locked_at=NULL WHERE status='queued' AND source='workshop'
+    AND (idempotency_key=$1 OR idempotency_key LIKE $2 OR idempotency_key LIKE $3)`, [`ws:${w.id}:confirm:${g.id}`, `ws:${w.id}:resend:${g.id}:%`, `ws:${w.id}:rem:%:${g.id}:%`]);
+  if (g.zoom_registrant_id) await platform.jobs.enqueue(db, { kind: 'zoom_cancel_registrant', key: `zc:${key}`, runAt: new Date(), data: { registrant_id: Number(g.id) } });
+  await platform.events.emit(db, { type: 'registration.cancelled', dedupeKey: `regx:${key}`, contactId, creatorId: g.last_creator_id,
+    data: { workshop_id: Number(w.id), registrant_id: Number(g.id), run_id: runId == null ? null : Number(runId) } });
+  await audit(db, 'workshop registrant cancelled', String(g.id), key);
+  return { status: 'cancelled', registrant_id: Number(g.id) };
+}
+async function cancelRegistrantJob(job, system) {
+  const g = await first(system.pool, "SELECT g.zoom_registrant_id,g.contact_id,w.* FROM workshop_registrants g JOIN workshops w ON w.id=g.workshop_id WHERE g.id=$1 AND g.status='cancelled'", [job.data?.registrant_id]);
+  if (!g?.zoom_registrant_id || !g.zoom_id || g.status !== 'scheduled') return; // the whole session went, or it never reached Zoom
+  const c = await first(system.pool, 'SELECT profile_enc,forgotten_at FROM contacts WHERE id=$1', [g.contact_id]);
+  const email = c && !c.forgotten_at ? JSON.parse(system.privacy.decrypt(c.profile_enc, PROFILE_CTX)).email || '' : '';
+  try { await zoom.cancelRegistrant(system, g, { id: g.zoom_registrant_id, email }); }
+  catch (e) {
+    if (e?.httpStatus === 404) return; // already gone in Zoom
+    await transaction(system.pool, db => audit(db, 'workshop registrant zoom cancel error', String(job.data.registrant_id), e?.safe || 'Zoom request failed'));
+    throw e;
+  }
 }
 
 // Owner retry for a pending or failed row on a scheduled workshop.
@@ -436,7 +469,7 @@ async function registrants(system, id, viewer) {
 
 module.exports = {
   REGISTER_BUDGET_MS, REPORT_ERROR_AFTER, JOIN_CTX,
-  save, schedule, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, retryRegistrant, reminders, importAttendance,
+  save, schedule, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
   list, get, open, registrants, missing, localInstant, replayFor,
-  jobHandlers: { zoom_register: registerJob, zoom_report: importReport }
+  jobHandlers: { zoom_register: registerJob, zoom_report: importReport, zoom_cancel_registrant: cancelRegistrantJob }
 };

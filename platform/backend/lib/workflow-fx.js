@@ -27,9 +27,14 @@ function defaultFx(system) {
       if (!id) throw safe(await first(db, 'SELECT 1 AS x FROM workshops LIMIT 1') ? 'There is no open workshop' : 'Workshops are not set up yet');
       const c = await first(db, 'SELECT profile_enc,forgotten_at FROM contacts WHERE id=$1', [contactId]);
       if (!c || c.forgotten_at) throw safe('Contact was forgotten');
+      // A retry after the sign up committed (the step rolled back later) must not sign up again or resend the link.
+      if (await first(db, "SELECT 1 AS x FROM workshop_registrants WHERE workshop_id=$1 AND contact_id=$2 AND status IN ('pending','registered')", [id, contactId]))
+        return { status: 'already' };
       const p = JSON.parse(system.privacy.decrypt(c.profile_enc, PROFILE_CTX));
       return workshops.register(system, { workshopId: Number(id), email: p.email, first_name: p.first_name, last_name: p.last_name, phone: p.phone });
-    }
+    },
+    // Cancels the contact's registration in the step's own transaction, so it commits or rolls back with the step.
+    removeFromWorkshop: (db, args) => workshops.cancelRegistration(db, args)
   };
 }
 

@@ -52,7 +52,26 @@ test('new workflow steps validate their config and privacy boundaries', () => {
   assert.deepEqual(validate('slack',{text:'{{creator_name}} {{workflow_name}} {{workshop_start}} {{replay_url}} {{custom_values.offer}} {{custom_values.weekly.offer | "Soon"}}'}),[]);
   assert.ok(validate('slack',{text:'Hello'},{...ctx,slackSet:false}).length);
   assert.ok(wf.validate(definition([step('s','note',configs.note)],'creator_approved'),ctx).length);
-  assert.equal(wf.STEPS.remove_from_workshop,undefined,'no incomplete workshop cancellation in the picker');
+  assert.equal(wf.STEPS.remove_from_workshop.group,'Contact'); assert.equal(wf.STEPS.remove_from_workshop.label,'Remove from workshop');
+  assert.deepEqual(validate('remove_from_workshop',{workshop:'trigger'}),[]); assert.deepEqual(validate('remove_from_workshop',{workshop:'12'}),[]);
+  assert.deepEqual(wf.validate(definition([step('s','remove_from_workshop',{workshop:'trigger'})],'sale_made'),ctx).map(e=>e.msg),['This trigger has no workshop']);
+  assert.deepEqual(validate('remove_from_workshop',{workshop:'next_open'}).map(e=>e.msg),['Choose a workshop']);
+});
+
+// The builder offers every engine step: an icon, a form (or a canvas shape for branches and the end), a canvas summary,
+// and a new step that cleanDef reads.
+test('every step type is in the builder bundle source', async () => {
+  const src = f => fs.readFileSync(path.join(__dirname,'../frontend/workflows/src',f),'utf8');
+  const parts = src('parts.jsx'), forms = src('forms.jsx'), model = await import('../frontend/workflows/src/model.mjs');
+  const icons = /export const ICON = \{([^}]*)\}/.exec(parts)[1];
+  for (const type of Object.keys(wf.STEPS)) {
+    assert.match(icons,new RegExp(`\\b${type}:`),type+' icon');
+    if (!['if_else','split','end'].includes(type)) assert.ok(forms.includes(`case '${type}'`),type+' form');
+    if (!['end'].includes(type)) assert.ok(parts.includes(`case '${type}'`),type+' summary');
+    const { def } = model.insert({ trigger:{type:'registered',filters:{}}, settings:{reenter:false}, start:null, steps:{} },{from:null,slot:'start'},type);
+    assert.ok(wf.cleanDef(def),type+' new step reads');
+  }
+  for (const f of ['parts.jsx','forms.jsx','Builder.jsx','ui.jsx','List.jsx']) assert.doesNotMatch(src(f),/[\u2013\u2014]/,f);
 });
 
 test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && spawnSync('initdb',['--version']).status !== 0 }, async t => {
@@ -338,5 +357,185 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
     assert.equal(Number((await row('SELECT count(*) AS n FROM contact_notes WHERE contact_id=$1',[r.contact_id])).n),0);
     assert.equal(Number((await row('SELECT count(*) AS n FROM owner_tasks WHERE contact_id=$1',[r.contact_id])).n),0);
     assert.equal(Number((await row('SELECT count(*) AS n FROM owner_alerts WHERE contact_id=$1',[r.contact_id])).n),0);
+  });
+
+  await t.test('every step type: a short publish error, a real run, a retry or a second runner that repeats nothing, history and the Test tab',async () => {
+    const fx = require('../backend/lib/workflow-fx').defaultFx(system), workshops = require('../backend/lib/workshops'), cv = require('../backend/lib/custom-values');
+    await platform.settings.saveSlack(system,{slack_webhook_url:'https://hooks.slack.com/services/T/B/every-step'});
+    const tpl = async (channel,body) => (await row('INSERT INTO message_templates(name,channel,subject,body) VALUES($1,$2,$3,$4) RETURNING id',[channel,channel,channel==='email' ? 'Hi' : null,body])).id;
+    const email = await tpl('email','Hi {{first_name}}'), sms = await tpl('sms','Hi {{first_name}}');
+    const ep = await wf.endpoints.create(system,{name:'Every step',url:'https://hooks.example.test/every'});
+    const value = await cv.save(pool,{name:'Every step value',value:'before'});
+    const W = String((await row(`INSERT INTO workshops(title,zoom_kind,starts_at,timezone,duration_minutes,zoom_sends_emails,registration_open,status,zoom_id)
+      VALUES('Every step','meeting',$1,'Australia/Brisbane',60,false,true,'scheduled',$2) RETURNING id`,[new Date(Date.now()+7*DAY),String(Date.now())])).id);
+    const dest = await workflow([step('d','end')]), held = await workflow([step('h','wait',{kind:'duration',amount:1,unit:'days'})],{reenter:true});
+    const seat = async contactId => row(`INSERT INTO workshop_registrants(workshop_id,contact_id,status,zoom_registrant_id,join_url_enc) VALUES($1,$2,'registered',$3,$4) RETURNING *`,
+      [W,contactId,'zr'+contactId,p.encrypt('https://zoom.example.test/j/'+contactId,'workshop_registrants.join_url')]);
+    const tags = async c => (await pool.query('SELECT tag FROM contact_tags WHERE contact_id=$1 ORDER BY tag',[c])).rows.map(x=>x.tag);
+    const n = async (sql,args) => Number((await row(sql,args)).n);
+    const after = step('after','add_tag',{tag:'after'});
+    // logic: true when the runner handles the step itself (no afterAction hook), so idempotency is two runners at once.
+    // check(r,key) asserts the effect happened exactly once.
+    const T = {
+      if_else: { steps:[{...step('s','if_else'),next:null,branches:[{id:'b1',label:'Vip',when:{match:'all',rules:[{field:'contact.tags',op:'is',value:'vip'}]},next:'yes'}],elseNext:'no'},
+          {...step('yes','add_tag',{tag:'went_yes'}),next:null},{...step('no','add_tag',{tag:'went_no'}),next:null}],
+        bad:{branches:[]}, msg:'Add at least one branch', logic:true, check: async r => assert.deepEqual(await tags(r.contact_id),['went_no']) },
+      wait: { config:{kind:'duration',amount:1,unit:'minutes'}, bad:{config:{kind:'duration',amount:0,unit:'minutes'}}, msg:'Wait between 1 minute and 3650 days', logic:true, parks:true },
+      wait_event: { steps:[{...step('s','wait_event',{event_type:'sale.created',timeout_amount:1,timeout_unit:'minutes'}),next:'after',timeoutNext:'after'},after],
+        bad:{config:{event_type:'',timeout_amount:1,timeout_unit:'minutes'}}, msg:'Choose the event to wait for', logic:true, parks:true },
+      split: { steps:[{...step('s','split'),next:null,paths:[{id:'a',label:'A',pct:50,next:'after'},{id:'b',label:'B',pct:50,next:'after'}]},after],
+        bad:{paths:[{id:'a',pct:60,next:'end'},{id:'b',pct:30,next:'end'}]}, msg:'Split must add up to 100', logic:true },
+      goto: { steps:[step('s','goto',{target_step:'after'}),step('skipped','add_tag',{tag:'skipped'}),after], bad:{config:{}}, msg:'Choose a later step to go to', logic:true,
+        check: async r => assert.deepEqual(await tags(r.contact_id),['after']) },
+      add_workflow: { config:{workflow_id:String(dest)}, bad:{config:{workflow_id:'99999'}}, msg:'Choose another published workflow',
+        check: async r => assert.equal(await n('SELECT count(*) AS n FROM workflow_runs WHERE workflow_id=$1 AND contact_id=$2',[dest,r.contact_id]),1) },
+      remove_workflow: { config:{workflow_id:String(held)}, bad:{config:{workflow_id:''}}, msg:'Choose another workflow or all other workflows',
+        setup: async r => { r.target = await enter(held,{contactId:Number(r.contact_id)}); },
+        check: async r => { assert.equal((await current(r.target)).status,'stopped'); assert.equal(await n("SELECT count(*) AS n FROM workflow_log WHERE run_id=$1 AND outcome='stopped'",[r.target.id]),1); } },
+      drip: { config:{batch:1000,amount:1,unit:'minutes'}, bad:{config:{batch:0,amount:1,unit:'minutes'}}, msg:'Enter a batch above 0 and a time between 1 minute and 3650 days', logic:true,
+        check: async (r,key) => assert.equal(await n('SELECT count(*) AS n FROM workflow_step_effects WHERE key=$1',[key]),1) },
+      end: { steps:[step('s','end'),after], bad:'orphan', msg:'Nothing leads to this step', logic:true, check: async r => assert.deepEqual(await tags(r.contact_id),[]) },
+      send_email: { config:{template_id:String(email)}, bad:{config:{}}, msg:'Choose a template or write a message', check: async (r,key) => assert.equal(await n('SELECT count(*) AS n FROM messages WHERE idempotency_key=$1',[key]),1) },
+      send_sms: { config:{body:'Hi {{first_name}}'}, bad:{config:{template_id:String(email)}}, msg:'Choose an SMS template', check: async (r,key) => assert.equal(await n('SELECT count(*) AS n FROM messages WHERE idempotency_key=$1',[key]),1) },
+      add_tag: { config:{tag:'every'}, bad:{config:{tag:'Bad Tag!'}}, msg:'Enter a tag in lower case, up to 40 characters',
+        check: async (r,key) => { assert.ok((await tags(r.contact_id)).includes('every')); assert.equal(await n('SELECT count(*) AS n FROM events WHERE dedupe_key=$1',['tag:'+key]),1); } },
+      remove_tag: { config:{tag:'every'}, bad:{config:{}}, msg:'Enter a tag in lower case, up to 40 characters',
+        setup: async r => pool.query("INSERT INTO contact_tags(contact_id,tag) VALUES($1,'every')",[r.contact_id]),
+        check: async (r,key) => { assert.ok(!(await tags(r.contact_id)).includes('every')); assert.equal(await n('SELECT count(*) AS n FROM events WHERE dedupe_key=$1',['tag:'+key]),1); } },
+      add_to_workshop: { config:{workshop:W}, bad:{config:{workshop:'soon'}}, msg:'Choose a workshop',
+        check: async r => { assert.equal(await n("SELECT count(*) AS n FROM workshop_registrants WHERE workshop_id=$1 AND contact_id=$2 AND status IN ('pending','registered')",[W,r.contact_id]),1);
+          assert.equal(await n("SELECT count(*) AS n FROM messages WHERE idempotency_key LIKE $1",[`ws:${W}:resend:%`]),0); } },
+      remove_from_workshop: { config:{workshop:'trigger'}, data:{workshop_id:Number(W)}, bad:{config:{workshop:'trigger'}}, badTrigger:'sale_made', msg:'This trigger has no workshop',
+        setup: async r => { r.seat = await seat(r.contact_id); r.before = (await workshops.get(system,W)).registered;
+          await platform.outbox.queue(pool,system,{channel:'email',audience:'contact',contactId:Number(r.contact_id),to:`seat${r.contact_id}@example.test`,subject:'Soon',body:'Soon',
+            marketing:false,source:'workshop',idempotencyKey:`ws:${W}:rem:1:${r.seat.id}:1`}); },
+        check: async (r,key) => {
+          const g = await row('SELECT * FROM workshop_registrants WHERE id=$1',[r.seat.id]);
+          assert.equal(g.status,'cancelled'); assert.equal(g.join_url_enc,null);
+          assert.equal((await workshops.get(system,W)).registered,r.before-1,'the count drops by one');
+          assert.equal((await row('SELECT status FROM messages WHERE idempotency_key=$1',[`ws:${W}:rem:1:${r.seat.id}:1`])).status,'cancelled');
+          assert.equal(await n("SELECT count(*) AS n FROM events WHERE type='registration.cancelled' AND dedupe_key=$1",['regx:'+key]),1);
+          assert.equal(await n("SELECT count(*) AS n FROM jobs WHERE kind='zoom_cancel_registrant' AND key=$1",['zc:'+key]),1); } },
+      update_field: { config:configs.update_field, bad:{config:{field:'email',value:'x'}}, msg:'Choose first name or last name',
+        check: async r => assert.equal((await platform.contacts.profile(system,r.contact_id,{role:'owner'})).first_name,'Changed') },
+      opt_out: { config:configs.opt_out, bad:{config:{channels:[]}}, msg:'Choose email and/or SMS',
+        check: async r => assert.equal(await n('SELECT count(*) AS n FROM suppressions s JOIN contacts c ON s.to_hmac IN (c.email_hmac,c.phone_hmac) WHERE c.id=$1',[r.contact_id]),2) },
+      notify_creator: { config:{topic:'welcome',channels:['in_app','email'],templates:{email:String(email)}}, trigger:'creator_approved', creatorOnly:true,
+        bad:{config:{topic:'welcome',channels:['email'],templates:{}}}, badTrigger:'creator_approved', msg:'Choose an email template',
+        check: async (r,key) => { assert.equal(await n('SELECT count(*) AS n FROM mobile_notifications WHERE source=$1',[key+':in_app']),1);
+          assert.equal(await n('SELECT count(*) AS n FROM messages WHERE idempotency_key=$1',[key+':email']),1); } },
+      notify_owner: { config:configs.notify_owner, bad:{config:{text:''}}, msg:'Enter the alert text, up to 300 characters', check: async (r,key) => assert.equal(await count('owner_alerts',key),1) },
+      task: { config:configs.task, bad:{config:{title:''}}, msg:'Enter text with known merge fields, up to 200 characters', check: async (r,key) => assert.equal(await count('owner_tasks',key),1) },
+      note: { config:configs.note, bad:{config:{text:''}}, msg:'Enter text with known merge fields, up to 2000 characters', check: async (r,key) => assert.equal(await count('contact_notes',key),1) },
+      approval: { config:{text:'Approve {{first_name}}?'}, bad:{config:{text:''}}, msg:'Enter text with known merge fields, up to 2000 characters', logic:true, parks:true, approve:true,
+        check: async (r,key) => assert.equal(await count('owner_tasks',key),1) },
+      team_email: { config:configs.team_email, bad:{config:{...configs.team_email,to:'nobody'}}, msg:'Enter a fixed team email address', check: async (r,key) => assert.equal(await count('messages',key),1) },
+      webhook: { config:{endpoint_id:String(ep.id),fields:['workshop_id']}, bad:{config:{endpoint_id:'99999',fields:[]}}, msg:'Choose an active webhook endpoint',
+        check: async r => assert.equal(await n('SELECT count(*) AS n FROM webhook_deliveries WHERE run_id=$1',[r.id]),1) },
+      slack: { config:{text:'{{workflow_name}}'}, bad:{config:{text:'{{first_name}}'}}, msg:'Slack allows only creator name, workflow name, workshop details and custom values',
+        check: async (r,key) => assert.equal(await count('workflow_slack_deliveries',key),1) },
+      update_custom_value: { config:{custom_value_id:String(value.id),value:'changed'}, bad:{config:{custom_value_id:'',value:'x'}}, msg:'Choose a custom value',
+        check: async r => { assert.equal((await row('SELECT value FROM custom_values WHERE id=$1',[value.id])).value,'changed');
+          assert.equal(await n('SELECT count(*) AS n FROM config_changes WHERE actor=$1',['workflow:'+r.id]),1); } },
+      workflow_goal: { config:{event_types:['sale.created'],fallback:'continue'}, bad:{config:{event_types:[],fallback:'continue'}}, msg:'Choose the goal events', logic:true }
+    };
+    assert.deepEqual(Object.keys(T).sort(),Object.keys(wf.STEPS).sort(),'every step type is covered');
+    const ctx = { ...await wf.publishContext(pool), workflowId:'0', confirm:true };
+    const later = ms => new Date(Date.now()+ms);
+    const go = async (r,now,f=fx) => { await pool.query("UPDATE workflow_runs SET status='running' WHERE id=$1 AND status='waiting'",[r.id]); await wf.advance(system,r.id,now,f); };
+    for (const [type,c] of Object.entries(T)) {
+      const steps = c.steps || [step('s',type,c.config),...(c.creatorOnly ? [] : [after])];
+      // 1. publish validation: one short message on the step
+      const badDef = c.bad === 'orphan' ? { ...definition([step('a','add_tag',{tag:'x'}),{...step('s',type),next:null}]) } : definition([{...steps[0],...c.bad},step('end','end')],c.badTrigger || 'registered');
+      if (c.bad === 'orphan') badDef.steps.a.next = null;
+      const errs = wf.validate(badDef,ctx).filter(e=>e.step==='s').map(e=>e.msg);
+      assert.ok(errs.includes(c.msg),`${type}: ${JSON.stringify(errs)}`);
+      for (const m of errs) { assert.ok(m.length <= 90,m); assert.doesNotMatch(m,/[\u2013\u2014]/); }
+      // 2. a real run
+      const wid = await workflow(steps,{trigger:c.trigger}), enterOpts = { creatorOnly:c.creatorOnly, data:c.data };
+      const r = await enter(wid,enterOpts), key = `wf:${r.id}:s`;
+      await c.setup?.(r);
+      await go(r,new Date());
+      if (c.parks) {
+        assert.equal((await current(r)).status,'waiting',type);
+        if (c.approve) await wf.taskAction(system,(await row('SELECT id FROM owner_tasks WHERE idempotency_key=$1',[key])).id,'approve');
+        await go(r,later(2*MIN));
+      }
+      assert.equal((await current(r)).status,'done',`${type}: ${(await current(r)).why}`);
+      if (c.check) await c.check(r,key);
+      if (!c.creatorOnly && !['end','if_else','goto'].includes(type)) assert.ok((await tags(r.contact_id)).includes('after'),type+' carries on');
+      // 3. run history: the step's line has an outcome and a detail
+      const log = (await wf.runDetail(system,r.id)).log.filter(l=>l.step==='s');
+      assert.ok(log.length && log.every(l=>l.step_type===type && l.detail && !/undefined|null|NaN/.test(l.detail)),`${type} history ${JSON.stringify(log)}`);
+      // 4. the Test tab names the step and says what it would do
+      const sim = await wf.simulate(system,definition(steps,c.trigger || 'registered'),c.creatorOnly ? await contact() : r.contact_id);
+      assert.equal(sim.trail[0].step,'s'); assert.ok(sim.trail[0].say && !/undefined|null|NaN|\[object/.test(sim.trail[0].say),`${type} test tab: ${sim.trail[0].say}`);
+      // 5. retry: a crash after the action rolls it back and the retry acts once; a logic step taken by two runners at once acts once
+      const r2 = await enter(wid,enterOpts), key2 = `wf:${r2.id}:s`;
+      await c.setup?.(r2);
+      if (c.logic) await Promise.all([wf.advance(system,r2.id,new Date(),fx),wf.advance(system2,r2.id,new Date(),fx)]);
+      else {
+        let crashed = false;
+        await wf.advance(system,r2.id,new Date(),{...fx,afterAction:()=>{ if (!crashed) { crashed = true; throw new Error('process died'); } }});
+        assert.equal((await current(r2)).status,'waiting',type+' backs off after the crash');
+        await go(r2,later(10*MIN));
+      }
+      if (c.parks) {
+        if (c.approve) await wf.taskAction(system,(await row('SELECT id FROM owner_tasks WHERE idempotency_key=$1',[key2])).id,'approve');
+        await Promise.all([go(r2,later(20*MIN)),wf.advance(system2,r2.id,later(20*MIN),fx)]);
+      }
+      assert.equal((await current(r2)).status,'done',`${type} retry: ${(await current(r2)).why}`);
+      if (c.check) await c.check(r2,key2);
+      const outs = (await pool.query("SELECT outcome FROM workflow_log WHERE run_id=$1 AND step='s' AND outcome<>'retry' ORDER BY id",[r2.id])).rows.map(x=>x.outcome);
+      assert.deepEqual(outs,c.parks ? ['waiting','woke'] : ['ok'],type+' acted once');
+    }
+  });
+
+  await t.test('remove from workshop: not registered skips, other booking runs stop, sign up again works, Zoom is told once',async () => {
+    const workshops = require('../backend/lib/workshops'), fx = require('../backend/lib/workflow-fx').defaultFx(system);
+    const W = String((await row(`INSERT INTO workshops(title,zoom_kind,starts_at,timezone,duration_minutes,zoom_sends_emails,registration_open,status,zoom_id,capacity)
+      VALUES('Leave test','meeting',$1,'Australia/Brisbane',60,false,true,'scheduled',$2,1) RETURNING id`,[new Date(Date.now()+7*DAY),String(Date.now()+1)])).id);
+    const c = await contact(), prof = await platform.contacts.profile(system,c,{role:'owner'});
+    await pool.query(`INSERT INTO workshop_registrants(workshop_id,contact_id,status,zoom_registrant_id,join_url_enc) VALUES($1,$2,'registered','zr-leave',$3)`,
+      [W,c,p.encrypt('https://zoom.example.test/j/leave','workshop_registrants.join_url')]);
+    assert.equal((await workshops.open(system)).some(w=>String(w.id)===W),false,'full before');
+    // a reminder workflow started by this booking, and the workflow that removes the person
+    const reminders = await workflow([step('w','wait',{kind:'duration',amount:1,unit:'days'})],{reenter:true});
+    const reminder = await enter(reminders,{contactId:c,data:{workshop_id:Number(W)}});
+    await pool.query("UPDATE events SET type='registration.created' WHERE id=$1",[reminder.event_id]);
+    const leave = await workflow([step('s','remove_from_workshop',{workshop:W})],{reenter:true});
+    const r = await enter(leave,{contactId:c,data:{workshop_id:Number(W)}});
+    await wf.advance(system,r.id,new Date(),fx);
+    assert.equal((await current(r)).status,'done');
+    assert.equal((await workshops.get(system,W)).registered,0);
+    assert.equal((await workshops.open(system)).some(w=>String(w.id)===W),true,'the seat is free again');
+    const ev = await row("SELECT * FROM events WHERE type='registration.cancelled' AND contact_id=$1",[c]);
+    assert.equal(ev.data.workshop_id,Number(W)); assert.equal(ev.data.run_id,Number(r.id)); assert.equal(ev.data.email,undefined);
+    await wf.pass(system,{fx,now:new Date()});
+    assert.equal((await current(reminder)).status,'stopped','the booking run stops');
+    assert.equal((await current(r)).status,'done','the removing run is left alone');
+    // a second removal finds nothing to cancel and says so
+    const again = await enter(leave,{contactId:c,data:{workshop_id:Number(W)}});
+    await wf.advance(system,again.id,new Date(),fx);
+    assert.deepEqual((await wf.runDetail(system,again.id)).log.filter(l=>l.step==='s').map(l=>[l.outcome,l.detail]),[['skipped',`Not registered for workshop ${W}`]]);
+    // the Zoom job cancels the registrant once and tolerates a registrant Zoom already dropped
+    const calls = [];
+    const zsys = { ...system, fetch: async (url,o) => { calls.push([String(url),o.method,o.body]); return String(url).includes('oauth') ? new Response(JSON.stringify({access_token:'t',expires_in:3600}),{status:200})
+      : new Response(null,{status:204}); } };
+    await platform.integrations.save(zsys,'zoom',{account_id:'acct',client_id:'client',client_secret:'secret',webhook_secret:'whsec',host_user:'host@example.test'});
+    await platform.integrations.toggle(zsys,'zoom',true);
+    const job = await row("SELECT * FROM jobs WHERE kind='zoom_cancel_registrant' AND key=$1",[`zc:wf:${r.id}:s`]);
+    await workshops.jobHandlers.zoom_cancel_registrant(job,zsys);
+    const put = calls.filter(x=>x[1]==='PUT');
+    assert.equal(put.length,1); assert.match(put[0][0],/\/meetings\/\d+\/registrants\/status$/);
+    assert.deepEqual(JSON.parse(put[0][2]),{action:'cancel',registrants:[{id:'zr-leave',email:prof.email}]});
+    // signing up again through the public path brings the cancelled row back instead of a dead end
+    const back = await workshops.register(zsys,{workshopId:Number(W),email:prof.email,first_name:'Ana',last_name:'Person',phone:prof.phone});
+    assert.equal(back.status,'pending');
+    assert.equal((await row('SELECT status FROM workshop_registrants WHERE workshop_id=$1 AND contact_id=$2',[W,c])).status,'pending');
+    assert.equal((await workshops.get(system,W)).registered,1);
+    await workshops.jobHandlers.zoom_cancel_registrant(job,zsys); // the person is back: Zoom is not told to cancel them
+    assert.equal(calls.filter(x=>x[1]==='PUT').length,1);
+    await platform.integrations.toggle(zsys,'zoom',false);
   });
 });

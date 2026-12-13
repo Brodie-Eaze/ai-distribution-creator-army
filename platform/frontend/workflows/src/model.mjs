@@ -50,6 +50,7 @@ export function make(type) {
   if (type === 'workflow_goal') s.config = { event_types: [], fallback: 'continue' };
   if (type === 'webhook') s.config = { endpoint_id: '', fields: [] };
   if (type === 'add_to_workshop') s.config = { workshop: 'next_open' };
+  if (type === 'remove_from_workshop') s.config = { workshop: 'trigger' };
   return s;
 }
 function attach(d, p, s, tail) {

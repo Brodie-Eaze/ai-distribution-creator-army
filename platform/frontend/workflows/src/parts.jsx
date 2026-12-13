@@ -1,4 +1,4 @@
-import { Bell, BellRing, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon, ArrowRight, ListPlus, ListMinus, Droplets, ListTodo, StickyNote, ShieldCheck, Ban } from 'lucide-react';
+import { Bell, BellRing, CalendarMinus, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon, ArrowRight, ListPlus, ListMinus, Droplets, ListTodo, StickyNote, ShieldCheck, Ban } from 'lucide-react';
 
 // AI Distribution wording for what the engine calls facts, filters and topics.
 export const FACT = {
@@ -17,7 +17,7 @@ export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MERGE = [['first_name', 'First name'], ['creator_name', 'Creator name'], ['creator_link', 'Creator link'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['join_url', 'Join link'], ['replay_url', 'Replay link'], ['commission_amount', 'Commission'], ['hub_url', 'Hub link']];
 export const SLACK_MERGE = [['creator_name', 'Creator name'], ['workflow_name', 'Workflow name'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['replay_url', 'Replay link']];
 
-export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag, goto: ArrowRight, add_workflow: ListPlus, remove_workflow: ListMinus, drip: Droplets, task: ListTodo, note: StickyNote, approval: ShieldCheck, slack: Send, team_email: Mail, update_field: PencilLine, opt_out: Ban };
+export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, remove_from_workshop: CalendarMinus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag, goto: ArrowRight, add_workflow: ListPlus, remove_workflow: ListMinus, drip: Droplets, task: ListTodo, note: StickyNote, approval: ShieldCheck, slack: Send, team_email: Mail, update_field: PencilLine, opt_out: Ban };
 export const iconFor = t => ICON[t] || Hash;
 
 // Values a condition can pick from, so the owner chooses rather than types ids.
@@ -51,11 +51,12 @@ export function summary(s, cat, stepName) {
       if (c.kind === 'until_workshop') { const m = +c.offset_minutes || 0; return m === 0 ? 'At the workshop start' : `${unitWord(Math.abs(m), 'minutes')} ${m < 0 ? 'before' : 'after'} the workshop`; }
       if (c.kind === 'until_date') return c.at ? `Until ${String(c.at).replace('T', ' at ')}` : '';
       return unitWord(c.amount, c.unit);
-    case 'wait_event': return [event(c.event_type), c.timeout_amount ? `give up after ${unitWord(c.timeout_amount, c.timeout_unit)}` : ''].filter(Boolean).join(', ');
+    case 'wait_event': { const t = c.timeout_amount ? `give up after ${unitWord(c.timeout_amount, c.timeout_unit)}` : ''; return c.event_type ? [event(c.event_type), t].filter(Boolean).join(', ') : t && t[0].toUpperCase() + t.slice(1); }
     case 'send_email': return c.template_id ? nameOf(o.templates, c.template_id) : String(c.subject || c.body || '');
     case 'send_sms': return c.template_id ? nameOf(o.templates, c.template_id) : String(c.body || '');
     case 'add_tag': case 'remove_tag': return String(c.tag || '');
     case 'add_to_workshop': return c.workshop === 'next_open' ? 'Next open session' : nameOf(o.workshops, c.workshop, 'title');
+    case 'remove_from_workshop': return c.workshop === 'trigger' ? 'Trigger workshop' : nameOf(o.workshops, c.workshop, 'title');
     case 'notify_creator': return [TOPIC[c.topic], (c.channels || []).map(k => CHANNEL.find(x => x[0] === k)?.[1]).filter(Boolean).join(', ')].filter(Boolean).join(', ');
     case 'notify_owner': return String(c.text || '');
     case 'webhook': return nameOf(o.endpoints, c.endpoint_id);

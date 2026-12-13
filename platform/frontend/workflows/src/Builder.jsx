@@ -8,6 +8,7 @@ import { WORD } from './List.jsx';
 
 const TABS = [['build', 'Build'], ['settings', 'Settings'], ['test', 'Test'], ['history', 'History'], ['versions', 'Versions']];
 const RUN = { waiting: 'Waiting', running: 'Running', done: 'Finished', stopped: 'Stopped', failed: 'Failed' };
+const OUTCOME = { entered: 'Entered', ok: 'Done', skipped: 'Skipped', waiting: 'Waiting', woke: 'Moved on', retry: 'Will retry', failed: 'Failed', stopped: 'Stopped', finished: 'Finished' };
 
 /** The canvas for one workflow. Ported from AMALA's builder onto Creator Army's engine. */
 export function Builder({ id }) {
@@ -163,7 +164,7 @@ function TestTab({ id, flush }) {
 const who = r => r.creator ? `Creator ${r.creator}` : r.contact ? `Contact ${r.contact}` : 'Run';
 function History({ runs, def, cat, reload, can }) {
   const [open, setOpen] = useState(null), [filter, setFilter] = useState('');
-  const list = runs.filter(r => !filter || r.status === filter), step = sid => { const s = def.steps[sid]; return s ? s.name || cat.steps[s.type]?.label : ''; };
+  const list = runs.filter(r => !filter || r.status === filter), step = (sid, type) => { const s = def.steps[sid]; return s ? s.name || cat.steps[s.type]?.label : cat.steps[type]?.label || ''; };
   return (
     <div className="wf-scroll"><div className="wf-narrow wide">
       <label className="wf-inline">Show<select aria-label="Status" value={filter} onChange={e => setFilter(e.target.value)}><option value="">Everyone</option>{Object.entries(RUN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
@@ -181,7 +182,7 @@ function RunDetail({ id, reload, can, step }) {
       <p className="wf-mute">{RUN[d.run.status]}{d.run.wake_at ? `, next at ${when(d.run.wake_at)}` : ''}</p>
       {can && ['waiting', 'running'].includes(d.run.status) && <div className="wf-row">{d.run.status === 'waiting' && d.run.can_skip && <button className="btn outline" onClick={() => go('skip')}>Skip the wait</button>}<button className="btn ghost danger" onClick={() => go('stop')}>Remove from workflow</button></div>}
       {d.notes?.length > 0 && <section className="wf-box"><b>Contact notes</b>{d.notes.map(n => <p key={n.id} className="pre">{n.text}</p>)}</section>}
-      <ol className="wf-box flush">{d.log.map((l, i) => <li key={i} className="wf-line"><span className="wf-row"><b>{step(l.step) || l.step_type || 'Workflow'}</b><span className="wf-mute small">{when(l.ts)}</span></span><span>{l.outcome}</span>{l.detail && <span className="wf-mute small pre">{l.detail}</span>}</li>)}</ol>
+      <ol className="wf-box flush">{d.log.map((l, i) => <li key={i} className="wf-line"><span className="wf-row"><b>{step(l.step, l.step_type) || (l.step_type === 'goal' ? 'Goal' : 'Workflow')}</b><span className="wf-mute small">{when(l.ts)}</span></span><span>{OUTCOME[l.outcome] || l.outcome}</span>{l.detail && <span className="wf-mute small pre">{l.detail}</span>}</li>)}</ol>
     </div>
   );
 }

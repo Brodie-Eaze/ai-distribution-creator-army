@@ -5,6 +5,7 @@
 // `system` is { pool, privacy, env, log } as in lib/platform.js. `fx` is injected for what other packets own:
 //   fx.workshop(db, {workshopId, contactId}) -> {title, starts_at, join_url?, replay_url?}   (packet 1)
 //   fx.addToWorkshop(db, {contactId, workshop, key})                                          (packet 1)
+//   fx.removeFromWorkshop(db, {workshopId, contactId, key, runId}) -> {status}                (packet 1)
 //   fx.notifyInApp(db, {creatorId, topic, eventId, key})                                      (packet 5)
 // Without them the steps that need them log skipped or failed; nothing is faked.
 const crypto = require('node:crypto');
@@ -142,6 +143,7 @@ const STEPS = dict({
   add_tag: { group: 'Contact', label: 'Add tag', contact: true },
   remove_tag: { group: 'Contact', label: 'Remove tag', contact: true },
   add_to_workshop: { group: 'Contact', label: 'Add to workshop', contact: true },
+  remove_from_workshop: { group: 'Contact', label: 'Remove from workshop', contact: true },
   update_field: { group: 'Contact', label: 'Update contact field', contact: true },
   opt_out: { group: 'Contact', label: 'Stop messages to contact', contact: true },
   notify_creator: { group: 'Team', label: 'Notify creator' },
@@ -272,7 +274,7 @@ const SLACK_FIELDS = ['creator_name', 'workflow_name', 'workshop_title', 'worksh
 const slackTextOk = text => tagsOk(text) && [...String(text).matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)]
   .every(([raw, k]) => SLACK_FIELDS.includes(k.trim()) || require('./custom-values').parse(raw)[0]?.ns === 'custom_values');
 const CONTACT_FIELDS = ['first_name', 'last_name']; // The remaining contact columns are identity, consent or attribution.
-const EFFECT_STEPS = new Set(['add_workflow', 'remove_workflow', 'task', 'note', 'notify_owner', 'slack', 'team_email', 'update_field', 'opt_out']);
+const EFFECT_STEPS = new Set(['add_workflow', 'remove_workflow', 'task', 'note', 'notify_owner', 'slack', 'team_email', 'update_field', 'opt_out', 'remove_from_workshop']);
 const claimEffect = async (db, run, s) => !!(await db.query('INSERT INTO workflow_step_effects(key,run_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [`wf:${run.id}:${s.id}`, run.id])).rowCount;
 
 // ctx: { templates: {id: {channel, text}}, endpoints: {id: status}, timezone, confirm }. Returns [{step, msg}], empty when publishable.
@@ -305,7 +307,7 @@ function validate(raw, ctx = {}) {
         return;
       }
       const t = own(templates, String(id ?? ''));
-      if (!t) return err(s.id, 'Choose a template');
+      if (!t) return err(s.id, s.type === 'notify_creator' ? `Choose an ${channel === 'sms' ? 'SMS' : 'email'} template` : 'Choose a template or write a message');
       if (t.channel !== channel) return err(s.id, `Choose an ${channel === 'sms' ? 'SMS' : 'email'} template`);
       if (JOIN_FIELDS.test(t.text) && !T?.workshop) err(s.id, 'Join and replay links only work when the trigger has a workshop');
     };
@@ -381,11 +383,16 @@ function validate(raw, ctx = {}) {
       case 'send_email': case 'send_sms': template(c.template_id, M.sends); break;
       case 'add_tag': case 'remove_tag': if (!/^[a-z0-9][a-z0-9 _-]{0,39}$/.test(String(c.tag || ''))) err(s.id, 'Enter a tag in lower case, up to 40 characters'); break;
       case 'add_to_workshop': if (!(c.workshop === 'next_open' || /^[1-9]\d{0,17}$/.test(String(c.workshop || '')))) err(s.id, 'Choose a workshop'); break;
+      case 'remove_from_workshop':
+        if (c.workshop === 'trigger') { if (!T?.workshop) err(s.id, 'This trigger has no workshop'); }
+        else if (!/^[1-9]\d{0,17}$/.test(String(c.workshop || ''))) err(s.id, 'Choose a workshop');
+        break;
       case 'notify_creator':
         if (!TOPICS.includes(c.topic)) err(s.id, 'Choose a topic');
         if (!Array.isArray(c.channels) || !c.channels.length || !c.channels.every(x => ['in_app', 'email', 'sms'].includes(x))) err(s.id, 'Choose at least one channel');
         if (T?.creator === 'never') err(s.id, 'This trigger has no creator');
-        for (const ch of ['email', 'sms']) if (c.templates?.[ch]) template(c.templates[ch], ch);
+        // No built in creator message exists: each chosen message channel needs its template.
+        for (const ch of ['email', 'sms']) if (c.channels?.includes(ch) || c.templates?.[ch]) template(c.templates?.[ch], ch);
         break;
       case 'notify_owner':
         if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 300) err(s.id, 'Enter the alert text, up to 300 characters');
@@ -601,6 +608,14 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
       if (!fx.addToWorkshop) throw safe('Workshops are not set up yet');
       await fx.addToWorkshop(db, { contactId: run.contact_id, workshop: c.workshop, key });
       return { outcome: 'ok', detail: `Added to workshop ${c.workshop}` };
+    }
+    case 'remove_from_workshop': {
+      const workshopId = c.workshop === 'trigger' ? ev.data?.workshop_id : c.workshop;
+      if (workshopId == null || workshopId === '') return skip('No workshop on this event');
+      if (!fx.removeFromWorkshop) throw safe('Workshops are not set up yet');
+      const r = await fx.removeFromWorkshop(db, { workshopId, contactId: run.contact_id, key, runId: run.id });
+      if (r?.status === 'cancelled') return { outcome: 'ok', detail: `Removed from workshop ${workshopId}` };
+      return skip(r?.status === 'closed' ? `Workshop ${workshopId} has started or closed` : `Not registered for workshop ${workshopId}`);
     }
     case 'notify_creator': {
       if (!run.creator_id) return skip('No creator');
@@ -881,6 +896,12 @@ async function onEvent(db, system, e, published, now) {
         FROM events o WHERE o.id=r.event_id AND r.contact_id=$1 AND r.status IN ('waiting','running') AND o.type IN ('registration.created','workshop.rescheduled')
           AND o.data->>'workshop_id'=$2 AND r.event_id<$4 RETURNING r.id`, [e.contact_id, String(e.data?.workshop_id ?? ''), REASON.appointment, e.id]))
       await log(db, system, r.id, null, 'stopped', { detail: 'The session moved', now });
+    // A cancelled registration ends the runs its booking started, except the run that cancelled it.
+    if (e.type === 'registration.cancelled' && e.contact_id) for (const r of await rows(db, `UPDATE workflow_runs r SET status='stopped',why=$3,ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now()
+        FROM events o WHERE o.id=r.event_id AND r.contact_id=$1 AND r.status IN ('waiting','running') AND o.type IN ('registration.created','workshop.rescheduled')
+          AND o.data->>'workshop_id'=$2 AND r.event_id<$4 AND r.id IS DISTINCT FROM $5::bigint RETURNING r.id`,
+      [e.contact_id, String(e.data?.workshop_id ?? ''), REASON.appointment, e.id, e.data?.run_id ?? null]))
+      await log(db, system, r.id, null, 'stopped', { detail: 'The registration was cancelled', now });
     for (const r of await rows(db, `WITH t AS (SELECT r.id, r.waiting FROM workflow_runs r
         WHERE r.status='waiting' AND r.waiting->>'event_type'=$1 AND ${subj[0]} AND r.event_id<$3 FOR UPDATE OF r)
       UPDATE workflow_runs r SET step=t.waiting->>'next',waiting=NULL,wake_at=$4,attempts=0,updated_at=now() FROM t WHERE r.id=t.id RETURNING r.id, t.waiting`,
@@ -1326,11 +1347,14 @@ async function simulate(system, rawDef, contactId, now = new Date()) {
       // Live runs pick a path per run, not per contact, so the test cannot say which one this person would get.
       case 'split': { const p = s.paths?.[0]; next = p?.next; say = `Live runs pick a path at random per run (${(s.paths || []).map(x => x.label || x.pct + '%').join(', ')}). The test follows ${p?.label || (p?.pct ?? '') + '%'}`; break; }
       case 'workflow_goal': say = `Goal: ${(cfg.event_types || []).join(', ')}; if not met, ${cfg.fallback || 'continue'}`; break;
-      case 'wait': say = cfg.kind === 'duration' ? `Waits ${cfg.amount} ${cfg.unit}` : cfg.kind === 'until_workshop' ? `Waits until ${cfg.offset_minutes} minutes from the workshop start` : `Waits until ${cfg.at}`; break;
+      case 'wait': { const m = +cfg.offset_minutes || 0; say = cfg.kind === 'duration' ? `Waits ${cfg.amount} ${cfg.unit}` : cfg.kind === 'until_workshop'
+        ? (m ? `Waits until ${Math.abs(m)} minutes ${m < 0 ? 'before' : 'after'} the workshop start` : 'Waits until the workshop start') : `Waits until ${String(cfg.at).replace('T', ' ')}`; break; }
       case 'wait_event': next = s.timeoutNext; say = `Assumes ${cfg.event_type} does not happen`; break;
       case 'end': next = null; say = 'Ends'; break;
       case 'send_email': say = c.email_consent_at ? 'Would queue an email' : 'Would skip, no email consent'; break;
       case 'send_sms': say = c.sms_consent_at ? 'Would queue an SMS' : 'Would skip, no SMS consent'; break;
+      case 'add_to_workshop': say = c.email_consent_at ? `Would register for ${cfg.workshop === 'next_open' ? 'the next open session' : `workshop ${cfg.workshop}`}` : 'Would skip, no email consent'; break;
+      case 'remove_from_workshop': say = cfg.workshop === 'trigger' ? 'Would cancel the registration for the trigger workshop' : `Would cancel the registration for workshop ${cfg.workshop}`; break;
       default: say = `Would ${label.toLowerCase()}`;
     }
     trail.push({ step: s.id, label, say });

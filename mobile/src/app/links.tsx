@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../ui/pressable';
 import { GradButton } from '../components/glow';
 import { PLATFORMS, platformLabel } from '../components/kit';
 import { useAction, useApi } from '../lib/hooks';

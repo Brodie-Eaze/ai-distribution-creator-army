@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '../ui/pressable';
 import { colors, T } from '../ui';
 import { Bar } from './glow';
 

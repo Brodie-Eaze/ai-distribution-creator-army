@@ -1,7 +1,9 @@
+import '../../global.css';
 import { requireOptionalNativeModule } from 'expo';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { PortalHost } from '@rn-primitives/portal';
 import { useEffect } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -91,6 +93,7 @@ export default function Root() {
           <ToastProvider>
             <StatusBar style="light" />
             <Gate />
+            <PortalHost />
           </ToastProvider>
         </SessionProvider>
       </ThemeProvider></SafeAreaProvider>

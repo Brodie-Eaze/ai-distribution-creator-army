@@ -1,7 +1,8 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '../../../ui/pressable';
 import { GradButton } from '../../../components/glow';
 import { ago, plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';

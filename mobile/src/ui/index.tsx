@@ -21,7 +21,6 @@ import {
   Image,
   Modal,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   Share,
@@ -36,6 +35,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable } from './pressable';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { Money } from '../lib/types';
 import { colors, SIDE, space, variants, type Variant } from './theme';

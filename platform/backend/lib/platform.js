@@ -507,7 +507,7 @@ async function drain(system, senders = {}, now = new Date()) {
 }
 
 // ---------- Jobs ----------
-const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant', 'push_creative'];
+const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant', 'push_creative', 'push_creator'];
 // runAt is required: the caller owns the timing. Returns the id, or null when the key already exists.
 async function enqueue(db, { kind, key, runAt, data = {} }) {
   if (!JOB_KINDS.includes(kind)) throw new Error(`Unknown job kind: ${kind}`);

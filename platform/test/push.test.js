@@ -5,7 +5,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { Pool } = require('pg');
 const { migrate } = require('../backend/lib/db');
 const { privacy } = require('../backend/lib/security');
-const hub = require('../backend/lib/hub'), push = require('../backend/lib/push');
+const hub = require('../backend/lib/hub'), push = require('../backend/lib/push'), platform = require('../backend/lib/platform');
 const { Store } = require('../backend/lib/store');
 const { cleanApplication } = require('../backend/lib/input');
 
@@ -93,4 +93,17 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   await pool.query('DELETE FROM push_sends');
   await push.jobHandler({ fetch: reply(200, () => ({ data: [] })) })(job, system);
   assert.equal(calls.length, 0, 'a creative deleted before sending is not pushed');
+
+  // The creator's own sign-ups and sales reach only that creator, and respect their topic switches.
+  await pool.query("INSERT INTO mobile_preferences(creator_id,topics) VALUES($1,'{\"sale\":false}') ON CONFLICT(creator_id) DO UPDATE SET topics=excluded.topics", [fitness]);
+  await platform.events.emit(pool, { type: 'registration.created', dedupeKey: 'reg:push-1', creatorId: fitness, data: {} });
+  await platform.events.emit(pool, { type: 'sale.created', dedupeKey: 'sale:push-1', creatorId: fitness, data: {} });
+  await platform.events.emit(pool, { type: 'registration.created', dedupeKey: 'reg:push-2', creatorId: null, data: {} });
+  await platform.events.dispatch(system);
+  const jobs = (await pool.query("SELECT * FROM jobs WHERE kind='push_creator' ORDER BY id")).rows;
+  assert.equal(jobs.length, 2, 'unattributed sign-ups queue nothing');
+  calls.length = 0;
+  for (const j of jobs) await push.creatorHandler({ fetch: reply(200, msgs => ({ data: msgs.map(() => ({ status: 'ok' })) })) })(j, system);
+  assert.deepEqual(calls.flat().map(m => [m.to, m.title, m.data.deep_link]), [['ExponentPushToken[fit]', 'New sign-up', 'creatorarmy://home']], 'sale push skipped because the creator turned sales off');
+  assert.ok(!JSON.stringify(calls).includes('$'), 'no amounts in pushes');
 });

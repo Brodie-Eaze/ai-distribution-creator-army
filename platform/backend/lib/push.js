@@ -21,33 +21,54 @@ const targets = (pool, item, key) => rows(pool, `SELECT d.id,d.token_enc FROM mo
     AND NOT EXISTS (SELECT 1 FROM push_sends s WHERE s.job_key=$2 AND s.device_id=d.id)
   ORDER BY d.id`, [item.section || '', key]);
 
+async function send(s, fetch, key, list, msg) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json' };
+  if (s.env.EXPO_ACCESS_TOKEN) headers.authorization = 'Bearer ' + s.env.EXPO_ACCESS_TOKEN;
+  for (let i = 0; i < list.length; i += BATCH) {
+    const batch = list.slice(i, i + BATCH);
+    const messages = batch.map(d => ({ to: s.privacy.decrypt(d.token_enc, 'mobile_devices.token'), sound: 'default', ...msg }));
+    let res;
+    try { res = await fetch(EXPO_URL, { method: 'POST', headers, body: JSON.stringify(messages) }); }
+    catch { throw Object.assign(new Error('Expo push unreachable'), { retryable: true }); }
+    if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`Expo push ${res.status}`), { retryable: true });
+    if (!res.ok) throw new Error(`Expo push ${res.status}`);
+    const tickets = (await res.json()).data || [];
+    const sent = [], dead = [];
+    batch.forEach((d, n) => {
+      const t = tickets[n];
+      if (t?.status === 'ok') sent.push(d.id);
+      else if (t?.details?.error === 'DeviceNotRegistered') dead.push(d.id);
+    });
+    if (sent.length) await s.pool.query('INSERT INTO push_sends(job_key,device_id) SELECT $1,unnest($2::bigint[]) ON CONFLICT DO NOTHING', [key, sent]);
+    if (dead.length) await s.pool.query('DELETE FROM mobile_devices WHERE id=ANY($1::bigint[])', [dead]);
+  }
+}
+
 function jobHandler({ fetch = globalThis.fetch } = {}) {
   return async (job, s) => {
     const item = await first(s.pool, "SELECT id,title,section FROM hub_items WHERE id=$1 AND kind='content' AND published AND deleted_at IS NULL", [job.data.item_id]);
     if (!item) return; // unpublished or deleted before the push went out
-    const list = await targets(s.pool, item, job.key);
-    const headers = { 'content-type': 'application/json', accept: 'application/json' };
-    if (s.env.EXPO_ACCESS_TOKEN) headers.authorization = 'Bearer ' + s.env.EXPO_ACCESS_TOKEN;
-    for (let i = 0; i < list.length; i += BATCH) {
-      const batch = list.slice(i, i + BATCH);
-      const messages = batch.map(d => ({ to: s.privacy.decrypt(d.token_enc, 'mobile_devices.token'), sound: 'default', title: 'New creative', body: item.title,
-        data: { deep_link: `creatorarmy://kit/${item.id}` } }));
-      let res;
-      try { res = await fetch(EXPO_URL, { method: 'POST', headers, body: JSON.stringify(messages) }); }
-      catch { throw Object.assign(new Error('Expo push unreachable'), { retryable: true }); }
-      if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`Expo push ${res.status}`), { retryable: true });
-      if (!res.ok) throw new Error(`Expo push ${res.status}`);
-      const tickets = (await res.json()).data || [];
-      const sent = [], dead = [];
-      batch.forEach((d, n) => {
-        const t = tickets[n];
-        if (t?.status === 'ok') sent.push(d.id);
-        else if (t?.details?.error === 'DeviceNotRegistered') dead.push(d.id);
-      });
-      if (sent.length) await s.pool.query('INSERT INTO push_sends(job_key,device_id) SELECT $1,unnest($2::bigint[]) ON CONFLICT DO NOTHING', [job.key, sent]);
-      if (dead.length) await s.pool.query('DELETE FROM mobile_devices WHERE id=ANY($1::bigint[])', [dead]);
-    }
+    await send(s, fetch, job.key, await targets(s.pool, item, job.key), { title: 'New creative', body: item.title, data: { deep_link: `creatorarmy://kit/${item.id}` } });
   };
 }
 
-module.exports = { queueCreative, jobHandler, EXPO_URL };
+// The creator's own sign-ups and sales. No amounts: the push only says it happened.
+const CREATOR_PUSH = {
+  'registration.created': { topic: 'registration', title: 'New sign-up', body: 'Someone signed up through your link.', deep_link: 'creatorarmy://home' },
+  'sale.created': { topic: 'sale', title: 'You made a sale', body: 'Your commission is on its way.', deep_link: 'creatorarmy://earnings' },
+};
+for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) => e.creator_id
+  ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type } }) : null);
+
+function creatorHandler({ fetch = globalThis.fetch } = {}) {
+  return async (job, s) => {
+    const m = CREATOR_PUSH[job.data.type];
+    const list = await rows(s.pool, `SELECT d.id,d.token_enc FROM mobile_devices d JOIN mobile_sessions ms ON ms.id=d.session_id JOIN creators c ON c.id=ms.creator_id
+      LEFT JOIN mobile_preferences p ON p.creator_id=c.id
+      WHERE c.id=$1 AND d.provider='expo' AND c.status='active' AND COALESCE(p.topics->>$2,'true')<>'false'
+        AND NOT EXISTS (SELECT 1 FROM push_sends s WHERE s.job_key=$3 AND s.device_id=d.id) ORDER BY d.id`, [job.data.creator_id, m.topic, job.key]);
+    await send(s, fetch, job.key, list, { title: m.title, body: m.body, data: { deep_link: m.deep_link } });
+  };
+}
+
+module.exports = { queueCreative, jobHandler, creatorHandler, EXPO_URL };

@@ -1,25 +1,26 @@
-// Reschedule preview and the read-only GHL values panel (spec 8.3, 8.5). Plain console classes, no cards.
-const { e } = require('./console-shell');
+// Reschedule preview and the read-only GHL values panel (spec 8.3, 8.5). Console rows and pill buttons, no cards.
+const { e, hidden } = require('./console-shell');
+const { screen, head, form, btn, row, inp, sec } = require('./links-control-views');
 
-const form = (csrf, action, inner) => `<form method="post" action="${action}"><input type="hidden" name="csrf" value="${e(csrf)}">${inner}</form>`;
-const input = (name, value, label, extra = '') => `<label class="st-lab">${e(label)}<input class="st-in" name="${name}" value="${e(value ?? '')}" autocomplete="off"${extra}></label>`;
-const btn = (text, primary = true) => `<button class="kb ${primary ? 'kb-p' : 'kb-g'}" type="submit">${e(text)}</button>`;
+const said = t => t ? `<p class="v-said" role="status"><span>${e(t)}</span></p>` : '';
+const tick = (name, checked, text) => `<label class="st-chk"><input type="checkbox" name="${name}" value="on"${checked ? ' checked' : ''}> ${e(text)}</label>`;
 
-function reschedulePage(w, f, preview, csrf) {
-  const picker = `<form method="get" action="/admin/workshops/${w.id}/reschedule">${input('date', f.date, 'New date (YYYY-MM-DD)')}${input('time', f.time, 'New time (HH:MM)')}${input('timezone', f.timezone, 'Time zone')}${btn('Preview', false)}</form>`;
-  if (!preview) return `<p class="v-k">${e(w.title)}</p>${picker}`;
-  const confirm = preview.changed
-    ? form(csrf, `/admin/workshops/${w.id}/reschedule`, `<input type="hidden" name="date" value="${e(f.date)}"><input type="hidden" name="time" value="${e(f.time)}"><input type="hidden" name="timezone" value="${e(f.timezone)}">
-      <label class="st-lab"><input type="checkbox" name="tell_registrants" value="on" checked> Tell ${preview.registrants} registrants</label>
-      <label class="st-lab"><input type="checkbox" name="tell_creators" value="on" checked> Tell ${preview.creators} creators</label>${btn('Move the workshop')}`)
-    : '<p>That is the time it already has. Nothing will be sent.</p>';
-  return `<p class="v-k">${e(w.title)}</p>${picker}<p class="v-k">Before</p><p>${e(preview.old)}</p><p class="v-k">After</p><p>${e(preview.new)}</p><p>${e(preview.zoom_note)}</p>${confirm}`;
+function reschedulePage(w, f, preview, csrf, same = false) {
+  const picker = `<form method="get" action="/admin/workshops/${w.id}/reschedule">${row('New date', '', inp('date', f.date, 'New date', ' type="date"'))}${row('New time', '24 hour clock.', inp('time', f.time, 'New time', ' type="time"'))}${row('Time zone', 'For example Australia/Brisbane.', inp('timezone', f.timezone, 'Time zone'))}${btn('Preview', false)}</form>`;
+  let after = '';
+  if (preview) {
+    const confirm = preview.changed
+      ? form(csrf, `/admin/workshops/${w.id}/reschedule`, `${hidden('date', f.date)}${hidden('time', f.time)}${hidden('timezone', f.timezone)}${tick('tell_registrants', true, `Tell ${preview.registrants} registrants`)}${tick('tell_creators', true, `Tell ${preview.creators} creators`)}${btn('Move the workshop')}`)
+      : '<p class="v-ghln">That is the time it already has. Nothing will be sent.</p>';
+    after = sec('Before and after', preview.zoom_note, `<div class="v-list"><div class="v-row v-ba"><span class="m">Before</span><span>${e(preview.old)}</span></div><div class="v-row v-ba"><span class="m">After</span><span>${e(preview.new)}</span></div></div>${confirm}`);
+  }
+  return screen(`${head('Reschedule', w.title)}${said(same ? 'That is the time it already has. Nothing was sent.' : '')}${sec('New time', 'Pick the new date and time, then preview who is told.', picker)}${after}`);
 }
 
 function ghlPage(w, items, ticked, csrf, moved) {
-  const rows = items.map(x => `<div class="v-row"><span><b class="fw5">${e(x.key)}</b></span><span><code id="g-${e(x.key)}">${e(x.value)}</code></span><span><button class="kb kb-g" type="button" data-copy="g-${e(x.key)}">Copy</button>
-    ${form(csrf, `/admin/workshops/${w.id}/ghl-values`, `<input type="hidden" name="key" value="${e(x.key)}"><label class="st-lab"><input type="checkbox" name="ticked" value="on" onchange="this.form.submit()"${ticked.has(x.key) ? ' checked' : ''}> Pasted</label>`)}</span></div>`).join('');
-  return `<p class="v-k">${e(w.title)}</p>${moved ? '<p class="v-said" role="status"><span>Moved. Creator links did not change.</span></p>' : ''}<p>These are the exact values for the one workshop record. Creator Army never writes to GHL, so paste each one there yourself and tick it.</p>${rows}`;
+  const rows = items.map(x => `<div class="v-row v-gv"><span><b class="fw5">${e(x.key)}</b></span><span><code>${e(x.value)}</code></span><span><button class="kb kb-g kb-s" type="button" data-copy="${e(x.value)}">Copy</button>
+    ${form(csrf, `/admin/workshops/${w.id}/ghl-values`, `${hidden('key', x.key)}<label class="st-chk"><input type="checkbox" name="ticked" value="on" data-autosubmit${ticked.has(x.key) ? ' checked' : ''}> Pasted</label>`, 'inl')}</span></div>`).join('');
+  return screen(`${head('Values to paste into GHL', w.title)}${said(moved ? 'Moved. Creator links did not change.' : '')}<p class="v-ghln">These are the exact values for the one workshop record. Creator Army never writes to GHL, so paste each one there yourself and tick it.</p><div class="v-list">${rows}</div>`);
 }
 
 module.exports = { reschedulePage, ghlPage };

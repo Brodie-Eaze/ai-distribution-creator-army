@@ -188,6 +188,6 @@ async function agreement(s,c) {
 async function onboarding(s,c) {
   const ob = require('./onboarding'), st = await ob.refresh(s,c.id);
   return {done:st.done_count,total:st.total,complete:st.complete,completed_at:st.row.onboarding_completed_at,next:st.next?.key || null,
-    steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null}))};
+    steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null,available:i.available,status:i.status,badge:i.badge}))};
 }
 module.exports = {me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};

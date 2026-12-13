@@ -139,12 +139,19 @@ test('mail and onboarding on a real database', { skip }, async t => {
 
   await t.test('onboarding: steps in order, links locked until 1 and 2, completion once with one event and one email', async () => {
     const c = await creator('o1@example.test');
+    // "Credit only onboarded creators" is on for this part: only then are links locked behind steps 1 and 2.
+    await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'");
     let s = await ob.state(system, c.id);
     assert.deepEqual(s.items.map(i => i.key), ['agreement', 'rules', 'links', 'payout', 'password', 'profile', 'social', 'app']);
     assert.deepEqual(s.items.map(i => i.n), [1, 2, 6, 7, 3, 4, 5, 8]); assert.equal(s.done_count, 0); assert.equal(s.label, '0 of 8');
     assert.match(s.items.find(i => i.key === 'links').locked, /Finish steps 1 and 2/);
     await ob.copiedLink(system, c);
     assert.equal((await ob.state(system, c.id)).items.find(i => i.key === 'links').done, false, 'a copy before steps 1 and 2 does not count');
+    assert.equal((await ob.state(system, c.id)).items.find(i => i.key === 'links').badge, 'Locked');
+    await pool.query("DELETE FROM platform_settings WHERE key='links_require_onboarding'");
+    s = await ob.state(system, c.id);
+    assert.equal(s.items.find(i => i.key === 'links').locked, '', 'with the switch off nothing is locked');
+    assert.equal(s.items.find(i => i.key === 'links').done, true, 'and the copy already made counts');
     await accept(c, (await ag.latest(pool)).version); await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [c.id]);
     s = await ob.state(system, c.id); assert.equal(s.items.find(i => i.key === 'links').done, true); assert.equal(s.next.key, 'payout');
     await assert.rejects(() => ob.saveTax(system, c, { tax_residency: 'AU', abn: '12345678901', gst_registered: 'no' }), e => e.status === 400);
@@ -159,6 +166,29 @@ test('mail and onboarding on a real database', { skip }, async t => {
     assert.equal((await msgs(`onb:${c.id}:done`)).length, 1); assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     assert.equal((await ob.state(system, c.id)).label, 'Done');
     assert.equal((await row('SELECT abn_last3,tax_residency FROM creators WHERE id=$1', [c.id])).abn_last3, '556');
+  });
+
+  await t.test('onboarding state without a published agreement: step 1 is not available, nothing is locked, the strip asks for something doable', () => {
+    const row = { agreement_published: false, links_gated: false, agreement_ok: false, quiz_passed_at: null, checklist: {}, has_payout: false, tax_details_at: null };
+    const s = ob.evaluate(row), step = k => s.items.find(i => i.key === k);
+    assert.equal(step('agreement').status, 'unavailable'); assert.equal(step('agreement').badge, 'Not available yet'); assert.equal(step('agreement').available, false);
+    assert.equal(step('links').locked, ''); assert.equal(step('links').badge, 'Required', 'Copy your link is not Locked while the switch is off');
+    assert.equal(step('rules').badge, 'Required');
+    assert.ok(s.required_open.includes('agreement') && !s.complete, 'the creator is not onboarded without it');
+    assert.ok(!s.actionable_required.includes('agreement'));
+    assert.equal(s.next.key, 'rules', 'the next step skips the agreement');
+    assert.equal(ob.nudge(s, false).key, 'rules'); assert.match(ob.nudge(s, false).text, /Pass the rules check/);
+    assert.equal(ob.nudge(s, true).key, 'payout', 'money waiting comes first');
+    assert.equal(ob.nudge(s, true, false).key, 'payout'); assert.equal(ob.nudge(s, false, false), null, 'Earnings only ever shows the payout line');
+    assert.notEqual(ob.label({ ...row, reminder3_sent: true }), 'Stuck: agreement', 'the console never calls a creator stuck on a step they cannot do');
+    assert.equal(ob.label({ ...row, reminder3_sent: true }), 'Stuck: rules check');
+    const live = ob.evaluate({ ...row, agreement_published: true });
+    assert.equal(live.items.find(i => i.key === 'agreement').badge, 'Required'); assert.equal(live.next.key, 'agreement');
+    const gated = ob.evaluate({ ...row, links_gated: true }), links = gated.items.find(i => i.key === 'links');
+    assert.equal(links.badge, 'Locked'); assert.match(links.locked, /Finish steps 1 and 2/);
+    const allDone = ob.evaluate({ ...row, agreement_published: true, agreement_ok: true, quiz_passed_at: new Date(), checklist: { link_copied: true }, has_payout: true, tax_details_at: new Date() });
+    assert.equal(ob.nudge(allDone, false), null, 'complete: no strip');
+    assert.equal(ob.nudge(allDone, true), null, 'payout is done, so no commission line either');
   });
 
   await t.test('reminders: 48 hours, 5 days, 10 days, once each, and none when the steps are done', async () => {

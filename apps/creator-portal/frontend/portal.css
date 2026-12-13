@@ -355,6 +355,14 @@ body.px{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5;co
 
 @media (prefers-reduced-motion:reduce){.px *,.px *::before,.px *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}.px .conf{display:none}.px .cele .cjour::after{transform:none}.px .cele .cjour i{background:#fff}.px .chart .line{stroke-dashoffset:0}}
 
+.px .st-bar{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden;min-width:60px}
+.px .st-bar i{display:block;height:100%;border-radius:2px;background:var(--pink);box-shadow:0 0 12px rgba(255,61,119,.6);transition:width .4s ease}
+/* setup strip above Home and Earnings: one hairline row, same side padding as .wrap */
+.px .st-strip{display:flex;align-items:center;gap:12px 24px;padding:14px 40px;border-bottom:1px solid var(--line)}
+.px .st-sl{display:flex;align-items:center;gap:16px;flex:0 1 280px;min-width:0}
+.px .st-sl b{font-weight:500;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.px .st-nx{flex:1;min-width:0;font-size:14px;color:var(--t2)}
+
 /* phone and small tablet: the menu becomes a drawer, grids fold, long lines wrap */
 @media (max-width:900px){
   .px .app{grid-template-columns:minmax(0,1fr)}
@@ -368,6 +376,7 @@ body.px{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5;co
   .px .top{grid-template-columns:36px minmax(0,1fr) 36px auto}
   .px .tnote{position:fixed;left:12px;right:12px;top:68px;width:auto;max-width:none}
   .px .wrap{padding:20px 16px 72px}
+  .px .st-strip{flex-wrap:wrap;padding:14px 16px}.px .st-sl{flex:1 1 100%}.px .st-nx{flex:1 1 100%}
   .px .ph{flex-direction:column;align-items:flex-start;gap:14px}.px .ph h1{white-space:normal;font-size:26px}
   .px .sh2{margin-top:40px}
   .px .kgrid,.px .krow{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

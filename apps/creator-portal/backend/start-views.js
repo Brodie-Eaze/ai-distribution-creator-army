@@ -57,11 +57,11 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const want = params.get('step'), current = (s.items.find(i => i.key === want) || s.next || s.items.find(i => !i.done) || s.items[0]).key;
   const err = String(params.get('err') || '').slice(0, 200);
   const pct = Math.round(s.done_count / s.total * 100);
-  const list = s.items.map(i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n${i.done ? ' ok' : ''}">${i.done ? '&#10003;' : i.n}</span><span class="st-t">${e(i.title)}${i.required ? '' : '<small>Recommended</small>'}</span><em>${i.done ? 'Done' : i.locked ? 'Locked' : i.required ? 'Required' : ''}</em></a></li>`).join('');
-  const body = `<div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1></div></header>
+  const list = s.items.map(i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n${i.done ? ' ok' : ''}">${i.done ? '&#10003;' : i.n}</span><span class="st-t">${e(i.title)}${i.required ? '' : '<small>Recommended</small>'}</span><em${i.status === 'unavailable' ? ' class="st-na"' : ''}>${e(i.badge)}</em></a></li>`).join('');
+  const body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1></div></header>
 <div class="st-prog" role="group" aria-label="Setup progress"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${s.done_count}"><i data-w="${pct}"></i></div></div>
 ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
-<div class="st-grid"><ol class="st-list" aria-label="Setup steps">${list}</ol><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err })}</section></div></div>`;
+<div class="st-grid"><ol class="st-list" aria-label="Setup steps">${list}</ol><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err })}</section></div></div></div>`;
   return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
 }
 
@@ -69,11 +69,11 @@ ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
 function agreementPage(system, cr, std, history, csrf, opts, x, params) {
   const base = opts.base || '', err = String(params.get('err') || '').slice(0, 300);
   let body;
-  if (!std.published) body = `<div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. We will email you the moment it is, and you can accept it here then.</p></div>`;
+  if (!std.published) body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. We will email you the moment it is, and you can accept it here then.</p></div></div>`;
   else {
     const v = std.current, parts = agreement.parts(v.body), accepted = std.onCurrent;
     const consents = agreement.CONSENTS.map(([k, t]) => `<label class="st-tick"><input type="checkbox" name="${k}" required> ${e(t)}</label>`).join('');
-    body = `<div class="st st-ag"><header class="ph"><div><h1>${e(parts.title)}</h1></div><div class="st-acts"><a class="kb kb-g kb-s" href="${base}/hub/agreement/print" target="_blank" rel="noopener">Print or save as PDF</a></div></header>
+    body = `<div class="wrap"><div class="st st-ag"><header class="ph"><div><h1>${e(parts.title)}</h1></div><div class="st-acts"><a class="kb kb-g kb-s" href="${base}/hub/agreement/print" target="_blank" rel="noopener">Print or save as PDF</a></div></header>
 <p class="st-meta">Version ${e(v.version)}, in force from ${e(date(v.effective_at))}</p>
 ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
 ${std.accepted && !accepted ? `<p class="st-note">You accepted an earlier version. ${v.change_summary ? 'What changed: ' + e(v.change_summary) : ''}</p>` : ''}
@@ -81,7 +81,7 @@ ${std.accepted && !accepted ? `<p class="st-note">You accepted an earlier versio
 <section class="st-full"><h2>The full agreement</h2>${agreement.toHtml(parts.clauses)}</section>
 ${accepted ? `<section class="st-acc"><p class="st-done">You accepted this version on ${e(date(std.accepted.accepted_at))}.</p></section>`
     : post(`${base}/hub/agreement`, csrf, `<h2>Accept the agreement</h2><input type="hidden" name="version" value="${e(v.version)}">${consents}${field('typed_name', 'Type your full name', input('typed_name', { max: 100, req: 1, auto: 'name' }), 'This is your signature. We record the time and your device with it.')}${submit('Accept the agreement')}`)}
-${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class="st-parts">${history.map(h => `<li><span>Version ${e(h.version)}</span><b>${e(date(h.accepted_at))}</b></li>`).join('')}</ul></section>` : ''}</div>`;
+${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class="st-parts">${history.map(h => `<li><span>Version ${e(h.version)}</span><b>${e(date(h.accepted_at))}</b></li>`).join('')}</ul></section>` : ''}</div></div>`;
   }
   return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
 }
@@ -95,13 +95,12 @@ function printPage(std, version, name) {
 ${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
 }
 
-// The thin strips above Home and Earnings: setup progress with the next step, and the payout details reminder.
-function banner(s, hasCommission, base = '') {
-  if (!s) return '';
-  const next = s.next;
-  const setup = !s.complete && next ? `<div class="st-strip"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar"><i data-w="${Math.round(s.done_count / s.total * 100)}"></i></div><a class="kb kb-p kb-s" href="${base}/hub/start?step=${next.key}">${e(next.title)}</a></div>` : '';
-  const payout = hasCommission && !s.items.find(i => i.key === 'payout').done ? `<div class="st-strip st-warn"><span>You have a commission. Add your payout and tax details so we can pay you.</span><a class="kb kb-g kb-s" href="${base}/hub/start?step=payout">Add details</a></div>` : '';
-  return setup + payout;
+// The one strip above Home and Earnings: setup progress (Home only), what to do next, and one button. What to ask for is decided in onboarding.nudge.
+function banner(s, hasCommission, base = '', home = false) {
+  const n = s && onboarding.nudge(s, hasCommission, home);
+  if (!n) return '';
+  const progress = home ? `<div class="st-sl"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar"><i data-w="${Math.round(s.done_count / s.total * 100)}"></i></div></div>` : '';
+  return `<div class="st-strip">${progress}<p class="st-nx">${e(n.text)}</p><a class="kb kb-p kb-s" href="${base}/hub/start?step=${n.key}">${e(n.cta)}</a></div>`;
 }
 
 module.exports = { startPage, agreementPage, printPage, banner };

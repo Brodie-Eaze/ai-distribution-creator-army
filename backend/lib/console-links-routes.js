@@ -14,7 +14,7 @@ const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE s
 const actorOf = who => String(who?.by || 'owner');
 const back = (path, msg) => ({ location: `${path}?msg=${msg}` });
 const ids = v => String(v || '').split(',').map(x => x.trim()).filter(x => ID.test(x));
-const filterOf = b => ({ creators: ids(b.creators), template: b.template || '' });
+const filterOf = b => ({ creators: ids(b.creators), links: ids(b.links), template: b.template || '' });
 
 async function get(s, u, csrf, page) {
   const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = q.msg;
@@ -40,7 +40,7 @@ async function post(s, u, b, who) {
   if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return back(BASE + '/settings', 'settings'); }
   if (p === BASE + '/bulk/preview') {
     await cl.bulkPreview(pool, filterOf(b), b);
-    const keep = new URLSearchParams(Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: b.template, creators: b.creators }).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 600)]));
+    const keep = new URLSearchParams(Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: b.template, creators: b.creators, links: b.links }).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 600)]));
     return { location: `${BASE}/preview?${keep}` };
   }
   if (p === BASE + '/bulk/apply') { const r = await cl.bulkApply(pool, actor, filterOf(b), b); return { location: `${BASE}?msg=bulk&bulk=${r.id}` }; }

@@ -216,7 +216,7 @@ async function preview(pool, change, { base } = {}) {
 async function list(db) {
   const r = await rows(db, `SELECT t.*, w.name AS workshop_type, w.slug AS workshop_type_slug, jsonb_array_length(t.params) AS param_count,
       (SELECT count(*)::int FROM creators WHERE status='active') AS partner_links,
-      (SELECT count(*)::int FROM clicks k WHERE k.link_template_id=t.id AND k.ts >= $1) AS clicks_30d,
+      (SELECT count(*)::int FROM counted_clicks k WHERE k.link_template_id=t.id AND k.ts >= $1) AS clicks_30d,
       (extract(epoch from t.updated_at)*1000000)::bigint::text AS rev
     FROM link_templates t JOIN workshop_types w ON w.id=t.workshop_type_id ORDER BY t.status, t.name, t.id`, [require('./metrics').window(30).since]);
   return r.map(t => ({ ...t, partner_links: t.status === 'active' ? t.partner_links : 0 }));

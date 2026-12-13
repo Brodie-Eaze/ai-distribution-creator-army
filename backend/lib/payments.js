@@ -26,21 +26,28 @@ async function syncCommission(db, payment) {
   // A hand credit (payment_credits) is the attribution touch for its creator, so refunds and disputes recompute it like any other sale.
   const credited = existing && existing.status !== 'paid' && await first(db, 'SELECT 1 AS x FROM payment_credits WHERE payment_id=$1 AND creator_id=$2', [payment.id, existing.creator_id]);
   let created = false;
+  const selfHold = (await require('./links').settings(db)).self_referral === 'hold';
   if (existing?.status !== 'paid' && !credited) {
+    // A creator's own purchase through their own link is credited and held for the owner to void (spec D6), unless the owner chose to block it outright.
+    const own = a => selfHold ? '' : `AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=${a}.creator_id AND o.email_hmac=p.email_hmac)`;
     const touch = await first(db, `WITH payment AS (SELECT ts,email_hmac FROM payments WHERE id=$1)
-      SELECT k.creator_id,k.ts,k.id FROM clicks k,payment p WHERE k.email_hmac=p.email_hmac
+      SELECT k.creator_id,k.ts,k.id FROM counted_clicks k,payment p WHERE k.email_hmac=p.email_hmac
         AND ($2::bigint IS NULL OR k.creator_id=$2) AND k.ts BETWEEN p.ts-interval '90 days' AND p.ts
-        AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=k.creator_id AND o.email_hmac=p.email_hmac)
+        ${own('k')}
       UNION ALL SELECT r.creator_id,r.attributed_at AS ts,r.id FROM registrations r,payment p
         WHERE r.email_hmac=p.email_hmac AND r.creator_id IS NOT NULL AND ($2::bigint IS NULL OR r.creator_id=$2)
         AND r.attributed_at BETWEEN p.ts-interval '90 days' AND p.ts
-        AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=r.creator_id AND o.email_hmac=p.email_hmac) ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null]);
+        ${own('r')} ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null]);
     // A creator buying through their own link earns nothing (no touch is found), so the sale stays unattributed.
     if (existing && !touch) { await db.query("UPDATE payments SET status='needs_review' WHERE id=$1", [payment.id]); return false; }
     // The rate is the override in force when the sale happened, fixed on the row; the amount is set below from it.
-    if (!existing && touch) existing = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp)
-      SELECT $1,id,0,$3,COALESCE((SELECT h.rate_bp FROM creator_rate_changes h WHERE h.creator_id=creators.id AND h.changed_at<=$3
-        ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$4) FROM creators WHERE id=$2 RETURNING *`, [payment.id, touch.creator_id, payment.ts, RATE_BP]);
+    if (!existing && touch) {
+      const flags = await reviewFlags(db, payment, touch.creator_id);
+      existing = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,payable_at,review_status,flags)
+        SELECT $1,id,0,$3,COALESCE((SELECT h.rate_bp FROM creator_rate_changes h WHERE h.creator_id=creators.id AND h.changed_at<=$3
+          ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$4),$5,$6,$7 FROM creators WHERE id=$2 RETURNING *`,
+      [payment.id, touch.creator_id, payment.ts, RATE_BP, new Date(+new Date(payment.ts) + HOLD), flags.length ? 'held' : 'clear', flags]);
+    }
     created = !!existing;
   }
   if (!existing) return;
@@ -54,9 +61,10 @@ async function syncCommission(db, payment) {
     else await db.query("DELETE FROM commissions WHERE payment_id=$1 AND status='clawback_owed' AND settled_at IS NULL", [payment.id]);
     return;
   }
-  const amount = commission(Number(payment.net), existing.rate_bp), reversed = refundReversal(amount, Number(payment.gross), reversalInput(payment));
+  const amount = commission(Number(payment.net), existing.rate_bp), voided = existing.review_status === 'voided';
+  const reversed = voided ? amount : refundReversal(amount, Number(payment.gross), reversalInput(payment));
   await db.query("UPDATE commissions SET amount=$1,reversed_amount=$2,status=$3 WHERE id=$4", [amount, reversed,
-    reversalInput(payment) === Number(payment.gross) && Number(payment.gross) > 0 ? 'reversed' : 'pending', existing.id]);
+    voided || reversalInput(payment) === Number(payment.gross) && Number(payment.gross) > 0 ? 'reversed' : 'pending', existing.id]);
   // Spec 5 #1: a new base commission on a seat payment is a sale. Unverified sales notify only once the owner approves them.
   if (created && payment.status === 'seat') {
     const { emit } = require('./platform').events, cid = Number(existing.id);
@@ -66,6 +74,31 @@ async function syncCommission(db, payment) {
     await emit(db, { type: 'sale.created', dedupeKey: `sale:${payment.id}`, creatorId: existing.creator_id, contactId, data, occurredAt: payment.ts });
     await emit(db, { type: 'commission.created', dedupeKey: `commission:${cid}`, creatorId: existing.creator_id, contactId, data, occurredAt: payment.ts });
   }
+}
+// Why a new commission waits for the owner (spec 7.5): the sign-up flags that apply to this buyer and creator, the creator buying for themselves, a paused creator.
+// Any flag holds the commission; it is never payable until the owner approves or voids it.
+async function reviewFlags(db, payment, creatorId) {
+  const flags = new Set();
+  const reg = payment.email_hmac && await first(db, 'SELECT flags FROM registrations WHERE email_hmac=$1 AND creator_id=$2 ORDER BY ts DESC,id DESC LIMIT 1', [payment.email_hmac, creatorId]);
+  for (const f of reg?.flags || []) flags.add(f);
+  const c = await first(db, 'SELECT email_hmac,paused_at FROM creators WHERE id=$1', [creatorId]);
+  if (c.paused_at) flags.add('creator_paused');
+  if (payment.email_hmac && c.email_hmac === payment.email_hmac) flags.add('self_referral');
+  return [...flags];
+}
+// Owner decision on a held commission (M8, M9, R5). Approve makes it payable at once if its date has passed. Void reverses all of it, whatever its state.
+async function reviewCommission(db, id, decision, reason, actor) {
+  if (!['approve', 'void'].includes(decision)) fail(400, 'Choose approve or void.');
+  const why = typeof reason === 'string' ? reason.trim() : '';
+  if (!why || why.length > 200) fail(400, 'Give a reason of up to 200 characters.');
+  const c = await first(db, "SELECT * FROM commissions WHERE id=$1 AND status<>'clawback_owed' FOR UPDATE", [id]) || fail(404);
+  if (c.review_status !== 'held') fail(409, 'Only a held commission can be reviewed.');
+  if (c.status === 'paid') fail(409, 'This commission is already paid.');
+  if (decision === 'void') await db.query("UPDATE commissions SET review_status='voided',review_reason=$2,reversed_amount=amount,status='reversed' WHERE id=$1", [id, why]);
+  else await db.query("UPDATE commissions SET review_status='approved',review_reason=$2 WHERE id=$1", [id, why]);
+  await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', [`commission ${decision}`, String(id), `${actor}: ${why}`.slice(0, 500)]);
+  await require('./links').logChange(db, { entity: 'commission_review', id, ref: `commission ${id}`, before: { review_status: 'held', flags: c.flags }, after: { review_status: decision === 'void' ? 'voided' : 'approved', reason: why }, actor });
+  await require('./platform').events.emit(db, { type: 'commission.updated', dedupeKey: `commission:${id}:${decision}`, creatorId: c.creator_id, data: { commission_id: Number(id), review_status: decision === 'void' ? 'voided' : 'approved' } });
 }
 async function reportSale(db, system, paymentId, opts) {
   await db.query('SAVEPOINT report_sale');
@@ -142,4 +175,4 @@ async function reconcileFees(pool, env, log) {
     });
   } catch { log('stripe: fee reconciliation failed'); }
 }
-module.exports = { handleStripe, chargeData, approvePayment, reconcileFees, reportSale };
+module.exports = { handleStripe, chargeData, approvePayment, reconcileFees, reportSale, reviewCommission };

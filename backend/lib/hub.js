@@ -205,7 +205,7 @@ async function creatorById(store, id) {
 }
 async function lastActivity(pool) {
   const out = {};
-  for (const r of await rows(pool, `SELECT creator_id,max(ts) AS ts FROM (SELECT creator_id,ts FROM clicks UNION ALL SELECT creator_id,ts FROM registrations WHERE creator_id IS NOT NULL) a GROUP BY creator_id`)) out[r.creator_id] = r.ts;
+  for (const r of await rows(pool, `SELECT creator_id,max(ts) AS ts FROM (SELECT creator_id,ts FROM counted_clicks UNION ALL SELECT creator_id,ts FROM counted_registrations WHERE creator_id IS NOT NULL) a GROUP BY creator_id`)) out[r.creator_id] = r.ts;
   return out;
 }
 async function overview(pool, days) {
@@ -287,7 +287,7 @@ async function contentUsage(pool) {
 }
 async function attention(store) {
   const rs = await rows(store.pool, `SELECT c.id,c.code,c.display_name,c.created_at,c.password_hash IS NOT NULL AS has_password,c.agreement_accepted_at,
-    (SELECT max(ts) FROM clicks k WHERE k.creator_id=c.id) AS last_click,(SELECT max(posted_at) FROM creator_posts p WHERE p.creator_id=c.id) AS last_post
+    (SELECT max(ts) FROM counted_clicks k WHERE k.creator_id=c.id) AS last_click,(SELECT max(posted_at) FROM creator_posts p WHERE p.creator_id=c.id) AS last_post
     FROM creators c WHERE c.status='active' ORDER BY c.created_at`);
   const week = Date.now() - 7 * 86400000, out = [];
   for (const r of rs) {
@@ -304,8 +304,8 @@ async function attention(store) {
 async function daily(pool, days) {
   const win = window(days), at = [win.since, win.until], by = {};
   const add = (list, key) => { for (const r of list) (by[r.d] ||= {})[key] = Number(r.n); };
-  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM clicks WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'clicks');
-  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM registrations WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'registrations');
+  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM counted_clicks WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'clicks');
+  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM counted_registrations WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'registrations');
   add(await rows(pool, `SELECT ${dayOf('c.ts')} AS d,sum(c.amount-c.reversed_amount) AS n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.currency='aud' AND c.ts>=$1 AND c.ts<$2 GROUP BY 1`, at), 'earned');
   return dayKeys(days).map(day => ({ day, clicks: by[day]?.clicks || 0, registrations: by[day]?.registrations || 0, earned: by[day]?.earned || 0 }));
 }

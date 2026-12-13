@@ -1,0 +1,67 @@
+// GET /c/<slug>[/<campaign>] and its QR code (docs/affiliate-spec/SPEC.md 6.2, 6.4, 7.2).
+// Every request is answered with a redirect and recorded; `counted` and `filter_reason` say whether it credits anyone. A visitor is never shown an error.
+const { token, readSession } = require('./security');
+const { str, utm: cleanUtm } = require('./input');
+const tracking = require('./tracking');
+const links = require('./links');
+const views = require('./views');
+const preview = require('../../apps/creator-portal/backend/creator-preview');
+
+const CID = /^[\w-]{43}$/, YEAR = 7776000;
+const PATH = /^\/c\/([a-z0-9-]{1,100})(?:\/([a-z0-9-]{1,60}))?(\/qr\.svg)?$/i;
+
+// Why this request earns no credit, or null. First match wins (spec 7.2 step 3). `repeat` is decided later, under the click lock.
+function filterReason({ headers, creator, link, set, session, previewing, now }) {
+  const bot = tracking.botReason(headers);
+  if (bot) return bot;
+  if (creator.paused_at || creator.status !== 'active') return 'creator_paused';
+  if (set.require_onboarding === 'on' && !onboarded(creator)) return 'agreement_missing';
+  if (link) {
+    if (link.status === 'archived' || link.archived_at || link.alias_ended) return 'link_archived';
+    if (link.status === 'paused') return 'link_paused';
+    if (link.expires_at && new Date(link.expires_at) <= now) return 'link_expired';
+  }
+  if (previewing || (session?.role === 'creator' && String(session.id) === String(creator.id))) return 'self';
+  return null;
+}
+// Agreement accepted at the version in force and the rules check passed (spec 3.1). Kept in one place so the onboarding work can refine it.
+const onboarded = c => !!(c.agreement_accepted_at && c.agreement_version === views.agreement().version && c.quiz_passed_at);
+
+// The utm saved with the click: what the visitor brought, plus the link's own campaign and platform when the URL did not carry them.
+const utmFor = (incoming, link, qr) => ({ ...links.campaignUtm(link), ...cleanUtm(incoming), ...(qr ? { utm_medium: 'qr' } : {}) });
+
+async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
+  const m = PATH.exec(u.pathname);
+  if (!m) return false;
+  const ref = m[1].toLowerCase(), campaign = m[2]?.toLowerCase(), qr = m[3], { pool, env, store } = system;
+  let found;
+  try { found = await links.resolveCreator(pool, ref); } catch { system.disable(); redirect(res, '/', 302); return true; }
+  if (!found || found.creator.status !== 'active') { redirect(res, qr ? '/' : '/w/', 302); return true; }
+  const { creator, slug } = found, set = await links.settings(pool);
+  const link = await links.findLink(pool, creator.id, campaign, u.searchParams.get('utm_campaign'));
+  if (qr) {
+    if (!link && campaign) { redirect(res, '/', 302); return true; }
+    const svg = preview.qrSvg(links.urlFor(env, set, slug, link, { sub: validSub(u.searchParams.get('sub')), qr: true }));
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400', 'X-Robots-Tag': 'noindex' }); res.end(svg);
+    return true;
+  }
+  if (req.method === 'HEAD') { redirect(res, `/w/${slug}`, 302); return true; }
+  const headers = req.headers, ua = str(headers['user-agent'], 500), now = new Date();
+  const reason = filterReason({ headers, creator, link, set, session: readSession(c.ca_creator, env.HMAC_KEY), previewing: c.ca_preview !== undefined, now });
+  const fresh = !CID.test(c.ca_cid || ''), cid = fresh ? token() : c.ca_cid;
+  const subId = validSub(u.searchParams.get('sub')), utm = utmFor(Object.fromEntries(u.searchParams), link, false), device = links.deviceOf(ua);
+  const extra = { filter: reason, linkId: link?.id || null, subId, slug: slug.slice(0, 30), device, cookieFresh: fresh };
+  let click;
+  try {
+    click = await store.click(store.decode(creator), cid, ip, ua, utm, reason ? null : { url: env.PUBLIC_URL + u.pathname + u.search, referrer: headers.referer }, extra);
+  } catch { system.disable(); redirect(res, '/', 302); return true; }
+  const counted = click.counted, repeat = click.reason === 'repeat', outcome = click.reason || reason;
+  // A counted click sets the cookies; a repeat only keeps them alive (it already has a touch); anything else leaves the browser as it was.
+  if (counted || repeat) res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, YEAR), cookie('ca_cid', click.cookie_id, YEAR)]);
+  const to = await links.destination(system, { creator, slug, link, reason: outcome, utm, cid: click.cookie_id, device });
+  redirect(res, to, 302);
+  return true;
+}
+const validSub = v => v && links.SUB_RE.test(v) ? v : null;
+
+module.exports = { handle, filterReason, onboarded, PATH };

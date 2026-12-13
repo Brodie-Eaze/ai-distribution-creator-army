@@ -25,6 +25,9 @@ const CATALOGUE = {
   'commission.created': { scope: 'commissions:read', keys: ['commission_id', 'amount', 'currency', 'available_on'] },
   'commission.reversed': { scope: 'commissions:read', keys: ['commission_id', 'amount', 'currency', 'available_on'] },
   'commission.available': { scope: 'commissions:read', keys: ['commission_id', 'amount', 'currency', 'available_on'] },
+  'link.created': { scope: 'events:read', keys: ['link_id', 'campaign', 'is_default'] },
+  'link.updated': { scope: 'events:read', keys: ['link_id', 'status'] },
+  'commission.updated': { scope: 'commissions:read', keys: ['commission_id', 'review_status'] },
   'payout.requested': { scope: 'payouts:read', keys: ['payout_id', 'amount', 'currency', 'paid_at'] },
   'payout.paid': { scope: 'payouts:read', keys: ['payout_id', 'amount', 'currency', 'paid_at'] }
 };

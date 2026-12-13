@@ -41,8 +41,8 @@ async function creatorProfile(s, id) {
   const c = await hub.creatorById(s.store, id);
   const win = metrics.window(30), at = [win.since, win.until], keys = dayKeys(30);
   const [rep, earn, clicks, regs, postN, latest, bonus, acts] = await Promise.all([portal.report(s.pool, c.id, new URLSearchParams('range=30')), payouts.earnings(s.pool, c),
-    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
-    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
+    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
+    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM counted_registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
     first(s.pool, 'SELECT count(*)::int n FROM creator_posts WHERE creator_id=$1', [c.id]),
     first(s.pool, `SELECT p.posted_at,p.platform,i.id,i.title FROM creator_posts p LEFT JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1 ORDER BY p.posted_at DESC,p.id DESC LIMIT 1`, [c.id]),
     first(s.pool, `SELECT (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [c.id]),
@@ -52,7 +52,7 @@ async function creatorProfile(s, id) {
   bonus.registrations = life.registrations; bonus.partners = life.partners;
   const clickBy = Object.fromEntries(clicks.map(r => [r.d, r.n])), regBy = Object.fromEntries(regs.map(r => [r.d, r.n]));
   let latestClicks = null;
-  if (latest?.id) latestClicks = num((await first(s.pool, "SELECT count(*)::int n FROM clicks WHERE creator_id=$1 AND utm->>'utm_content'=$2 AND ts>=$3", [c.id, 'k' + latest.id, latest.posted_at])).n);
+  if (latest?.id) latestClicks = num((await first(s.pool, "SELECT count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND utm->>'utm_content'=$2 AND ts>=$3", [c.id, 'k' + latest.id, latest.posted_at])).n);
   const lastSeen = (await hub.lastActivity(s.pool))[c.id] || null;
   const app = (await s.store.applications()).find(a => String(a.id) === String(c.application_id));
   return { creator: c, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data),
@@ -86,12 +86,12 @@ async function linksPage(s, range, who) {
   const cut = hourly ? `to_char(ts AT TIME ZONE '${metrics.TZ}','HH24')` : bucket('ts');
   const keys = hourly ? Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')) : dayKeys(days);
   const [clicks, regs, links, cr, devices, sources] = await Promise.all([
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
-    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT k.utm->>'utm_campaign' FROM clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC LIMIT 1),'') AS campaign,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
-      FROM registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 GROUP BY 1,2,3`, [since]),
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
+    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT k.utm->>'utm_campaign' FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC LIMIT 1),'') AS campaign,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
+      FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 GROUP BY 1,2,3`, [since]),
     rows(s.pool, 'SELECT creator_id,label,source,campaign FROM creator_links'), creatorsById(s),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since])]);
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since])]);
   const label = new Map(links.map(l => [`${l.creator_id}:${l.campaign}`, l]));
   const out = new Map();
   const row = (cid, camp) => { const k = `${cid}:${camp}`; if (!out.has(k)) { const c = cr.by.get(String(cid)), l = label.get(k); out.set(k, { key: k, creatorId: String(cid), campaign: camp, path: camp ? `/c/${c?.code || ''}?utm_campaign=${camp}` : `/c/${c?.code || ''}`, title: camp ? (l?.label || camp) : 'Main link', platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} }); } return out.get(k); };
@@ -138,7 +138,7 @@ async function payoutsPage(s) {
 // ---- Content gallery: every kit item, hidden ones too, with who posted it and what it brought in.
 async function kitPage(s) {
   const [list, usage, perf] = await Promise.all([hub.items(s.pool, 'content', true), hub.contentUsage(s.pool),
-    rows(s.pool, `SELECT substr(utm->>'utm_content',2)::bigint AS id,count(*)::int clicks FROM clicks WHERE utm->>'utm_content' ~ '^k[0-9]{1,18}$' GROUP BY 1`)]);
+    rows(s.pool, `SELECT substr(utm->>'utm_content',2)::bigint AS id,count(*)::int clicks FROM counted_clicks WHERE utm->>'utm_content' ~ '^k[0-9]{1,18}$' GROUP BY 1`)]);
   const clicks = new Map(perf.map(r => [String(r.id), r.clicks]));
   return list.map(i => ({ id: String(i.id), title: i.title, caption: i.body, type: i.item_type, platform: i.platform, visible: i.published, banner: i.banner && i.published, media: i.media_url, kind: i.media_kind, image: i.image_url,
     creators: num(usage[i.id]?.creators), posts: num(usage[i.id]?.n), clicks: clicks.get(String(i.id)) || 0, createdAt: i.created_at }));

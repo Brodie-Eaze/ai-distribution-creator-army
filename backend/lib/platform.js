@@ -282,7 +282,7 @@ async function backfillContacts(system) {
 // ---------- Events and bus ----------
 const EVENT_TYPES = ['creator.approved', 'link.clicked', 'registration.created', 'attendance.recorded', 'attendance.no_show', 'sale.created',
   'commission.created', 'commission.reversed', 'commission.available', 'payout.requested', 'payout.paid', 'inbound.received',
-  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled'];
+  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled', 'link.created', 'link.updated', 'commission.updated'];
 const PII_KEYS = new Set(['email', 'phone', 'name', 'first_name', 'last_name', 'join_url', 'body']);
 // Rejects PII keys at any depth; money keys must be integer cents.
 function checkData(data, path = '') {

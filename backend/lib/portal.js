@@ -18,36 +18,9 @@ function name(value, message) {
   if (!text || [...text].length > 60 || /[\u0000-\u001f\u007f]/.test(text)) fail(400, message);
   return text;
 }
-const limitMessage = 'You can have 50 active links. Archive a link before adding or restoring another.';
-async function activeSlot(db, creatorId) {
-  const count = await first(db, 'SELECT count(*)::int AS n FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL', [creatorId]);
-  if (count.n >= 50) fail(409, limitMessage);
-}
-async function createLink(pool, creatorId, body) {
-  const label = name(body.label, 'Enter a label with 1 to 60 characters.');
-  if (!platforms.includes(body.source)) fail(400, 'Choose a platform from the list.');
-  return transaction(pool, async db => {
-    await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
-    await activeSlot(db, creatorId);
-    const used = new Set((await rows(db, 'SELECT campaign FROM creator_links WHERE creator_id=$1', [creatorId])).map(r => r.campaign));
-    const slug = label.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'link';
-    let campaign = slug;
-    for (let n = 2; used.has(campaign); n++) {
-      const suffix = '-' + n; campaign = slug.slice(0, 40 - suffix.length).replace(/-$/, '') + suffix;
-    }
-    return first(db, 'INSERT INTO creator_links(creator_id,label,source,campaign) VALUES($1,$2,$3,$4) RETURNING *', [creatorId, label, body.source, campaign]);
-  });
-}
-async function archiveLink(pool, creatorId, id, restore) {
-  if (!/^[1-9]\d{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) fail(404);
-  await transaction(pool, async db => {
-    await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
-    const link = await first(db, 'SELECT * FROM creator_links WHERE creator_id=$1 AND id=$2', [creatorId, id]);
-    if (!link) fail(404);
-    if (restore && link.archived_at) await activeSlot(db, creatorId);
-    await db.query('UPDATE creator_links SET archived_at=CASE WHEN $1 THEN NULL ELSE COALESCE(archived_at,now()) END WHERE creator_id=$2 AND id=$3', [restore, creatorId, id]);
-  });
-}
+// Link rules (slug, limit, sub-ID, archive) live in links.js so the portal, the app and the console share one set.
+const createLink = (pool, creatorId, body) => require('./links').createLink(pool, creatorId, body);
+const archiveLink = (pool, creatorId, id, restore) => require('./links').archiveLink(pool, creatorId, id, restore);
 async function settings(store, creatorId, body) {
   const display = name(body.display_name, 'Enter a display name with 1 to 60 characters.');
   await rows(store.pool, 'UPDATE creators SET display_name=$1 WHERE id=$2', [store.privacy.encrypt(display, 'creators.display_name'), creatorId]);
@@ -56,8 +29,8 @@ async function settings(store, creatorId, body) {
 // Registration time fixes a link's attribution; later clicks and registrations cannot move earlier payments.
 const attribution = `WITH reg AS (
   SELECT r.id,r.email_hmac,r.ts,r.attended_at,COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source
-  FROM registrations r LEFT JOIN LATERAL (
-    SELECT utm FROM clicks WHERE creator_id=$1 AND cookie_id=r.cookie_id AND ts<=r.ts ORDER BY ts DESC,id DESC LIMIT 1
+  FROM counted_registrations r LEFT JOIN LATERAL (
+    SELECT utm FROM counted_clicks WHERE creator_id=$1 AND cookie_id=r.cookie_id AND ts<=r.ts ORDER BY ts DESC,id DESC LIMIT 1
   ) k ON true LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign'
   WHERE r.creator_id=$1
 ), pay AS (
@@ -121,12 +94,12 @@ async function report(pool, creatorId, params) {
   const type = eventTypes.includes(params.get('type')) || params.get('type') === 'outcomes' ? params.get('type') : '';
   const current = (await groupedMetrics(pool, creatorId, range.since, range.until))[creatorId] || emptyMetrics();
   const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
-  const links = (await rows(pool, 'SELECT id,label,source,campaign,archived_at FROM creator_links WHERE creator_id=$1 ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
+  const links = (await rows(pool, 'SELECT id,label,source,campaign,archived_at FROM creator_links WHERE creator_id=$1 AND NOT is_default ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
   const main = { ...blank(), label: 'Main link', campaign: '', source: '', archived_at: null };
   const byCampaign = new Map([['', main], ...links.map(l => [l.campaign, l])]), bySource = new Map();
   const performance = await rows(pool, `${attribution}, activity AS (
     SELECT COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source,k.ts,1 AS clicks,0 AS registrations,0 AS attended,0 AS partners,'' AS currency,0::bigint AS earned
-      FROM clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
+      FROM counted_clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
     UNION ALL SELECT campaign,source,ts,0,1,0,0,'',0 FROM reg
     UNION ALL SELECT campaign,source,attended_at,0,0,1,0,'',0 FROM reg WHERE attended_at IS NOT NULL
     UNION ALL SELECT campaign,attr_source,ts,0,0,0,1,'',0 FROM partners
@@ -146,14 +119,14 @@ async function report(pool, creatorId, params) {
   const daily = await rows(pool, `WITH days AS (
     SELECT to_char(g::date,'YYYY-MM-DD') AS day FROM generate_series(($2::timestamptz AT TIME ZONE '${metrics.TZ}')::date,(($3::timestamptz-interval '1 millisecond') AT TIME ZONE '${metrics.TZ}')::date,interval '1 day') g
   ), events AS (
-    SELECT ts,1 AS clicks,0 AS registrations FROM clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3
-    UNION ALL SELECT ts,0,1 FROM registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3
+    SELECT ts,1 AS clicks,0 AS registrations FROM counted_clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3
+    UNION ALL SELECT ts,0,1 FROM counted_registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3
   ) SELECT d.day,COALESCE(sum(e.clicks),0)::int AS clicks,COALESCE(sum(e.registrations),0)::int AS registrations
     FROM days d LEFT JOIN events e ON ${metrics.dayOf('e.ts')}=d.day GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
   // Reversals are dated only when a refund lands after payout (clawback rows); earlier refunds show in the seat sales table.
   const events = await rows(pool, `${attribution}, events AS (
     SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,COALESCE(l.label,'Main link') AS label,0::bigint AS amount,'' AS currency
-      FROM clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
+      FROM counted_clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
     UNION ALL SELECT r.id,r.ts,'registration','',COALESCE(l.label,'Main link'),0,'' FROM reg r LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=r.campaign
     UNION ALL SELECT id,attended_at,'attended','','',0,'' FROM reg WHERE attended_at IS NOT NULL
     UNION ALL SELECT id,ts,'partner','','',0,'' FROM partners

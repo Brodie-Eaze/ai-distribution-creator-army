@@ -9,7 +9,7 @@ const utm = b => Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign',
 function cleanRegistration(b) {
   return { first_name: str(b.first_name, 80), last_name: str(b.last_name, 80), email: email(b.email), phone: str(b.phone, 40),
     consent: b.consent === true || b.consent === 'on', consent_text: 'I agree to AI Distribution contacting me about the workshop by email and text.',
-    consent_at: new Date().toISOString(), creator_code: str(b.creator_code, 100), utm: utm(b.utm) };
+    consent_at: new Date().toISOString(), creator_code: str(b.creator_code, 100), referral_code: str(b.referral_code, 60), utm: utm(b.utm) };
 }
 const validRegistration = a => !!(a.first_name && a.last_name && validEmail(a.email) && typeof a.phone === 'string' &&
   /^[+\d][\d ()+.-]{5,39}$/.test(a.phone) && a.phone.replace(/\D/g, '').length >= 6 && a.consent === true);

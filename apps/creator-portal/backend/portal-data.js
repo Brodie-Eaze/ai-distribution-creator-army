@@ -32,7 +32,7 @@ async function kit(system, c, stats) {
 async function bell(pool, c) {
   const list = await rows(pool, `SELECT * FROM (
     SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud'
-    UNION ALL SELECT ts,'signup',0,'' FROM registrations WHERE creator_id=$1
+    UNION ALL SELECT ts,'signup',0,'' FROM counted_registrations WHERE creator_id=$1
     UNION ALL SELECT paid_at,'paid',amount_cents,'' FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
     UNION ALL SELECT payout_details_changed_at,'details',0,'' FROM creators WHERE id=$1
     UNION ALL SELECT created_at,'note',0,title FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
@@ -69,8 +69,8 @@ async function today(pool, c, items) {
 // The page shows it once per browser; there is no seen flag in the database.
 async function celebration(pool, c) {
   const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,
-    (SELECT min(g.ts) FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
-    (SELECT min(k.ts) FROM clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
+    (SELECT min(g.ts) FROM counted_registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
+    (SELECT min(k.ts) FROM counted_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
     FROM commissions cm JOIN payments p ON p.id=cm.payment_id
     WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: new Date(+new Date(r.joined_at) + HOLD) } : null;

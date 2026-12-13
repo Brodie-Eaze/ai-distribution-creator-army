@@ -18,7 +18,7 @@ const COLUMNS = { utm_source: 200, utm_medium: 200, utm_campaign: 200, utm_conte
 const SOURCES = ['Paid Search', 'Paid Social', 'Direct Traffic', 'Organic Search', 'Social Media', 'Referrals', 'Others', 'CRM UI', 'Third-Party'];
 // Stored medium per touch kind. A capture (our form, a GHL form) carries GHL's asset type, 'form', so the Medium filter values match GHL
 // (tracking.md 1.2, 2.6); a GHL touch keeps GHL's own value ('survey', 'calendar', ...). The touch kind stays in touches.kind.
-const MEDIUM = { link: 'creator_link', funnel: 'funnel', form: 'form', ghl: 'form', manual: 'manual_credit' };
+const MEDIUM = { link: 'creator_link', funnel: 'funnel', form: 'form', ghl: 'form', manual: 'manual_credit', code: 'referral_code' };
 const CREATOR_PLATFORMS = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x'];
 const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'linkedin.com', 'lnkd.in', 'x.com',
   'twitter.com', 't.co', 'reddit.com', 'pinterest.com', 'threads.net', 'snapchat.com'];
@@ -43,12 +43,15 @@ const http = v => { try { const u = new URL(String(v)); return ['http:', 'https:
 // A person behind the request? Link-preview unfurlers (Slack, iMessage, WhatsApp, Facebook, X, LinkedIn, Discord, Telegram), crawlers, scripts and
 // browser prefetch fetch a shared link with nobody there; they are redirected but never counted or given a cookie. iMessage previews present as
 // facebookexternalhit/Twitterbot, so those names are covered. A missing user agent is not a browser.
-const ROBOT = /bot(?=[\/\s;:)-]|$)|crawl|spider|slurp|preview|facebookexternalhit|facebot|meta-external|whatsapp|slack|discord|telegram|skype|embedly|pinterest|apple-?pubsub|headless|lighthouse|pingdom|uptime|monitor|python-requests|curl\/|wget|go-http-client|okhttp|axios|node-fetch|java\/|libwww|httpclient/i;
-const human = headers => {
+const ROBOT = /bot(?=[\/\s;:)-]|$)|crawl|spider|slurp|preview|facebookexternalhit|facebot|meta-external|whatsapp|slack|discord|telegram|skype|embedly|pinterest|apple-?pubsub|headless|lighthouse|pingdom|uptime|monitor|python-requests|python-httpx|phantomjs|inspectiontool|facebookcatalog|curl\/|wget|go-http-client|okhttp|axios|node-fetch|java\/|libwww|httpclient/i;
+// Why a request is not a person, or null. Prefetch is checked first (spec 7.2) so a prefetching browser is not called a bot.
+const PREFETCH = /prefetch|prerender|preview/i;
+const botReason = headers => {
+  if (PREFETCH.test(`${headers.purpose || ''} ${headers['sec-purpose'] || ''} ${headers['x-purpose'] || ''} ${headers['x-moz'] || ''}`)) return 'prefetch';
   const ua = String(headers['user-agent'] || '');
-  if (!ua.trim() || ROBOT.test(ua)) return false;
-  return !/prefetch|prerender|preview/i.test(`${headers.purpose || ''} ${headers['sec-purpose'] || ''} ${headers['x-purpose'] || ''} ${headers['x-moz'] || ''}`);
+  return !ua.trim() || ROBOT.test(ua) ? 'bot' : null;
 };
+const human = headers => !botReason(headers);
 
 // Visitor id for every touch. A cookie of the wrong shape is ignored and a fresh id issued.
 const visitor = value => CID.test(value || '') ? { id: value, fresh: false } : { id: token(), fresh: true };
@@ -120,13 +123,13 @@ async function record(db, system, input) {
   for (const [col, max] of Object.entries(COLUMNS)) t[col] = typeof p[col] === 'string' && p[col].trim() ? p[col].trim().slice(0, max) : null;
   if (!contactId && cookieId) contactId = (await first(db, 'SELECT contact_id FROM touches WHERE cookie_id=$1 AND contact_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 1', [cookieId]))?.contact_id || null;
   const creatorId = input.creatorId || null;
-  const linkId = kind === 'link' && creatorId && t.utm_campaign
+  const linkId = input.linkId || kind === 'link' && creatorId && t.utm_campaign
     ? (await first(db, 'SELECT id FROM creator_links WHERE creator_id=$1 AND campaign=$2 AND archived_at IS NULL', [creatorId, t.utm_campaign]))?.id || null : null;
   const templateId = /^\d{1,18}$/.test(String(input.linkTemplateId ?? '')) ? String(input.linkTemplateId) : null;
   const medium = kind === 'ghl' && typeof input.medium === 'string' && input.medium.trim() ? input.medium.trim().slice(0, 100) : MEDIUM[kind];
-  const cols = ['cookie_id', 'contact_id', 'kind', 'creator_id', 'link_id', 'link_template_id', 'click_id', 'funnel_view_id', 'payment_id', 'medium', 'medium_id', 'url', 'referrer',
+  const cols = ['cookie_id', 'contact_id', 'kind', 'creator_id', 'link_id', 'sub_id', 'link_template_id', 'click_id', 'funnel_view_id', 'payment_id', 'medium', 'medium_id', 'url', 'referrer',
     ...Object.keys(COLUMNS), 'session_source', 'ip_hmac', 'ua', 'ts'];
-  const values = [cookieId, contactId, kind, creatorId, linkId, templateId, input.clickId || null, input.funnelViewId || null, input.paymentId || null, medium,
+  const values = [cookieId, contactId, kind, creatorId, linkId, input.subId || null, templateId, input.clickId || null, input.funnelViewId || null, input.paymentId || null, medium,
     input.mediumId ? String(input.mediumId).slice(0, 100) : null, cleaned.url, referrer, ...Object.keys(COLUMNS).map(c => t[c]), sessionSource(t),
     typeof input.ip === 'string' && input.ip ? system.privacy.ip(input.ip) : null, typeof input.ua === 'string' ? input.ua.slice(0, 500) : null, input.at ? new Date(input.at) : new Date()];
   // A click or a manual credit is written once; a replay returns the stored touch.
@@ -292,5 +295,5 @@ async function forget(system, contactId) {
   });
 }
 
-module.exports = { human, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
+module.exports = { human, botReason, ROBOT, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
   record, fromGhl, attachGhl, attachRegistration, attributeSale, timeline, creatorSources, forget };

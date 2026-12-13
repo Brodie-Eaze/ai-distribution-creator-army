@@ -69,7 +69,7 @@ function creatorHandler({ fetch = globalThis.fetch } = {}) {
         AND NOT EXISTS (SELECT 1 FROM push_sends s WHERE s.job_key=$3 AND s.device_id=d.id) ORDER BY d.id`, [job.data.creator_id, m.topic, job.key]);
     // A sign-up through a tagged creative link names that creative, so the creator knows which post is working.
     const reg = job.data.type === 'registration.created' && /^reg:(\d+)$/.exec(job.data.ref || '');
-    const post = reg && list.length ? await first(s.pool, `SELECT h.title FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+    const post = reg && list.length ? await first(s.pool, `SELECT h.title FROM registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
       AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' JOIN hub_items h ON h.id=substr(k.utm->>'utm_content',2)::bigint
       WHERE r.id=$1 ORDER BY k.ts DESC LIMIT 1`, [reg[1]]) : null;
     const body = post ? `Someone signed up from your post "${post.title.slice(0, 80)}".` : m.body;

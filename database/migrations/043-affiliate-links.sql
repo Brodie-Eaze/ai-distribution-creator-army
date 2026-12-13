@@ -89,6 +89,12 @@ ALTER TABLE commissions ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEF
 ALTER TABLE commissions ADD COLUMN IF NOT EXISTS review_reason text CHECK (length(review_reason) <= 200);
 ALTER TABLE commissions ADD COLUMN IF NOT EXISTS flags text[] NOT NULL DEFAULT '{}' CHECK (flags <@ ARRAY['self_referral','disposable_email','same_ip_as_creator','code_cookie_conflict','creator_paused']::text[]);
 UPDATE commissions SET payable_at = ts + interval '14 days' WHERE payable_at IS NULL;
+-- Sign-ups a creator may be shown: their own sign-up through their own link is recorded and flagged but never counted for them (7.4).
+CREATE OR REPLACE VIEW counted_registrations AS SELECT * FROM registrations WHERE NOT ('self_referral' = ANY(flags));
+
+-- 1.2 (pause only): links stop crediting, the portal stays open, pending commission is untouched. Separate from status 'inactive'.
+ALTER TABLE creators ADD COLUMN IF NOT EXISTS paused_at timestamptz;
+ALTER TABLE creators ADD COLUMN IF NOT EXISTS pause_reason text CHECK (length(pause_reason) <= 200);
 
 -- 1.7 Workshops.
 ALTER TABLE workshops ADD COLUMN IF NOT EXISTS ics_sequence int NOT NULL DEFAULT 0 CHECK (ics_sequence >= 0);
@@ -105,5 +111,5 @@ ALTER TABLE message_templates ADD COLUMN IF NOT EXISTS enabled boolean NOT NULL 
 ALTER TABLE message_templates DROP CONSTRAINT IF EXISTS message_templates_locked_enabled;
 ALTER TABLE message_templates ADD CONSTRAINT message_templates_locked_enabled CHECK (NOT locked OR enabled) NOT VALID;
 ALTER TABLE message_templates VALIDATE CONSTRAINT message_templates_locked_enabled;
-SELECT ca_extend_check('config_changes', 'config_changes_entity_check', ARRAY['creator_link','link_rule','creator_slug','workshop','agreement_version','link_bulk','link_setting','ghl_checklist']);
+SELECT ca_extend_check('config_changes', 'config_changes_entity_check', ARRAY['creator_link','link_rule','creator_slug','workshop','agreement_version','link_bulk','link_setting','ghl_checklist','commission_review','creator_pause']);
 SELECT ca_extend_check('events', 'events_type_known', ARRAY['link.created','link.updated','commission.updated']);

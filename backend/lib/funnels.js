@@ -228,7 +228,7 @@ function choose(variants, cookieId, stepId) {
 // Same check store.register uses for credit: the latest click on this cookie inside the window, by the creator named in ca_ref.
 async function visitorCreator(db, privacy, cookies, now = new Date()) {
   if (!CID.test(cookies?.ca_cid || '') || !cookies?.ca_ref) return null;
-  const k = await first(db, `SELECT k.ts,k.utm,c.id,c.code,c.display_name FROM clicks k JOIN creators c ON c.id=k.creator_id
+  const k = await first(db, `SELECT k.ts,k.utm,c.id,c.code,c.display_name FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
     WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - WINDOW), now]);
   if (!k || k.code !== cookies.ca_ref) return null;
   const link = k.utm?.utm_campaign ? await first(db, 'SELECT id FROM creator_links WHERE creator_id=$1 AND campaign=$2', [k.id, k.utm.utm_campaign]) : null;

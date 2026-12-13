@@ -40,7 +40,7 @@ function runtime(pool, env, log) {
         const p = privacy(env);
         await migrate(state.pool);
         await upgradePrivacy(state.pool, p, env); await upgradeReviewFixes(state.pool, p);
-        await hub.backfill(state.pool); await hub.seed(state.pool); await hub.seed2(state.pool); await connectors.seed(state.pool);
+        await hub.backfill(state.pool); await require('./links').backfill(state.pool); await hub.seed(state.pool); await hub.seed2(state.pool); await connectors.seed(state.pool);
         if (!listener) { await engines.workflows.seedSystem(state.pool); listener = engines.cv.listen(state.pool); await listener.ready; }
         state.privacy = p; state.store = new Store(state.pool, p, env); state.ready = true; lastProblem = null;
       } catch (error) { problem(`system: DATABASE_URL connect/migration failed ${errorLabel(error)}`); }

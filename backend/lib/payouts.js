@@ -9,10 +9,12 @@ const { checkPassword } = require('./hub');
 function commissionState(r, now = Date.now()) {
   if (r.status === 'clawback_owed' || r.status === 'reversed') return 'reversed';
   if (r.status === 'paid') return 'paid';
-  return !r.fee_pending && r.payment_status === 'seat' && +new Date(r.payment_ts) + HOLD <= +now ? 'available' : 'pending';
+  if (r.review_status === 'voided') return 'reversed';
+  // Payable needs a clear review as well as the date: a held commission never becomes payable on its own (spec 1.6).
+  return !r.fee_pending && r.payment_status === 'seat' && r.review_status !== 'held' && +availableOn(r) <= +now ? 'available' : 'pending';
 }
-const availableOn = r => new Date(+new Date(r.payment_ts) + HOLD);
-const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,
+const availableOn = r => new Date(r.payable_at || +new Date(r.payment_ts) + HOLD);
+const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,c.review_status,c.payable_at,c.flags,
   p.id AS payment_id,p.gross,p.fee,p.net,p.refunded_amount,p.currency,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts,r.reference
   FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN payout_requests r ON r.id=c.payout_request_id AND r.status='paid'
   WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed')) ORDER BY c.ts DESC,c.id DESC`, [creatorId]);
@@ -60,7 +62,7 @@ function totals(list, now = Date.now(), content = []) {
     const s = commissionState(r, now), v = Number(r.amount) - Number(r.reversed_amount);
     if (s !== 'reversed') t[s] += v;
     // Fee-pending rows wait on Stripe, not the calendar, so they set no date.
-    if (s === 'pending' && !r.fee_pending && r.payment_status === 'seat' && (!t.next || availableOn(r) < t.next)) t.next = availableOn(r);
+    if (s === 'pending' && !r.fee_pending && r.payment_status === 'seat' && r.review_status !== 'held' && (!t.next || availableOn(r) < t.next)) t.next = availableOn(r);
   }
   for (const r of content) {
     if (r.status === 'clawback_owed') { if (r.settled_at) t.paid += Number(r.amount); else t.owed -= Number(r.amount); continue; }

@@ -43,7 +43,7 @@ async function activity(s, limit = 7, creatorId = null) {
   const cid = creatorId ? String(creatorId) : null;
   const list = await rows(s.pool, `SELECT * FROM (
       SELECT 'sale' AS kind,p.ts,c.creator_id,p.gross AS amount,p.currency,p.contact_id,NULL::text AS payload FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND p.status='seat'
-      UNION ALL SELECT 'signup',r.ts,r.creator_id,NULL,NULL,NULL,r.payload_enc FROM registrations r WHERE r.creator_id IS NOT NULL
+      UNION ALL SELECT 'signup',r.ts,r.creator_id,NULL,NULL,NULL,r.payload_enc FROM counted_registrations r WHERE r.creator_id IS NOT NULL
       UNION ALL SELECT 'request',q.requested_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q
       UNION ALL SELECT 'paid',q.paid_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q WHERE q.status='paid' AND q.paid_at IS NOT NULL) x
     WHERE ($1::bigint IS NULL OR creator_id=$1) ORDER BY ts DESC LIMIT $2`, [cid, limit]);

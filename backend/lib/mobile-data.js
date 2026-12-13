@@ -29,8 +29,8 @@ async function syncInbox(s,c) {
   if (c.preview) return;
   await s.pool.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link,created_at)
     SELECT $1,n.* FROM (
-      SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM registrations WHERE creator_id=$1
-      UNION ALL SELECT 'att:'||id,'attended','Workshop attended','Someone you referred attended the workshop.','creatorarmy://earnings/results',attended_at FROM registrations WHERE creator_id=$1 AND attended_at IS NOT NULL
+      SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM counted_registrations WHERE creator_id=$1
+      UNION ALL SELECT 'att:'||id,'attended','Workshop attended','Someone you referred attended the workshop.','creatorarmy://earnings/results',attended_at FROM counted_registrations WHERE creator_id=$1 AND attended_at IS NOT NULL
       UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','A sale was credited to your link.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
       UNION ALL SELECT 'payout:'||id,'payout_sent','Payout marked paid','Your payout was marked paid.','creatorarmy://earnings/payouts/'||id,paid_at FROM payout_requests WHERE creator_id=$1 AND status='paid'
       UNION ALL SELECT 'campaign-post:'||id||':'||status,'post_'||status,'Post removed','Open the post to see why.','creatorarmy://posts/campaign/'||id,reviewed_at FROM content_submissions WHERE creator_id=$1 AND status='rejected'
@@ -78,10 +78,10 @@ async function links(s,c,q) {
 }
 // Each creative's link carries utm_content=k<id>. A sign-up belongs to the creator's latest tagged click on that browser before it; a sale to that sign-up.
 async function creativeStats(pool,creatorId) {
-  const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+  const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
     AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' WHERE r.creator_id=$1 ORDER BY r.id,k.ts DESC`;
   const [clicks,signups,sales] = await Promise.all([
-    rows(pool,`SELECT utm->>'utm_content' AS tag,count(*)::int n FROM clicks WHERE creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' GROUP BY 1`,[creatorId]),
+    rows(pool,`SELECT utm->>'utm_content' AS tag,count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' GROUP BY 1`,[creatorId]),
     rows(pool,`SELECT tag,count(*)::int n FROM (${tagged}) x GROUP BY tag`,[creatorId]),
     rows(pool,`SELECT x.tag,count(DISTINCT x.email_hmac)::int n FROM (${tagged}) x JOIN payments p ON p.email_hmac=x.email_hmac AND p.status='seat' AND p.gross>p.refunded_amount+p.disputed_amount
       JOIN commissions cm ON cm.payment_id=p.id AND cm.creator_id=$1 AND cm.status<>'clawback_owed' GROUP BY x.tag`,[creatorId])]);
@@ -91,7 +91,7 @@ async function creativeStats(pool,creatorId) {
 }
 // Team-wide sign-ups per creative over the last 7 days: a count only, never who.
 const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
-  FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
+  FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
   WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
   const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);

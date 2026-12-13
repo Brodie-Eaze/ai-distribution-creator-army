@@ -58,13 +58,13 @@ function diff(want, got, label, out) {
 async function load(db) {
   const q = async sql => (await db.query(sql)).rows;
   return {
-    clicks: await q('SELECT creator_id::text,cookie_id,ts FROM clicks'),
+    clicks: await q('SELECT creator_id::text,cookie_id,ts FROM counted_clicks'),
     regs: await q('SELECT creator_id::text,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL'),
     sales: await q(`SELECT c.creator_id::text,c.status AS cstatus,c.amount,c.reversed_amount,c.settled_at,c.rate_bp,p.id,p.ts,p.gross,p.net,p.currency,p.refunded_amount,p.disputed_amount,
       p.status AS pstatus,p.fee_pending,COALESCE(p.email_hmac,'payment:'||p.id) AS person,p.email_hmac,
       EXISTS (SELECT 1 FROM payment_credits pc WHERE pc.payment_id=p.id) AS credited FROM commissions c JOIN payments p ON p.id=c.payment_id`),
     creators: await q('SELECT id::text,email_hmac,status FROM creators'),
-    touches: await q(`SELECT creator_id::text,email_hmac,ts FROM clicks WHERE email_hmac IS NOT NULL
+    touches: await q(`SELECT creator_id::text,email_hmac,ts FROM counted_clicks WHERE email_hmac IS NOT NULL
       UNION ALL SELECT creator_id::text,email_hmac,attributed_at FROM registrations WHERE creator_id IS NOT NULL AND attributed_at IS NOT NULL`)
   };
 }
@@ -97,7 +97,7 @@ function checkCommissions(raw, out) {
 // Data-quality counts that do not change what is shown but would inflate it. Informational: they never fail the run.
 async function notes(db) {
   const q = async sql => Number((await db.query(sql)).rows[0].n);
-  const repeatClicks = await q(`SELECT count(*) AS n FROM clicks a WHERE EXISTS (SELECT 1 FROM clicks b WHERE b.cookie_id=a.cookie_id AND b.creator_id=a.creator_id AND b.utm=a.utm
+  const repeatClicks = await q(`SELECT count(*) AS n FROM counted_clicks a WHERE EXISTS (SELECT 1 FROM counted_clicks b WHERE b.cookie_id=a.cookie_id AND b.creator_id=a.creator_id AND b.utm=a.utm
     AND b.id<a.id AND a.ts-b.ts < interval '${CLICK_DEDUPE_MS / 1000} seconds')`);
   const repeatSignups = await q(`SELECT count(*) AS n FROM registrations a WHERE a.cookie_id IS NOT NULL AND EXISTS (SELECT 1 FROM registrations b WHERE b.email_hmac=a.email_hmac AND b.cookie_id=a.cookie_id AND b.id<a.id AND a.ts-b.ts < interval '10 minutes')`);
   const selfSignups = await q('SELECT count(*) AS n FROM registrations r JOIN creators c ON c.id=r.creator_id WHERE c.email_hmac=r.email_hmac');

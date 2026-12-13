@@ -47,11 +47,11 @@ const AREA_OF = [
   [/^\/admin\/(?:workshops|funnels|html-pages|custom-values)(?:\/|$)/, 'workshops'],
   [/^\/admin\/(?:links|link-templates|attribution)(?:\/|$)/, 'links'],
   [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots)(?:\/|$)/, 'content'],
-  [/^\/admin\/(?:payouts|unattributed|payments)(?:[/.]|$)/, 'payouts'],
+  [/^\/admin\/(?:payouts|unattributed|payments|commissions)(?:[/.]|$)/, 'payouts'],
   [/^\/admin\/tasks(?:\/|$)/, 'tasks']
 ];
 // Routes that record money as paid also need the Record payouts switch. The app never moves money; this only marks what the owner sent.
-const REC = /^\/admin\/(?:payouts\/\d{1,18}\/(?:paid|cancel)|creators\/\d{1,18}\/(?:pay|clawbacks))$/;
+const REC = /^\/admin\/(?:payouts\/\d{1,18}\/(?:paid|cancel)|creators\/\d{1,18}\/(?:pay|clawbacks)|commissions\/\d{1,18}\/review)$/;
 // Anyone signed in may sign out and manage their own profile.
 const SELF = /^\/admin\/(?:logout|profile|team\/profile)$/;
 const areaOf = path => (AREA_OF.find(([re]) => re.test(path)) || [0, 'settings'])[1];

@@ -35,6 +35,8 @@ const team = require('./lib/team');
 const staffRoutes = require('./lib/staff-routes');
 const googleAuth = require('./lib/google-auth');
 const mobileApi = require('./lib/mobile-api');
+const linkClick = require('./lib/link-click');
+const links = require('./lib/links');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
@@ -231,7 +233,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
       if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview);
       if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {
-        if (/^\/c\/[^/]+$/.test(u.pathname)) return redirect(res, '/', 302);
+        if (/^\/c\//.test(u.pathname)) return redirect(res, '/', 302);
         fail(503);
       }
       if (['/api/connectors/views', '/api/connectors/work', '/mcp', '/api/kit/items'].includes(u.pathname)) return await machine(req, res, u);
@@ -273,7 +275,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return send(res, 200, '{}', 'application/json');
           }
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
-          const { id, creator } = await engines.register(system,a,c,ip,{workshopId:b.workshop_id});
+          // A browser that blocks cookies still carries the click id in the form (spec 7.4 step 2).
+          const jar = !c.ca_cid && /^[\w-]{43}$/.test(b.cid || '') ? { ...c, ca_cid: b.cid, ca_ref: a.creator_code, cid_source: 'form' } : c;
+          const { id, creator } = await engines.register(system,a,jar,ip,{workshopId:b.workshop_id});
           const error = await relay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
           await store.relayResult('registrations', id, error);
           return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks()) : send(res, 200, '{}', 'application/json');
@@ -549,27 +553,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
         fail(404);
       }
       if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
-      let m = /^\/c\/([^/]+)$/.exec(u.pathname);
-      if (m) {
-        let creator;
-        try { creator = await store.creator(m[1]); } catch { system.disable(); return redirect(res, '/', 302); }
-        if (!creator) return redirect(res, '/w/', 302);
-        if (req.method === 'HEAD') return redirect(res, `/w/${creator.code}`, 302);
-        const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
-        const params = utm(Object.fromEntries(u.searchParams));
-        if (c.ca_preview === undefined && tracking.human(req.headers)) {
-          try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
-          res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
-        }
-        const query = new URLSearchParams(params).toString();
-        const dest = await engines.funnels.destination(pool,creator.id,params.utm_campaign);
-        if (dest) return redirect(res,dest + (query ? '?' + query : ''),302);
-        if (ghlPageOf()) return redirect(res, ghlLink(creator.code, cid, params), 302);
-        return redirect(res, `/w/${creator.code}${query ? '?' + query : ''}`, 302);
-      }
+      if (await linkClick.handle(system, req, res, u, c, ip, { redirect, send, cookie })) return;
+      let m;
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
       if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
-      if (m) return send(res, 200, views.workshop(m[1] ? await store.creator(m[1]) : null, env));
+      if (m) {
+        const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
+        return send(res, 200, views.workshop(named, env, null, { cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
+      }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {
         const who = await team.principal(system, c);

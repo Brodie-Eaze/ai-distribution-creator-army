@@ -1,6 +1,7 @@
 const WINDOW = 90 * 24 * 3600 * 1000;
 // Repeat visits that are one click (refresh, back button) and repeat submits that are one sign-up. See docs/tracking/README.md.
-const CLICK_DEDUPE_MS = 30 * 60 * 1000, REGISTRATION_DEDUPE_MS = 10 * 60 * 1000;
+// The click window is the default of the links setting repeat_window_minutes (spec D14); the sign-up window is fixed.
+const CLICK_DEDUPE_MS = 60 * 60 * 1000, REGISTRATION_DEDUPE_MS = 10 * 60 * 1000;
 function cents(n) {
   if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid cents');
   return BigInt(n);

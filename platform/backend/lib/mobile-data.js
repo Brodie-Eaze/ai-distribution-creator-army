@@ -36,7 +36,7 @@ async function syncInbox(s,c) {
       UNION ALL SELECT 'membership:'||id||':'||status,'application_decided','Campaign application reviewed','Open the campaign to see the decision.','creatorarmy://campaigns/'||campaign_id,decided_at FROM content_campaign_members WHERE creator_id=$1 AND status IN ('approved','declined')
       UNION ALL SELECT 'campaign:'||id,'new_campaign','New campaign',title,'creatorarmy://campaigns/'||id,launched_at FROM content_campaigns WHERE status='live'
       UNION ALL SELECT 'details:'||payout_details_changed_at::text,'payout_details_changed','Payout details changed','If this was not you, contact the team.','creatorarmy://me/payout',payout_details_changed_at FROM creators WHERE id=$1
-      UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE 'From the team.' END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
+      UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE COALESCE(NULLIF(left(body,280),''),'From the team.') END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
     ) n WHERE n.at >= $2 ON CONFLICT(creator_id,source) DO NOTHING`,[c.id,c.created_at]);
 }
 const unread = async (s,c) => (await first(s.pool,'SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL',[c.id])).n;
@@ -95,7 +95,8 @@ const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,
 async function kit(s,c,q) {
   const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
-  const items = hub.forAudience(list,c.audience).filter(i => i.item_type !== 'hook' && (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
+  // The feed follows the admin Order number, oldest first on a tie.
+  const items = hub.forAudience(list,c.audience).sort((a,b) => a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
     const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
     // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
     const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;

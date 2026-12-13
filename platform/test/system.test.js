@@ -87,6 +87,18 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/admin/login', { password: 'wrong', csrf: loginCsrf }, { Cookie: loginCookie })).status, 401);
     const login = await request('/admin/login', { password: env.ADMIN_PASSWORD, csrf: loginCsrf }, { Cookie: loginCookie, Origin: 'https://same-service.up.railway.app' }); assert.equal(login.status, 303); adminCookie = cookies(login);
     let page = await (await request('/admin', undefined, { Cookie: adminCookie })).text(); adminCsrf = csrf(page);
+    // Portfolio: a file uploads on its own, the application carries its name, only an admin can open it.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    const fd = new FormData(); fd.append('media', new Blob([png]), 'a.png');
+    const up = await fetch(base + '/api/apply/media', { method: 'POST', body: fd }); assert.equal(up.status, 200);
+    const { name } = await up.json(); assert.match(name, /^[a-f0-9]{40}\.png$/);
+    assert.equal((await request('/api/apply', { ...applicant, email: 'folio@example.com', portfolio: [name, '../server.js'] })).status, 200);
+    const folio = await row('SELECT id FROM applications ORDER BY id DESC LIMIT 1');
+    const review = await (await request(`/admin/applications/${folio.id}`, undefined, { Cookie: adminCookie })).text();
+    assert.ok(review.includes(`/admin/portfolio/${name}`)); assert.ok(!review.includes('server.js'));
+    assert.equal((await request(`/admin/portfolio/${name}`)).status, 302);
+    assert.equal((await request(`/admin/portfolio/${name}`, undefined, { Cookie: adminCookie })).status, 200);
+    await pool.query('DELETE FROM applications WHERE id=$1', [folio.id]);
     const a = await row('SELECT id FROM applications');
     assert.equal((await request(`/admin/applications/${a.id}/approve`, {}, { Cookie: adminCookie })).status, 403);
     const approved = await request(`/admin/applications/${a.id}/approve`, { csrf: adminCsrf }, { Cookie: adminCookie });

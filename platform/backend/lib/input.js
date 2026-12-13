@@ -23,6 +23,7 @@ function cleanApplication(b) {
     platform_list: platforms.map(p => p.name).join(', '), platform_links: platforms.map(p => `${p.name}: ${p.link} (${p.audience})`).join('\n'),
     niche: str(b.niche), audience: str(b.audience), post_frequency: str(b.post_frequency, 60), on_camera: str(b.on_camera, 60),
     best_posts: [b.post1, b.post2, b.post3].map(url).filter(Boolean).join('\n'), media_kit: url(b.media_kit),
+    portfolio: (Array.isArray(b.portfolio) ? b.portfolio : []).slice(0, 12).map(String).filter(n => /^[a-f0-9]{40}\.(png|jpg|webp|mp4|mov)$/.test(n)),
     brand_work: str(b.brand_work, 500), why: str(b.why, 1500), consent_text: str(b.consent_text, 400),
     source: 'Creator Army application', page: str(b.page, 300) };
 }

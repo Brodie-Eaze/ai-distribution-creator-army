@@ -60,22 +60,22 @@ function mediaType(b) {
   if (/^(isom|iso\d|mp4\d|avc1|M4V |dash)$/.test(brand)) return 'mp4';
   return null;
 }
-async function saveMedia(env, buf) {
+async function saveMedia(env, buf, folder = 'media') {
   if (buf.length > MEDIA_MAX) throw Object.assign(new Error('Too large'), { status: 413, publicMessage: 'Files can be up to 100 MB.' });
   const ext = mediaType(buf);
   if (!ext) throw Object.assign(new Error('Bad type'), { status: 400, publicMessage: 'Upload an MP4 or MOV video, or a PNG, JPEG or WebP image.' });
-  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 40) + '.' + ext, d = path.join(dir(env), 'media');
+  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 40) + '.' + ext, d = path.join(dir(env), folder);
   await fs.mkdir(d, { recursive: true });
   try { await fs.writeFile(path.join(d, name), buf, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-  return { url: '/media/' + name, kind: ext === 'mp4' || ext === 'mov' ? 'video' : 'image' };
+  return { url: `/${folder}/` + name, kind: ext === 'mp4' || ext === 'mov' ? 'video' : 'image' };
 }
 const MEDIA_NAME = /^\/media\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/;
 // Streams with Range support so phones and browsers can play and seek video.
-async function serveMedia(env, req, res, name, ext) {
-  const file = path.join(dir(env), 'media', name);
+async function serveMedia(env, req, res, name, ext, folder = 'media') {
+  const file = path.join(dir(env), folder, name);
   let size;
   try { size = (await fs.stat(file)).size; } catch { return false; }
-  const head = { 'Content-Type': MEDIA[ext], 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
+  const head = { 'Content-Type': MEDIA[ext], 'Accept-Ranges': 'bytes', 'Cache-Control': folder === 'media' ? 'public, max-age=31536000, immutable' : 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   let start = 0, end = size - 1, status = 200;
   if (m && (m[1] || m[2])) {

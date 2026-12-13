@@ -263,6 +263,13 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 
  .army .wall{position:relative;inset:auto;height:62svh;margin:-70px -60% 0;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 22%);mask-image:linear-gradient(180deg,transparent 0,#000 22%)}
  .aform{margin-top:44px}
 }
+.pfhint{font-size:13px;color:#a1a1aa;margin:2px 0 8px}
+.pfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+.pft{position:relative;aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:#111;border:1px solid rgba(255,255,255,.1)}
+.pft img,.pft video{width:100%;height:100%;object-fit:cover;display:block}
+.pft.up img,.pft.up video{opacity:.45}.pft.bad{border-color:#ff3d77}
+.pft span{position:absolute;left:6px;bottom:6px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:5px}
+.pft button{position:absolute;top:6px;right:6px;font-size:11px;color:#fff;background:rgba(0,0,0,.6);border:0;border-radius:5px;padding:3px 6px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -351,6 +358,7 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 
 <div class="f full"><label>Links to two or three posts you are proud of</label>
 <input id="l1" type="url" placeholder="https://" required><input id="l2" type="url" placeholder="https:// (optional)"><input id="l3" type="url" placeholder="https:// (optional)"></div>
 <div class="f full"><label for="mk">Media kit or portfolio <em>Optional</em></label><input id="mk" type="url" placeholder="https://"></div>
+<div class="f full"><label for="pfu">Upload your best work <em>Optional</em></label><p class="pfhint">Up to 12 images or videos. JPG, PNG, WebP, MP4 or MOV, up to 100 MB each.</p><input id="pfu" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" multiple><div class="pfgrid" id="pfgrid" aria-live="polite"></div></div>
 <div class="f full"><label for="bw">Have you worked with brands before? <em>Optional</em></label><input id="bw" placeholder="Who, and what you made"></div>
 </div></fieldset>
 <fieldset class="sec"><legend>Last thing</legend><div class="g">
@@ -475,13 +483,25 @@ f.addEventListener('submit',e=>{e.preventDefault();
  const q=new URLSearchParams(location.search),utm={};for(const k of['utm_source','utm_medium','utm_campaign','utm_content','utm_term','ref'])if(q.get(k))utm[k]=q.get(k);
  const body={first_name:v('fn'),last_name:v('ln'),email:v('em'),phone:v('mo'),location:v('lo'),
   platforms:[...rows.querySelectorAll('.row')].map(r=>({name:r.querySelector('b').textContent,link:r.querySelector('input').value.trim(),audience:r.querySelector('select').value})),
-  niche:v('ni'),audience:v('pe'),post_frequency:v('fq'),on_camera:v('cm'),post1:v('l1'),post2:v('l2'),post3:v('l3'),media_kit:v('mk'),brand_work:v('bw'),why:v('wy'),
+  niche:v('ni'),audience:v('pe'),post_frequency:v('fq'),on_camera:v('cm'),post1:v('l1'),post2:v('l2'),post3:v('l3'),media_kit:v('mk'),portfolio:pfNames(),brand_work:v('bw'),why:v('wy'),
   consent:document.getElementById('ag').checked,consent_text:document.querySelector('.tick span').textContent,company:v('hp'),utm,page:location.href.split('#')[0],answers:Object.fromEntries([...f.querySelectorAll('[data-q]')].map(x=>[x.dataset.q,x.value.trim()]))};
  btn.disabled=true;btn.textContent='Sending...';
  fetch('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>{if(!r.ok)throw r.status;
   f.style.display='none';document.querySelector('.prog').style.display='none';document.getElementById('done').classList.add('show');document.getElementById('done').scrollIntoView({block:'center'})})
  .catch(c=>{err.textContent=c===429?'Too many tries. Please wait a few minutes and try again.':'That did not send. Please try again in a moment.';btn.disabled=false;btn.textContent='Submit application'})});
 }
+
+// Portfolio: each file uploads as soon as it is picked, so submit only sends the names.
+const pfItems=[];function pfNames(){return pfItems.filter(x=>x.name).map(x=>x.name)}
+(function(){const inp=document.getElementById('pfu'),grid=document.getElementById('pfgrid');if(!inp)return;
+ const draw=()=>{grid.innerHTML='';pfItems.forEach((x,i)=>{const t=document.createElement('div');t.className='pft'+(x.name?'':' up')+(x.err?' bad':'');
+  const m=document.createElement(x.video?'video':'img');m.src=x.url;if(x.video){m.muted=true;m.playsInline=true}t.appendChild(m);
+  const s=document.createElement('span');s.textContent=x.err||(x.name?'':'Uploading');if(s.textContent)t.appendChild(s);
+  const b=document.createElement('button');b.type='button';b.textContent='Remove';b.setAttribute('aria-label','Remove file '+(i+1));b.onclick=()=>{pfItems.splice(i,1);draw()};t.appendChild(b);grid.appendChild(t)})};
+ inp.addEventListener('change',()=>{for(const f of [...inp.files]){if(pfItems.length>=12)break;const x={url:URL.createObjectURL(f),video:f.type.startsWith('video')};
+  if(f.size>100*1024*1024){x.err='Over 100 MB';pfItems.push(x);continue}pfItems.push(x);
+  const fd=new FormData();fd.append('media',f);fetch('/api/apply/media',{method:'POST',body:fd}).then(r=>r.ok?r.json():r.status===429?Promise.reject('Too many uploads, wait a few minutes'):Promise.reject('Could not upload')).then(j=>{x.name=j.name;draw()}).catch(e=>{x.err=typeof e==='string'?e:'Could not upload';draw()})}
+  inp.value='';draw()})})();
 </script>
 </body>
 </html>

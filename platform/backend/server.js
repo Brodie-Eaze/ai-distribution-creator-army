@@ -59,7 +59,7 @@ async function appFile(req, res, u) {
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': body.length,
     'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
     // React Native Web generates style elements and attributes at runtime.
-    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: https:; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com; frame-ancestors 'self'; base-uri 'self'; form-action 'none'" });
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: https: blob:; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com; frame-ancestors 'self'; base-uri 'self'; form-action 'none'" });
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 async function staticFile(req, res, u) {
@@ -87,7 +87,7 @@ async function staticFile(req, res, u) {
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
 }
 async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
-  const system = runtime(pool, env, log), limited = rateLimiter(), fallbackIpKey = token();
+  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
   // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
   const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
@@ -233,7 +233,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const mediaUpload = u.pathname === '/admin/items/content/save' && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const mediaUpload = (u.pathname === '/admin/items/content/save' && adminSession(c) || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
@@ -241,6 +241,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         const form = upload || pageUpload || mediaUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
         const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
+        // Portfolio file from the application form. Stored privately; only an admin session can open it.
+        if (u.pathname === '/api/apply/media') {
+          if (!form?.files.media) fail(400);
+          if (portfolioLimited(ip)) fail(429);
+          const saved = await uploads.saveMedia(env, form.files.media, 'portfolio');
+          return send(res, 200, JSON.stringify({ name: saved.url.slice('/portfolio/'.length), kind: saved.kind }), 'application/json');
+        }
         if (['/api/apply', '/api/register'].includes(u.pathname)) {
           const guard = submissionGuard(b, `${u.pathname}:${ip}`, limited);
           if (guard) return send(res, guard, guard === 200 && req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? views.thanks() : '{}', 'text/html; charset=utf-8');
@@ -576,6 +583,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             ...ac.map(a => ['Accounts', '@' + a.handle, `/admin/accounts/${a.id}`, `${a.platform} · ${a.display_name}`])]), 'application/json');
         }
         if (u.pathname === '/admin/applications') return send(res, 200, adminViews.applications(await store.applications(), t, await hub.questions(pool), u.searchParams));
+        m = /^\/admin\/applications\/(\d{1,18})$/.exec(u.pathname);
+        if (m) { const a = (await store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404); return send(res, 200, adminViews.application(a, t)); }
         if (u.pathname === '/admin/creators') {
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);
@@ -625,6 +634,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/admin/payouts') return send(res, 200, adminViews.payouts(await hub.pendingPayouts(store), t, await payouts.requests(store), u.searchParams));
         if (u.pathname === '/admin/payouts.csv') { res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8'); }
         if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
+        m = /^\/admin\/portfolio\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(u.pathname);
+        if (m) { if (await uploads.serveMedia(env, req, res, m[1], m[2], 'portfolio')) return; fail(404); }
         fail(404);
       }
       m = uploads.MEDIA_NAME.exec(u.pathname);

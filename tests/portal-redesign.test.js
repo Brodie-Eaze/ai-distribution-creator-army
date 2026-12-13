@@ -67,4 +67,12 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.doesNotMatch(bell, /redesign-|@example|redesign-buyer/);
     assert.match(html, /Partner · #\d+ of \d+/);
   });
+  await t.test('the Home pick shows the short link path; the copy buttons keep the full URLs', async () => {
+    await hub.saveItem(pool, 'content', { title: 'Short path pick', body: 'Pick body', platform: 'any', published: 'on' });
+    const html = await get('/hub', ws), shown = /<p class="kp-cap">[^<]*<span class="lnk">([^<]*)<\/span>/.exec(html)?.[1];
+    assert.ok(shown, 'the pick block has a link line');
+    assert.match(shown, /^\/c\/[\w-]+$/, 'path only: no host, no query');
+    assert.match(html, /data-copy="https?:\/\/[^"\/]+\/c\/[\w-]+">Copy my link/, 'Copy my link still holds the full URL with its host');
+    assert.match(html, /data-copy="[^"]*https?:\/\/[^"\s]*\/c\/[\w-]+\?[^"]*utm_content=k\d+[^"]*">Copy caption/, 'the caption copies with the full tracked URL');
+  });
 };

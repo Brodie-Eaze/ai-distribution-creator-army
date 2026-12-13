@@ -167,7 +167,7 @@ function owner(key, d, csrf) {
   if (key === 'unattributed') {
     actions = form('record','Record a sale',field('gross_cents','Sale in cents','','number') + field('fee_cents','Fee in cents','0','number') + field('sold_on','Sale date','','date') + field('note','Evidence note'),false,'primary');
     body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),aud(r.gross),aud(r.fee),aud(r.net),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]),
-      ['inbox','Nothing to assign','Seat sales no partner link can claim land here, so you can credit the right creator by hand.']));
+      ['inbox','Nothing to assign','New sales that no creator link can claim land here, so you can credit the right creator by hand.']));
   }
   if ((body.match(/<section class="sect">/g) || []).length === 1) body = body.replace(/(<section class="sect"><div class="bhead">)<h2>[^<]*<\/h2>/, '$1');
   return shell(title,h1(title,actions) + `<div class="engine">${body}</div>`,key,csrf);

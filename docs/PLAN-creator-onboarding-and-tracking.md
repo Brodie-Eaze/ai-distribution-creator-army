@@ -193,3 +193,31 @@ Test: the test creator connects Instagram. Their last 10 posts and their views s
 5. Profile and Connect steps in onboarding (Stage 7 and 10).
 
 Each one ships to live and is proven with its test before the next starts.
+
+---
+
+## Still to decide
+
+Money
+- Tax and payout details at onboarding: ABN or W-9, GST status, and bank details the creator enters themselves.
+- How payouts happen: how often, whether creators invoice, who approves each payout.
+- What the agreement says: commission, the 90 day window, refunds clawing commission back, termination.
+- The pay model: partner sales only, or also per post or per view.
+
+Attribution
+- A person already in GHL before they clicked a creator link: who gets credit.
+- Two creators, one person: the built rule is last click within 90 days. Confirm.
+- Self referral and fake clicks: creators buying their own seat, bot clicks.
+- One person applying twice or running two creator accounts.
+
+Workshops
+- More than one workshop: time zones (AU and US), replays, several types.
+- No shows: move them to the next workshop, and whether the creator keeps the credit.
+
+Running it
+- Team roles: who can approve creators, see sign-up details, edit workshop dates.
+- What creators see about their sign-ups: counts only, or first names too.
+- A push to the creator when someone signs up or buys through their link.
+- Pausing or removing a creator: their link, pending commission and app access.
+- Bot protection on the application form.
+- A test copy of the platform so each section is proven without touching live data or GHL.

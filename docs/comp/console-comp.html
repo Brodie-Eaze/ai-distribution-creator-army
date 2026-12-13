@@ -252,6 +252,26 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 @media (max-width:1200px){.home,.prof{grid-template-columns:minmax(0,1fr)}.board,.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.strip{grid-template-columns:1fr 1fr}.form{grid-template-columns:1fr}}
 @media (max-width:900px){.app{grid-template-columns:200px minmax(0,1fr)}.wrap{padding:24px 20px 80px}}
 @media (max-width:700px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.board,.grid4{grid-template-columns:minmax(0,1fr)}}
+.mh .label{color:var(--mute);font-size:14px}.mh .figure{margin:6px 0 4px;font-size:44px;line-height:52px;font-weight:400;letter-spacing:-.02em}.mh .sub{color:var(--mute)}.mh .range{display:flex;gap:4px}.mh .range a{padding:6px 10px;border-radius:8px;font-size:13px;color:var(--mute)}.mh .range a.on{color:var(--text);background:#18181a}.mh .balance{display:flex;justify-content:space-between;align-items:flex-start}.mh .chart{margin:28px 0 56px}.mh .chart svg{display:block;width:100%;height:180px}.mh .axis{display:flex;justify-content:space-between;margin-top:8px;font-size:13px;color:var(--faint)}.mh /* Sections: a title and rows over hairlines. No boxes. */
+h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:17px;font-weight:500}.mh h2 a{font-size:14px;font-weight:400;color:var(--mute)}.mh .rows{margin:0 0 48px;border-top:1px solid var(--line)}.mh .row{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;align-items:center;gap:16px;min-height:56px;border-bottom:1px solid var(--line)}.mh a.row:hover{background:linear-gradient(90deg,transparent,#121214 8%,#121214 92%,transparent)}.mh .row .what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mh .row .note{color:var(--mute);font-size:14px;white-space:nowrap}.mh .row .when{color:var(--faint);font-size:13px;text-align:right}.mh .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--pink)}.mh .dot.amber{background:var(--amber)}.mh .tx{grid-template-columns:96px minmax(0,1fr) 160px 120px}.mh .tx .amt{text-align:right}.mh .kv{grid-template-columns:minmax(0,1fr) auto 160px}.mh .kv .val{text-align:right}.mh .cr{grid-template-columns:minmax(0,1fr) 120px 80px 80px 80px 110px}.mh .cr>span:nth-child(n+3){text-align:right}.mh .hd{min-height:40px;color:var(--faint);font-size:13px}.mh .who2{display:block;color:var(--faint);font-size:13px}.mh .side .ri{justify-content:flex-start}.mh .ri{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:10px;color:#a1a1a6;font-size:15px;font-weight:400;border:1px solid transparent}.mh .ri:hover{color:var(--text);background:rgba(255,255,255,.03)}.mh .ri[aria-current]{color:#fff;font-weight:500;background:#18181b;border-color:#26262a}.mh .ri .ri-g{display:grid;place-items:center;width:18px;height:18px;color:#8e8e93}.mh .ri[aria-current] .ri-g,.mh .ri:hover .ri-g{color:#fff}.mh .ri .tip{position:static;opacity:1;pointer-events:auto}
+
+:root{--text:#ededee;--mute:#8e8e93;--faint:#5c5c61}
+.side{display:flex;flex-direction:column}
+.rail{display:flex;flex-direction:column;gap:2px}.rfoot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.ri{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:10px;color:#a1a1a6;font-size:15px;border:1px solid transparent}
+.ri:hover{color:#fff;background:rgba(255,255,255,.03)}
+.ri[aria-current]{color:#fff;font-weight:500;background:#18181b;border-color:#26262a}
+.ri .ri-g{display:grid;place-items:center;width:18px;height:18px;color:#8e8e93}.ri[aria-current] .ri-g,.ri:hover .ri-g{color:#fff}
+.ri .tip{position:static;opacity:1}
+.me{padding:12px 12px 0;font-size:14px}.me span{display:block;color:var(--t3);font-size:13px}
+.ptabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:0 0 28px}
+.ptabs a{padding:0 0 12px;color:var(--t2);font-size:14px;position:relative}.ptabs a.on{color:#fff}
+.ptabs a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:#fff}
+.sf,.card,.strip,.figs,.inbox,.facts{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.card{border-bottom:1px solid var(--line)!important;padding:14px 0!important;margin:0!important}
+.ph h1{font-weight:500}.sh h2,.inbox-h h2,.ig-h,.colh,.next b,.strip b,.brand b,.dlg h2{font-weight:500}
+.fig b,.hero-n{font-weight:400}.btn{font-weight:500}.th .cv{font-weight:500}
+.comp-tag{background:none;border:0;color:var(--t3)}
 </style>
 </head>
 <body>
@@ -259,32 +279,8 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 
 <aside class="side" aria-label="Main">
   <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>AI Distribution</b><small>Creator Army</small></div></div>
-  <nav class="nav">
-    <a href="#home">Home</a>
-    <div class="grp">People</div>
-    <a href="#applications">Applications <span class="c" aria-label="4 waiting">4</span></a>
-    <a href="#creators">Creators</a>
-    <div class="grp">Growth</div>
-    <a href="#workshops">Workshops</a>
-    <a href="#links">Links</a>
-    <a href="#content">Content</a>
-    <div class="grp">Money</div>
-    <a href="#payouts">Payouts <span class="c" aria-label="2 requests">2</span></a>
-    <a href="#sales">Sales</a>
-    <div class="grp">Settings</div>
-    <a href="#connections">Connections</a>
-    <a href="#workflows">Workflows</a>
-    <a href="#settings">Settings</a>
-  </nav>
-  <nav class="nav comp" aria-label="Comp states">
-    <div class="grp">Comp states</div>
-    <a href="#application">Application detail</a>
-    <a href="#creator">Creator profile</a>
-    <a href="#actions">Actions menu open</a>
-    <a href="#palette">Command palette</a>
-    <a href="#mark-paid">Mark paid dialog</a>
-    <a href="#paid">After an action</a>
-  </nav>
+  <nav class="rail"><a class="ri" href="#home"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></span><span class="tip">Home</span></a><a class="ri" href="#creators"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 21a6.5 6.5 0 0 1 13 0M16 3.5a4 4 0 0 1 0 7.5M18 14.5a6 6 0 0 1 3.5 6.5"/></svg></span><span class="tip">Creators</span></a><a class="ri" href="#workshops"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM9.5 4v16M14.5 4v16"/></svg></span><span class="tip">Workshops</span></a><a class="ri" href="#links"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><span class="tip">Links</span></a><a class="ri" href="#content"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="tip">Content</span></a><a class="ri" href="#payouts"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6M16.5 14h.01"/></svg></span><span class="tip">Payouts</span></a><a class="ri" href="#tasks"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.8 2.8L16 9.5"/></svg></span><span class="tip">Tasks</span></a><a class="ri" href="#preview"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></span><span class="tip">Preview</span></a></nav>
+  <nav class="rail rfoot"><a class="ri" href="#settings"><span class="ri-g" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9M14 17H5M17 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg></span><span class="tip">Settings</span></a><div class="me">Owner<span>AI Distribution</span></div></nav>
 </aside>
 
 <div class="main">
@@ -295,80 +291,72 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 
 <!-- HOME -->
 <section class="screen" id="s-home"><div class="wrap">
-  <div class="ph"><div><h1>Home</h1><p>What happened in the last 30 days and what needs you today.</p></div>
-    <div class="acts"><a class="btn btn-p" href="#creators">Invite creator</a></div></div>
-  <div class="home">
+  <div class="ph"><div><h1>Home</h1></div><div class="acts"><a class="btn btn-p" href="#creators">Invite creator</a></div></div>
+  <div class="mh"><section class="balance">
     <div>
-      <div class="sf pad">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px">
-          <div><div class="hero-n">2 partners</div><p class="muted">Last 30 days. Both came through Maya Reid.</p></div>
-          <span class="selw"><select class="sel" aria-label="Period"><option>Last 7 days</option><option selected>Last 30 days</option><option>Last 90 days</option><option>Last 12 months</option></select></span>
-        </div>
-        <p class="funnel"><b>139</b> clicks<span class="gt">›</span><b>23</b> sign-ups 17%<span class="gt">›</span><b>0</b> attended<span class="gt">›</span><b>2</b> partners</p>
-        <div class="legend"><span><i style="background:linear-gradient(90deg,#ff3d77,#c026d3)"></i>Clicks</span><span><i style="background:#fafafa"></i>Sign-ups</span></div>
-        <div class="chart" id="homeChart"></div>
-      </div>
-
-      <div class="sec">
-        <div class="sh"><h2>Money</h2><a class="more" href="#payouts">Open payouts ›</a></div>
-        <div class="sf figs">
-          <div class="fig"><span>Seat revenue</span><b>$13,994.00</b><small>2 creator seats</small></div>
-          <div class="fig"><span>Commission owed</span><b>$1,368.88</b><small>4 sales</small></div>
-          <div class="fig"><span>Payable now</span><b>$679.70</b><small>2 requests</small></div>
-          <div class="fig"><span>Next payout date</span><b>Sun 27 Dec</b><small>Maya's hold ends</small></div>
-        </div>
-      </div>
-
-      <div class="sec">
-        <div class="sh"><h2>Next workshop</h2><a class="more" href="#workshops">All sessions ›</a></div>
-        <div class="sf strip">
-          <div><b>Sun 20 Dec · 6:30 pm</b><span class="sub">Free live workshop · Brisbane time · in 7 days</span></div>
-          <div><b class="num">8</b><span class="sub">signed up so far</span></div>
-          <div><span class="st"><i></i>Zoom ready</span><span class="sub">Meeting created</span></div>
-          <a class="btn btn-s" href="#workshops">Open workshop</a>
-        </div>
-      </div>
-
-      <div class="sec">
-        <div class="sh"><h2>Top creators</h2><a class="more" href="#creators">All creators ›</a></div>
-        <div class="sf clip"><table class="tbl">
-          <thead><tr><th>Creator</th><th>Stage</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Partners</th><th class="r">Earned</th></tr></thead>
-          <tbody>
-            <tr data-href="creator"><td><a class="nm" href="#creator">Maya Reid</a><span class="sub">Finance · Instagram</span></td><td><span class="st"><i></i>Partner</span></td><td class="r">83</td><td class="r">8</td><td class="r">2</td><td class="r">$689.18</td></tr>
-            <tr><td><span class="nm">Jordan Cole</span><span class="sub">TikTok</span></td><td><span class="st"><i></i>Sign-ups</span></td><td class="r">18</td><td class="r">2</td><td class="r">0</td><td class="r">$0.00</td></tr>
-            <tr><td><span class="nm">Sam Okafor</span><span class="sub">YouTube</span></td><td><span class="st"><i></i>Sign-ups</span></td><td class="r">9</td><td class="r">1</td><td class="r">0</td><td class="r">$0.00</td></tr>
-            <tr><td><span class="nm">Lee Tran</span><span class="sub">Instagram</span></td><td><span class="st"><i></i>Posting</span></td><td class="r">3</td><td class="r">0</td><td class="r">0</td><td class="r">$0.00</td></tr>
-          </tbody></table></div>
-      </div>
+      <div class="label">Seat sales through creators, last 30 days</div>
+      <div class="figure">$13,994.00</div>
+      <div class="sub">2 partner seats. 139 clicks, 23 workshop sign-ups.</div>
     </div>
+    <nav class="range" aria-label="Period"><a href="#">7D</a><a class="on" href="#">30D</a><a href="#">90D</a><a href="#">1Y</a></nav>
+  </section>
+  <section class="chart" aria-label="Workshop sign-ups per day, last 30 days">
+    <svg viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".16"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46 L 1000 180 L 0 180 Z" fill="url(#f)"/>
+      <path d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46" fill="none" stroke="#ff3d77" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <line x1="0" y1="179.5" x2="1000" y2="179.5" stroke="#1e1e21"/>
+    </svg>
+    <div class="axis"><span>14 Nov</span><span>Workshop sign-ups per day</span><span>13 Dec</span></div>
+  </section>
 
-    <aside class="sf inbox" aria-label="Needs you">
-      <div class="inbox-h"><h2>Needs you</h2><span class="muted small">11 items</span></div>
-      <div class="ig"><div class="ig-h">Applications<span>3</span></div>
-        <a class="ib" href="#application"><span class="t">Ava Brooks interviewed</span><span class="m"><span class="st"><i class="pk"></i>Decide</span> · 3d</span><span class="a">›</span></a>
-        <a class="ib" href="#applications"><span class="t">3 new applications</span><span class="m"><span class="st"><i class="pk"></i>New</span> · Quinn Tester 6h</span><span class="a">›</span></a>
-        <a class="ib" href="#applications"><span class="t">Portfolio Test interview</span><span class="m"><span class="st"><i class="am"></i>Booked Tue 15 Dec</span> · 2d</span><span class="a">›</span></a>
-      </div>
-      <div class="ig"><div class="ig-h">Money<span>4</span></div>
-        <a class="ib" href="#sales"><span class="t">$6,997.00 sale has no creator</span><span class="m"><span class="st"><i class="pk"></i>Assign creator</span> · 20d</span><span class="a">›</span></a>
-        <a class="ib" href="#payouts"><span class="t">Quinn QA requested $339.85</span><span class="m"><span class="st"><i class="pk"></i>Ready to pay</span> · 2d</span><span class="a">›</span></a>
-        <a class="ib" href="#payouts"><span class="t">Quinn QA requested $339.85</span><span class="m"><span class="st"><i class="pk"></i>Ready to pay</span> · 1d</span><span class="a">›</span></a>
-        <a class="ib" href="#payouts"><span class="t">Maya Reid earned $689.18</span><span class="m"><span class="st"><i class="am"></i>On hold until 27 Dec</span> · 1d</span><span class="a">›</span></a>
-      </div>
-      <div class="ig"><div class="ig-h">Creators<span>3</span></div>
-        <a class="ib" href="#creator"><span class="t">Maya Reid has no password</span><span class="m"><span class="st"><i class="am"></i>Waiting on Maya</span> · 5d</span><span class="a">›</span></a>
-        <a class="ib" href="#creators"><span class="t">Jordan Cole has not signed</span><span class="m"><span class="st"><i class="am"></i>Waiting on Jordan</span> · 3d</span><span class="a">›</span></a>
-        <a class="ib" href="#creators"><span class="t">Stage One never logged in</span><span class="m"><span class="st"><i class="gy"></i>Inactive</span> · 21d</span><span class="a">›</span></a>
-      </div>
-      <div class="ig"><div class="ig-h">System<span>1</span></div>
-        <a class="ib" href="#connections"><span class="t">GoHighLevel disconnected</span><span class="m"><span class="st"><i class="rd"></i>79 records not sent</span> · 3d</span><span class="a">›</span></a>
-      </div>
-    </aside>
+  <h2>Needs you <a href="#">See all 11</a></h2>
+  <div class="rows">
+    <a class="row" href="#"><span class="what">Ava Brooks was interviewed. Approve or decline.</span><span class="note"><span class="dot"></span>Decide</span><span class="when">3d</span></a>
+    <a class="row" href="#"><span class="what">$6,997.00 seat sale has no creator</span><span class="note"><span class="dot"></span>Assign</span><span class="when">20d</span></a>
+    <a class="row" href="#"><span class="what">Quinn QA asked to be paid $339.85</span><span class="note"><span class="dot"></span>Pay</span><span class="when">2d</span></a>
+    <a class="row" href="#"><span class="what">3 new applications</span><span class="note"><span class="dot"></span>Review</span><span class="when">6h</span></a>
   </div>
-</div></section>
 
-<!-- APPLICATIONS -->
-<section class="screen" id="s-applications" hidden><div class="wrap">
+  <h2>Money <a href="#">Open payouts</a></h2>
+  <div class="rows">
+    <a class="row kv" href="#"><span class="what">Commission owed</span><span class="note">4 sales</span><span class="val">$1,368.88</span></a>
+    <a class="row kv" href="#"><span class="what">Payable now</span><span class="note">2 requests</span><span class="val">$679.70</span></a>
+    <a class="row kv" href="#"><span class="what">Next payout date</span><span class="note">Maya's hold ends</span><span class="val">Sun 27 Dec</span></a>
+  </div>
+
+  <h2>Next workshop <a href="#">All sessions</a></h2>
+  <div class="rows">
+    <div class="row kv"><span class="what">Sun 20 Dec, 6:30 pm<span class="who2">Free live workshop. Brisbane time. In 7 days.</span></span><span class="note">8 signed up. Zoom ready.</span><span class="val"><a class="btn btn-s" href="#">Open workshop</a></span></div>
+  </div>
+
+  <h2>Top creators <a href="#">All creators</a></h2>
+  <div class="rows">
+    <div class="row cr hd"><span>Creator</span><span>Stage</span><span>Clicks</span><span>Sign-ups</span><span>Partners</span><span>Earned</span></div>
+    <a class="row cr" href="#"><span class="what">Maya Reid<span class="who2">Finance. Instagram.</span></span><span class="note">Partner</span><span>83</span><span>8</span><span>2</span><span>$689.18</span></a>
+    <a class="row cr" href="#"><span class="what">Jordan Cole<span class="who2">TikTok</span></span><span class="note">Sign-ups</span><span>18</span><span>2</span><span>0</span><span class="note">$0.00</span></a>
+    <a class="row cr" href="#"><span class="what">Sam Okafor<span class="who2">YouTube</span></span><span class="note">Sign-ups</span><span>9</span><span>1</span><span>0</span><span class="note">$0.00</span></a>
+  </div>
+
+  <h2>Recent activity <a href="#">All activity</a></h2>
+  <div class="rows">
+    <div class="row tx"><span class="when" style="text-align:left">13 Dec</span><span class="what">Workshop sign-up</span><span class="note who">Maya Reid</span><span class="note amt"></span></div>
+    <div class="row tx"><span class="when" style="text-align:left">12 Dec</span><span class="what">Partner seat sold</span><span class="note who">Maya Reid</span><span class="amt">$6,997.00</span></div>
+    <div class="row tx"><span class="when" style="text-align:left">12 Dec</span><span class="what">Workshop sign-up</span><span class="note who">Jordan Cole</span><span class="note amt"></span></div>
+    <div class="row tx"><span class="when" style="text-align:left">10 Dec</span><span class="what">Payout marked paid</span><span class="note who">Sam Okafor</span><span class="amt">$120.40</span></div>
+    <div class="row tx"><span class="when" style="text-align:left">8 Dec</span><span class="what">Partner seat sold</span><span class="note who">Maya Reid</span><span class="amt">$6,997.00</span></div>
+  </div>
+</div>
+</div></section>
+<section class="screen" id="s-tasks" hidden><div class="wrap">
+  <div class="ph"><div><h1>Tasks</h1></div></div>
+  <div class="mh"><div class="rows"><a class="row" href="#application"><span class="what">Ava Brooks was interviewed. Approve or decline.</span><span class="note"><span class="dot"></span>Decide</span><span class="when">3d</span></a><a class="row" href="#applications"><span class="what">3 new applications</span><span class="note"><span class="dot"></span>Review</span><span class="when">6h</span></a><a class="row" href="#applications"><span class="what">Portfolio Test interview booked for Tue 15 Dec</span><span class="note"><span class="dot amber"></span>Booked</span><span class="when">2d</span></a><a class="row" href="#sales"><span class="what">$6,997.00 seat sale has no creator</span><span class="note"><span class="dot"></span>Assign</span><span class="when">20d</span></a><a class="row" href="#payouts"><span class="what">Quinn QA asked to be paid $339.85</span><span class="note"><span class="dot"></span>Pay</span><span class="when">2d</span></a><a class="row" href="#payouts"><span class="what">Quinn QA asked to be paid $339.85</span><span class="note"><span class="dot"></span>Pay</span><span class="when">1d</span></a><a class="row" href="#payouts"><span class="what">Maya Reid earned $689.18</span><span class="note"><span class="dot amber"></span>On hold until 27 Dec</span><span class="when">1d</span></a><a class="row" href="#creator"><span class="what">Maya Reid has no password</span><span class="note"><span class="dot amber"></span>Waiting on Maya</span><span class="when">5d</span></a><a class="row" href="#creators"><span class="what">Jordan Cole has not signed the agreement</span><span class="note"><span class="dot amber"></span>Waiting on Jordan</span><span class="when">3d</span></a><a class="row" href="#creators"><span class="what">Stage One never logged in</span><span class="note"><span class="dot amber"></span>Inactive</span><span class="when">21d</span></a><a class="row" href="#connections"><span class="what">GoHighLevel disconnected. 79 records not sent.</span><span class="note"><span class="dot"></span>Reconnect</span><span class="when">3d</span></a></div></div>
+</div></section>
+<section class="screen" id="s-preview" hidden><div class="wrap">
+  <div class="ph"><div><h1>Preview</h1></div><div class="acts"><a class="btn btn-p" href="#preview">Open creator app</a></div></div>
+  <div class="mh"><div class="rows"><a class="row" href="#preview"><span class="what">Creator hub as Maya Reid sees it</span><span class="note">Partner</span><span class="when"></span></a><a class="row" href="#preview"><span class="what">Onboarding as a new creator sees it</span><span class="note">Approved</span><span class="when"></span></a><a class="row" href="#preview"><span class="what">Public application page</span><span class="note">Applied</span><span class="when"></span></a></div></div>
+</div></section>
+<section class="screen" id="s-applications" hidden><div class="wrap"><nav class="ptabs"><a href="#creators">Creators</a><a href="#applications" class="on">Applications 4</a></nav>
   <div class="ph"><div><h1>Applications</h1><p>People who applied to join. Move each one to a decision.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">Copy apply link</button></div></div>
   <div class="tabs" role="tablist"><button class="tab on" data-tab="apps:board" role="tab" aria-selected="true">Board</button><button class="tab" data-tab="apps:list" role="tab" aria-selected="false">List<span class="n">7</span></button></div>
@@ -445,7 +433,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- CREATORS -->
-<section class="screen" id="s-creators" hidden><div class="wrap">
+<section class="screen" id="s-creators" hidden><div class="wrap"><nav class="ptabs"><a href="#creators" class="on">Creators</a><a href="#applications">Applications 4</a></nav>
   <div class="ph"><div><h1>Creators</h1><p>Everyone approved to post for you, and how they are doing.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">Invite creator</button></div></div>
   <div class="bar">
@@ -645,7 +633,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- PAYOUTS -->
-<section class="screen" id="s-payouts" hidden><div class="wrap">
+<section class="screen" id="s-payouts" hidden><div class="wrap"><nav class="ptabs"><a href="#payouts" class="on">Payouts 2</a><a href="#sales">Sales</a></nav>
   <div class="ph"><div><h1>Payouts</h1><p>Commission creators asked for. You send the transfer, then record it here.</p></div>
     <div class="acts"><a class="btn btn-p" href="#mark-paid">Mark paid</a></div></div>
   <div class="result" id="result" hidden role="status"><span>Payout marked paid. It moved to History.</span><button class="btn btn-g btn-sm" type="button">Undo</button></div>
@@ -671,7 +659,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- SALES -->
-<section class="screen" id="s-sales" hidden><div class="wrap">
+<section class="screen" id="s-sales" hidden><div class="wrap"><nav class="ptabs"><a href="#payouts">Payouts 2</a><a href="#sales" class="on">Sales</a></nav>
   <div class="ph"><div><h1>Sales</h1><p>Every partner seat sold and the creator who gets credit.</p></div>
     <div class="acts"><button class="btn btn-s" type="button">Export CSV</button><button class="btn btn-p" type="button">Assign creator</button></div></div>
   <p class="lead">5 seats sold for $34,985.00.<span class="muted">1 sale from Mon 23 Nov has no creator. Assign one or mark it direct.</span></p>
@@ -688,7 +676,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- CONNECTIONS -->
-<section class="screen" id="s-connections" hidden><div class="wrap">
+<section class="screen" id="s-connections" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#connections" class="on">Connections</a><a href="#workflows">Workflows</a></nav>
   <div class="ph"><div><h1>Connections</h1><p>Services this console reads from and sends to.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">Reconnect GoHighLevel</button></div></div>
   <p class="lead">7 of 9 connected.<span class="muted">GoHighLevel stopped 3 days ago. 79 records are waiting to send.</span></p>
@@ -708,7 +696,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- WORKFLOWS -->
-<section class="screen" id="s-workflows" hidden><div class="wrap">
+<section class="screen" id="s-workflows" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#connections">Connections</a><a href="#workflows" class="on">Workflows</a></nav>
   <div class="ph"><div><h1>Workflows</h1><p>What happens on its own after each step.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">New workflow</button></div></div>
   <div class="sf clip"><table class="tbl">
@@ -725,7 +713,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 </div></section>
 
 <!-- SETTINGS -->
-<section class="screen" id="s-settings" hidden><div class="wrap">
+<section class="screen" id="s-settings" hidden><div class="wrap"><nav class="ptabs"><a href="#settings" class="on">Settings</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
   <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules, the apply form and who can sign in.</p></div>
     <div class="acts"><button class="btn btn-s" type="button">Invite teammate</button><button class="btn btn-p" type="button">Save changes</button></div></div>
   <div class="sh"><h2>Business</h2></div>
@@ -809,7 +797,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const pal=$('#pal'), palIn=$('#palIn'), dlg=$('#dlg');
 const STATE={palette:'home',actions:'creator','mark-paid':'payouts',paid:'payouts'};
-const PARENT={application:'applications',creator:'creators'};
+const PARENT={application:'creators',applications:'creators',creator:'creators',sales:'payouts',connections:'settings',workflows:'settings'};
 
 function show(d,on){if(on&&!d.open){d.showModal();if(d===pal)palIn.focus()}if(!on&&d.open)d.close()}
 function route(){
@@ -817,7 +805,7 @@ function route(){
   if(!$('#s-'+(STATE[h]||h)))h='home';
   const s=STATE[h]||h, nav=STATE[h]?h:(PARENT[s]||s);
   $$('.screen').forEach(e=>e.hidden=e.id!=='s-'+s);
-  $$('.side a').forEach(a=>a.classList.toggle('on',a.hash==='#'+nav));
+  $$('.side a').forEach(a=>a.hash==='#'+nav?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   $('#result').hidden=h!=='paid';
   $('#mayaMenu').open=h==='actions';
   show(pal,h==='palette'); show(dlg,h==='mark-paid');

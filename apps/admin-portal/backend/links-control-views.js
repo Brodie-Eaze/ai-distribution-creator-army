@@ -45,4 +45,11 @@ function settingsPage(s, csrf, msg, templates) {
     ${f('link_host', 'Link host, such as https://go.example.com (empty for the site)')}${select('default_template_id', s.default_template_id, 'Template every new creator gets', [['', 'None'], ...templates.map(t => [t.id, t.name])])}${btn('Save settings')}`)}`;
 }
 
-module.exports = { controlPage, bulkPreviewPage, linkPage, settingsPage };
+// Commissions held for a look (self-referral, a code that beat a cookie, a flagged sign-up, a paused creator). Nothing moves until the owner decides.
+function heldPage(list, csrf, msg) {
+  const rows = list.map(c => `<div class="v-row"><span><b class="fw5">${e(c.display_name)}</b><small>${e(c.slug || '')}, ${(c.flags || []).map(e).join(', ') || 'held'}</small></span><span class="r">${e((c.amount / 100).toFixed(2))}</span>
+    <span>${form(csrf, `/admin/commissions/${c.id}/review`, `<input type="hidden" name="decision" value="approve">${input('reason', '', 'Reason')}${btn('Approve')}`)}${form(csrf, `/admin/commissions/${c.id}/review`, `<input type="hidden" name="decision" value="void">${input('reason', '', 'Reason')}${btn('Void', false)}`)}</span></div>`).join('');
+  return `${said(msg)}<p class="v-k">Held commissions</p>${rows || '<p class="v-more">Nothing is held.</p>'}`;
+}
+
+module.exports = { heldPage, controlPage, bulkPreviewPage, linkPage, settingsPage };

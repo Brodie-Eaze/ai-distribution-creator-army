@@ -15,7 +15,7 @@ const when = v => { const d = new Date(v); if (!v || Number.isNaN(+d)) fail(400,
 // ---------- Reads ----------
 async function list(pool, q = {}) {
   const where = ['1=1'], v = [];
-  const add = (sql, x) => { v.push(x); where.push(sql.replace('?', '$' + v.length)); };
+  const add = (sql, x) => { v.push(x); where.push(sql.replaceAll('?', '$' + v.length)); };
   if (ID.test(q.creator || '')) add('l.creator_id=?', q.creator);
   if (['active', 'paused', 'archived', 'expired'].includes(q.status)) add('l.status=?', q.status);
   if (q.health === 'failing') where.push("l.health='failing'");

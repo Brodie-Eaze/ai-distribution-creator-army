@@ -450,4 +450,88 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     assert.equal(cpmEarned(250000, 200, 1000, 500, 50000), 50000, 'V4: capped'); assert.equal(cpmEarned(123456, 200, 1000, 500, 50000), 24691, 'V5');
     assert.equal(cpmEarned(2400, 200, 1000, 500, 50000), 0, 'V6: below the minimum payout');
   });
+
+  await t.test('end to end: approve, link, bot ignored, click, sign-up, attended, sale at 5% of net, hold, refund; identical numbers in the console, portal and app', async () => {
+    const { groupedMetrics } = require('../backend/lib/store'), portal = require('../backend/lib/portal'), E = await makeCreator('Endtoend'), email = buyer();
+    await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [E.creator.id]);
+    assert.equal(await count('SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND is_default', [E.creator.id]), 1, 'approval made the main link');
+    const api = await mobile(await row('SELECT * FROM creators WHERE id=$1', [E.creator.id]));
+    const ip = ipOf();
+    await get(`/c/${E.slug}?utm_source=instagram`, { ua: 'Slackbot-LinkExpanding 1.0', ip: ipOf() });
+    assert.equal(await count('SELECT count(*) n FROM counted_clicks WHERE creator_id=$1', [E.creator.id]), 0, 'the bot click credits no one');
+    assert.equal(await count('SELECT count(*) n FROM clicks WHERE creator_id=$1', [E.creator.id]), 1, 'and is still kept');
+    const click = await get(`/c/${E.slug}?utm_source=instagram`, { ip }), cookie = jar(click);
+    assert.match(cookie, /ca_cid=/);
+    const reg = await fetch(`${base}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'x-real-ip': ip }, body: JSON.stringify({ first_name: 'End', last_name: 'Buyer', email, phone: '0400999888', consent: true, creator_code: E.slug }) });
+    assert.equal(reg.status, 200);
+    await store.attend(email);
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    const sale = await charge(email, { at: Date.now(), id: 'ch_e2e' });
+    assert.equal(Number(sale.creator_id), Number(E.creator.id)); assert.equal(Number(sale.amount), 34389); assert.equal(sale.rate_bp, 500);
+    assert.equal(+new Date(sale.payable_at), +new Date(sale.pts) + 14 * DAY, 'held for 14 days from the payment');
+    assert.equal(payouts.commissionState({ ...sale, payment_status: 'seat', payment_ts: sale.pts, fee_pending: false }, Date.now()), 'pending');
+
+    const win = require('../backend/lib/metrics').window(30), consoleSide = async () => { const m = (await groupedMetrics(pool, E.creator.id, win.since, win.until))[E.creator.id]; return { clicks: m.clicks, registrations: m.registrations, attended: m.attended, earned: m.money.aud?.earned || 0, pending: m.money.aud?.pending || 0 }; };
+    const portalSide = async () => { const c = (await portal.report(pool, E.creator.id, new URLSearchParams({ range: '30' }))).current; return { clicks: c.clicks, registrations: c.registrations, attended: c.attended, earned: c.money.aud?.earned || 0, pending: c.money.aud?.pending || 0 }; };
+    const appSide = async () => { const l = (await (await api('/links')).json()).main; return { clicks: l.clicks, registrations: l.registrations, attended: l.attended }; };
+    const expected = { clicks: 1, registrations: 1, attended: 1, earned: 34389, pending: 34389 };
+    assert.deepEqual(await consoleSide(), expected); assert.deepEqual(await portalSide(), expected);
+    const both = ({ clicks, registrations, attended }) => ({ clicks, registrations, attended });
+    assert.deepEqual(await appSide(), both(expected), 'the app shows the same counts');
+    const linksPage = await require('../backend/lib/console-pages').linksPage({ pool, env, store, privacy: p }, '30', null);
+    assert.equal(linksPage.links.filter(l => String(l.creatorId) === String(E.creator.id)).reduce((n, l) => n + l.clicks, 0), 1, 'the console links page counts the same click');
+
+    await charge(email, { id: 'ch_e2e', refunded: 699700, at: Date.now() });
+    const r = await row('SELECT * FROM commissions WHERE payment_id=$1 AND status<>\'clawback_owed\'', [sale.pid]);
+    assert.equal(Number(r.reversed_amount), 34389); assert.equal(r.status, 'reversed');
+    assert.deepEqual(await consoleSide(), { ...expected, earned: 0, pending: 0 }); assert.deepEqual(await portalSide(), { ...expected, earned: 0, pending: 0 });
+  });
+
+  await t.test('console: Links control pages, CSRF on every change, role check, history and undo over HTTP', async () => {
+    const jarOf = res => res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    const login = await fetch(`${base}/admin`, { redirect: 'manual' }), loginCookie = jarOf(login), loginCsrf = /name="csrf" value="([a-f0-9]+)"/.exec(await login.text())[1];
+    const signed = await fetch(`${base}/admin/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', Cookie: loginCookie }, body: JSON.stringify({ password: env.ADMIN_PASSWORD, csrf: loginCsrf }) });
+    assert.equal(signed.status, 303); const cookie = jarOf(signed);
+    const page = async route => fetch(base + route, { redirect: 'manual', headers: { Cookie: cookie } });
+    const home = await (await page('/admin')).text(), csrf = /data-csrf="([a-f0-9]+)"/.exec(home)[1];
+    const post = (route, body = {}, withCsrf = true) => fetch(base + route, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(withCsrf ? { csrf, ...body } : body) });
+    assert.equal((await fetch(`${base}/admin/links/control`, { redirect: 'manual' })).status, 302, 'signed out is sent to sign in');
+    const F = await makeCreator('Console'); await links.createLink(pool, F.creator.id, { label: 'Console link', source: 'other' });
+    const l = await row("SELECT id FROM creator_links WHERE creator_id=$1 AND label='Console link'", [F.creator.id]);
+    const list = await page('/admin/links/control?search=console'); assert.equal(list.status, 200); assert.match(await list.text(), /Console link|console/i);
+    assert.equal((await page(`/admin/links/control/${l.id}`)).status, 200); assert.equal((await page('/admin/links/control/999999999')).status, 404);
+    assert.equal((await page('/admin/links/control/settings')).status, 200);
+    assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused', reason: 'Checking' }, false)).status, 403, 'no CSRF, no change');
+    assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [l.id])).status, 'active');
+    assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused' })).status, 400, 'a reason is required');
+    assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused', reason: 'Checking' })).status, 303);
+    assert.equal((await row('SELECT status,status_reason FROM creator_links WHERE id=$1', [l.id])).status_reason, 'Checking');
+    assert.match(await (await page(`/admin/links/control/${l.id}`)).text(), /Undo/);
+    const change = await row("SELECT id FROM config_changes WHERE entity='creator_link' AND entity_id=$1 AND before IS NOT NULL ORDER BY id DESC", [l.id]);
+    assert.equal((await post(`/admin/links/control/${l.id}/undo`, { change: String(change.id) })).status, 303);
+    assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [l.id])).status, 'active');
+    assert.equal((await post(`/admin/links/control/${l.id}/destination`, { destination_url: 'http://insecure.example' })).status, 400);
+    assert.equal((await post(`/admin/links/control/${l.id}/destination`, { destination_url: 'https://example.com/go' })).status, 303);
+    assert.equal((await post(`/admin/creators/${F.creator.id}/pause`, { reason: 'Review' })).status, 303);
+    assert.ok((await row('SELECT paused_at FROM creators WHERE id=$1', [F.creator.id])).paused_at);
+    assert.equal((await post(`/admin/creators/${F.creator.id}/resume`)).status, 303);
+    assert.equal((await post(`/admin/creators/${F.creator.id}/slug`, { slug: 'console-owner' })).status, 303); assert.equal(await links.liveSlug(pool, F.creator.id), 'console-owner');
+    assert.equal((await post('/admin/links/control/settings', { max_active_links: '0' })).status, 400);
+    const before = await count("SELECT count(*) n FROM config_changes WHERE entity='link_setting'");
+    assert.equal((await post('/admin/links/control/settings', { max_active_links: '25', self_referral: 'block' })).status, 303);
+    assert.equal((await links.settings(pool, 0)).max_active_links, 25); assert.equal(await count("SELECT count(*) n FROM config_changes WHERE entity='link_setting'"), before + 1);
+    await post('/admin/links/control/settings', { max_active_links: '20', self_referral: 'hold' });
+    const held = await row("SELECT c.id FROM commissions c WHERE c.review_status='held' AND c.status<>'clawback_owed' ORDER BY id DESC LIMIT 1");
+    assert.equal((await page('/admin/commissions')).status, 200);
+    if (held) {
+      assert.equal((await post(`/admin/commissions/${held.id}/review`, { decision: 'approve', reason: '' })).status, 400);
+      assert.equal((await post(`/admin/commissions/${held.id}/review`, { decision: 'approve', reason: 'Looked fine' })).status, 303);
+      assert.equal((await row('SELECT review_status FROM commissions WHERE id=$1', [held.id])).review_status, 'approved');
+    }
+    // A read only role can look and never change anything.
+    const team = require('../backend/lib/team'), readOnly = { perms: team.preset('read_only'), by: 'staff' };
+    assert.doesNotThrow(() => team.authorize(readOnly, 'GET', '/admin/links/control'));
+    for (const route of ['/admin/links/control/1/status', '/admin/links/control/settings', '/admin/creators/1/pause', '/admin/links/control/bulk/apply'])
+      assert.throws(() => team.authorize(readOnly, 'POST', route), e => e.status === 403, route);
+  });
 });

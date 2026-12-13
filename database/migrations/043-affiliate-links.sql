@@ -118,3 +118,6 @@ ALTER TABLE message_templates ADD CONSTRAINT message_templates_locked_enabled CH
 ALTER TABLE message_templates VALIDATE CONSTRAINT message_templates_locked_enabled;
 SELECT ca_extend_check('config_changes', 'config_changes_entity_check', ARRAY['creator_link','link_rule','creator_slug','workshop','agreement_version','link_bulk','link_setting','ghl_checklist','commission_review','creator_pause']);
 SELECT ca_extend_check('events', 'events_type_known', ARRAY['link.created','link.updated','commission.updated']);
+
+-- Owner settings for links live in platform_settings, whose key list is a CHECK (same widening as 032). Idempotent: skipped once links_ keys are allowed.
+DO $$ DECLARE old_check text; BEGIN SELECT pg_get_constraintdef(oid) INTO old_check FROM pg_constraint WHERE conrelid = 'platform_settings'::regclass AND conname = 'platform_settings_key_check'; IF old_check IS NOT NULL AND position('links' IN old_check) = 0 THEN ALTER TABLE platform_settings DROP CONSTRAINT platform_settings_key_check; EXECUTE 'ALTER TABLE platform_settings ADD CONSTRAINT platform_settings_key_check CHECK (' || substring(old_check FROM 8 FOR length(old_check) - 8) || ' OR key LIKE ' || quote_literal('links\_%') || ')'; END IF; END $$;

@@ -3,6 +3,7 @@ const { fail, rows } = require('./store');
 const cl = require('./console-links');
 const links = require('./links');
 const V = require('../../apps/admin-portal/backend/links-control-views');
+const payments = require('./payments');
 
 const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control';
 const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE status='active' ORDER BY name LIMIT 200");
@@ -17,6 +18,11 @@ async function get(s, u, csrf, page) {
   if (p === BASE) return at('Links control', V.controlPage(await cl.list(s.pool, q), q, csrf, msg, await templates(s.pool)));
   if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
   if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE));
+  if (p === '/admin/commissions') {
+    const held = await rows(s.pool, `SELECT c.id,c.amount,c.flags,c.ts,c.payable_at,cr.display_name,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.creator_id AND g.retired_at IS NULL) AS slug
+      FROM commissions c JOIN creators cr ON cr.id=c.creator_id WHERE c.review_status='held' AND c.status<>'clawback_owed' ORDER BY c.id DESC LIMIT 200`);
+    return page(s, csrf, 0, { title: 'Held commissions', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Held commissions']], body: V.heldPage(held.map(h => ({ ...h, display_name: s.privacy.decrypt(h.display_name, 'creators.display_name') })), csrf, msg) });
+  }
   const m = /^\/admin\/links\/control\/(\d{1,18})$/.exec(p);
   if (m) return at('Link', V.linkPage(await cl.detail(s.pool, m[1]), csrf, msg, s.env));
   return null;
@@ -24,6 +30,8 @@ async function get(s, u, csrf, page) {
 
 async function post(s, u, b, who) {
   const p = u.pathname, pool = s.pool, actor = actorOf(who);
+  const review = /^\/admin\/commissions\/(\d{1,18})\/review$/.exec(p);
+  if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor); return { location: '/admin/commissions?msg=saved' }; }
   if (!p.startsWith(BASE)) return null;
   if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return back(BASE + '/settings', 'settings'); }
   if (p === BASE + '/bulk/preview') {

@@ -55,7 +55,7 @@ export default function Earnings() {
             <T v="small" muted>{phase === 'requested' ? 'Payout requested' : phase === 'ready' ? 'Ready to request' : 'On hold'}</T>
             <Text style={styles.fig} maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} accessibilityLabel={fmt(figure)}>{figureText}</Text>
             <T v="sub" style={{ color: 'rgba(255,255,255,0.6)' }}>
-              {phase === 'requested' ? 'The team sends it by bank transfer.' : phase === 'ready' ? (ready.length ? `${plural(ready.length, 'commission is', 'commissions are')} ready.` : 'Ready to pay out.') : holdLine(hold)}
+              {phase === 'requested' ? 'Bank transfer' : phase === 'ready' ? (ready.length ? `${plural(ready.length, 'commission is', 'commissions are')} ready.` : 'Ready to pay out.') : holdLine(hold)}
             </T>
           </Enter>
 
@@ -101,7 +101,7 @@ export default function Earnings() {
           ) : segment === 'Paid' && !d.history.length ? (
             <View style={styles.empty}>
               <T v="h2">No payouts yet</T>
-              <T muted center style={{ marginTop: 6 }}>Your first payout shows here once the team sends it.</T>
+              <T muted center style={{ marginTop: 6 }}>No payouts yet.</T>
               <PillButton variant="glass" height={44} label="Post today's pick" onPress={() => router.push(pick ? '/kit/' + pick.id : '/post')} style={{ marginTop: 18, alignSelf: 'center' }} />
             </View>
           ) : segment !== 'Paid' ? (

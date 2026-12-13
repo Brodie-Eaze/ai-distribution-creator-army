@@ -53,7 +53,7 @@ export default function PayoutRequest() {
           ) : (
             <PillButton style={{ marginTop: 22 }} label="Request payout" disabled={!ready || balance.error?.status === 0 || act.busy} onPress={confirm} />
           )}
-          <T v="small" center style={{ color: 'rgba(255,255,255,0.55)', marginTop: 10 }}>{needsDetails ? 'Add where to send it first. You can request once it is ready.' : ready ? 'The team sends it by bank transfer and records it here.' : reason}</T>
+          <T v="small" center style={{ color: 'rgba(255,255,255,0.55)', marginTop: 10 }}>{needsDetails ? 'Add where to send it first.' : ready ? '' : reason}</T>
         </>
       ) : (
         <Skeleton hero />

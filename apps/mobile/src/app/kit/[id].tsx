@@ -50,7 +50,6 @@ export default function KitDetail() {
             {/^https?:\/\/\S+$/.test(link) && <T muted numberOfLines={1} accessibilityLabel={`Your link ${shortLink(link)}`} style={{ marginTop: 10 }}>{shortLink(link)}</T>}
           </Enter>
           {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: 10 }}>Too long for {platformLabel(item.platform)} with your link.</T>}
-          <T v="small" muted style={{ marginTop: 10 }}>Copy caption copies the text and your link together.</T>
         </View>
       </ScrollView>
       <BlurView intensity={60} tint="dark" style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) }]}>

@@ -40,7 +40,7 @@ export default function Results() {
       {!d ? (
         <Skeleton lines={5} />
       ) : d.current.clicks === 0 ? (
-        <EmptyState title="No clicks yet" reason="Share your link and the days fill in here." />
+        <EmptyState title="No clicks yet" />
       ) : (
         <>
           <Enter>

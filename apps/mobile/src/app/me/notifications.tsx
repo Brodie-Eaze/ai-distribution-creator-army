@@ -66,12 +66,10 @@ export default function NotificationPrefs() {
           <Section title="Privacy">
             <SwitchRow
               label="Show amounts in notifications"
-              note="Off keeps commission figures off your lock screen."
               value={d.show_amounts}
               onChange={(v) => save({ show_amounts: v })}
             />
           </Section>
-          <T v="small" muted style={{ marginTop: space.lg }}>Every notification is also kept in your inbox.</T>
         </>
       )}
     </Screen>

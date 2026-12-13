@@ -39,8 +39,8 @@ export default function Accounts() {
         <Skeleton lines={4} />
       ) : (
         <>
-          {d.items.length === 0 && <EmptyState title="No accounts yet." reason="Add the accounts you post from." />}
-          {!!d.items.length && <Section footer="The team checks each handle before your first post is approved.">{d.items.map((a,i) => (
+          {d.items.length === 0 && <EmptyState title="No accounts yet." />}
+          {!!d.items.length && <Section>{d.items.map((a,i) => (
             <Row key={a.id} first={!i} title={`@${a.handle}`} subtitle={platformLabel(a.platform)} right={<Badge label={a.verified ? 'Verified' : 'Not verified'} tone={a.verified ? 'accent' : 'neutral'} />}>
               {!a.used && <Button style={{ alignSelf: 'flex-start', marginTop: space.xs }} small variant="ghost" label="Remove" onPress={() => remove(a)} />}
             </Row>

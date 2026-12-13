@@ -36,7 +36,7 @@ const mobileApi = require('./lib/mobile-api');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|portal-legacy\.css|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -137,6 +137,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     opts = { ...opts, csrf: token_, who: cr.display_name, bell, level: hub.level(ms), done: { start: !!cr.agreement_accepted_at, rules: !!cr.quiz_passed_at, links: !!cr.quiz_passed_at && counts.campaigns > 0, review: counts.approved >= 3 } };
     const out = (html, extra = {}) => send(res, 200, html, 'text/html; charset=utf-8', nonce, extra);
     if (portalRender.NAMES.includes(name)) return out(await portalRender.render(system, name, cr, params, opts, extra), name === 'content' ? { images: true } : name === 'training' ? { frames: true } : {});
+    opts = await portalRender.bridge(system, cr, opts);
     if (name === 'workshops') return out(await engines.hubPage(system,cr,token_,nonce,opts));
     if (name === 'rules') return out(pathViews.rules(cr, views.content('disclosure'), extra.result, token_, hub.quiz().sort(() => Math.random() - .5), nonce, opts));
     if (name === 'links') return out(pathViews.links(cr, env, await portal.report(pool, cr.id, params), token_, nonce, opts));

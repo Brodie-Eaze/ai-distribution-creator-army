@@ -122,6 +122,7 @@ const GROUPS = { home: [['home', '/hub', 'Overview', 'start'], ['rules', '/hub/r
 const groupOf = active => Object.keys(GROUPS).find(g => GROUPS[g].some(([k]) => k === active));
 const HUB_GROUPS = [['Grow', ['home', 'content', 'campaigns', 'training']], ['Track', ['links', 'workshops', 'results', 'leaderboard', 'payouts']]];
 function page(title, body, active = 'home', nonce = '', opts = {}) {
+  if (opts.px) return opts.px(title, body, active);
   const base = opts.base || '', done = opts.done || {}, group = groupOf(active), byKey = Object.fromEntries(NAV.map(n => [n[0], n]));
   const rail = HUB_GROUPS.map(([, keys]) => keys.map(k => { const [, h, t, ic] = byKey[k]; return railLink(base + h, t, ic, k === active || k === group); }).join('')).join('');
   const tabs = group ? tabBar(GROUPS[group].map(([k, h, t, step]) => [k, base + h, t, step && done[step] ? '<span class="tick done" aria-hidden="true"></span><span class="sr"> (done)</span>' : '']), active, ({ home: 'Your path', content: 'Content kit', campaigns: 'Campaigns' })[group]) : '';
@@ -232,11 +233,11 @@ const day = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric'
 // Seat sales with their commission lines. Never includes buyer identity.
 // owner=true shows cash, fees and net. Creators only ever see their commission (Brodie, 12 Dec 2026).
 function salesTable(lines, owner = false) {
-  if (!lines.length) return emptyState('No seat sales yet', 'When someone you referred buys a partner seat, the sale and your commission show here.', '', 'card');
+  if (!lines.length) return emptyState('No new partners yet', 'When someone you referred joins as a partner, it shows here with your commission.', '', 'card');
   const sale = r => r.refunded >= r.gross && r.gross > 0 ? 'Refunded' : r.refunded ? 'Part refunded' : 'Collected';
   const state = r => r.state === 'pending' ? `Pending<br><span class="meta">${r.fee_pending && owner ? 'fees not confirmed' : 'until the refund period ends'}</span>`
     : r.state === 'paid' ? `Paid${r.paid_at ? ' ' + day(r.paid_at) : ''}${r.reference ? `<br><span class="meta">Ref ${escape(r.reference)}</span>` : ''}` : STATE[r.state];
-  return `<div class="table-wrap" role="region" aria-label="Seat sales" tabindex="0"><table><thead><tr>${(owner ? ['Date', 'Cash collected', 'Fees', 'Net', 'Refunded', 'Sale', 'Commission', 'Status'] : ['Date', 'Sale', 'Commission', 'Status']).map(h => `<th scope="col"${h === 'Commission' || ['Cash collected', 'Fees', 'Net', 'Refunded'].includes(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${lines.map(r => r.kind === 'sale'
+  return `<div class="table-wrap" role="region" aria-label="New partners" tabindex="0"><table><thead><tr>${(owner ? ['Date', 'Cash collected', 'Fees', 'Net', 'Refunded', 'Sale', 'Commission', 'Status'] : ['Date', 'Sale', 'Commission', 'Status']).map(h => `<th scope="col"${h === 'Commission' || ['Cash collected', 'Fees', 'Net', 'Refunded'].includes(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${lines.map(r => r.kind === 'sale'
     ? `<tr><td>${day(r.date)}</td>${owner ? `<td class="num">${escape(money(r.gross, r.currency))}</td><td class="num">${escape(money(r.fee, r.currency))}</td><td class="num">${escape(money(r.net, r.currency))}</td><td class="num">${escape(money(r.refunded, r.currency))}</td>` : ''}<td>${sale(r)}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>${state(r)}</td></tr>`
     : `<tr class="reversal"><td>${day(r.date)}</td><td colspan="${owner ? 5 : 2}">${r.owed ? 'Refund after payout, owed back' : 'Refund reversal'}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>Reversed</td></tr>`).join('')}</tbody></table></div>`;
 }

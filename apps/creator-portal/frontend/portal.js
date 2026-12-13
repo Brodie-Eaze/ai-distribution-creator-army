@@ -17,7 +17,8 @@
   const flip = el => { const t = el.matches('.plink') ? $('em', el) : el, was = t.textContent; if (el._t) return; el.classList.add('ok'); t.textContent = 'Copied'; el._t = setTimeout(() => { t.textContent = was; el.classList.remove('ok'); el._t = 0; }, 1500); };
   document.addEventListener('click', async e => {
     const cp = e.target.closest('[data-copy]');
-    if (cp) { if (await copy(cp.dataset.copy)) flip(cp); else toast('Copy is blocked here. Select the text and copy it.'); return; }
+    // Older pages point data-copy at the id of the element holding the text; newer ones carry the text itself.
+    if (cp) { const src = document.getElementById(cp.dataset.copy); if (await copy(src ? (src.value ?? src.textContent).trim() : cp.dataset.copy)) flip(cp); else toast('Copy is blocked here. Select the text and copy it.'); return; }
     const op = e.target.closest('[data-open]'); if (op) { document.getElementById(op.dataset.open)?.showModal(); return; }
     if (e.target.closest('[data-close]')) { e.target.closest('dialog')?.close(); return; }
     if (e.target.matches('dialog')) e.target.close();

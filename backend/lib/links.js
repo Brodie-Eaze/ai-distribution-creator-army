@@ -251,7 +251,7 @@ async function creatorLinks(pool, creator, env, { days = 30, now = new Date() } 
     FROM creator_links l WHERE l.creator_id=$1 ORDER BY l.is_default DESC,l.id`, [creator.id, w.since, w.until]);
   const active = list.filter(l => l.status !== 'archived' && !l.is_default).length;
   return { slug, code: slug, window: w, max_active: s.max_active_links, active, can_add: active < s.max_active_links, can_change_slug: await slugChangesLeft(pool, creator.id, s) > 0,
-    paused: !!creator.paused_at, links: list.map(l => ({ ...l, id: String(l.id), url: urlFor(env, s, slug, l), qr_url: urlFor(env, s, slug, l).replace(/(\?.*)?$/, '/qr.svg') })) };
+    paused: !!creator.paused_at, links: list.map(l => { const u = new URL(urlFor(env, s, slug, l, { sub: l.sub_id })), url = u.href; u.pathname += '/qr.svg'; return { ...l, id: String(l.id), url, qr_url: u.href }; }) };
 }
 async function slugChangesLeft(db, creatorId, s) {
   const used = Number((await first(db, "SELECT count(*) AS n FROM creator_slugs WHERE creator_id=$1 AND source='creator'", [creatorId])).n);

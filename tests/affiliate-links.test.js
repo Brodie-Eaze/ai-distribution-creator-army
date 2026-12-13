@@ -371,4 +371,83 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await refuses(consoleLinks.update(pool, 'owner', l.id, { destination_url: 'http://insecure.example' }), /https/);
     await refuses(consoleLinks.update(pool, 'owner', l.id, { expires_at: '2001-01-01T00:00:00Z' }), /future/);
   });
+
+  await t.test('O1, O2: approval creates a link name, a main link and one link per "every creator" template, once; a backfill fills the gaps', async () => {
+    const tpl = await row("INSERT INTO link_templates(name,slug,destination,destination_url,create_for_every_creator) VALUES('Spring push','spring-push','url','https://example.com/spring',true) RETURNING id").catch(async () => null);
+    const F = await makeCreator('Approved');
+    assert.match(F.slug, /^[a-z0-9-]{3,30}$/);
+    const mine = await all('SELECT campaign,is_default,created_by FROM creator_links WHERE creator_id=$1 ORDER BY id', [F.creator.id]);
+    assert.equal(mine.filter(l => l.is_default).length, 1, 'O1: one main link');
+    if (tpl) assert.ok(mine.some(l => l.campaign === 'spring-push' && l.created_by === 'system'), 'O1: the template link');
+    assert.equal((await store.approve(F.creator.application_id).catch(() => ({ creator: F.creator }))).creator.id, F.creator.id);
+    await links.ensureLinks(pool, F.creator); await links.ensureLinks(pool, F.creator);
+    assert.equal(await count('SELECT count(*) n FROM creator_links WHERE creator_id=$1', [F.creator.id]), mine.length, 'O2: running it again adds nothing');
+    assert.equal(await count('SELECT count(*) n FROM creator_slugs WHERE creator_id=$1 AND retired_at IS NULL', [F.creator.id]), 1);
+    await pool.query('DELETE FROM creator_links WHERE creator_id=$1 AND is_default', [F.creator.id]);
+    assert.ok(await links.backfill(pool) >= 1, 'a creator missing a main link is found');
+    assert.equal(await count('SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND is_default', [F.creator.id]), 1);
+    if (tpl) assert.equal(await links.applyTemplateToAll(pool, tpl.id), 0, 'the template is already on every active creator');
+  });
+
+  const { tokenHash } = require('../backend/lib/security');
+  const mobile = async creator => {
+    const value = crypto.randomBytes(32).toString('base64url');
+    await pool.query('INSERT INTO mobile_sessions(creator_id,token_hash,binding,device_label) VALUES($1,$2,$3,\'test\')', [creator.id, tokenHash(value), creator.dashboard_token_hash]);
+    return (route, { method = 'GET', body } = {}) => fetch(`${base}/api/m/v1${route}`, { method, headers: { authorization: `Bearer ${value}`, 'content-type': 'application/json', 'x-real-ip': ipOf() }, body: body ? JSON.stringify(body) : undefined });
+  };
+  await t.test('L5, L7: the app shows link name URLs and QR addresses, refuses destination edits with 403, and allows one slug change', async () => {
+    const F = await makeCreator('Mobile');
+    await pool.query("UPDATE creators SET quiz_passed_at=now() WHERE id=$1", [F.creator.id]);
+    const api = await mobile((await row('SELECT * FROM creators WHERE id=$1', [F.creator.id])));
+    const made = await api('/links', { method: 'POST', body: { label: 'App post', source: 'tiktok', sub_id: 'post-1' } });
+    assert.equal(made.status, 201);
+    const listed = await (await api('/links')).json();
+    assert.equal(listed.slug, F.slug); assert.equal(listed.limit, 20); assert.equal(listed.can_change_slug, true);
+    assert.equal(listed.main.url, `http://localhost/c/${F.slug}`); assert.equal(listed.main.qr_url, `http://localhost/c/${F.slug}/qr.svg`);
+    const item = listed.items.find(l => l.label === 'App post');
+    assert.equal(item.url, `http://localhost/c/${F.slug}/app-post?sub=post-1`); assert.equal(item.sub_id, 'post-1'); assert.match(item.qr_url, /\/qr\.svg\?sub=post-1$/);
+    assert.equal((await api(`/links/${item.id}`, { method: 'PATCH', body: { destination_url: 'https://evil.example' } })).status, 403, 'L5');
+    assert.equal(await count('SELECT count(*) n FROM creator_links WHERE destination_url IS NOT NULL AND creator_id=$1', [F.creator.id]), 0);
+    assert.equal((await api('/me/slug', { method: 'PATCH', body: { slug: 'mobile-pick' } })).status, 200);
+    assert.equal((await api('/me/slug', { method: 'PATCH', body: { slug: 'mobile-two' } })).status, 403, 'L7: the second change is refused');
+    assert.equal((await api('/me/slug', { method: 'PATCH', body: { slug: 'admin' } })).status, 400, 'a reserved name is refused');
+    assert.equal((await (await api('/links')).json()).can_change_slug, false);
+    assert.equal((await get(`/c/${F.slug}`)).status, 302, 'the old name still works');
+    const qr = await get(`/c/mobile-pick/qr.svg`); assert.equal(qr.status, 200); assert.match(qr.headers.get('content-type'), /image\/svg/);
+    assert.equal(await count('SELECT count(*) n FROM clicks WHERE creator_id=$1 AND ts>now()-interval \'1 minute\'', [F.creator.id]), 1, 'only the redirect was logged, not the QR image');
+  });
+  await t.test('portal Links page: link name URL, code, QR, sub-ID helper, no banned words', async () => {
+    const F = await makeCreator('Portal'); await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [F.creator.id]);
+    const { dashboard } = await store.reissue(F.creator.id), jarCookie = jar(await fetch(`${base}/me/${dashboard}`, { redirect: 'manual' }));
+    const res = await fetch(`${base}/hub/links`, { headers: { Cookie: jarCookie } }), html = await res.text();
+    assert.equal(res.status, 200);
+    assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/);
+    assert.match(html, /Use a different sub-ID for each post to see which one worked\./);
+    const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, ' ');
+    assert.doesNotMatch(text, /6,997|\bseat\b/i); assert.doesNotMatch(text, /[–—]/);
+  });
+
+  await t.test('V1, V2, V3: views sit next to clicks per 1,000; no snapshot is "no data"; a flagged post is left out', async () => {
+    const views = require('../backend/lib/views-report'), F = await makeCreator('Views');
+    const win = { since: new Date(Date.now() - 30 * DAY), until: new Date(Date.now() + DAY) };
+    assert.deepEqual(await views.summary(pool, F.creator.id, win), { views: null, no_data: false, flagged: 0, clicks: 0, clicks_per_1000: null }, 'no posts at all');
+    const camp = await row("INSERT INTO content_campaigns(title,access,payout_type) VALUES('V','open','cpm') RETURNING id");
+    const acct = await row("INSERT INTO content_accounts(creator_id,platform,handle_enc,handle_hmac) VALUES($1,'instagram','x',$2) RETURNING id", [F.creator.id, crypto.randomBytes(8).toString('hex')]);
+    const post = async (key, flagged = false) => (await row(`INSERT INTO content_submissions(campaign_id,creator_id,account_id,platform,url,post_key,posted_at,status,payout_type,rate_cents,min_views,tracking_window_days,review_due_at,approved_at,flagged_at,flag_cause)
+      VALUES($1,$2,$3,'instagram','https://instagram.com/p/x',$4,now(),'approved','cpm',200,1000,30,now(),now(),$5,$6) RETURNING id`, [camp.id, F.creator.id, acct.id, key, flagged ? new Date() : null, flagged ? 'view_jump' : null])).id;
+    const snap = (id, n, minutesAgo) => pool.query("INSERT INTO content_view_snapshots(submission_id,source_kind,proof_url,reported_views,verified_views,status,observed_at,reviewed_at) VALUES($1,'owner','https://x.example/p',$2,$2,'verified',now()-$3*interval '1 minute',now())", [id, n, minutesAgo]);
+    const p1 = await post('ig:v2'); assert.equal((await views.summary(pool, F.creator.id, win)).no_data, true, 'V2: a post with no reading is no data, not 0');
+    assert.equal((await views.summary(pool, F.creator.id, win)).views, null);
+    await snap(p1, 1000, 120); await snap(p1, 4000, 60);
+    for (let i = 0; i < 20; i++) await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm) VALUES($1,$2,$3,'ua','{}')", [F.creator.id, cid(), ipOf()]);
+    assert.deepEqual(await views.summary(pool, F.creator.id, win), { views: 4000, no_data: false, flagged: 0, clicks: 20, clicks_per_1000: '5.0' }, 'V1');
+    const p2 = await post('ig:v3', true); await snap(p2, 400000, 10);
+    const after = await views.summary(pool, F.creator.id, win);
+    assert.equal(after.flagged, 1); assert.equal(after.clicks_per_1000, '5.0', 'V3: the flagged post is not in the per-1,000 figure');
+  });
+  await t.test('V4, V5, V6: a campaign at 200 cents per 1,000 views with a 1,000 view minimum, 500 cent minimum payout and 50,000 cap', () => {
+    const { cpmEarned } = require('../backend/lib/rules');
+    assert.equal(cpmEarned(250000, 200, 1000, 500, 50000), 50000, 'V4: capped'); assert.equal(cpmEarned(123456, 200, 1000, 500, 50000), 24691, 'V5');
+    assert.equal(cpmEarned(2400, 200, 1000, 500, 50000), 0, 'V6: below the minimum payout');
+  });
 });

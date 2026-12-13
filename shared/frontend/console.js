@@ -102,6 +102,7 @@
 
   // Payouts: select, then record each as paid with the transfer reference. The app never moves money.
   const pr = $('#pRows'); if (pr) {
+    const paid = sessionStorage.getItem('cxPaid'); if (paid) { sessionStorage.removeItem('cxPaid'); const el = $('.v-said'); if (el) { el.hidden = false; el.innerHTML = '<span></span>'; el.firstChild.textContent = paid; } }
     const dlg = $('#dlg'), bar = $('#pbar'), boxes = () => $$('input[data-po]', pr), picked = () => boxes().filter(b => b.checked);
     const money = c => (c / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
     const sync = () => { const p = picked(); bar.classList.toggle('on', p.length > 0); $('#pbarN').textContent = p.length + ' selected'; $('#pbarT').textContent = ' · ' + money(p.reduce((n, b) => n + +b.dataset.amt, 0)); };
@@ -115,7 +116,7 @@
     $('#sent').addEventListener('change', ok); $('#ref').addEventListener('input', ok);
     $('#confirm').addEventListener('click', async () => {
       $('#confirm').disabled = true; const err = $('#payErr');
-      try { for (const b of dlg._list) await post(b.dataset.post, { reference: $('#ref').value.trim() }); location.href = '/admin/payouts?tab=paid'; }
+      try { const list = dlg._list, ref = $('#ref').value.trim(), total = list.reduce((n, x) => n + +x.dataset.amt, 0); for (const x of list) await post(x.dataset.post, { reference: ref }); sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(total)}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
       catch (x) { err.textContent = x.message; err.hidden = false; ok(); }
     });
     if (location.hash.startsWith('#pay-')) { const b = $(`${location.hash} input[data-po]`); if (b) { b.checked = true; sync(); } }

@@ -72,7 +72,9 @@ async function workshopsPage(s, sessionId) {
       .map(r => ({ id: String(r.id), name: registrationName(s, r.payload_enc) || 'Guest', creatorId: r.creator_id ? String(r.creator_id) : '', at: r.ts, attended: !!r.attended_at, noShow: false, joined: r.bought }));
   }
   const by = new Map(); for (const g of guests) by.set(g.creatorId, (by.get(g.creatorId) || 0) + 1);
-  return { next: ws, sessions, pick, guests, by: [...by].sort((a, b) => b[1] - a[1]), people: (await creatorsById(s)).by };
+  // The hero counts the next session's own sign-ups when it is a Zoom session; otherwise every sign-up so far.
+  const nextCount = ws?.zoom ? (await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n : null;
+  return { next: ws, nextCount, dates: (await require('./workshop-settings').load(s.pool)).dates, sessions, pick, guests, by: [...by].sort((a, b) => b[1] - a[1]), people: (await creatorsById(s)).by };
 }
 
 // ---- Links: one row per creator link with clicks, sign-ups and a sparkline. range: '1' (hours), '7', '30' or 'all' (90 days).

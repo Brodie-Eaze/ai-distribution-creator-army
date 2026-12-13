@@ -25,7 +25,7 @@ const PURPOSE = { creators: 'Everyone posting for you and what each one needs ne
   'link-templates': 'The links creators share. Change a template and every link built from it follows.', 'custom-values': 'Values your pages and links fill in, like the workshop date.',
   attribution: 'Which creator gets the credit for each sign-up and sale.', content: 'Posts and media creators can share from the app.', lesson: 'Short lessons creators see in the app.',
   announcement: 'Messages shown on every creator\'s home screen.', campaigns: 'Paid posting campaigns creators can join.', payouts: 'Commission owed to creators. You send the transfer, then record it here.',
-  unattributed: 'Seat sales with no creator attached. Assign one so they get paid.', 'connectors/integrations': 'Connect the services this platform uses.', workflows: 'Steps that run on their own when something happens.',
+  unattributed: 'New sales with no creator attached. Assign one so they get paid.', 'connectors/integrations': 'Connect the services this platform uses.', workflows: 'Steps that run on their own when something happens.',
   accounts: 'Creator social accounts connected for tracking.', 'campaign-settings': 'Campaign terms, limits and other settings you rarely change.', tasks: 'Approvals and jobs waiting on you.', preview: 'See the app the way a creator sees it.' };
 // meta is a short provenance line, never prose.
 const h1 = (title, actions = '', meta = '') => `<header class="ph"><div><h1>${title}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>${actions ? `<div class="phact">${actions}</div>` : ''}</header>`;

@@ -39,7 +39,7 @@ function next(a, csrf, url) {
   const approve = form(`/admin/applications/${a.id}/approve`, `Approve ${first}`, {});
   const decline = '<button class="kb kb-g" type="button" data-open="sh-decline">Decline</button>';
   if (a.status === 'approved') return { at: 2, text: 'Approved. Their onboarding and links are on their creator profile.', acts: '<a class="kb kb-p" href="/admin/creators">Open creators</a>' };
-  if (a.status === 'declined') return { at: iv ? 1 : 0, stopped: true, text: `Declined${a.decline_reason ? ': ' + e(a.decline_reason) : '.'} They were not emailed.`, acts: '' };
+  if (a.status === 'declined') return { at: iv ? 1 : 0, stopped: true, text: `Declined${a.decline_reason ? ': ' + e(a.decline_reason) + (/[.!?]$/.test(a.decline_reason) ? '' : '.') : '.'} They were not emailed.`, acts: '' };
   if (!iv) return { at: 0, text: url ? `Next: email ${first} your interview booking link, or decide now.` : 'Next: add the calendar link applicants book interviews with.', acts: mail('Email interview link') + approve + decline };
   if (iv === 'link_sent') return { at: 1, text: `Link sent. Next: mark it booked once ${first} picks a time.`, acts: step('booked', 'Mark booked') + decline };
   if (iv === 'booked') return { at: 1, text: 'Interview booked. After the call, mark it done and add your notes.', acts: step('done', 'Mark interviewed') + step('no_show', 'No show') + decline };

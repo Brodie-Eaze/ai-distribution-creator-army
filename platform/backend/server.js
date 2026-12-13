@@ -631,7 +631,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
         let a = /^\/admin\/creators\/(\d{1,18})$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
-          return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), await payouts.earnings(pool, cr), u.searchParams));
+          // Lifetime counts place the creator on the journey bar.
+          const earn = await payouts.earnings(pool, cr);
+          earn.life = (await pool.query(`SELECT (SELECT count(*)::int FROM registrations WHERE creator_id=$1) registrations,
+            (SELECT count(*)::int FROM commissions WHERE creator_id=$1 AND status<>'clawback_owed') partners,
+            (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [cr.id])).rows[0];
+          return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
         }
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
         if (a) {

@@ -1133,3 +1133,9 @@ body.app .lpanel{transition:none}
 .today .ttext,.today .ltext{flex:1;font-size:14px;color:#f4f4f5}.today .ltext b{font-weight:400}
 .today .twhen{font-size:13px;color:#71717a;white-space:nowrap}
 .today .lempty{color:#a1a1aa;font-size:14px;padding:12px 0}
+/* Journey bar on profiles: eight stages in words. Done white, current pink, ahead grey. One sentence and one button for the next step. */
+.journey{margin:0 0 28px;padding:0 0 20px;border-bottom:1px solid #27272a}
+.journey ol{display:flex;flex-wrap:wrap;gap:6px 24px;list-style:none;margin:0 0 16px;padding:0}
+.journey li{font-size:13px;line-height:20px;color:#52525b}.journey li.done{color:#f4f4f5}.journey li.now{color:#ff3d77;font-weight:500}
+.jnext{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.jnext p{margin:0;flex:1;min-width:240px;font-size:15px;line-height:22px;color:#f4f4f5}
+.jnext form{margin:0}

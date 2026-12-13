@@ -69,6 +69,7 @@ Added by hardening:
 | File | What |
 | --- | --- |
 | `040-db-hot-indexes.sql` | `clicks (creator_id, ts DESC)`, `registrations (creator_id, ts DESC)`, review queue and relay queue partial indexes, `touches`, `payments`, payout FK indexes. EXPLAIN on 600k clicks: Parallel Seq Scan became Index Only Scan. |
+| `043-affiliate-links.sql` | Affiliate links: `creator_slugs`, `creator_link_aliases`, `link_rules`, link columns on `creator_links` and `clicks` (`counted`, `filter_reason`), views `counted_clicks` and `counted_registrations`, commission review columns and `payable_at`, `creators.paused_at`, workshop ICS fields, `ca_extend_check()` helper for widening CHECK lists. Additive and idempotent. |
 | `041-db-audit-append-only.sql` | Triggers refuse UPDATE, DELETE and TRUNCATE on `admin_audit` and `config_changes`. |
 
 Connection settings (`poolConfig` in `backend/lib/db.js`): pool max 10 (`DB_POOL_MAX`, 1 to 40), connect timeout 5 s, idle timeout 30 s, client `query_timeout` 5 s (`DB_QUERY_TIMEOUT_MS`), server `statement_timeout` 5 s above that so abandoned queries are cancelled, `idle_in_transaction_session_timeout` 30 s, TCP keepalive on, `application_name=creator-army`. Railway allows 100 connections and a deploy briefly runs two instances, so 20 of 100 in use at the peak.

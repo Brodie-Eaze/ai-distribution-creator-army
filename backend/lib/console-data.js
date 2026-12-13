@@ -6,12 +6,9 @@ const hub = require('./hub');
 const payouts = require('./payouts');
 const { HOLD } = require('./rules');
 
-const DAY = 86400000, TZ = 'Australia/Brisbane';
-const dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
-// Brisbane has no daylight saving, so whole 24 hour steps stay on calendar days. Newest day last.
-const dayKeys = n => Array.from({ length: n }, (_, i) => dayKey(Date.now() - (n - 1 - i) * DAY));
-const BUCKET = "(%s AT TIME ZONE 'Australia/Brisbane')::date::text";
-const bucket = col => BUCKET.replace('%s', col);
+const metrics = require('./metrics');
+const { DAY, TZ, dayKey, dayKeys } = metrics;
+const bucket = col => metrics.dayOf(col);
 const num = v => Number(v) || 0;
 
 // Everyone who is or was a creator, with the lifetime figures store.creators already works out.
@@ -34,7 +31,7 @@ function registrationName(s, enc) {
 async function sales(s, since, until = null) {
   const list = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.net,p.currency,p.contact_id,p.fee_pending,p.status AS payment_status,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,k.profile_enc,k.forgotten_at
     FROM payments p JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN contacts k ON k.id=p.contact_id
-    WHERE p.status='seat' AND p.gross>p.refunded_amount AND p.ts>=$1 AND ($2::timestamptz IS NULL OR p.ts<$2) ORDER BY p.ts,p.id`, [since, until]);
+    WHERE p.status='seat' AND p.gross>p.refunded_amount+p.disputed_amount AND p.ts>=$1 AND ($2::timestamptz IS NULL OR p.ts<$2) ORDER BY p.ts,p.id`, [since, until]);
   return list.map(r => ({ id: String(r.id), ts: r.ts, day: dayKey(r.ts), gross: num(r.gross), currency: r.currency, creatorId: String(r.creator_id), commission: num(r.commission), status: r.status,
     paymentTs: r.ts, feePending: r.fee_pending, requestId: r.payout_request_id, buyer: contactName(s, r.profile_enc, r.forgotten_at) }));
 }
@@ -121,13 +118,12 @@ async function owed(s) {
 
 // ---- Home
 async function home(s, days) {
-  const since = new Date(Date.now() - days * DAY), keys = dayKeys(days);
-  const [cr, list, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, new Date(Date.now() - (days + 1) * DAY)), groupedMetrics(s.pool, null, since), owed(s), activity(s, 7), nextWorkshop(s)]);
-  const inRange = list.filter(x => keys.includes(x.day));
-  const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended }), { clicks: 0, signups: 0, attended: 0 });
+  const win = metrics.window(days), keys = dayKeys(days);
+  const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), groupedMetrics(s.pool, null, win.since, win.until), owed(s), activity(s, 7), nextWorkshop(s)]);
+  const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended, partners: a.partners + x.partners }), { clicks: 0, signups: 0, attended: 0, partners: 0 });
   const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
   const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
-  return { days, keys, figure, funnel: { ...total, partners: inRange.length }, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s), guests: ws ? await guestCount(s, ws) : 0 };
+  return { days, keys, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s), guests: ws ? await guestCount(s, ws) : 0 };
 }
 async function guestCount(s, ws) {
   if (ws.zoom) return num((await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n);

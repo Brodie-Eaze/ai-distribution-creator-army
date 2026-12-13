@@ -1,5 +1,6 @@
 // Page data for Creators, the creator profile, Workshops, Links, Payouts and the Content gallery. Read only, behind the admin session.
-const { rows, first, fail } = require('./store');
+const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const metrics = require('./metrics');
 const hub = require('./hub');
 const payouts = require('./payouts');
 const portal = require('./portal');
@@ -38,14 +39,17 @@ async function creatorsPage(s) {
 const evText = (e, by) => ({ click: 'Link click', registration: 'Workshop sign-up', attended: 'Attended the workshop', partner: 'Joined as a partner', commission: 'Commission earned', reversal: 'Commission reversed', paid: 'Commission paid' })[e.kind] || e.kind;
 async function creatorProfile(s, id) {
   const c = await hub.creatorById(s.store, id);
-  const since = new Date(Date.now() - 30 * DAY), keys = dayKeys(30);
+  const win = metrics.window(30), at = [win.since, win.until], keys = dayKeys(30);
   const [rep, earn, clicks, regs, postN, latest, bonus, acts] = await Promise.all([portal.report(s.pool, c.id, new URLSearchParams('range=30')), payouts.earnings(s.pool, c),
-    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM clicks WHERE creator_id=$1 AND ts>=$2 GROUP BY 1`, [c.id, since]),
-    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM registrations WHERE creator_id=$1 AND ts>=$2 GROUP BY 1`, [c.id, since]),
+    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
+    rows(s.pool, `SELECT ${bucket('ts')} AS d,count(*)::int n FROM registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1`, [c.id, ...at]),
     first(s.pool, 'SELECT count(*)::int n FROM creator_posts WHERE creator_id=$1', [c.id]),
     first(s.pool, `SELECT p.posted_at,p.platform,i.id,i.title FROM creator_posts p LEFT JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1 ORDER BY p.posted_at DESC,p.id DESC LIMIT 1`, [c.id]),
-    first(s.pool, `SELECT (SELECT count(*)::int FROM registrations WHERE creator_id=$1) registrations,(SELECT count(*)::int FROM commissions WHERE creator_id=$1 AND status<>'clawback_owed') partners,(SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [c.id]),
+    first(s.pool, `SELECT (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [c.id]),
     d.activity(s, 30, c.id)]);
+  // Lifetime sign-ups and partners come from the same function as every other screen, so this line cannot drift from the table.
+  const life = (await groupedMetrics(s.pool, c.id, new Date(0)))[c.id] || emptyMetrics();
+  bonus.registrations = life.registrations; bonus.partners = life.partners;
   const clickBy = Object.fromEntries(clicks.map(r => [r.d, r.n])), regBy = Object.fromEntries(regs.map(r => [r.d, r.n]));
   let latestClicks = null;
   if (latest?.id) latestClicks = num((await first(s.pool, "SELECT count(*)::int n FROM clicks WHERE creator_id=$1 AND utm->>'utm_content'=$2 AND ts>=$3", [c.id, 'k' + latest.id, latest.posted_at])).n);
@@ -78,8 +82,8 @@ async function workshopsPage(s, sessionId) {
 // ---- Links: one row per creator link with clicks, sign-ups and a sparkline. range: '1' (hours), '7', '30' or 'all' (90 days).
 const RANGES = { 1: 1, 7: 7, 30: 30, all: 90 };
 async function linksPage(s, range, who) {
-  const days = RANGES[range] || 30, since = new Date(Date.now() - days * DAY), hourly = days === 1;
-  const cut = hourly ? "to_char(date_trunc('hour',ts AT TIME ZONE 'Australia/Brisbane'),'HH24')" : bucket('ts');
+  const days = RANGES[range] || 30, hourly = days === 1, since = hourly ? new Date(Date.now() - DAY) : metrics.window(days).since; // the 24 hour view is a rolling day, as its label says
+  const cut = hourly ? `to_char(ts AT TIME ZONE '${metrics.TZ}','HH24')` : bucket('ts');
   const keys = hourly ? Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')) : dayKeys(days);
   const [clicks, regs, links, cr, devices, sources] = await Promise.all([
     rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),

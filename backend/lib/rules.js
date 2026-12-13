@@ -1,4 +1,6 @@
 const WINDOW = 90 * 24 * 3600 * 1000;
+// Repeat visits that are one click (refresh, back button) and repeat submits that are one sign-up. See docs/tracking/README.md.
+const CLICK_DEDUPE_MS = 30 * 60 * 1000, REGISTRATION_DEDUPE_MS = 10 * 60 * 1000;
 function cents(n) {
   if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid cents');
   return BigInt(n);
@@ -30,4 +32,4 @@ function cpmEarned(views, rateCents, minViews, minPayoutCents, maxPayoutCents) {
   if (v < BigInt(minViews) || raw < BigInt(minPayoutCents)) return 0;
   return Number(raw > BigInt(maxPayoutCents) ? BigInt(maxPayoutCents) : raw);
 }
-module.exports = { SEAT_PRICE_CENTS, VIEW_JUMP_MULTIPLE, cpmEarned, WINDOW, RATE_BP, COMMISSION_HOLD_DAYS, HOLD, commission, refundReversal, remainingNet, lastTouch };
+module.exports = { CLICK_DEDUPE_MS, REGISTRATION_DEDUPE_MS, SEAT_PRICE_CENTS, VIEW_JUMP_MULTIPLE, cpmEarned, WINDOW, RATE_BP, COMMISSION_HOLD_DAYS, HOLD, commission, refundReversal, remainingNet, lastTouch };

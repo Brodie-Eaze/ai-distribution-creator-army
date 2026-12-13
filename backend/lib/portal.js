@@ -1,16 +1,17 @@
 const { transaction } = require('./db');
 const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
 const { tokenHash } = require('./security');
+const metrics = require('./metrics');
 const DAY = 86400000;
 const platforms = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 'email', 'other'];
 const platformNames = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', email: 'Email', other: 'Other' };
 const statuses = ['pending', 'paid', 'reversed', 'clawback_owed'];
 const eventTypes = ['click', 'registration', 'attended', 'partner', 'commission', 'reversal', 'paid'];
 const columns = ['label', 'clicks', 'registrations', 'attended', 'partners', 'earned', 'conversion'];
+// Every range is whole Brisbane days ending today (see metrics.window), so the portal, console and app give one answer for one creator and range.
 function period(value, now = new Date()) {
-  const range = ['7', '30', '90', 'all'].includes(value) ? value : '30';
-  const since = range === 'all' ? new Date(0) : new Date(+now - Number(range) * DAY);
-  return { range, since, until: now, previous: range === 'all' ? null : new Date(+since - Number(range) * DAY) };
+  const range = ['7', '30', '90', 'all'].includes(value) ? value : '30', all = range === 'all', w = metrics.window(all ? 1 : Number(range), now);
+  return { range, since: all ? new Date(0) : w.since, until: w.until, previous: all ? null : w.previous };
 }
 function name(value, message) {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -65,8 +66,8 @@ const attribution = `WITH reg AS (
     SELECT campaign,source FROM reg WHERE email_hmac=p.email_hmac AND ts<=p.ts ORDER BY ts DESC,id DESC LIMIT 1
   ) r ON true WHERE EXISTS (SELECT 1 FROM commissions c WHERE c.payment_id=p.id AND c.creator_id=$1)
 ), partners AS (
-  SELECT DISTINCT ON (email_hmac) * FROM pay WHERE email_hmac IS NOT NULL AND gross>refunded_amount AND status='seat'
-  ORDER BY email_hmac,ts,id
+  SELECT DISTINCT ON (COALESCE(email_hmac,'payment:'||id)) * FROM pay WHERE gross>refunded_amount+disputed_amount AND status='seat'
+  ORDER BY COALESCE(email_hmac,'payment:'||id),ts,id
 )`;
 const blank = () => ({ clicks: 0, registrations: 0, attended: 0, partners: 0, money: {}, conversion: 0 });
 function sorted(items, sort, dir) {
@@ -141,14 +142,14 @@ async function report(pool, creatorId, params) {
     }
   }
   for (const r of [...byCampaign.values(), ...bySource.values()]) r.conversion = r.clicks ? r.registrations / r.clicks * 100 : 0;
-  const chartSince = new Date(Math.max(+range.since, Date.UTC(range.until.getUTCFullYear(), range.until.getUTCMonth(), range.until.getUTCDate()) - 364 * DAY));
+  const chartSince = new Date(Math.max(+range.since, +metrics.startOfDay(new Date(+range.until - 1)) - 364 * DAY));
   const daily = await rows(pool, `WITH days AS (
-    SELECT generate_series(date_trunc('day',$2::timestamptz AT TIME ZONE 'UTC'),date_trunc('day',$3::timestamptz AT TIME ZONE 'UTC'),interval '1 day') AS day
+    SELECT to_char(g::date,'YYYY-MM-DD') AS day FROM generate_series(($2::timestamptz AT TIME ZONE '${metrics.TZ}')::date,(($3::timestamptz-interval '1 millisecond') AT TIME ZONE '${metrics.TZ}')::date,interval '1 day') g
   ), events AS (
     SELECT ts,1 AS clicks,0 AS registrations FROM clicks WHERE creator_id=$1 AND ts>=$2 AND ts<$3
     UNION ALL SELECT ts,0,1 FROM registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3
-  ) SELECT to_char(d.day,'YYYY-MM-DD') AS day,COALESCE(sum(e.clicks),0)::int AS clicks,COALESCE(sum(e.registrations),0)::int AS registrations
-    FROM days d LEFT JOIN events e ON (e.ts AT TIME ZONE 'UTC')::date=d.day::date GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
+  ) SELECT d.day,COALESCE(sum(e.clicks),0)::int AS clicks,COALESCE(sum(e.registrations),0)::int AS registrations
+    FROM days d LEFT JOIN events e ON ${metrics.dayOf('e.ts')}=d.day GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
   // Reversals are dated only when a refund lands after payout (clawback rows); earlier refunds show in the seat sales table.
   const events = await rows(pool, `${attribution}, events AS (
     SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,COALESCE(l.label,'Main link') AS label,0::bigint AS amount,'' AS currency

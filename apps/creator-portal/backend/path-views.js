@@ -1,6 +1,7 @@
 const { page, escape, hidden, trackingLinks, performance, money, day, emptyState, ptile } = require('../../../backend/lib/portal-views');
 const { markdown, meter, pname } = require('./hub-views');
 const { platforms, REJECT_REASONS } = require('../../../backend/lib/hub');
+const metrics = require('../../../backend/lib/metrics');
 
 const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
 const date = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
@@ -24,12 +25,11 @@ function payoutWhy(e, base) {
     : t.owed >= t.available ? 'What you owe back from refunds is more than what is available.' : '';
 }
 // Running total of commission earned per day (UTC), from the ledger lines, over the chosen range.
+// Running total per Brisbane day (backend/lib/metrics.js), the same days every other number uses.
 function earnedSeries(lines, days) {
-  const end = new Date(new Date().toISOString().slice(0, 10)), out = [];
-  const sorted = lines.map(r => [new Date(r.date).toISOString().slice(0, 10), Number(r.amount) || 0]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const sorted = lines.map(r => [metrics.dayKey(r.date), Number(r.amount) || 0]).sort((a, b) => a[0] < b[0] ? -1 : 1), out = [];
   let k = 0, run = 0;
-  for (let d = days - 1; d >= 0; d--) {
-    const iso = new Date(+end - d * 86400000).toISOString().slice(0, 10);
+  for (const iso of metrics.dayKeys(days)) {
     while (k < sorted.length && sorted[k][0] <= iso) run += sorted[k++][1];
     out.push({ day: iso, earned: run });
   }

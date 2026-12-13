@@ -332,7 +332,7 @@ async function tick(s) {
   await workshops.reminders(s);
   await workflows.pass(s);
   await plugins.pass(s);
-  await platform.pass(s,{senders:await require('./engine-delivery').adapters(s),jobHandlers:{...workshops.jobHandlers,ghl_sync:ghl.jobHandler()}});
+  await platform.pass(s,{senders:await require('./engine-delivery').adapters(s),jobHandlers:{...workshops.jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler()}});
 }
 async function pageUploadLimit(s,path) {
   const cfg = await pages.settings(s.pool);

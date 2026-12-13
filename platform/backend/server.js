@@ -328,7 +328,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (x) { await portal.archiveLink(pool, (await hub.creatorById(store, x[1])).id, x[2], x[3] === 'restore'); return redirect(res, `/admin/creators/${x[1]}`); }
           x = /^\/admin\/items\/(content|lesson|announcement)\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) {
-            if (x[2]) await hub.saveItem(pool, x[1], b, form?.files?.media?.length ? await uploads.saveMedia(env, form.files.media) : null); else await hub.deleteItem(pool, x[1], x[3]);
+            if (x[2]) {
+              const id = await hub.saveItem(pool, x[1], b, form?.files?.media?.length ? await uploads.saveMedia(env, form.files.media) : null);
+              if (x[1] === 'content') await require('./lib/push').queueCreative(pool, id);
+            } else await hub.deleteItem(pool, x[1], x[3]);
             return redirect(res, adminViews.kindPath[x[1]]);
           }
           x = /^\/admin\/payouts\/(\d{1,18})\/(paid|cancel)$/.exec(u.pathname);

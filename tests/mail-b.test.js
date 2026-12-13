@@ -182,6 +182,8 @@ test('mail and onboarding on a real database', { skip }, async t => {
     assert.equal((await msgs(`onb:${c.id}:3`)).length, 1);
     await age(c.id, 40 * day); await mail.reminders(system); await mail.reminders(system);
     assert.deepEqual((await msgs(`onb:${c.id}:%`)).map(m => m.idempotency_key), [`onb:${c.id}:1`, `onb:${c.id}:2`, `onb:${c.id}:3`], 'no reminder after the third');
+    const old = await creator('r-old@example.test'); await age(old.id, 30 * day); await mail.reminders(system);
+    assert.equal((await msgs(`onb:${old.id}:%`)).length, 0, 'creators approved before the flow existed get no backlog of reminders');
     assert.equal((await ob.state(system, c.id)).label, 'Stuck: agreement', 'shows in Stuck in setup');
     assert.ok((await ob.needsAttention(pool)).stuck.some(s => s.id === String(c.id)));
     assert.ok(logs.some(l => /owner alert owner\.creator_stuck not sent, no owner email/.test(l)), 'the owner alert is logged, not silently lost');

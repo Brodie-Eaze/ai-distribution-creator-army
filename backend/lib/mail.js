@@ -94,7 +94,10 @@ async function ownerAlert(system, key, extra, idem, db = system.pool) {
 const REMINDERS = [[1, 48, ['agreement', 'rules']], [2, 120, ['agreement', 'rules', 'links']], [3, 240, ['agreement', 'rules', 'links']]];
 async function reminders(system, now = new Date()) {
   const onboarding = require('./onboarding'), sent = [];
-  const due = await onboarding.board(system.pool, `c.status='active' AND c.onboarding_completed_at IS NULL AND c.created_at <= now() - interval '48 hours'`);
+  // Nothing goes out until the owner publishes an agreement: that is the launch switch, so creators are never nudged toward a step they cannot finish.
+  if (!await require('./agreement').latest(system.pool)) return sent;
+  // Only creators approved in the last 14 days: people approved before this flow existed never get a backlog of reminders.
+  const due = await onboarding.board(system.pool, `c.status='active' AND c.onboarding_completed_at IS NULL AND c.created_at <= now() - interval '48 hours' AND c.created_at > now() - interval '14 days'`);
   for (const c of due) {
     const age = (now - new Date(c.created_at)) / 3600000;
     // Only the latest reminder that is due: a creator found after a long gap gets one email, not three.

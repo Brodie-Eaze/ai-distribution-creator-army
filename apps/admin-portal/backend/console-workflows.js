@@ -39,14 +39,17 @@ function flow(def) {
 const label = s => s.name || wf.STEPS[s.type]?.label || s.type;
 
 async function stats(s) {
-  const [runs, last, sale, hold] = await Promise.all([
+  const [runs, last, sale, hold, money] = await Promise.all([
     rows(s.pool, "SELECT workflow_id,(started_at AT TIME ZONE 'UTC')::date AS d,count(*)::int n FROM workflow_runs WHERE started_at>now()-interval '30 days' GROUP BY 1,2"),
     rows(s.pool, 'SELECT workflow_id,max(started_at) AS at FROM workflow_runs GROUP BY 1'),
     first(s.pool, `SELECT count(*) FILTER (WHERE p.ts>now()-interval '30 days')::int n, max(p.ts) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`),
     first(s.pool, `SELECT count(*) FILTER (WHERE p.ts BETWEEN now()-interval '${rules.COMMISSION_HOLD_DAYS + 30} days' AND now()-interval '${rules.COMMISSION_HOLD_DAYS} days')::int n,
-      max(p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') FILTER (WHERE p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days' <= now()) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`)
+      max(p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') FILTER (WHERE p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days' <= now()) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`),
+    rows(s.pool, `SELECT 'sale' AS workflow_id,(p.ts AT TIME ZONE 'UTC')::date AS d,count(*)::int n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.ts>now()-interval '30 days' GROUP BY 2
+      UNION ALL SELECT 'hold',((p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') AT TIME ZONE 'UTC')::date,count(*)::int FROM commissions c JOIN payments p ON p.id=c.payment_id
+      WHERE p.ts BETWEEN now()-interval '${rules.COMMISSION_HOLD_DAYS + 30} days' AND now()-interval '${rules.COMMISSION_HOLD_DAYS} days' GROUP BY 2`)
   ]);
-  return { runs, last: new Map(last.map(r => [String(r.workflow_id), r.at])), sale, hold };
+  return { runs: [...runs, ...money], last: new Map(last.map(r => [String(r.workflow_id), r.at])), sale, hold };
 }
 // 30 days into 10 buckets of 3 days, oldest first, so a quiet workflow draws a flat line instead of nothing.
 function series(list, id) {
@@ -69,26 +72,26 @@ async function listPage(s, csrf, said) {
 <div class="wf-run">${spark(series(st.runs, id), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(st.last.get(id)))}</div>${sw(`data-wfsw="${id}" data-name="${e(w.name)}" data-sends="${steps.some(x => ['send_email', 'send_sms'].includes(x.type)) ? 1 : 0}"`, on, `${w.name} on`)}</div>`;
   };
   const fixed = (id, trigger, steps, n, at) => `<div class="wf-r" data-wf="${id}" data-href="/admin/workflows/rule-${id}"><div class="wf-s">When <span class="wf-c tr">${e(trigger)}</span> →${steps.map(x => `<span class="wf-c">${e(x)}</span>`).join('<span aria-hidden="true">·</span>')}<span class="wf-lk">Money rule, fixed</span></div>
-<div class="wf-run">${spark(Array(10).fill(0), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(at))}</div>${sw('', true, `${trigger} is always on`, true)}</div>`;
+<div class="wf-run">${spark(series(st.runs, id), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(at))}</div>${sw('', true, `${trigger} is always on`, true)}</div>`;
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}
-<div class="ph"><div><h1>Workflows</h1></div><div class="acts"><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
+<div class="ph"><div><h1>Workflows</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop"><a class="mi" href="/admin/workflows?view=classic">Full builder</a></div></details><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
 <p class="v-said" id="wfSaid" role="status"${said ? '' : ' hidden'}>${said ? `<span>${e(said)}</span>` : ''}</p>
 <div class="wf-head" aria-hidden="true"><span>Workflow</span><span>Runs, 30 days</span><span>Last run</span><span>On</span></div>
 <div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${rules.RATE_BP / 100}%`, `Hold ${rules.COMMISSION_HOLD_DAYS} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
-<p class="wf-hint">Branches, splits and webhooks are in the <a class="lnk" href="/admin/workflows?view=classic">full builder</a>.</p>
 </div></section>
-<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2 id="wfTplT">New workflow</h2>
+<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Workflows</p><h2 id="wfTplT">Start from a template</h2>
 <div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${e(t[0])}</b><small>${e(t[1])}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
 <script type="application/json" id="cx-wf">${json({ csrf, list: true })}</script>`;
 }
 
 // What a locked rule shows: its sentence and steps from the real constants, nothing to edit.
-function fixedPage(kind, csrf) {
+function fixedPage(kind, csrf, st) {
+  const r = st[kind], runs = `${r.n} ${r.n === 1 ? 'run' : 'runs'} in the last 30 days${r.at ? ' · last ' + day(r.at) : ''}`;
   const sale = kind === 'sale', steps = sale ? [['Credit the creator', `${rules.RATE_BP / 100}% of the cash collected, net of Stripe fees`], ['Hold', `${rules.COMMISSION_HOLD_DAYS} days`], ['Tell you', 'A commission is held for this creator']]
     : [['Mark commission payable', 'The hold has passed'], ['Tell you', 'A commission is ready to pay']];
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}<a class="wf-back" href="/admin/workflows">‹ Workflows</a>
-<div class="wf-bh"><div><h1>When ${sale ? 'a sale is made through a creator link' : 'the hold ends'}</h1><p>Built into the system</p></div><div class="wf-ba"><label class="wf-onl">${sw('', true, 'Always on', true)}On</label></div></div>
-<p class="wf-lock">${MONEY_NOTE}</p><div class="wf-g"><div class="wf-flow"><div class="wf-n trg"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>${sale ? 'A sale is made through a creator link' : 'The hold ends'}</b></span></div>
+<div class="wf-bh"><div><h1>When ${sale ? 'a sale is made through a creator link' : 'the hold ends'}</h1><p>${e(runs)}</p></div><div class="wf-ba"><label class="wf-onl">${sw('', true, 'Always on', true)}On</label></div></div>
+<div class="wf-g"><div class="wf-flow"><div class="wf-n trg"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>${sale ? 'A sale is made through a creator link' : 'The hold ends'}</b></span></div>
 ${steps.map(([t, sub], i) => `<div class="wf-l"></div><div class="wf-n"><span class="wf-i">${i + 1}</span><span class="wf-nt"><small>${e(sub)}</small><b>${e(t)}</b></span></div>`).join('')}</div>
 <aside class="wf-p"><p class="v-k">Fixed</p><h3>Nothing to edit here</h3><p class="wf-hint">${MONEY_NOTE}</p></aside></div></div></section>`;
 }
@@ -99,7 +102,7 @@ const runList = runs => runs.length ? `<div class="wf-h"><ul>${runs.map(r => {
 
 async function builderPage(s, id, csrf, said) {
   const rule = /^rule-(sale|hold)$/.exec(String(id));
-  if (rule) return fixedPage(rule[1], csrf);
+  if (rule) return fixedPage(rule[1], csrf, await stats(s));
   const w = await wf.get(s.pool, id), def = wf.cleanDef(w.draft) || wf.blankDef();
   const [runs, templates, stat] = await Promise.all([wf.runs(s.pool, id, 50), rows(s.pool, 'SELECT id::text,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name'), stats(s)]);
   const n = series(stat.runs, String(id)).reduce((a, b) => a + b, 0), { branched } = flow(def), on = w.status === 'published';

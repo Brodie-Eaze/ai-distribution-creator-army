@@ -88,7 +88,7 @@ async function tasks(s, { quiet = false } = {}) {
   for (const c of stuck) {
     const why = c.why.includes('agreement not accepted') ? 'has not signed the agreement' : c.why.includes('no password set') ? 'has no password' : null;
     if (!why) continue;
-    out.push({ id: 'fix-' + c.id, group: 'Fix', title: `${c.display_name} ${why}`, state: 'Waiting on creator', dot: 'am', ts: c.created_at, name: c.display_name, creator: who(c.id),
+    out.push({ id: 'fix-' + c.id, group: 'Fix', title: `${c.display_name} ${why}`, state: `Waiting on ${String(c.display_name).split(' ')[0]}`, dot: 'am', ts: c.created_at, name: c.display_name, creator: who(c.id),
       body: `${c.display_name} cannot see their earnings until this is done. A fresh invite goes out with new links, and the old ones stop working.`, href: `/admin/creators/${c.id}`,
       act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/admin/tasks' } } });
   }
@@ -96,12 +96,14 @@ async function tasks(s, { quiet = false } = {}) {
   const att = await require('./onboarding').needsAttention(s.pool);
   for (const o of att.stuck) { const c = who(o.id); if (c) out.push({ id: 'setup-' + o.id, group: 'Fix', title: `${c.name} is stuck in setup`, state: o.label, dot: 'am', ts: o.created_at, name: c.name, creator: c,
     body: `${c.name} was approved more than 10 days ago and has not finished the agreement or the rules check.`, href: `/admin/creators/${o.id}`, act: { label: 'Open creator', href: `/admin/creators/${o.id}` } }); }
-  for (const id of att.no_payout) { const c = who(id); if (c) out.push({ id: 'nopayout-' + id, group: 'Fix', title: `${c.name} has commission but no payout details`, state: 'Waiting on creator', dot: 'am', ts: new Date(), name: c.name, creator: c,
+  for (const id of att.no_payout) { const c = who(id); if (c) out.push({ id: 'nopayout-' + id, group: 'Fix', title: `${c.name} has commission but no payout details`, state: `Waiting on ${String(c.name).split(' ')[0]}`, dot: 'am', ts: new Date(), name: c.name, creator: c,
     body: 'They cannot be paid until they add payout and tax details.', href: `/admin/creators/${id}`, act: { label: 'Open creator', href: `/admin/creators/${id}` } }); }
   for (const t of await require('./workflows').taskList(s, { quiet })) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
     body: `From the workflow ${t.workflow_name}.`, href: `/admin/workflows/${t.workflow_id}`,
     act: t.kind === 'approval' ? { label: 'Approve', post: `/admin/tasks/${t.id}/approve` } : { label: 'Done', post: `/admin/tasks/${t.id}/done` }, alt: t.kind === 'approval' ? { label: 'Reject', post: `/admin/tasks/${t.id}/reject` } : null });
-  for (const al of (await require('./workflows').ownerAttention(s, { quiet })).alerts) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
+  // A workflow alert about someone who already has a task here says the same thing twice, so it is left out of this list.
+  const named = out.map(t => t.name || t.creator?.name).filter(Boolean);
+  for (const al of (await require('./workflows').ownerAttention(s, { quiet })).alerts) if (!named.some(n => String(al.text).startsWith(n))) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140).replace(/\.$/, ''), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
     body: String(al.text).slice(0, 600), href: al.run_id ? `/admin/workflows` : '', act: { label: 'Mark read', post: `/admin/tasks/${al.id}/read-alert` } });
   // Someone is invited but Google sign-in is off, so nobody can join. Shown only then, so a fresh install stays quiet.
   if ((await first(s.pool, "SELECT count(*)::int n FROM staff WHERE status='invited'")).n && !(await require('./google-auth').credentials(s)))

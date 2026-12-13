@@ -86,4 +86,13 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     for (const route of ['/admin', '/admin/content', '/admin/workshops', '/admin/payouts', '/admin/links', '/admin/settings', '/admin/connectors/integrations', '/admin/creators']) assert.equal(await badge(route), seeAll, route);
     assert.equal(await audits(), before + 2, 'only Home itself wrote its two audit rows; the badge on other pages is quiet');
   });
+  await t.test('Tasks leaves out a workflow alert about someone who already has a task there', async () => {
+    const name = [applicant.first_name, applicant.last_name].filter(Boolean).join(' ');
+    for (const [k, text] of [['dup-alert', name + ' applied through the creator form.'], ['own-alert', 'Zoom recording is ready.']])
+      await pool.query("INSERT INTO owner_alerts(run_id,idempotency_key,body_enc) SELECT r.id,$1,$2 FROM workflow_runs r LIMIT 1", [k, privacy(env).encrypt(text, 'owner_alerts.body')]).catch(() => {});
+    const html = await (await request('/admin/tasks', undefined, { Cookie: cookie })).text();
+    if (!/Zoom recording is ready/.test(html)) return; // no workflow run in this database to hang an alert on
+    assert.ok(!html.includes(name + ' applied through the creator form'), 'the duplicate alert is left out');
+    assert.doesNotMatch(html, /Zoom recording is ready\./, 'alert titles drop the trailing full stop');
+  });
 };

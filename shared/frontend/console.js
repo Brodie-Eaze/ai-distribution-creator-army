@@ -144,7 +144,7 @@
       const el = document.createElement('div'), ban = x.banner && x.visible; el.draggable = true; el.dataset.i = i; el.dataset.id = x.id;
       el.className = 'kt' + (ban ? ' khero kban wide' : '') + (!x.visible ? ' hid' : '') + (i === open ? ' on' : ''); css(el, x);
       el.innerHTML = ban ? `<span class="kf-play"></span><div class="kh-copy"><p class="kp-k">Banner · ${esc(label(x))}</p><h2>${esc(x.title || 'Untitled banner')}</h2><p class="kh-cap">${esc(x.caption)}</p><div class="kp-a"><button class="kb kb-p kb-l" type="button" data-kopen="${i}">Open</button><button class="kb kb-g kb-l" type="button" data-kedit="${i}">Edit</button></div></div>`
-        : `<span class="kt-t">${esc(x.title)}</span>${x.kind === 'video' ? '<span class="kt-play"></span>' : ''}<div class="kt-m"><span><b>${esc(data.types[x.type] || 'Post')}</b> · ${esc(data.platforms[x.platform] || 'Any')}</span><span>${x.visible ? 'Posted by ' + x.creators : 'Hidden'}</span></div>`;
+        : `<span class="kt-t">${esc(x.title)}</span>${x.kind === 'video' ? `${!x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? `<video class="kt-v" src="${x.media}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}<span class="kt-play"></span>` : ''}<div class="kt-m"><span><b>${esc(data.types[x.type] || 'Post')}</b> · ${esc(data.platforms[x.platform] || 'Any')}</span><span>${x.visible ? 'Posted by ' + x.creators : 'Hidden'}</span></div>`;
       return el;
     };
     const panel = (x, i) => {

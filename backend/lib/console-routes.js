@@ -10,6 +10,11 @@ const V = require('../../apps/admin-portal/backend/console-views');
 const M = require('../../apps/admin-portal/backend/console-views-more');
 const T = require('../../apps/admin-portal/backend/console-team');
 const CW = require('../../apps/admin-portal/backend/console-workflows');
+// Photo for the workshop hero and Home banner: the banner kit piece first, else the first published kit image.
+// Only plain upload paths or plain https links, so the value is safe inside a style attribute.
+const SAFE_PIC = /^(\/media\/[a-f0-9]{40}\.(png|jpg|webp)|https:\/\/[\w.\/-]{1,180})$/;
+const kitPhoto = async s => { const pic = i => [i.media_kind === 'image' ? i.media_url : '', i.image_url].find(u => SAFE_PIC.test(u || '')), live = (await hub.items(s.pool, 'content')).filter(pic);
+  const it = live.find(i => i.banner) || live[0]; return it ? `url(${pic(it)})` : undefined; };
 const A = require('../../apps/admin-portal/backend/console-applications');
 const team = require('./team');
 const settings = require('./console-settings');
@@ -28,7 +33,7 @@ async function get(s, u, csrf, said, count, who = null) {
   const extra = await settingsGet(s, u, csrf, said, who, page, count);
   if (extra) return extra;
   if (p === '/admin') {
-    const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days);
+    const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days); home.photo = await kitPhoto(s);
     return page(s, csrf, count, { title: 'Home', active: 'home', crumbs: [['Home']], body: V.homePage(home, csrf, said) }, { tasks: home.tasks });
   }
   if (p === '/admin/applications') {
@@ -48,7 +53,7 @@ async function get(s, u, csrf, said, count, who = null) {
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
   }
   if (p === '/admin/workshops') {
-    const w = await pg.workshopsPage(s, q.get('session'));
+    const w = await pg.workshopsPage(s, q.get('session')); w.photo = await kitPhoto(s);
     return page(s, csrf, count, { title: 'Workshops', active: 'workshops', crumbs: [['Workshops']], body: M.workshopsPage(w, csrf, s.env, said, q.get('tab'), q.get('q')) });
   }
   if (/^\/admin\/workshops\/\d+\/(?:reschedule|ghl-values)$/.test(p)) { const wd = await require('./console-workshop-dates').get(s, u, csrf, page); if (wd) return wd; }

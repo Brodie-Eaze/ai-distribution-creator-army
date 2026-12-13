@@ -94,10 +94,10 @@ async function seed(system, options = {}) {
   try {
     // One seeder at a time; a second boot while the first still runs waits here and then finds the data.
     await c.query('SELECT pg_advisory_lock(hashtextextended($1,0))', ['demo-seed']);
-    if (await seeded(pool)) { await syncMayaPassword(pool, privacy, env); log('demo-seed: already seeded'); return false; }
+    if (await seeded(pool)) { await syncMayaPassword(pool, privacy, env); await kitPhotos(pool, env, log); log('demo-seed: already seeded'); return false; }
     const ctx = { system, store, env, log, pool, privacy, people: new Map(), workshopIds: [], regs: [], clickIds: [] };
     await people(ctx); await staff(ctx); await kit(ctx); await workshopRows(ctx); await traffic(ctx); await sales(ctx);
-    await payoutRows(ctx); await engagement(ctx); await tasks(ctx);
+    await payoutRows(ctx); await engagement(ctx); await tasks(ctx); await kitPhotos(pool, env, log);
     log('demo-seed: done');
     return true;
   } finally { await c.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', ['demo-seed']).catch(() => {}); c.release(); }
@@ -157,6 +157,16 @@ async function staff(ctx) {
 }
 
 // ---------- Content kit ----------
+// Gives kit pieces that have no picture one of the sample photos, oldest position first. Runs every boot; pieces with media are left alone.
+async function kitPhotos(pool, env, log) {
+  const dir = path.join(FRONT, 'img', 'kit'), files = fs.readdirSync(dir).filter(f => f.endsWith('.jpg')).sort();
+  const bare = (await pool.query("SELECT id FROM hub_items WHERE kind='content' AND deleted_at IS NULL AND coalesce(media_url,'')='' AND coalesce(image_url,'')='' ORDER BY position, id LIMIT $1", [files.length])).rows;
+  for (const [n, r] of bare.entries()) {
+    const m = await uploads.saveMedia(env, fs.readFileSync(path.join(dir, files[n])));
+    await pool.query('UPDATE hub_items SET media_url=$1, media_kind=$2 WHERE id=$3', [m.url, m.kind, r.id]);
+  }
+  if (bare.length) log(`demo-seed: ${bare.length} kit photos added`);
+}
 async function kit(ctx) {
   const { pool, env } = ctx, ids = [];
   for (const [type, title, file, platform, body, banner] of KIT) {

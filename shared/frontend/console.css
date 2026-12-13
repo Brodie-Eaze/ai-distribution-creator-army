@@ -1308,3 +1308,5 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
   .v-lcf .v-srch{width:100%}
 }
 
+
+.kt .kt-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}.kt .kt-t,.kt .kt-m,.kt .kt-play{z-index:1}

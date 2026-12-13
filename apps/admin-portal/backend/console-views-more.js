@@ -9,11 +9,12 @@ const who = (p, cls = '') => `<span class="v-who">${av(photoOf(p), cls) || '<spa
 // ---- WORKSHOPS
 function workshopsPage(d, csrf, env, flash, tab, q) {
   const ws = d.next, S = d.pick;
-  const hero = ws ? `<section class="v-hero v-photo" aria-label="Next session"><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session · Free live workshop on Zoom</p><h1 class="v-name">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</h1>
+  const img = st({ '--img': d.photo });
+  const hero = ws ? `<section class="v-hero v-photo" aria-label="Next session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session · Free live workshop on Zoom</p><h1 class="v-name">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</h1>
     <p class="v-ln">Brisbane time${ws.zoom ? '<i></i><span>Zoom ready</span>' : ''}<i></i><a href="#guests"><b>${n0(d.nextCount ?? d.guests.length)}</b> ${(d.nextCount ?? d.guests.length) === 1 ? 'sign-up' : 'sign-ups'}</a></p>
     <div class="v-cd" data-at="${e(new Date(ws.startsAt).toISOString())}" aria-label="Time until the session">${countdown(ws.startsAt)}</div>
     <div class="v-acts">${env.WORKSHOP_URL ? `<button class="kb kb-p" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<button class="kb kb-g" type="button" data-open="wSheet">Schedule a session</button></div></div></section>`
-    : `<section class="v-hero v-photo" aria-label="Next session"><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Schedule a session</button></div></div></section>`;
+    : `<section class="v-hero v-photo" aria-label="Next session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Schedule a session</button></div></div></section>`;
   const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'Joined', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
   const cur = tabs.find(t => t[0] === tab) || tabs[0];
   const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';

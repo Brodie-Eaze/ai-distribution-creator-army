@@ -1,15 +1,16 @@
 import type { TextStyle } from 'react-native';
 
+// Values match the creator comp artifact (docs/comp/creator-comp.html, iPhone app).
 export const colors = {
   bg: '#000000',
   ink: '#ffffff',
   white: '#ffffff',
   card: '#121212',
   popover: '#1c1c1e',
-  secondary: '#222222',
+  secondary: 'rgba(255,255,255,0.14)',
   raised: '#2c2c2e',
-  muted: 'rgba(235,235,245,0.6)',
-  faint: 'rgba(235,235,245,0.3)',
+  muted: 'rgba(255,255,255,0.55)',
+  faint: 'rgba(255,255,255,0.3)',
   hairline: 'rgba(255,255,255,0.12)',
   accent: '#ffffff',
   onAccent: '#000000',

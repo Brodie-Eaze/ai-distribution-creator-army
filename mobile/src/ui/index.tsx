@@ -120,7 +120,7 @@ export function Button({
   const off = !!(disabled || busy || offline);
   const primary = variant === 'primary';
   const fg = primary ? '#0a0a0a' : variant === 'danger' ? colors.danger : colors.ink;
-  const h = small ? 44 : 52;
+  const h = small ? 40 : 48;
   return (
     <Pressable
       accessibilityRole="button"
@@ -132,11 +132,12 @@ export function Button({
         styles.button,
         {
           minHeight: h,
-          borderRadius: h / 2,
-          borderWidth: variant === 'ghost' || primary ? 0 : StyleSheet.hairlineWidth,
-          backgroundColor: primary ? '#ffffff' : undefined,
-          borderColor: variant === 'danger' ? 'rgba(255,69,58,0.55)' : 'rgba(255,255,255,0.32)',
-          opacity: off ? 0.4 : pressed ? 0.7 : 1,
+          borderRadius: 12,
+          borderWidth: variant === 'danger' ? StyleSheet.hairlineWidth : 0,
+          borderColor: 'rgba(255,69,58,0.55)',
+          // Meta: pressing shifts the fill, it never shrinks or fades the button.
+          backgroundColor: primary ? (pressed ? '#d4d4d4' : '#ffffff') : variant === 'secondary' ? (pressed ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.1)') : pressed ? 'rgba(255,255,255,0.08)' : undefined,
+          opacity: off ? 0.4 : 1,
         },
         style,
       ]}
@@ -248,7 +249,7 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
+      style={cell}
     >
       {body}
     </Pressable>
@@ -256,6 +257,9 @@ export function Row({
     body
   );
 }
+
+// Meta list-cell press: a soft rounded highlight behind the row, no fade.
+export const cell = ({ pressed }: { pressed: boolean }) => [{ marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8 }, pressed && { backgroundColor: 'rgba(255,255,255,0.08)' }];
 
 export function Section({
   title,

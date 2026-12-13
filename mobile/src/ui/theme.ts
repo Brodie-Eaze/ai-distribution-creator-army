@@ -45,6 +45,7 @@ export const stackOptions = {
   headerTitleStyle: { color: colors.ink, fontWeight: '600' },
   headerLargeTitleStyle: { color: colors.ink, fontWeight: '700' },
   headerBackButtonDisplayMode: 'minimal',
+  fullScreenGestureEnabled: true,
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
 } as const;

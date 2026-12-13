@@ -1,14 +1,14 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ago } from '../lib/format';
 import type { Notification } from '../lib/types';
-import { colors, T } from '../ui';
+import { cell, colors, T } from '../ui';
 
 // One activity line: a glowing dot when unread, bold title with the detail after it, time on the right.
 export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => void }) {
   const unread = !n.read_at;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      style={(st) => [styles.row, ...cell(st)]}>
       <View style={[styles.dot, unread ? styles.on : styles.off]} />
       <View style={{ flex: 1 }}>
         <T v="sub" style={{ fontWeight: '600' }} numberOfLines={1}>{n.title}</T>

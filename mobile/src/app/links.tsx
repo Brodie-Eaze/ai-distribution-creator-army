@@ -6,7 +6,7 @@ import { PLATFORMS, platformLabel } from '../components/kit';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
-import { Button, Chips, choose, colors, EmptyState, Field, Icon, LoadError, Screen, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
+import { Button, cell, Chips, choose, colors, EmptyState, Field, Icon, LoadError, Screen, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
 
 export default function LinksScreen() {
   const { api } = useSession();
@@ -62,7 +62,7 @@ export default function LinksScreen() {
     });
   };
   const item = (title: string, l: { url: string; clicks: number; registrations: number }, onPress: () => void, muted = false) => (
-    <Pressable key={l.url} accessibilityRole="button" accessibilityLabel={title + ', link actions'} onPress={onPress} style={({ pressed }) => [styles.line, pressed && { opacity: 0.5 }]}>
+    <Pressable key={l.url} accessibilityRole="button" accessibilityLabel={title + ', link actions'} onPress={onPress} style={(st) => [styles.line, ...cell(st)]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T style={[styles.title, muted && { color: colors.muted }]} numberOfLines={1}>{title}</T>
         <T v="small" muted numberOfLines={1}>{l.clicks.toLocaleString('en-AU')} {l.clicks === 1 ? 'click' : 'clicks'}</T>

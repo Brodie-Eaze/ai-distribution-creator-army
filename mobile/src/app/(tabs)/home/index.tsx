@@ -6,7 +6,7 @@ import { GradButton } from '../../../components/glow';
 import { ago, plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import type { Home, KitItem, Me, Notification, Results as ResultsData } from '../../../lib/types';
-import { choose, colors, haptic, Icon, IconButton, LoadError, money, Screen, shareText, SIDE, Skeleton, T, useCopy } from '../../../ui';
+import { cell, choose, colors, haptic, Icon, IconButton, LoadError, money, Screen, shareText, SIDE, Skeleton, T, useCopy } from '../../../ui';
 
 type Range = '7' | '30' | '90' | 'all';
 
@@ -164,7 +164,7 @@ function Row({ label, value, sub, note, onPress }: { label: string; value?: stri
     </>
   );
   return onPress
-    ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.5 }]}>{inner}</Pressable>
+    ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(st) => [styles.row, ...cell(st)]}>{inner}</Pressable>
     : <View style={styles.row}>{inner}</View>;
 }
 

@@ -13,6 +13,7 @@ const adminViews = require('./lib/admin-views');
 const pathViews = require('./lib/path-views');
 const { appError } = require('./lib/portal-views');
 const { handleStripe, approvePayment } = require('./lib/payments');
+const results = require('./lib/results');
 const { relay } = require('./lib/relay');
 const views = require('./lib/views');
 const content = require('./lib/content');
@@ -44,7 +45,12 @@ function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce =
     'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
-const redirect = (res, location, status = 303) => { res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end(); };
+// After a console action, the next page says what happened: the line rides in a cookie that lives for one page view.
+const redirect = (res, location, status = 303) => {
+  const said = res.resultOf && (res.resultLine ?? results.line(res.resultOf.path, res.resultOf.body));
+  if (said && location.startsWith('/admin')) res.setHeader('Set-Cookie', [].concat(res.getHeader('Set-Cookie') || [], `ca_said=${encodeURIComponent(said)}; Path=/admin; Max-Age=60; HttpOnly; SameSite=Lax${res.resultOf.secure ? '; Secure' : ''}`));
+  res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end();
+};
 async function appFile(req, res, u) {
   if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
   if (u.pathname === '/app') return redirect(res, '/app/' + u.search, 302);
@@ -108,7 +114,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
       dashboard_url: `${env.PUBLIC_URL}/me/${result.dashboard}`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
-    await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return payload;
+    const err = await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
   // Read per request: the owner can change it in the console (workshop-settings copies it into env).
@@ -205,6 +211,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
     let u;
     try {
       u = new URL(req.url, 'http://internal'); const c = cookies(req);
+      // The result line from the last console action: shown once on the next console page, then cleared.
+      if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !/\.\w+$/.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
       const { store, privacy: p, pool } = system;
       const ip = p ? p.ip(clientIp(req)) : createHmac('sha256', fallbackIpKey).update(clientIp(req)).digest('hex');
       if (/^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && preview.read(c.ca_preview, env.HMAC_KEY)) res.creatorPreview = true;
@@ -290,6 +298,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         if (u.pathname.startsWith('/admin/')) {
           if (!adminSession(c)) fail(401); checkCsrf(b, c.ca_admin);
+          res.resultOf = { path: u.pathname, body: b, secure: !!env.PUBLIC_URL?.startsWith('https:') };
           adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
@@ -387,7 +396,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
             a.source = 'Added by the team';
             const saved = await store.apply(a, 'admin');
-            return send(res, 200, views.issued(await issue(await store.approve(saved.id))));
+            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(saved.id))));
           }
           if (u.pathname === '/admin/settings/interview-url') {
             const url = String(b.url || '').trim();
@@ -401,7 +410,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
-            return send(res, 200, views.issued(await issue(await store.approve(m[1]))));
+            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(m[1]))));
           }
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
           if (u.pathname === '/admin/queues/resend-all') {
@@ -434,7 +443,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const [one, oneId] = String(b.one || '').split(':');
             const action = one || b.action, ids = (oneId ? [oneId] : [].concat(b.ids || []).flatMap(x => String(x).split(','))).filter(x => /^\d{1,18}$/.test(x)).slice(0, 100);
             if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
-            if (action === 'remind') for (const id of ids.slice(0, 25)) await issue(await store.reissue(id));
+            if (action === 'remind') { let sent = 0; for (const id of ids.slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
             else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
             return redirect(res, '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
           }
@@ -443,11 +452,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.');
             const why = m[1] === 'agreement' ? 'agreement not accepted' : 'no password set';
             const group = (await hub.attention(store)).filter(c => c.why.includes(why)).slice(0, 25);
-            for (const c of group) await issue(await store.reissue(c.id));
+            let sent = 0; for (const c of group) sent += (await issue(await store.reissue(c.id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent.';
             return redirect(res, `/admin?nudged=${group.length}`);
           }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
-          if (m) return send(res, 200, views.issued(await issue(await store.reissue(m[1]))));
+          if (m) return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.reissue(m[1]))));
         }
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));

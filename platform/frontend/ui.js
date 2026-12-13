@@ -290,7 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const nav = performance.getEntriesByType('navigation')[0];
   // The button's data-toast is the whole message; otherwise a plain Saved or Done.
   let named = null; try { named = sessionStorage.getItem('toastNamed'); sessionStorage.removeItem('toastNamed'); } catch { /* ignore */ }
-  if (label !== null && nav && nav.redirectCount > 0) toast(named === '1' ? label : /save|update|set|change|add|replace/i.test(label) ? 'Saved' : 'Done');
+  if (label !== null && nav && nav.redirectCount > 0 && !document.querySelector('.said')) toast(named === '1' ? label : /save|update|set|change|add|replace/i.test(label) ? 'Saved' : 'Done');
   // Console copy buttons (the hub page carries its own copy script).
   if (document.body.classList.contains('admin')) document.addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]'), input = b && document.getElementById(b.dataset.copy);

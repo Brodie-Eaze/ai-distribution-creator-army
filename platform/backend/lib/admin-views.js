@@ -47,10 +47,11 @@ function shell(title, body, active, csrf, parent = null) {
   const pages = [...NAV.map(([, h, t]) => [h, t, 'Pages']), ...Object.values(SECTIONS).flat().map(([, h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
   // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
   const withTabs = group && !parent && cur && !body.includes('class="utabs"') ? body.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : body;
+  const said = attention.getStore()?.said, withSaid = !said ? withTabs : withTabs.includes('</header>') ? withTabs.replace('</header>', `</header><p class="said" role="status">${escape(said)}</p>`) : `<p class="said" role="status">${escape(said)}</p>` + withTabs;
   const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
   const card = count ? `<div class="sbcard"><p class="sbct">Needs you</p><p class="sbcd">${count} thing${count === 1 ? '' : 's'} waiting for you.</p><a class="btn wide" href="/admin#attention-list">Open</a></div>` : '';
   return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Creator Army', crumbs, right: right + umenu, foot, pages, search: '/admin/search.json',
-    rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, railFoot: card, body: withTabs });
+    rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, railFoot: card, body: withSaid });
 }
 // Review tabs: campaign posts and the first three posts each creator sends.
 const reviewTabs = () => '';
@@ -165,6 +166,15 @@ function interview(a, d, csrf, url) {
 <p class="meta">${a.interview_status ? `${IV[a.interview_status]} · updated ${date(a.interview_updated_at)}` : 'Not started'}</p>
 <form class="stack" action="/admin/applications/${a.id}/interview" method="post">${hidden('csrf', csrf)}<div class="field"><label for="iv-notes">Interview notes</label><textarea id="iv-notes" name="notes" rows="6" maxlength="5000" placeholder="Only admins see these">${escape(a.interview_notes || '')}</textarea></div><button class="btn" type="submit">Save notes</button></form>
 <details class="ivchange"><summary>Change booking link</summary>${setUrl}</details>`;
+}
+// After approve or reissue: the creator's invite links, said plainly, with where to go next. Links are shown once (only hashes are kept).
+function issued(csrf, p) {
+  const row = (id, label, v) => `<div class="field"><label for="${id}">${label}</label><div class="copyrow"><input id="${id}" value="${escape(v)}" readonly><button class="btn" type="button" data-copy="${id}">Copy</button><a class="btn ghost" href="${escape(v)}" target="_blank" rel="noopener noreferrer">Open</a></div></div>`;
+  const said = p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
+    : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
+  return shell('Approved', `${h1('Creator approved')}<p class="said" role="status">${said}</p>
+<section class="sect"><p class="meta">These private links are shown once. Reissue from their profile if they are lost.</p>${row('i-start', 'Portal invite (set password and profile)', p.onboarding_url)}${row('i-dash', 'Their dashboard', p.dashboard_url)}${row('i-link', 'Their tracked workshop link', p.link)}</section>
+<div class="toolbar"><a class="btn primary" href="/admin/creators/${p.creatorId}">Open their profile</a><a class="btn" href="/admin/applications">Back to applications</a></div>`, 'applications', csrf);
 }
 // One application on one page: contact, socials, portfolio thumbnails, answers, decision.
 function application(a, csrf, interviewUrl = '') {
@@ -329,4 +339,4 @@ ${sect('Sign-ups with no verified creator', q.unverified.length, t(['Person', 'S
 ${sect('Payments needing review', q.payments.length, t(['Charge', 'Amount', ''], q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="acts">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review')}
 ${sect('Not sent to GHL', q.unrelayed.length, t(['Record', 'Person', 'Status', ''], q.unrelayed.map(r => `<tr><td>${RECORD[r.table] || escape(r.table)} ${escape(r.id)}</td><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}</td><td>${pill(r.relay_error ? 'Error' : 'Not confirmed')}${r.relay_error ? ` <span class="meta">${escape(r.relay_error)}</span>` : ''}</td><td class="acts">${act(`/admin/${r.table}/${r.id}/resend`, 'Resend', csrf, 'ghost')}</td></tr>`).join('')), 'Everything reached GHL', q.unrelayed.length > 1 ? `<span class="push">${act('/admin/queues/resend-all', 'Resend all', csrf)}</span>` : '')}`, 'queues', csrf);
 }
-module.exports = { application, attention, reviewTabs, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, preview, itemsPage, payouts, payoutDetails, review, payoutsCsv, queues, kindPath };
+module.exports = { issued, application, attention, reviewTabs, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, preview, itemsPage, payouts, payoutDetails, review, payoutsCsv, queues, kindPath };

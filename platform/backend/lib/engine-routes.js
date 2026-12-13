@@ -186,7 +186,8 @@ async function ownerPost(key,action,id,s,b,file) {
     case 'connectors/integrations/pause': case 'connectors/integrations/unpause': await plugins.endpoints.setPaused(s,id,action === 'pause'); break;
     case 'connectors/integrations/retry': await plugins.deliveries.retry(s,{endpointId:id}); break;
     case 'connectors/integrations/sync-date': await ghl.setStartDate(s,b.date); break;
-    case 'connectors/integrations/sync': await ghl.sync(s); break;
+    // A refused token or a GHL outage is the owner's to fix, so say what GHL said instead of a blank error.
+    case 'connectors/integrations/sync': try { await ghl.sync(s); } catch (e) { if (e.status) throw e; throw Object.assign(new Error('GHL sync failed'), { status: 502, publicMessage: `GoHighLevel sync stopped: ${e.safe || 'the request failed'}. Check the token in Apps, then run it again.` }); } break;
     case 'unattributed/record': await sales.recordSale(store,b); break;
     case 'unattributed/credit': await sales.credit(store,id,b); break;
     default: fail(404);

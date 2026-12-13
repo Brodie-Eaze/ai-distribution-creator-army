@@ -1124,3 +1124,5 @@ table.ptable tbody tr:nth-last-child(-n+2):not(:first-child) details.racts .pop{
 .btn.primary:not([disabled]),.btn.primary:not([disabled]):hover,.btn.primary:not([disabled]):active{box-shadow:none;transform:none}
 body.app .lpanel{transition:none}
 .live i{display:none}.live{margin-left:8px}body.app .fresh,body.app .bump{animation:none!important}
+/* Result line after an action: what happened, then what is next. Plain, readable, no box. */
+.said{margin:0 0 18px;padding:0 0 0 12px;border-left:2px solid #ff3d77;font-size:14px;line-height:20px;color:#f4f4f5}

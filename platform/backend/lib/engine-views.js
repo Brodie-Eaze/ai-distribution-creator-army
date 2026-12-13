@@ -12,6 +12,15 @@ const sections = {
 const link = (url, label) => `<a href="${e(url)}">${e(label)}</a>`;
 const field = (key, label, value = '', type = 'text') => `<label class="field">${e(label)}<input type="${type}" name="${key}" value="${e(value)}"></label>`;
 const area = (key, label, value = '') => `<label class="field">${label}<textarea rows="6" name="${key}">${e(value)}</textarea></label>`;
+// Platform settings: each one gets the control that can only hold a valid answer.
+const HOURS = Array.from({ length: 24 }, (_, h) => [String(h), `${(h % 12) || 12}${h < 12 ? 'am' : 'pm'}`]);
+const ZONES = ['Australia/Brisbane', 'Australia/Sydney', 'Australia/Melbourne', 'Australia/Adelaide', 'Australia/Perth', 'Pacific/Auckland', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'UTC'];
+const platformFields = v => select('timezone', 'Timezone', [['', 'Not set'], ...ZONES.map(z => [z, z.replace('_', ' ')])], v.timezone)
+  + field('owner_notify_email', 'Send owner alerts to', v.owner_notify_email, 'email') + field('business_name', 'Business name', v.business_name)
+  + select('registration_host', 'Workshop sign-up page', [['', 'Not set'], ['app', 'Creator Army page'], ['ghl', 'GoHighLevel page']], v.registration_host)
+  + select('creator_sees_registrant_names', 'Creators see who signed up', [['', 'Not set'], ['no', 'No, counts only'], ['yes', 'Yes, first names']], v.creator_sees_registrant_names)
+  + field('privacy_url', 'Privacy policy link', v.privacy_url, 'url') + field('terms_url', 'Terms link', v.terms_url, 'url')
+  + select('quiet_start_hour', 'No messages after', [['', 'Not set'], ...HOURS], v.quiet_start_hour) + select('quiet_end_hour', 'No messages before', [['', 'Not set'], ...HOURS], v.quiet_end_hour);
 const select = (key, label, pairs, value) => `<label class="field">${label}<select name="${key}">${pairs.map(([k,v]) => `<option value="${e(k)}"${String(k) === String(value) ? ' selected' : ''}>${e(v)}</option>`).join('')}</select></label>`;
 const options = list => list.map(x => [x, x]);
 // Empty: a light title and one action. No icon tile, no explaining sentence (ic and reason stay in the call sites as notes).
@@ -56,11 +65,13 @@ function owner(key, d, csrf) {
   }
   if (key === 'link-templates') {
     const fields = r => (r ? edit(r) : slug() + type()) + named(r) + select('destination','Destination', [['app','Workshop page'],['url','External URL']],r?.destination) + field('destination_url','External URL',r?.destination_url,'url') + area('params','Custom link parameters (JSON)',pretty(r?.params || []));
-    actions = form('save','Create template',fields(),false,'primary');
+    // A template needs a workshop type to point at; with none, send the owner to make one instead of a form that can only fail.
+    const noType = !(d.types || []).some(t => t.status === 'active'), create = noType ? `<a class="btn primary" href="/admin/workshops">Add a workshop type first</a>` : form('save','Create template',fields(),false,'primary');
+    actions = create;
     body = sect('Templates',table(['Template','Workshop type','Partner links','Status',''],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,e(r.status),
       form('save','Edit',fields(r)) + form(`${r.id}/reassign`,'Reassign',hidden('rev',r.rev) + type(r.workshop_type_id) + select('session_id','Session',[['','Next session of this type'],...d.sessions.filter(w => !['ended','cancelled'].includes(w.status)).map(w => [w.id,w.title])],r.session_id)) +
       `<form method="get" class="inline">${hidden('override',r.id)}${person()}<button class="btn">Partner fields</button></form>` + link(`${path}?preview=${r.id}`,'Remove')]),
-      ['link','No link templates yet','A template is the link every partner gets. Point it at a workshop type and every partner link follows when dates change.',form('save','Create template',fields(),false,'primary')]));
+      ['link','No link templates yet','A template is the link every partner gets. Point it at a workshop type and every partner link follows when dates change.',create]));
     if (d.template) body += form(`${d.template}/override`,'Save partner fields',hidden('creator_id',d.creator) + hidden('rev',d.override?.rev) + area('params','Replacement parameters (JSON)',pretty(d.override?.params || [])));
     if (d.preview) body += sect('Before you remove it',details('Usage',d.usage) + details('What changes',d.preview)) + (!Number(d.usage.clicks) && !Number(d.usage.touches) ? form(`${d.id}/delete`,'Delete template',hidden('rev',d.preview.rev) + '<label><input name="confirm" type="checkbox" required> Delete this template and its partner fields</label>') : '') + form(`${d.id}/archive`,'Archive template',hidden('rev',d.preview.rev) + '<p>Posted links will use the workshop page.</p>');
   }
@@ -113,7 +124,7 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'html-pages') {
-    actions = form('limits','Settings',pages.SETTING_KEYS.map(k => field(k,pages.SETTING_LABELS[k],d.settings[k])).join(''),false,'outline') + form('create','Upload page',named() + slug() + type('',true),false,'primary');
+    actions = form('limits','Settings',pages.SETTING_KEYS.map(k => k === 'pages_same_origin' ? select(k, pages.SETTING_LABELS[k], [['no','No'],['yes','Yes']], d.settings[k] || 'no') : field(k, k === 'pages_host' ? 'Pages web address, like https://pages.yoursite.com' : pages.SETTING_LABELS[k], d.settings[k], k === 'pages_host' ? 'url' : /bytes|files/.test(k) ? 'number' : 'text')).join(''),false,'outline') + form('create','Upload page',named() + slug() + type('',true),false,'primary');
     body = sect('Pages',table(['Page','Status','Public address'],d.list.map(s => [link(`${path}?id=${s.id}`,s.funnel_name),e(s.status),link(s.url,s.url)]),
       ['pen','No HTML pages yet','Bring your own landing page as HTML or a ZIP. Run variations against each other and keep the winner.',form('create','Upload page',named() + slug() + type('',true),false,'primary')]));
     if (d.p) {
@@ -141,7 +152,7 @@ function owner(key, d, csrf) {
     }
   }
   if (key === 'connectors/integrations') {
-    const dev = form('settings','Platform settings',require('./platform').settings.KEYS.map(k => field(k,k.replaceAll('_',' '),d.settings[k])).join('') +
+    const dev = form('settings','Platform settings',platformFields(d.settings) +
       `<p>Slack webhook: ${d.settings.slack_webhook_url === 'set' ? 'set' : 'not set'}</p>` + field('slack_webhook_url','Slack webhook URL','','password') +
       '<p class="hint">Leave blank to keep the current URL.</p><label class="check"><input type="checkbox" name="clear_slack"> Clear Slack webhook</label>') + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
     body = require('./apps-views').apps(d,csrf) + `<details class="devtools"><summary>Developer tools</summary><div class="devact">${dev}</div>` + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +

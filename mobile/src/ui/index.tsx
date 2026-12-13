@@ -273,7 +273,7 @@ export function Section({
   footer?: string;
 }) {
   return (
-    <View style={[{ marginTop: 10, marginBottom: 22 }, style]}>
+    <View style={[{ marginBottom: 14 }, style]}>
       {!!action && (
         <View style={styles.sectionHead} accessibilityLabel={title}>
           <View style={{ flex: 1 }} />
@@ -779,7 +779,7 @@ const styles = StyleSheet.create({
   },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.hot },
-  group: {},
+  group: { backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 16, borderCurve: 'continuous' },
   sectionHead: {
     minHeight: 24,
     flexDirection: 'row',

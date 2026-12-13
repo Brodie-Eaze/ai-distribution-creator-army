@@ -2,8 +2,8 @@ import { routeFromNotificationData, routeFromUrl } from '../src/lib/deeplinks';
 
 // Every deep link in DESIGN.md section 3, and what it must open.
 const CATALOGUE: [string, string][] = [
-  ['creatorarmy://earnings/results?range=30', '/home'],
-  ['creatorarmy://earnings/results?type=attended', '/home'],
+  ['creatorarmy://earnings/results?range=30', '/results'],
+  ['creatorarmy://earnings/results?type=attended', '/results'],
   ['creatorarmy://earnings', '/earnings'],
   ['creatorarmy://earnings/payouts/44', '/payouts/44'],
   ['creatorarmy://posts/campaign/55', '/post'],
@@ -36,7 +36,7 @@ describe('notification routing', () => {
 
   it('maps universal links under /m/ the same way', () => {
     expect(routeFromUrl('https://creators.example.com/m/posts/campaign/55')).toBe('/post');
-    expect(routeFromUrl('https://creators.example.com/m/earnings/results?range=7')).toBe('/home');
+    expect(routeFromUrl('https://creators.example.com/m/earnings/results?range=7')).toBe('/results');
   });
 
   it('routes a tapped push from its data payload', () => {
@@ -63,7 +63,7 @@ describe('notification routing', () => {
   it('drops ids and query values it does not recognise', () => {
     expect(routeFromUrl('creatorarmy://campaigns/../../me')).toBe('/post');
     expect(routeFromUrl('creatorarmy://posts/other/5')).toBe('/post');
-    expect(routeFromUrl('creatorarmy://earnings/results?range=9999&type=<script>')).toBe('/home');
+    expect(routeFromUrl('creatorarmy://earnings/results?range=9999&type=<script>')).toBe('/results');
     expect(routeFromUrl('creatorarmy://content/admin')).toBe('/post');
   });
 

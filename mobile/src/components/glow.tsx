@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Pressable } from '../ui/pressable';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
@@ -119,8 +119,8 @@ export function Press({ style, children, ...p }: PressableProps & { style?: Styl
   const s = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
   return (
-    <Pressable {...p} style={{ flex: StyleSheet.flatten(style)?.flex }} onPressIn={(e) => { s.set(withTiming(0.97, { duration: 100, easing: quickIn })); p.onPressIn?.(e); }}
-      onPressOut={(e) => { s.set(withTiming(1, { duration: 200, easing: enterIn })); p.onPressOut?.(e); }}>
+    <Pressable {...p} style={{ flex: StyleSheet.flatten(style)?.flex }} onPressIn={(e) => { s.set(withSpring(0.96, { damping: 20, stiffness: 400 })); p.onPressIn?.(e); }}
+      onPressOut={(e) => { s.set(withSpring(1, { damping: 14, stiffness: 300 })); p.onPressOut?.(e); }}>
       <Animated.View style={[style, a]}>{children}</Animated.View>
     </Pressable>
   );
@@ -256,17 +256,27 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
   );
 }
 
-// The one big action: full-width solid white button, Meta's 48pt / 12pt radius.
-// Meta FDS motion: quick-move in 100ms, enter-exit settle 200ms.
-const quickIn = Easing.bezier(0.1, 0.9, 0.2, 1);
-const enterIn = Easing.bezier(0.14, 1, 0.34, 1);
+// The one big action: full-width brushed-silver pill.
 export function GradButton({ label, icon, onPress, onLongPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
+  const id = useId().replace(/:/g, '');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress}
-      style={({ pressed }) => ({ height: 44, borderRadius: 12, backgroundColor: disabled ? 'rgba(255,255,255,0.2)' : pressed ? '#d4d4d4' : '#ffffff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 })}>
+    <View style={disabled ? undefined : { borderRadius: 26, shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } }}>
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id={'b' + id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#ececef" />
+            <Stop offset="0.45" stopColor="#c4c4cb" />
+            <Stop offset="0.7" stopColor="#dedee3" />
+            <Stop offset="1" stopColor="#acacb4" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100" height="100" fill={`url(#b${id})`} />
+      </Svg>
       {icon}
-      <T style={{ fontSize: 16, fontWeight: '600', color: disabled ? 'rgba(255,255,255,0.3)' : '#0a0a0a' }}>{label}</T>
-    </Pressable>
+      <T style={{ fontSize: 16, fontWeight: '600', color: '#0a0a0a' }}>{label}</T>
+    </Press>
+    </View>
   );
 }
 

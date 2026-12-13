@@ -5,7 +5,7 @@ export const colors = {
   ink: '#ffffff',
   white: '#ffffff',
   // Astryx (Meta) neutral dark ramp: 10, 15, 65, 35, border 1A.
-  card: '#1b1b1b',
+  card: '#141414',
   popover: '#262626',
   secondary: '#262626',
   raised: '#262626',

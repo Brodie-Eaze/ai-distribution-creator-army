@@ -36,8 +36,10 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
     case undefined:
     case 'home':
       return '/home';
+    case 'results':
+      return '/results';
     case 'earnings':
-      if (seg[1] === 'results') return '/home';
+      if (seg[1] === 'results') return '/results';
       if (seg[1] === 'payouts' && ID.test(seg[2] ?? '')) return `/payouts/${seg[2]}`;
       return '/earnings';
     case 'kit':

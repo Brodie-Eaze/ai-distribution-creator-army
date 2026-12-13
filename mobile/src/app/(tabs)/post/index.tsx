@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Bar, Mark, Ring } from '../../../components/glow';
@@ -77,18 +77,10 @@ export default function Post() {
   const items = (
     today ? [today, ...(kit.data?.items.filter((k) => k.id !== today.id) ?? [])] : (kit.data?.items ?? [])
   ).filter((item) => platform === 'all' || item.platform === platform || item.platform === 'any');
-  // The kit count is refreshed after marking, including today's featured post.
   const refresh = () => Promise.all([kit.refresh(), home.refresh(), campaigns.refresh(), drop.refresh()]);
   const copy = useCopy();
   return (
     <Screen onRefresh={refresh} refreshing={kit.refreshing}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton name="plus" label="Submit post link" onPress={() => router.push('/submit')} />
-          ),
-        }}
-      />
       <Chips label="Platform" options={options.map((p) => ({ key: p, label: p === 'all' ? 'All' : platformLabel(p) }))} value={platform} onChange={setPlatform} />
       <LoadError
         error={kit.error ?? home.error ?? campaigns.error ?? drop.error}

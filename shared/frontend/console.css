@@ -1241,3 +1241,4 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .cx-soon{font-size:12px;color:var(--faint)}.cx-bad{background:#ff3d77}.cx-k{margin-top:16px}
 @media (max-width:760px){#tmList{overflow-x:visible}#tmQ{width:100%}.cx-dev span{display:block;margin:6px 0 0}}
 .cx-t.wide{grid-column:1/-1}
+.demo-tag{font-size:11px;letter-spacing:.02em;color:var(--t3,#71717a);white-space:nowrap}.top .demo-tag{margin-right:16px}.demo-foot{padding:20px 32px 28px;text-align:center}

@@ -68,7 +68,7 @@ function shell({ title, active, crumb, body, x, opts, extra = '' }) {
 <button class="tme" type="button" data-pop="tmenu" aria-label="Your account" aria-expanded="false">${av(x.who.photo)}</button>
 <div class="tdrop tnote" id="tnote" hidden><h4>Updates</h4>${upd.length ? upd.map((n, i) => `<div><span${i === 0 ? ' class="pdot"' : ''}></span><span><b>${e(n.t)}</b><small>${e(n.s)}</small></span></div>`).join('') : '<p class="none">Nothing new yet.</p>'}</div>
 <div class="tdrop tmenu" id="tmenu" hidden><p>${e(x.who.name)}<small>${e(x.link.replace(/^https?:\/\/[^/]+/, ''))}</small></p><a href="${base}/hub/settings#profile">Profile</a><a href="${base}/hub/settings">Settings</a>${out}</div></div></header>
-${opts.banner || ''}<main id="content" class="screen">${opts.readonly ? `<div class="readonly">${body}</div>` : body}</main></div></div>
+${opts.banner || ''}<main id="content" class="screen">${opts.readonly ? `<div class="readonly">${body}</div>` : body}</main>${require('../../../backend/lib/demo').foot()}</div></div>
 <dialog class="cmdk" id="pal" aria-label="Command palette"><div class="cp"><div class="ci">${icon('search', 18)}<input id="palIn" placeholder="Search the kit or jump to…" aria-label="Search the kit or jump to" autocomplete="off"></div><div class="cl" id="palList"></div></div></dialog>
 <div class="toaster" role="status" aria-live="polite"></div><script type="application/json" id="px-data">${json(data)}</script>${extra}<script src="${JS}" defer></script></body></html>`;
 }

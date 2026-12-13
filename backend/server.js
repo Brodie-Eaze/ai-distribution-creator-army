@@ -781,8 +781,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
   return server;
 }
 async function main() {
+  const demo = require('./lib/demo');
+  if (demo.on()) demo.lock(process.env);
   const server = await createServer({});
   server.listen(process.env.PORT || 3000, () => console.log('creator army ready'));
+  // Demo instance only: fill an empty database with sample data once the schema is ready. A failure is logged and the app keeps serving.
+  if (demo.on()) server.system.initial.then(() => require('../scripts/demo-seed').seed(server.system)).catch(e => console.error('demo-seed failed', e?.message));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());
 }
 if (require.main === module) main().catch(() => { console.error('startup: failed; check database and required configuration'); process.exitCode = 1; });

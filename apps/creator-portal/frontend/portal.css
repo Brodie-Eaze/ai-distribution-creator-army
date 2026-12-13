@@ -398,3 +398,4 @@ body.px{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5;co
   .px .cele .cfig{font-size:68px;line-height:76px}.px .cele .cc{top:11vh}
   .px .viewbanner{padding:10px 16px}
 }
+.demo-tag{font-size:11px;letter-spacing:.02em;color:var(--t3);white-space:nowrap}.demo-foot{padding:20px 32px 28px;text-align:center}

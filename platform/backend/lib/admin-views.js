@@ -102,11 +102,13 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const row = (href, title, cta) => `<a class="lrow" href="${href}"><span class="ltext"><b>${title}</b></span><span class="btn outline small">${cta}</span></a>`;
   const REASON = [['agreement not accepted', 'agreement', 'yet to sign the agreement'], ['no password set', 'nopassword', 'without a password'], ['no clicks yet', '', 'with no clicks yet'], ['no clicks in 7 days', '', 'with no clicks in 7 days']];
   const nudges = REASON.map(([why, st, text]) => [st, text, x.attention.filter(c => c.why.includes(why)).length]).filter(([, , n]) => n)
-    .map(([st, text, n]) => row(`/admin/creators${st ? '?status=' + st : ''}`, `${n} creator${n === 1 ? '' : 's'} ${text}`, 'Nudge'));
+    // Agreement and password nudges really email the creators (a fresh welcome with new links); the rest just open the list.
+    .map(([st, text, n]) => st ? `<div class="lrow"><span class="ltext"><b>${n} creator${n === 1 ? '' : 's'} ${text}</b></span>${act(`/admin/creators/nudge/${st}`, 'Send reminder', csrf, 'outline small', `Email ${n === 1 ? 'this creator' : 'these ' + n + ' creators'} a fresh welcome with new sign-in and agreement links. Their old links stop working.`)}</div>`
+      : row('/admin/creators', `${n} creator${n === 1 ? '' : 's'} ${text}`, 'View'));
   const attention = [...(o7.pending_applications ? [row('/admin/applications', `${o7.pending_applications} application${o7.pending_applications === 1 ? '' : 's'} waiting`, 'Review')] : []),
     ...(x.tasks ? [row('/admin/tasks', `${x.tasks} open task${x.tasks === 1 ? '' : 's'} and approval items`, 'Open')] : []),
     ...(x.alerts || []).map(a => `<div class="lrow"><span class="ltext"><b>${escape(a.text)}</b></span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'outline small')}</div>`),
-    ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} sync issue${x.sync === 1 ? '' : 's'} to fix`, 'Fix')] : []), ...nudges];
+    ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} record${x.sync === 1 ? '' : 's'} not sent to GHL`, 'Review and resend')] : []), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed on campaigns` : '';
   // Balance page: one figure, one action, one activity panel (Lumino layout).
@@ -124,7 +126,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const head = tab === 'signups' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>' : '<th>Amount</th><th>Creator</th><th>Date</th><th class="end">Status</th>';
   const empty = { commissions: 'No commission yet. It appears when someone a creator sent buys a seat.', signups: 'No workshop sign-ups yet.', payouts: 'No payouts yet.' }[tab];
   const need = attention.length ? `<a class="lnote" href="#attention-list">${attention.length} thing${attention.length === 1 ? '' : 's'} need${attention.length === 1 ? 's' : ''} you</a>` : '';
-  return shell('Home', `<section class="lbal"><div><p class="lcur"><span class="lcoin">A$</span>AUD</p><p class="lbig">${whole}<span>.${cents}</span></p><p class="lsub">Owed to creators · Paid in the last 30 days: ${dollars(paid30)}</p></div><a class="btn primary lact" href="/admin/payouts">Pay creators</a></section>
+  return shell('Home', `<section class="lbal"><div><p class="lcur"><span class="lcoin">A$</span>AUD</p><p class="lbig">${whole}<span>.${cents}</span></p><p class="lsub">Owed to creators · Paid in the last 30 days: ${dollars(paid30)}</p></div>${pending > 0 ? '<a class="btn primary lact" href="/admin/payouts">Pay creators</a>' : ''}</section>${x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${x.nudged} creator${x.nudged === 1 ? '' : 's'}.</p>` : ''}
 <section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, t]) => `<a href="/admin?activity=${k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
 ${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a href="/admin?log=all#log">Change log</a></p>'}${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}`, 'overview', csrf);
 }

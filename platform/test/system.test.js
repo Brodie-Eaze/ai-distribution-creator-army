@@ -105,6 +105,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // Add creator reuses this approval path; it needs CSRF and every field before it writes anything.
     assert.equal((await request('/admin/creators/add', { first_name: 'Sam' }, { Cookie: adminCookie })).status, 403);
     assert.equal((await request('/admin/creators/add', { csrf: adminCsrf, first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test', phone: '1', platform: 'TikTok', link: 'not a link' }, { Cookie: adminCookie })).status, 400);
+    // Home nudge emails for real (and rotates links), so it refuses without the confirm tick.
+    assert.equal((await request('/admin/creators/nudge/agreement', { csrf: adminCsrf }, { Cookie: adminCookie })).status, 400);
     assert.equal((await row('SELECT count(*)::int AS n FROM applications')).n, 1);
   });
   await t.test('creator links set private 90-day cookies and preserve UTM while unknown links fall back', async () => {

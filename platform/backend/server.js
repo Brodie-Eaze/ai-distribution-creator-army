@@ -383,6 +383,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
             await store.status(m[1], m[2] === 'deactivate' ? 'inactive' : 'active');
             return redirect(res, `/admin/creators/${m[1]}`);
           }
+          // Home nudge: email each creator in the group a fresh welcome (same relay as Reissue), capped so the request stays fast.
+          m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
+          if (m) {
+            if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.');
+            const why = m[1] === 'agreement' ? 'agreement not accepted' : 'no password set';
+            const group = (await hub.attention(store)).filter(c => c.why.includes(why)).slice(0, 25);
+            for (const c of group) await issue(await store.reissue(c.id));
+            return redirect(res, `/admin?nudged=${group.length}`);
+          }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
           if (m) return send(res, 200, views.issued(await issue(await store.reissue(m[1]))));
         }
@@ -511,7 +520,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
           payouts: (await pool.query("SELECT creator_id,amount_cents AS amount,status,requested_at AS ts FROM payout_requests ORDER BY requested_at DESC,id DESC LIMIT 100")).rows,
           names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, tab: u.searchParams.get('activity') || 'commissions', page: u.searchParams.get('page'), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, tab: u.searchParams.get('activity') || 'commissions', page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);

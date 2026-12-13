@@ -214,5 +214,5 @@ const styles = StyleSheet.create({
   week: { marginTop: 32 },
   weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   figRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  fig: { fontSize: 64, lineHeight: 72, fontWeight: '600', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  fig: { fontSize: 64, lineHeight: 72, fontWeight: '300', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

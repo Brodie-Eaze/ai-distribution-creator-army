@@ -74,8 +74,8 @@ export default function Results() {
 }
 
 const styles = StyleSheet.create({
-  fig: { fontSize: 72, lineHeight: 80, fontWeight: '600', letterSpacing: -3, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
-  unit: { fontSize: 22, fontWeight: '500', letterSpacing: -0.3, color: 'rgba(255,255,255,0.55)' },
+  fig: { fontSize: 72, lineHeight: 80, fontWeight: '300', letterSpacing: -3, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
+  unit: { fontSize: 22, fontWeight: '400', letterSpacing: -0.3, color: 'rgba(255,255,255,0.55)' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   legendDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fff', shadowColor: colors.pink, shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   sect: { marginTop: 28 },

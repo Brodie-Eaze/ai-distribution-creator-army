@@ -62,7 +62,7 @@ export default function WorkshopScreen() {
 
 const styles = StyleSheet.create({
   cd: { flexDirection: 'row', marginTop: 28, paddingVertical: 22, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
-  num: { fontSize: 56, lineHeight: 62, fontWeight: '600', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
+  num: { fontSize: 56, lineHeight: 62, fontWeight: '300', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 24, minHeight: 52, paddingLeft: 16, paddingRight: 6, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.08)' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

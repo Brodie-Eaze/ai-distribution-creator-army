@@ -22,6 +22,6 @@ export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => vo
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  on: { backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  on: { backgroundColor: '#ffffff' },
   off: { backgroundColor: colors.muted, opacity: 0.35 },
 });

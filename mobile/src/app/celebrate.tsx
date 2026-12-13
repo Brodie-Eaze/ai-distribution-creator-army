@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Eyebrow, ProgressRing } from '../components/glow';
+import { Eyebrow } from '../components/glow';
 import { useReducedMotion } from 'react-native-reanimated';
 import { readyLine, shortDate } from '../lib/format';
 import { useApi } from '../lib/hooks';
@@ -35,7 +35,7 @@ export default function Celebrate() {
       <LoadError error={e.error} updatedAt={e.updatedAt} onRetry={e.reload} />
       {sale ? (
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: 16 }}>
-          <ProgressRing pct={1} size={84} stroke={3}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}>
             <SymbolView
               name="checkmark"
               tintColor={colors.accent}
@@ -43,7 +43,7 @@ export default function Celebrate() {
               style={{ width: 34, height: 34 }}
               animationSpec={reduce ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
             />
-          </ProgressRing>
+          </View>
           <View style={{ height: 14 }} />
           <Eyebrow>Commission earned</Eyebrow>
           <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>+{money(sale.amount).amount}</T>

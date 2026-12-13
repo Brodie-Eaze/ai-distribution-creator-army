@@ -134,14 +134,13 @@ export function Button({
           minHeight: h,
           borderRadius: h / 2,
           borderWidth: variant === 'ghost' || primary ? 0 : StyleSheet.hairlineWidth,
+          backgroundColor: primary ? '#ffffff' : undefined,
           borderColor: variant === 'danger' ? 'rgba(255,69,58,0.55)' : 'rgba(255,255,255,0.32)',
           opacity: off ? 0.4 : pressed ? 0.7 : 1,
         },
-        primary && !off && styles.glow,
         style,
       ]}
     >
-      {primary && <Silver />}
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
@@ -154,24 +153,6 @@ export function Button({
         </>
       )}
     </Pressable>
-  );
-}
-
-// The brushed-silver face of every primary button, same as GradButton.
-function Silver() {
-  const id = useId().replace(/:/g, '');
-  return (
-    <Svg style={[StyleSheet.absoluteFill, { borderRadius: 26 }]} preserveAspectRatio="none" viewBox="0 0 100 100">
-      <Defs>
-        <LinearGradient id={'s' + id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#ececef" />
-          <Stop offset="0.45" stopColor="#c4c4cb" />
-          <Stop offset="0.7" stopColor="#dedee3" />
-          <Stop offset="1" stopColor="#acacb4" />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100" height="100" fill={`url(#s${id})`} />
-    </Svg>
   );
 }
 
@@ -414,7 +395,7 @@ export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: b
 export function EmptyState({ title, reason, action }: { title: string; reason?: string; action?: ReactNode }) {
   return (
     <View style={{ paddingVertical: 20, gap: 8 }}>
-      <T style={{ fontSize: 24, lineHeight: 30, fontWeight: '300', letterSpacing: -0.4 }}>{title}</T>
+      <T style={{ fontSize: 22, lineHeight: 28, fontWeight: '700' }}>{title}</T>
       {!!reason && <T muted>{reason}</T>}
       {action}
     </View>
@@ -596,8 +577,8 @@ export function SwitchRow({
           value={value}
           disabled={disabled}
           onValueChange={onChange}
-          trackColor={{ true: colors.hot }}
-          thumbColor="#fff"
+          trackColor={{ true: '#ffffff', false: colors.raised }}
+          thumbColor={value ? '#000000' : '#ffffff'}
         />
       }
     />
@@ -778,12 +759,12 @@ const inline = (t: string) =>
   );
 const styles = StyleSheet.create({
   glow: { shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  figure: { fontSize: 56, lineHeight: 64, fontWeight: '200', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
   eyebrow: { flex: 1, color: colors.muted, letterSpacing: 1.2, fontWeight: '600' },
-  mdHead: { fontSize: 22, lineHeight: 28, fontWeight: '300', letterSpacing: -0.3, color: colors.ink, marginTop: 6 },
+  mdHead: { fontSize: 20, lineHeight: 26, fontWeight: '700', color: colors.ink, marginTop: 6 },
   mdBody: { fontSize: 16, lineHeight: 24, color: 'rgba(235,235,245,0.82)' },
   mdItem: { flexDirection: 'row', gap: 14, paddingVertical: 12 },
-  mdNum: { fontSize: 16, lineHeight: 24, fontWeight: '200', color: colors.muted, fontVariant: ['tabular-nums'] },
+  mdNum: { fontSize: 16, lineHeight: 24, fontWeight: '400', color: colors.muted, fontVariant: ['tabular-nums'] },
   button: {
     borderRadius: 12,
     paddingHorizontal: 18,

@@ -255,23 +255,11 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
   );
 }
 
-// The one big action: full-width brushed-silver pill.
+// The one big action: full-width solid white pill, like Threads.
 export function GradButton({ label, icon, onPress, onLongPress, disabled }: { label: string; icon?: ReactNode; onPress: () => void; onLongPress?: () => void; disabled?: boolean }) {
-  const id = useId().replace(/:/g, '');
   return (
-    <View style={disabled ? undefined : { borderRadius: 26, shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } }}>
-    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
-      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <LinearGradient id={'b' + id} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#ececef" />
-            <Stop offset="0.45" stopColor="#c4c4cb" />
-            <Stop offset="0.7" stopColor="#dedee3" />
-            <Stop offset="1" stopColor="#acacb4" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100" height="100" fill={`url(#b${id})`} />
-      </Svg>
+    <View>
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} style={{ opacity: disabled ? 0.4 : 1, height: 52, borderRadius: 26, overflow: 'hidden', backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
       {icon}
       <T style={{ fontSize: 16, fontWeight: '600', color: '#0a0a0a' }}>{label}</T>
     </Press>

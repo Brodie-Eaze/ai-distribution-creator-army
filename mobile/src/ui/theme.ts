@@ -14,7 +14,7 @@ export const colors = {
   accent: '#ffffff',
   onAccent: '#000000',
   // The one splash of colour. Rings, unread dots, chart lines. Nowhere else.
-  hot: '#ff4f6d',
+  hot: '#ffffff',
   grad: ['#ff8a3d', '#ff3d77', '#a855f7'] as const,
   danger: '#ff453a',
 };

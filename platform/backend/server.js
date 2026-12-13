@@ -345,6 +345,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
           }
           x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications?tab=questions'); }
+          // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome hook all match.
+          if (u.pathname === '/admin/creators/add') {
+            const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
+            if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
+            a.source = 'Added by the team';
+            const saved = await store.apply(a, 'admin');
+            return send(res, 200, views.issued(await issue(await store.approve(saved.id))));
+          }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }

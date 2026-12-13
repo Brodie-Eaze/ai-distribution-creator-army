@@ -339,8 +339,8 @@ function results(c, range) {
   const sentence = current.clicks === 0 ? `No clicks in ${label} yet.` : `In ${label} your links got ${current.clicks} clicks, ${current.registrations} sign-ups, ${current.attended} attended and ${current.partners} sales.`;
   const daily = Array.from({ length: Math.min(days, 90) }, (_, i) => {
     const d = new Date(Date.now() - (Math.min(days, 90) - 1 - i) * D);
-    const clicks = current.clicks ? (i * 7 + 3) % 9 : 0;
-    return { day: d.toISOString().slice(0, 10), clicks, registrations: clicks > 6 ? 1 : 0 };
+    const clicks = current.clicks ? Math.max(0, Math.round(5 + 3 * Math.sin(i / 4) + (i % 3) - 1)) : 0;
+    return { day: d.toISOString().slice(0, 10), clicks, registrations: current.clicks && i % 5 === 2 ? 1 : 0 };
   });
   const by = (l) => ({ label: l.label, clicks: Math.round(l.clicks * scale), registrations: Math.round(l.registrations * scale), attended: Math.round(l.attended * scale), partners: l.partners, earned: [], conversion: l.conversion });
   const events = current.clicks

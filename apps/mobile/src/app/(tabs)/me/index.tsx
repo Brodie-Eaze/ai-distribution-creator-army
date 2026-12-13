@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Press, ProgressRing } from '../../../components/glow';
+import { Press, ProgressRing, Silhouette } from '../../../components/glow';
 import { StepUpSheet } from '../../../components/stepup';
 import { config } from '../../../lib/config';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -58,11 +58,7 @@ export default function MeTab() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 14 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
               <ProgressRing pct={goal ? goal.have / goal.target : 1} size={88} stroke={4}>
-                <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
-                  <T style={{ fontSize: 26, fontWeight: '300', color: colors.ink, letterSpacing: 0.5, paddingHorizontal: 6 }}>
-                    {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
-                  </T>
-                </View>
+                <Silhouette size={74} />
               </ProgressRing>
             </Pressable>
             <View style={{ flex: 1, flexDirection: 'row' }}>

@@ -49,7 +49,7 @@ export default function Results() {
           </Enter>
           {days.length > 1 && (
             <Enter i={1} style={{ marginHorizontal: -16, marginTop: 14 }}>
-              <AreaChart days={days} />
+              <AreaChart days={days} average={range === '30'} />
             </Enter>
           )}
           {days.some((x) => x.signups > 0) && (

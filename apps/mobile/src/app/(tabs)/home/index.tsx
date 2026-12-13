@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
-import { Enter, Press, ProgressRing } from '../../../components/glow';
+import { Enter, Press, ProgressRing, Silhouette } from '../../../components/glow';
 import { Fade, GlassChip, KitTile, Photo } from '../../../components/kit-ui';
 import { kitChip, kitImage, platformLabel, PLATFORMS } from '../../../components/kit';
 import { STEP_ROUTE } from '../../../components/path';
@@ -82,7 +82,6 @@ export default function Home() {
   const next = m?.path.steps.find((s) => !s.done && STEP_ROUTE[s.key]);
   const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), kit.refresh(), week.refresh(), res.refresh()]);
   const first = h?.greeting_name?.split(' ')[0] ?? '';
-  const initials = (m?.display_name ?? '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const more = (kit.data?.items ?? []).filter((k) => !k.banner && k.id !== pick?.id).slice(0, 6);
   const when = h?.next_workshop ? new Date(h.next_workshop.starts_at) : null;
   const streak = streakLine(h?.posting);
@@ -94,7 +93,7 @@ export default function Home() {
         <View style={styles.top}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
             <ProgressRing pct={goal ? goal.have / goal.target : 1} size={44}>
-              <View style={styles.avatar}><T style={{ fontSize: 14, fontWeight: '600' }}>{initials}</T></View>
+              <Silhouette size={34} />
             </ProgressRing>
           </Pressable>
           <T accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.hello}>{greeting(first)}</T>
@@ -207,7 +206,6 @@ function PlusOne() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   hello: { flex: 1, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5, color: colors.ink },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   pdot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.pink, shadowColor: colors.pink, shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },

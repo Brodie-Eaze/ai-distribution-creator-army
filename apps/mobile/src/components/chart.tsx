@@ -2,19 +2,19 @@ import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { smoothPath, snapIndex, toPoints } from '../lib/chart';
+import { movingAvg, smoothPath, snapIndex, toPoints } from '../lib/chart';
 import { colors, haptic } from '../ui';
 
 export type Day = { label: string; clicks: number; signups: number };
 
 // Smooth pink area chart with a dot on every day that had a sign-up. Drag to read a day.
-export function AreaChart({ days, height = 170 }: { days: Day[]; height?: number }) {
+export function AreaChart({ days, height = 170, average }: { days: Day[]; height?: number; average?: boolean }) {
   const id = useId().replace(/:/g, '');
   const reduce = useReducedMotion();
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
   const n = days.length;
-  const pts = useMemo(() => (w ? toPoints(days.map((d) => d.clicks), w, height) : []), [days, w, height]);
+  const pts = useMemo(() => (w ? toPoints(average ? movingAvg(days.map((d) => d.clicks)) : days.map((d) => d.clicks), w, height) : []), [days, w, height, average]);
   const line = smoothPath(pts);
 
   const reveal = useSharedValue(0);

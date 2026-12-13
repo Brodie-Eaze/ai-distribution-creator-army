@@ -56,6 +56,9 @@ a.row:hover{background:linear-gradient(90deg,transparent,#121214 8%,#121214 92%,
 .dot.amber{background:var(--amber)}
 .tx{grid-template-columns:96px minmax(0,1fr) 160px 120px}
 .tx .amt{text-align:right}
+.kv{grid-template-columns:minmax(0,1fr) auto 160px}.kv .val{text-align:right}
+.cr{grid-template-columns:minmax(0,1fr) 120px 80px 80px 80px 110px}.cr>span:nth-child(n+3){text-align:right}
+.hd{min-height:40px;color:var(--faint);font-size:13px}.who2{display:block;color:var(--faint);font-size:13px}
 .tag{position:fixed;right:16px;bottom:16px;font-size:12px;color:var(--faint)}
 @media (max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.main{padding:28px 20px 80px}.tx{grid-template-columns:72px minmax(0,1fr) 100px}.tx .who{display:none}}
 </style>
@@ -96,6 +99,26 @@ a.row:hover{background:linear-gradient(90deg,transparent,#121214 8%,#121214 92%,
     <a class="row" href="#"><span class="what">$6,997.00 seat sale has no creator</span><span class="note"><span class="dot"></span>Assign</span><span class="when">20d</span></a>
     <a class="row" href="#"><span class="what">Quinn QA asked to be paid $339.85</span><span class="note"><span class="dot"></span>Pay</span><span class="when">2d</span></a>
     <a class="row" href="#"><span class="what">3 new applications</span><span class="note"><span class="dot"></span>Review</span><span class="when">6h</span></a>
+  </div>
+
+  <h2>Money <a href="#">Open payouts</a></h2>
+  <div class="rows">
+    <a class="row kv" href="#"><span class="what">Commission owed</span><span class="note">4 sales</span><span class="val">$1,368.88</span></a>
+    <a class="row kv" href="#"><span class="what">Payable now</span><span class="note">2 requests</span><span class="val">$679.70</span></a>
+    <a class="row kv" href="#"><span class="what">Next payout date</span><span class="note">Maya's hold ends</span><span class="val">Sun 27 Dec</span></a>
+  </div>
+
+  <h2>Next workshop <a href="#">All sessions</a></h2>
+  <div class="rows">
+    <div class="row kv"><span class="what">Sun 20 Dec, 6:30 pm<span class="who2">Free live workshop. Brisbane time. In 7 days.</span></span><span class="note">8 signed up. Zoom ready.</span><span class="val"><a class="btn quiet" href="#">Open workshop</a></span></div>
+  </div>
+
+  <h2>Top creators <a href="#">All creators</a></h2>
+  <div class="rows">
+    <div class="row cr hd"><span>Creator</span><span>Stage</span><span>Clicks</span><span>Sign-ups</span><span>Partners</span><span>Earned</span></div>
+    <a class="row cr" href="#"><span class="what">Maya Reid<span class="who2">Finance. Instagram.</span></span><span class="note">Partner</span><span>83</span><span>8</span><span>2</span><span>$689.18</span></a>
+    <a class="row cr" href="#"><span class="what">Jordan Cole<span class="who2">TikTok</span></span><span class="note">Sign-ups</span><span>18</span><span>2</span><span>0</span><span class="note">$0.00</span></a>
+    <a class="row cr" href="#"><span class="what">Sam Okafor<span class="who2">YouTube</span></span><span class="note">Sign-ups</span><span>9</span><span>1</span><span>0</span><span class="note">$0.00</span></a>
   </div>
 
   <h2>Recent activity <a href="#">All activity</a></h2>

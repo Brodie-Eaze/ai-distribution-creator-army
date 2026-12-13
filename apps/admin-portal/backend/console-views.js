@@ -24,17 +24,29 @@ function mono(P) {
 }
 const pts = (v, max, W, H, T) => v.map((y, i) => [v.length > 1 ? i * W / (v.length - 1) : W / 2, H - 1 - (H - T - 1) * y / (max || 1)]);
 
+// Rows for the sale labels on the Home timeline. A label is about 150px wide and a 1100px chart holds n days, so two labels in one row
+// need `gap` days between them (twice that when one reads rightwards and the next leftwards). Each sale takes the first of three rows that
+// is clear, so labels never overlap; past three crowded sales the oldest row is reused.
+function markerRows(n) {
+  const gap = Math.ceil(150 / (1100 / n)), rows = [null, null, null];
+  const rowFor = (k, rt) => {
+    let row = rows.findIndex(r => !r || k - r.k >= gap * (r.rt === rt ? 1 : 2));
+    if (row < 0) row = rows.reduce((best, r, i) => r.k < rows[best].k ? i : best, 0);
+    rows[row] = { k, rt }; return row;
+  };
+  rowFor.gap = gap; return rowFor;
+}
 // ---- HOME
 function homePage(d, csrf, flash) {
   const n = d.keys.length, last = n - 1;
   const bySale = new Map(); for (const s of d.sales) (bySale.get(s.day) || bySale.set(s.day, []).get(s.day)).push(s);
-  let prev = -9, up = false;
+  const rowFor = markerRows(n);
   const cells = d.keys.map((key, k) => {
     const list = bySale.get(key) || [], lab = n <= 7 || k % 7 === (n - 1) % 7;
     const mk = list.map(s => {
-      up = k - prev <= 3 && !up; prev = k;
+      const rt = k > n / 2, row = rowFor(k, rt);
       const c = d.people.get(s.creatorId), name = c?.display_name || 'a creator';
-      return `<a class="v-smk${k > n / 2 ? ' rt' : ''}${up ? ' up' : ''}" href="${c ? '/admin/creators/' + c.id : '/admin/payouts'}">${av({ photo: c?.photo_url }, 'lg')}<span class="tx"><b>${e(money(s.gross, s.currency))}</b><span>${e(name)}</span></span><em class="v-stip">${e(s.buyer || 'A new partner')} joined as a partner through ${e(name)}, ${e(day(s.ts))}</em></a>`;
+      return `<a class="v-smk${rt ? ' rt' : ''}${row ? ' r' + row : ''}" href="${c ? '/admin/creators/' + c.id : '/admin/payouts'}">${av({ photo: c?.photo_url }, 'lg')}<span class="tx"><b>${e(money(s.gross, s.currency))}</b><span>${e(name)}</span></span><em class="v-stip">${e(s.buyer || 'A new partner')} joined as a partner through ${e(name)}, ${e(day(s.ts))}</em></a>`;
     }).join('');
     return `<div class="v-sd${k === last ? ' today' : ''}">${mk}<i></i>${lab ? `<span class="dd">${k === last ? 'Today' : e(dm(key + 'T12:00:00+10:00'))}</span>` : ''}</div>`;
   }).join('');
@@ -181,4 +193,4 @@ function tasksPage(list, csrf, flash) {
 <p class="v-keys"><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>Enter</kbd>Open the page</span></p></div></section>`;
 }
 
-module.exports = { homePage, creatorsPage, profilePage, tasksPage, mono, pts, f1, said, action, sentence, money0 };
+module.exports = { markerRows, homePage, creatorsPage, profilePage, tasksPage, mono, pts, f1, said, action, sentence, money0 };

@@ -811,7 +811,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 /* Home: sales timeline, one marker per new sale */
 .v-stl{margin:36px 0 8px}
-.v-stl-g{display:grid;position:relative;height:172px}
+.v-stl-g{display:grid;position:relative;height:230px}
 .v-stl-g::before{content:"";position:absolute;left:0;right:0;bottom:34px;height:1px;background:var(--line2)}
 .v-sd{position:relative}
 .v-sd>i{position:absolute;left:50%;bottom:31px;width:1px;height:7px;background:#3f3f46}
@@ -820,10 +820,10 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .v-sd.today .dd{color:#fff}
 .v-smk{position:absolute;z-index:1;bottom:50px;left:50%;margin-left:-22px;display:flex;align-items:center;gap:12px;white-space:nowrap;animation:vin .35s ease-out .2s backwards}
 .v-smk.rt{left:auto;right:50%;margin-left:0;margin-right:-22px;flex-direction:row-reverse;text-align:right}
-.v-smk.up{bottom:108px;animation-delay:.3s}
+.v-smk.r1{bottom:108px;animation-delay:.3s}.v-smk.r2{bottom:166px;animation-delay:.4s}
 .v-smk::after{content:"";position:absolute;top:100%;left:22px;width:1px;height:16px;background:rgba(255,255,255,.3)}
 .v-smk.rt::after{left:auto;right:22px}
-.v-smk.up::after{height:74px}
+.v-smk.r1::after{height:74px}.v-smk.r2::after{height:132px}
 .v-smk .v-av{box-shadow:0 0 0 3px var(--page),0 0 0 4px rgba(255,255,255,.45);transition:box-shadow .18s ease-out}
 .v-smk:hover{z-index:3}.v-smk:hover .v-av{box-shadow:0 0 0 3px var(--page),0 0 0 4px #fff}
 .v-smk .tx b{display:block;font-size:17px;line-height:22px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}

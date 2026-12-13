@@ -1273,9 +1273,9 @@ async function decideApproval(db, system, run, s, item, status, now) {
   await db.query("UPDATE workflow_runs SET status='waiting',step=$2,waiting=NULL,wake_at=$3,locked_at=NULL,attempts=0,updated_at=now() WHERE id=$1", [run.id, to, now]);
 }
 const OPEN_TASKS = "t.status='open' AND (t.kind='task' OR (r.status IN ('waiting','running') AND r.step=t.step))";
-async function taskList(system) {
+async function taskList(system, { quiet = false } = {}) {
   return transaction(system.pool, async db => {
-    await audit(db, 'owner tasks view');
+    if (!quiet) await audit(db, 'owner tasks view');
     return (await rows(db, `SELECT t.*,r.workflow_id,w.name AS workflow_name FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id
       JOIN workflows w ON w.id=r.workflow_id WHERE ${OPEN_TASKS} ORDER BY t.due_at NULLS LAST,t.id`))
       .map(({ title_enc, ...t }) => ({ ...t, title: system.privacy.decrypt(title_enc, 'owner_tasks.title') }));
@@ -1303,9 +1303,9 @@ async function attentionCount(pool) {
   return Number((await first(pool, `SELECT (SELECT count(*) FROM owner_alerts WHERE read_at IS NULL) +
     (SELECT count(*) FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id WHERE ${OPEN_TASKS}) AS n`)).n);
 }
-async function ownerAttention(system) {
+async function ownerAttention(system, { quiet = false } = {}) {
   return transaction(system.pool, async db => {
-    await audit(db, 'owner alerts view');
+    if (!quiet) await audit(db, 'owner alerts view');
     const alerts = (await rows(db, 'SELECT id,run_id,body_enc,created_at FROM owner_alerts WHERE read_at IS NULL ORDER BY id DESC'))
       .map(({ body_enc, ...a }) => ({ ...a, text: system.privacy.decrypt(body_enc, 'owner_alerts.body') }));
     const tasks = Number((await first(db, `SELECT count(*) AS n FROM owner_tasks t JOIN workflow_runs r ON r.id=t.run_id WHERE ${OPEN_TASKS}`)).n);

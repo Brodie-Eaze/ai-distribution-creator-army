@@ -67,3 +67,22 @@ I went through all 22 console pages on the local copy, and through the code behi
 8. Time: "5h ago" in lists, with the full date when you hover. Detail pages show the full date.
 9. Type: Six sizes: 12, 13, 14, 16, 22, 32. Three radii: 6, 10, 999.
 10. Motion: A 150ms fade on first load, with nothing delayed past 200ms.
+
+## Button inventory (local copy, 13 Dec)
+
+I crawled 120 console pages. Every link opens a working page. There are 75 distinct form actions. I did not submit them, so whether each one finishes its task is not proven yet. The journey tests below will prove it. These are the problems already visible:
+
+- Payouts has a pager (‹ ›) wired to nothing. Every table footer shows the same fake pager.
+- Connecting an app means opening it, pasting keys, pressing Save, then pressing Turn on. That is four steps and needs keys from another site.
+- Most actions just reload the page they started on. Nothing says what changed or what to do next, so the task feels unfinished even when it worked.
+
+## The rebuild: one journey, every button finishes it
+
+The journey is Applied, Interview, Approved, Onboarding, Posting, Sign-ups, Partner, Paid.
+
+1. Home becomes Today. It is one queue of everything waiting on you, across the whole journey: applications to review, interviews today, creators stuck in onboarding, sales with no creator, payouts to send. Each item has one button that completes it in place, and the item leaves the queue.
+2. Every creator and applicant has a stage. The Creators page shows the stage, and the profile shows the full journey with the next step as its only primary button.
+3. After every action the page says what happened and what is next, in one line. For example: "Approved. Welcome email sent. Next: they set up their profile."
+4. Every page header says in one line what the page is for.
+5. Integrations: Connect opens the service's own sign-in, you press Allow, and you land back connected. That works for Zoom, GoHighLevel, Google, Instagram, TikTok and YouTube. Each one needs its developer app registered once, then it is one click for good. Email and SMS have no sign-in flow, so for those it is paste one key and press Connect.
+6. A journey test for every button. A test clicks each button against a test database and fails the build if it errors, ends on the page it started with nothing changed, or leaves you without a next step.

@@ -279,6 +279,42 @@ h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8p
 .bell{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:#d4d4d8;border:1px solid var(--line2)}
 .bell span{position:absolute;top:-6px;right:-8px;font-size:11px;color:var(--pink)}
 .owner{font-size:12px;color:var(--t3);line-height:15px}.owner b{display:block;font-size:13px;font-weight:500;color:var(--t1)}
+
+/* Content kit, gallery pattern: featured piece, quiet filters, tiles that play on hover, inline preview under the row. */
+.kfeat{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px;align-items:center;margin:4px 0 40px;cursor:pointer}
+.kf-art{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b))}
+.kf-play,.kt-play{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);backdrop-filter:blur(6px)}
+.kf-play::after,.kt-play::after{content:"";position:absolute;left:21px;top:16px;border-left:14px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent}
+.kf-k{font-size:13px;color:var(--t3)}.kfeat h2{font-size:28px;line-height:34px;font-weight:500;letter-spacing:-.015em;margin:6px 0 8px}
+.kf-d{color:var(--t2);font-size:14px}.kf-a{margin-top:20px}
+.kbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.kfil{display:flex;gap:4px}.kfil button{border:0;background:none;padding:6px 12px;border-radius:8px;font-size:14px;color:var(--t2);cursor:pointer}
+.kfil button span{color:var(--t3);margin-left:4px}.kfil button.on{background:#18181b;color:#fff}.kfil button:hover{color:#fff}
+.kbar .inp{width:260px}
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.kt{position:relative;aspect-ratio:4/5;border-radius:12px;overflow:hidden;cursor:pointer;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b));transition:transform .2s ease,box-shadow .2s ease;outline:1px solid rgba(255,255,255,.06);outline-offset:-1px}
+.kt:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(0,0,0,.55)}
+.kt.on{outline:2px solid #fff}
+.kt .kt-t{position:absolute;left:16px;right:16px;top:16px;font-size:18px;line-height:23px;font-weight:500;letter-spacing:-.01em}
+.kt .kt-play{opacity:0;transition:opacity .2s;width:44px;height:44px}.kt .kt-play::after{left:17px;top:12px}
+.kt:hover .kt-play{opacity:1}
+.kt .kt-m{position:absolute;left:0;right:0;bottom:0;padding:28px 14px 12px;display:flex;justify-content:space-between;align-items:end;font-size:12px;color:#d4d4d8;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.kt .kt-m b{font-weight:500;color:#fff}
+.kt.hid{opacity:.45}
+.kt::after{content:"";position:absolute;left:50%;bottom:-13px;width:0;height:0;border:8px solid transparent;border-bottom-color:#131315;transform:translateX(-50%);opacity:0}
+.kt.on::after{opacity:1}
+.kpanel{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:32px;padding:28px;border-radius:14px;background:#131315;position:relative;animation:kin .22s ease}
+@keyframes kin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.kp-art{position:relative;aspect-ratio:4/5;max-height:460px;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b))}
+.kp-art .kt-t{position:absolute;left:20px;right:20px;top:20px;font-size:22px;line-height:28px;font-weight:500}
+.kp-x{position:absolute;right:16px;top:16px;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--t2);font-size:18px;cursor:pointer}.kp-x:hover{color:#fff;background:#1c1c1f}
+.kpanel h3{font-size:24px;line-height:30px;font-weight:500;letter-spacing:-.01em;padding-right:40px}
+.kp-sub{color:var(--t2);font-size:14px;margin-top:4px}
+.kp-cap{margin-top:20px;padding:14px 16px;border-radius:10px;background:#0c0c0e;font-size:14px;line-height:21px;color:#d4d4d8}
+.kp-cap small{display:block;color:var(--t3);font-size:12px;margin-bottom:6px}
+.kp-st{display:flex;gap:28px;margin-top:20px;font-size:13px;color:var(--t3)}.kp-st b{display:block;font-size:18px;font-weight:400;color:#fff;font-variant-numeric:tabular-nums}
+.kp-a{display:flex;gap:10px;margin-top:24px;flex-wrap:wrap}
+@media (max-width:1200px){.kgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.kfeat,.kpanel{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -603,29 +639,24 @@ h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8p
 <section class="screen" id="s-content" hidden><div class="wrap">
   <div class="ph"><div><h1>Content</h1><p>Posts creators download and share with their link.</p></div>
     <div class="acts"><button class="btn btn-p" type="button">Add content</button></div></div>
-  
-  <div data-pane="ct:kit">
-    <div class="bar">
-      <input class="inp w" placeholder="Search content" aria-label="Search content">
-      <span class="selw"><select class="sel" data-filter aria-label="Type"><option value="all">All types</option><option value="image">Images</option><option value="reel">Reels</option></select></span>
-      <span class="selw"><select class="sel" data-filter aria-label="Platform"><option value="all">All platforms</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select></span>
-      <span class="selw"><select class="sel" data-filter aria-label="Visibility"><option value="all">Visible and hidden</option><option value="shown">Visible only</option><option value="hidden">Hidden only</option></select></span>
-      <span class="count">8 items</span>
-    </div>
-    <div class="grid4">
-      <a class="tile" href="#content" data-f="reel instagram shown"><div class="th" style="--a:#3a1424;--b:#0d0a0c"><span class="cv">Why I stopped renting</span><span class="lb">Reel 0:24</span></div><div class="tt">Why I stopped renting</div><div class="mt">Instagram · Posted by 3 creators</div></a>
-      <a class="tile" href="#content" data-f="reel tiktok shown"><div class="th" style="--a:#2a2117;--b:#0c0b09"><span class="cv">3 money myths</span><span class="lb">Reel 0:31</span></div><div class="tt">3 money myths</div><div class="mt">TikTok · Posted by 2 creators</div></a>
-      <a class="tile" href="#content" data-f="image instagram shown"><div class="th" style="--a:#26182c;--b:#0b0a0d"><span class="cv">Workshop invite story</span><span class="lb">Story image</span></div><div class="tt">Workshop invite story</div><div class="mt">Instagram · Posted by 5 creators</div></a>
-      <a class="tile" href="#content" data-f="image instagram shown"><div class="th" style="--a:#1c1c20;--b:#09090b"><span class="cv">What a partner seat is</span><span class="lb">Image</span></div><div class="tt">What a partner seat is</div><div class="mt">Instagram · Posted by 1 creator</div></a>
-      <a class="tile" href="#content" data-f="reel youtube shown"><div class="th" style="--a:#33121e;--b:#0a0809"><span class="cv">Free workshop this Sunday</span><span class="lb">Short 0:45</span></div><div class="tt">Free workshop this Sunday</div><div class="mt">YouTube · Posted by 0 creators</div></a>
-      <a class="tile" href="#content" data-f="image tiktok shown"><div class="th" style="--a:#2b1a12;--b:#0b0908"><span class="cv">Side income, honestly</span><span class="lb">Image</span></div><div class="tt">Side income, honestly</div><div class="mt">TikTok · Posted by 4 creators</div></a>
-      <a class="tile" href="#content" data-f="reel youtube shown"><div class="th" style="--a:#211830;--b:#09080c"><span class="cv">Questions I get asked</span><span class="lb">Video 0:52</span></div><div class="tt">Questions I get asked</div><div class="mt">YouTube · Posted by 1 creator</div></a>
-      <a class="tile hid" href="#content" data-f="reel instagram hidden"><div class="th" style="--a:#202024;--b:#09090b"><span class="cv">Old intro clip</span><span class="lb">Reel 0:18</span></div><div class="tt">Old intro clip</div><div class="mt"><span class="st"><i class="gy"></i>Hidden</span> · Instagram</div></a>
+
+  <div class="kfeat" data-open="4">
+    <div class="kf-art" style="--a:#5a1830;--b:#120a0e"><span class="kf-play" aria-hidden="true"></span></div>
+    <div class="kf-copy">
+      <p class="kf-k">Newest in the kit</p>
+      <h2>Free workshop this Sunday</h2>
+      <p class="kf-d">Short, 0:45, YouTube. Added Fri 11 Dec. No creator has posted it yet.</p>
+      <div class="kf-a"><button class="btn btn-p" type="button" data-open="4">Open</button></div>
     </div>
   </div>
-  
-  
-  
+
+  <div class="kbar">
+    <nav class="kfil" aria-label="Show">
+      <button class="on" data-k="all">All <span>8</span></button><button data-k="reel">Reels <span>5</span></button><button data-k="image">Images <span>3</span></button><button data-k="hidden">Hidden <span>1</span></button>
+    </nav>
+    <input class="inp" id="kq" placeholder="Search content" aria-label="Search content">
+  </div>
+  <div class="kgrid" id="kgrid"></div>
 </div></section>
 
 <!-- PAYOUTS -->
@@ -844,7 +875,7 @@ $('#allChk').onchange=e=>{rowChks.forEach(c=>c.checked=e.target.checked);upd()};
 rowChks.forEach(c=>c.onchange=upd);
 
 // line charts (SVG)
-function chart(el,series,label){
+function chart(el,series,label){ if(!el)return;
   const W=760,H=220,L=36,R=12,T=12,B=30,n=series[0].d.length;
   const top=Math.ceil(Math.max(...series.flatMap(s=>s.d))/2)*2||2;
   const x=i=>L+i*(W-L-R)/(n-1), y=v=>T+(H-T-B)*(1-v/top);
@@ -865,6 +896,40 @@ chart($('#homeChart'),[{d:homeClicks,c:'url(#homeChartG)'},{d:homeSign,c:'#fafaf
 chart($('#mayaChart'),[{d:mayaClicks,c:'url(#mayaChartG)'},{d:mayaSign,c:'#fafafa'}],'Maya Reid clicks and sign-ups, last 30 days');
 
 route();
+
+// Content kit gallery. Sample data.
+const KIT=[
+ {t:'Why I stopped renting',k:'reel',lb:'Reel 0:24',pf:'Instagram',n:3,c:41,su:6,a:'#3a1424',b:'#0d0a0c',cap:'I ran the numbers on renting for 5 more years. Then I went to a free workshop. Link in bio.'},
+ {t:'3 money myths',k:'reel',lb:'Reel 0:31',pf:'TikTok',n:2,c:18,su:2,a:'#2a2117',b:'#0c0b09',cap:'Three things I believed about money until last year. Number 2 cost me the most.'},
+ {t:'Workshop invite story',k:'image',lb:'Story image',pf:'Instagram',n:5,c:52,su:9,a:'#26182c',b:'#0b0a0d',cap:'Free live workshop this Sunday. Tap the link to save your spot.'},
+ {t:'What a partner seat is',k:'image',lb:'Image',pf:'Instagram',n:1,c:7,su:1,a:'#1c1c20',b:'#09090b',cap:'People keep asking what I joined. Here is the short version.'},
+ {t:'Free workshop this Sunday',k:'reel',lb:'Short 0:45',pf:'YouTube',n:0,c:0,su:0,a:'#5a1830',b:'#120a0e',cap:'Sunday, 6:30 pm Brisbane time. Free. Bring your questions.'},
+ {t:'Side income, honestly',k:'image',lb:'Image',pf:'TikTok',n:4,c:21,su:3,a:'#2b1a12',b:'#0b0908',cap:'What side income actually looked like for me, month by month.'},
+ {t:'Questions I get asked',k:'reel',lb:'Video 0:52',pf:'YouTube',n:1,c:0,su:0,a:'#211830',b:'#09080c',cap:'Answering the five questions I get every week.'},
+ {t:'Old intro clip',k:'reel',lb:'Reel 0:18',pf:'Instagram',n:0,c:0,su:0,a:'#202024',b:'#09090b',cap:'Hi, I am new here.',hid:1}];
+let kf='all', kopen=-1;
+function kshow(){
+  const q=$('#kq').value.toLowerCase(), g=$('#kgrid');
+  const vis=KIT.map((x,i)=>[x,i]).filter(([x])=>(kf==='all'?!0:kf==='hidden'?x.hid:x.k===kf&&!x.hid)&&x.t.toLowerCase().includes(q));
+  g.innerHTML=vis.map(([x,i])=>`<div class="kt${x.hid?' hid':''}${i===kopen?' on':''}" data-i="${i}" style="--a:${x.a};--b:${x.b}"><span class="kt-t">${x.t}</span><span class="kt-play"></span><div class="kt-m"><span><b>${x.lb}</b> · ${x.pf}</span><span>${x.hid?'Hidden':'Posted by '+x.n}</span></div></div>`).join('');
+  if(kopen<0)return;
+  const tiles=[...g.children], at=tiles.findIndex(e=>+e.dataset.i===kopen); if(at<0)return;
+  const cols=getComputedStyle(g).gridTemplateColumns.split(' ').length, end=Math.min(tiles.length-1,Math.floor(at/cols)*cols+cols-1);
+  const x=KIT[kopen], p=document.createElement('div'); p.className='kpanel';
+  p.innerHTML=`<div class="kp-art" style="--a:${x.a};--b:${x.b}"><span class="kt-t">${x.t}</span><span class="kf-play"></span></div>
+   <div><button class="kp-x" aria-label="Close">×</button><h3>${x.t}</h3><p class="kp-sub">${x.lb} · ${x.pf} · ${x.hid?'Hidden from creators':'Visible to creators'}</p>
+   <div class="kp-cap"><small>Caption creators copy</small>${x.cap}</div>
+   <div class="kp-st"><span><b>${x.n}</b>creators posted it</span><span><b>${x.c}</b>clicks</span><span><b>${x.su}</b>workshop sign-ups</span></div>
+   <div class="kp-a"><button class="btn btn-p" type="button">Edit</button><button class="btn btn-s" type="button">Download</button><button class="btn btn-s" type="button">${x.hid?'Show to creators':'Hide from creators'}</button></div></div>`;
+  tiles[end].after(p);
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('.kt,[data-open]'); if(t){const i=+(t.dataset.i??t.dataset.open);kopen=kopen===i&&t.classList.contains('kt')?-1:i;kshow();
+    if(kopen>=0)setTimeout(()=>$('.kpanel')?.scrollIntoView({behavior:'smooth',block:'nearest'}),30);return}
+  if(e.target.closest('.kp-x')){kopen=-1;kshow();return}
+  const f=e.target.closest('.kfil button'); if(f){kf=f.dataset.k;$$('.kfil button').forEach(b=>b.classList.toggle('on',b===f));kshow()}
+});
+$('#kq').oninput=kshow; addEventListener('resize',kshow); kshow();
 </script>
 </body>
 </html>

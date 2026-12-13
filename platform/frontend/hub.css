@@ -1134,3 +1134,6 @@ table.ptable details.racts .pop{z-index:30;background:#141416;border:1px solid r
 table.ptable details.racts summary{color:#d4d4d8}
 table.ptable td:last-child{position:static}
 table.ptable tr:has(details[open]){position:relative;z-index:40}
+/* Row menus must not be clipped by the table's scroll box; on wide screens the table fits, so let it overflow. */
+@media (min-width:900px){.table-wrap:has(table.ptable){overflow:visible}}
+table.ptable tbody tr:nth-last-child(-n+2):not(:first-child) details.racts .pop{top:auto;bottom:calc(100% + 6px)}

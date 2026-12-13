@@ -2,16 +2,17 @@ import type { TextStyle } from 'react-native';
 
 // Values match the creator comp artifact (docs/comp/creator-comp.html, iPhone app).
 export const colors = {
-  bg: '#000000',
+  // Same zinc tokens as the creator portal (portal.css --page, --s2, --line).
+  bg: '#09090b',
   ink: '#ffffff',
   white: '#ffffff',
-  card: '#121212',
-  popover: '#1c1c1e',
+  card: '#111113',
+  popover: '#18181b',
   secondary: 'rgba(255,255,255,0.14)',
-  raised: '#2c2c2e',
+  raised: '#27272a',
   muted: 'rgba(255,255,255,0.55)',
   faint: 'rgba(255,255,255,0.3)',
-  hairline: 'rgba(255,255,255,0.12)',
+  hairline: '#1f1f23',
   accent: '#ffffff',
   onAccent: '#000000',
   // The one splash of colour. Rings, unread dots, chart lines. Nowhere else.
@@ -21,7 +22,7 @@ export const colors = {
   danger: '#ff453a',
   pinkSoft: 'rgba(255,61,119,0.16)',
   // Disabled controls are neutral grey, never a dimmed accent.
-  offBg: '#232326',
+  offBg: '#1f1f23',
   offInk: 'rgba(255,255,255,0.32)',
 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };

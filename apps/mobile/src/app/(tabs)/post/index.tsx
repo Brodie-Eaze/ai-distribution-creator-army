@@ -115,5 +115,5 @@ const styles = StyleSheet.create({
   chip: { height: 32, paddingHorizontal: 15, borderRadius: 16, justifyContent: 'center' },
   fade: { position: 'absolute', top: 0, bottom: 0 },
   empty: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 20 },
-  emptyPhoto: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#000' },
+  emptyPhoto: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: colors.bg },
 });

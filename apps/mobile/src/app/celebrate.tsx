@@ -222,7 +222,7 @@ function ShareNews({ sale, me, onClose }: { sale: Sale; me: Me | undefined; onCl
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: colors.bg },
   anchor: { position: 'absolute', left: 0, right: 0, height: 0 },
   body: { position: 'absolute', left: 20, right: 20 },
   earned: { fontSize: 13, color: 'rgba(255,255,255,0.55)', textAlign: 'center', marginTop: 26 },
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
   journey: { flexDirection: 'row', marginTop: 58 },
   rail: { position: 'absolute', left: '16.66%', right: '16.66%', top: 9.25, height: 1.5, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
   step: { flex: 1, alignItems: 'center' },
-  dotWrap: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
+  dotWrap: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   ring: { position: 'absolute', width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.pink },
   stepLabel: { fontSize: 13, fontWeight: '500', color: '#fff', marginTop: 12 },

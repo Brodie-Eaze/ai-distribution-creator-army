@@ -7,7 +7,7 @@ const paths = require('../../../backend/paths');
 
 const TZ = 'Australia/Brisbane';
 const asset = f => `/${f}?v=` + crypto.createHash('sha1').update(fs.readFileSync(paths.frontendFile(f))).digest('hex').slice(0, 10);
-const CSS = asset('console.css'), JS = asset('console.js');
+const CSS = asset('console.css'), JS = asset('console.js'), ADMIN_JS = asset('console-admin.js');
 
 // Per element style values for console.js to apply. Only known properties and plain values pass, so nothing can escape the attribute.
 const CSS_KEYS = /^(--[a-z0-9-]{1,12}|width|height|left|right|top|bottom|grid-template-columns|background-image|margin-left|animation-delay)$/, CSS_VAL = /^[\w#.%/(): ,+-]{0,200}$/;
@@ -33,8 +33,10 @@ const OMARK = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true
 
 const NAV = [['home', '/admin', 'Home', 'home'], ['creators', '/admin/creators', 'Creators', 'users'], ['workshops', '/admin/workshops', 'Workshops', 'columns'], ['links', '/admin/links', 'Links', 'link'],
   ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['tasks', '/admin/tasks', 'Tasks', 'check'], ['preview', '/admin/preview', 'Preview', 'eye']];
-const SETTINGS = ['settings', '/admin/connectors/integrations', 'Settings', 'settings'];
-const PAGES = [...NAV, SETTINGS].map(([, h, t]) => [h, t, 'Pages']);
+const SETTINGS = ['settings', '/admin/settings', 'Settings', 'settings'];
+// The permission area each rail link needs. A person only sees the pages they can open.
+const AREA = { home: 'home', creators: 'creators', workshops: 'workshops', links: 'links', content: 'content', payouts: 'payouts', tasks: 'tasks', preview: 'creators', settings: 'settings' };
+const PAGES = [...NAV, SETTINGS].map(([k, h, t]) => [h, t, 'Pages', AREA[k]]);
 
 // JSON for a data block: < > & are escaped so nothing in the data can close the tag.
 const json = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
@@ -54,7 +56,9 @@ const feedText = f => {
 };
 
 // active: one of the NAV keys. crumbs: [[label, href?]...] ending in the current page. data: console-data.shell().
-function frame({ title, active, crumbs, body, csrf, data, extra = '' }) {
+// who: the signed in person (team.principal) or null. It limits the rail to their areas and names the Owner menu.
+function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null }) {
+  const may = k => !who || !!who.perms.areas[AREA[k]]?.v;
   const badge = (k, n, hot) => n ? `<span class="ri-n${hot ? ' hot' : ''}">${n0(n)}</span>` : '';
   const counts = { creators: [data.creators, 0], payouts: [data.payouts, 0], tasks: [data.tasks, 1] };
   const link = ([k, h, t, ic]) => `<a class="ri" href="${h}"${k === active ? ' aria-current="page"' : ''}><span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span><span class="tip">${t}</span>${counts[k] ? badge(k, counts[k][0], counts[k][1]) : ''}</a>`;
@@ -68,19 +72,19 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=block"><link rel="stylesheet" href="${CSS}"></head>
 <body class="cx" data-csrf="${e(csrf)}"><div class="app">
 <aside class="side" aria-label="Main"><div class="brand">${MARK}<b>AI Distribution<small>Creator Army</small></b></div>
-<nav class="rail" aria-label="Pages">${NAV.map(link).join('')}</nav>${strip}
-<nav class="rail rfoot" aria-label="Settings">${link(SETTINGS)}</nav></aside>
+<nav class="rail" aria-label="Pages">${NAV.filter(n => may(n[0])).map(link).join('')}</nav>${strip}
+<nav class="rail rfoot" aria-label="Settings">${may('settings') ? link(SETTINGS) : ''}</nav></aside>
 <div class="main"><header class="top"><nav class="crumb" aria-label="Breadcrumb">${trail}</nav>
 <button class="search" id="searchBtn" type="button" aria-haspopup="dialog">${icon('search', 14)}<span>Search or jump to…</span><kbd>⌘K</kbd></button>
 <div class="tright"><div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Recent activity" aria-haspopup="true" aria-expanded="false" data-newest="${e(newest)}">${icon('bell', 16)}<i class="bdot" hidden></i></button>
 <div class="tpop" id="bellPop" hidden><p class="v-k">Recent activity</p><div>${feed}</div><a class="tpl" href="/admin">See all on Home</a></div></div>
-<div class="tm"><button class="owner" id="ownBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="omark">${OMARK}</span><b>Owner</b><span class="chev">▾</span></button>
-<div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">AI Distribution</p><a class="mi" href="/admin/connectors/integrations">Settings</a><a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin?view=classic&amp;log=all">Change log</a><div class="sep"></div>
+<div class="tm"><button class="owner" id="ownBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="omark"${who?.photo ? st({ 'background-image': url(who.photo) }) : ''}>${who?.photo ? '' : OMARK}</span><b>${e(who?.kind === 'staff' ? who.name || 'Team' : 'Owner')}</b><span class="chev">▾</span></button>
+<div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">AI Distribution</p>${may('settings') ? '<a class="mi" href="/admin/settings">Settings</a><a class="mi" href="/admin/settings#apply">Application questions</a>' : ''}<a class="mi" href="/admin/profile">My profile</a><a class="mi" href="/admin?view=classic&amp;log=all">Change log</a><div class="sep"></div>
 <form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form></div></div></div></header>
 <main id="content">${body}</main></div></div>
 <dialog id="pal" aria-label="Command palette"><div class="pal"><input id="palIn" placeholder="Search or jump to…" aria-label="Search or jump to" autocomplete="off"><div class="list" id="palList"></div>
 <footer><span>↑ ↓ to move</span><span>↵ to open</span><span>esc to close</span></footer></div></dialog>
-<script type="application/json" id="cx-pages">${json(PAGES)}</script>${extra}<script src="${JS}" defer></script></body></html>`;
+<script type="application/json" id="cx-pages">${json(PAGES.filter(p => !who || who.perms.areas[p[3]]?.v).map(p => p.slice(0, 3)))}</script>${extra}<script src="${ADMIN_JS}" defer></script><script src="${JS}" defer></script></body></html>`;
 }
 
-module.exports = { frame, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };
+module.exports = { frame, ASSET: { css: CSS, js: JS, admin: ADMIN_JS }, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };

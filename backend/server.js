@@ -29,11 +29,14 @@ const uploads = require('./lib/uploads');
 const engines = require('./lib/engine-routes');
 const workshopSettings = require('./lib/workshop-settings');
 const consoleRoutes = require('./lib/console-routes');
+const team = require('./lib/team');
+const staffRoutes = require('./lib/staff-routes');
+const googleAuth = require('./lib/google-auth');
 const mobileApi = require('./lib/mobile-api');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|portal\.js|console\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -98,7 +101,7 @@ async function staticFile(req, res, u) {
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
 }
 async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
-  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
+  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), staffLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
   // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
   const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
@@ -233,8 +236,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Only signed creators and owners get the larger multipart upload limits.
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
-        const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|creators\/\d{1,18}\/photo)$/.test(u.pathname) && adminSession(c) || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        // One lookup per request: the owner password cookie or an active staff session.
+        const who = /^\/(?:admin\/|join\/profile$)/.test(u.pathname) ? await team.principal(system, c) : null;
+        const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && who && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
@@ -257,6 +262,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (system.ready) a.answers = await hub.answers(pool, b.answers);
             let saved, relayOnly = !system.ready;
             if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
+            // An alert that fails to queue must never fail the application.
+            if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
             const error = await relay(env, 'GHL_HOOK', a, 'apply', log);
             if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
             if (relayOnly && error) return send(res, error === 'GHL_HOOK not set' ? 503 : 502, '{}', 'application/json');
@@ -282,6 +289,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (typeof b.email !== 'string' || !validEmail(b.email.trim())) fail(400);
           await store.attend(b.email); return send(res, 200, '{}', 'application/json');
         }
+        if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, b, form, who, ip, cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
         if (u.pathname === '/admin/login') {
           if (readSession(c.ca_login, env.HMAC_KEY)?.role !== 'login') fail(403); checkCsrf(b, c.ca_login);
           if (limited(`login:${ip}`)) fail(429);
@@ -290,12 +298,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
           res.setHeader('Set-Cookie', cookie('ca_admin', signed, 43200)); return redirect(res, '/admin');
         }
         if (u.pathname.startsWith('/admin/')) {
-          if (!adminSession(c)) fail(401); checkCsrf(b, c.ca_admin);
+          if (!who) fail(401); checkCsrf(b, who.cookie); team.authorize(who, 'POST', u.pathname);
           res.resultOf = { path: u.pathname, body: b, secure: !!env.PUBLIC_URL?.startsWith('https:') };
           adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
-          if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
-          await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
-          const consolePost = await consoleRoutes.post(system, u, b, form);
+          if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', [cookie('ca_admin', '', 0), cookie('ca_staff', '', 0)]); return redirect(res, '/admin'); }
+          await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'), 'by ' + who.by);
+          if (u.pathname === '/admin/team/invite' && staffLimited('invite:' + who.by)) fail(429, 'Too many invites. Try again later.');
+          const consolePost = await consoleRoutes.post(system, u, b, form, who);
           if (consolePost) return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location);
           // Workshop link and dates, shown at the top of the Workshops page.
           if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
@@ -335,15 +344,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const p = (await pool.query('SELECT account_id FROM content_account_posts WHERE id=$1', [x[1]])).rows[0];
             return redirect(res, `/admin/accounts/${p.account_id}`);
           }
-          x = /^\/admin\/connectors\/([a-z][a-z0-9-]{1,39})\/(save|enable|disable|test|fetch|tokens\/issue)$/.exec(u.pathname);
+          x = /^\/admin\/connectors\/([a-z][a-z0-9-]{1,39})\/(save|enable|disable|disconnect|test|fetch|tokens\/issue)$/.exec(u.pathname);
           if (x) {
             let shown = null, note = null;
             if (x[2] === 'save') await connectors.save(store, x[1], b);
+            else if (x[2] === 'disconnect') await connectors.disconnect(store, x[1]);
             else if (x[2] === 'enable' || x[2] === 'disable') await connectors.toggle(store, x[1], x[2] === 'enable');
             else if (x[2] === 'tokens/issue') shown = await connectors.issue(pool, { purpose: 'ingest', connectorId: x[1], label: b.label });
             else note = connectors.describe(await (x[2] === 'test' ? connectors.test(system, x[1]) : connectors.fetchNow(system, x[1])), x[2]);
             if (!shown && !note) return redirect(res, '/admin/connectors/integrations');
-            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown, note));
+            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(who.cookie), shown, note));
           }
           x = /^\/admin\/(?:connector-tokens\/(\d{1,18})\/(rotate|revoke)|mcp-tokens\/(issue))$/.exec(u.pathname);
           if (x) {
@@ -352,7 +362,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             else if (x[2] === 'rotate') shown = await connectors.rotate(pool, x[1]);
             else await connectors.revoke(pool, x[1]);
             if (!shown) return redirect(res, '/admin/connectors/integrations');
-            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(c.ca_admin), shown));
+            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(who.cookie), shown));
           }
           if (u.pathname === '/admin/campaign-settings/save') { await content.saveSettings(pool, b); return redirect(res, '/admin/campaign-settings'); }
           x = /^\/admin\/campaign-settings\/terms\/(approve|withdraw)$/.exec(u.pathname);
@@ -381,7 +391,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const cr = await hub.creatorById(store, x[1]);
             if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}?tab=settings`); }
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
-            return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(c.ca_admin)));
+            return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(who.cookie)));
           }
           x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications?tab=questions'); }
@@ -391,7 +401,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
             a.source = 'Added by the team';
             const saved = await store.apply(a, 'admin');
-            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(saved.id))));
+            return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.approve(saved.id))));
           }
           if (u.pathname === '/admin/settings/interview-url') {
             const url = String(b.url || '').trim();
@@ -405,7 +415,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
-            return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.approve(m[1]))));
+            return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.approve(m[1]))));
           }
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
           if (u.pathname === '/admin/queues/resend-all') {
@@ -451,7 +461,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return redirect(res, `/admin?nudged=${group.length}`);
           }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
-          if (m) return send(res, 200, adminViews.issued(csrf(c.ca_admin), await issue(await store.reissue(m[1]))));
+          if (m) return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.reissue(m[1]))));
         }
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
@@ -493,7 +503,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (limited(`payout-details:${creator.id}`)) fail(429);
             await payouts.saveDetails(store, creator, b); return redirect(res, '/hub/settings?saved=payout');
           }
-          if (u.pathname === '/hub/payouts/request') { await payouts.requestPayout(pool, creator.id); return redirect(res, '/hub/payouts'); }
+          if (u.pathname === '/hub/payouts/request') { await payouts.requestPayout(pool, creator.id); team.notify(system, 'payouts', creator.id + ':' + new Date().toISOString().slice(0, 13)).catch(() => log('notify: payouts alert not queued')); return redirect(res, '/hub/payouts'); }
           const lm = /^\/hub\/lessons\/(\d{1,18})\/(complete|undo)$/.exec(u.pathname);
           if (lm) { await hub.complete(pool, creator.id, lm[1], lm[2] === 'undo'); return redirect(res, '/hub/training'); }
           if (u.pathname === '/hub/rules') return renderHub(res, 'rules', creator, b.csrf, new URLSearchParams(), {}, { result: await hub.gradeQuiz(pool, creator.id, b) }).then(async () => {});
@@ -557,14 +567,17 @@ async function createServer({ pool, env = process.env, log = line => console.err
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
       if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) return send(res, 200, views.workshop(m[1] ? await store.creator(m[1]) : null, env));
+      if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {
-        if (!adminSession(c)) {
+        const who = await team.principal(system, c);
+        if (!who) {
           const signed = signSession({ role: 'login', nonce: token() }, env.HMAC_KEY);
           res.setHeader('Set-Cookie', cookie('ca_login', signed, 43200));
-          return send(res, 200, hubViews.adminLogin('', csrf(signed)));
+          return send(res, 200, hubViews.adminLogin('', csrf(signed), !!(await googleAuth.credentials(system)) && !!(await team.domain(pool))));
         }
         adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
-        const home = await consoleRoutes.get(system, u, csrf(c.ca_admin), adminViews.attention.getStore().said, adminViews.attention.getStore().count);
+        team.authorize(who, 'GET', u.pathname);
+        const home = await consoleRoutes.get(system, u, csrf(who.cookie), adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
         if (home) return send(res, 200, home.html);
         const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
@@ -589,12 +602,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
           payouts: (await pool.query("SELECT id,creator_id,amount_cents,currency,requested_at FROM payout_requests WHERE status='requested' ORDER BY requested_at")).rows,
           sales: (await unattributed.queue(store)).slice(0, 20),
           stuck: await hub.attention(store) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(who.cookie), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
-        if (!adminSession(c)) return redirect(res, '/admin', 302);
+        const who = await team.principal(system, c);
+        if (!who) return redirect(res, '/admin', 302);
+        team.authorize(who, req.method, u.pathname);
         adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
-        const t = csrf(c.ca_admin);
+        const t = csrf(who.cookie);
         if (u.pathname === '/admin/preview') {
           const list = (await store.creators()).filter(c => c.status === 'active').sort((a, b) => a.display_name.localeCompare(b.display_name));
           const id = u.searchParams.get('creator'), selected = id === null ? list[0] : list.find(c => c.id === id);
@@ -604,7 +619,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
           return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
         }
-        const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count);
+        const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
         if (redesigned) return send(res, 200, redesigned.html);
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
@@ -681,7 +696,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
       m = uploads.NAME.exec(u.pathname);
       if (m) {
         // Only the owner and the creator whose snapshot uses it can open a screenshot.
-        let ok = !!adminSession(c);
+        const who = await team.principal(system, c);
+        let ok = !!who && team.can(who.perms, 'content', 'v');
         if (!ok) {
           const cr = await creatorSession(c);
           ok = !!cr && (await pool.query('SELECT 1 FROM content_view_snapshots v JOIN content_submissions s ON s.id=v.submission_id WHERE v.proof_url=$1 AND s.creator_id=$2 LIMIT 1', [u.pathname, cr.id])).rows.length > 0;

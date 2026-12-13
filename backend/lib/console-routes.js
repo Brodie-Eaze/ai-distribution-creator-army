@@ -8,13 +8,24 @@ const pg = require('./console-pages');
 const { frame } = require('../../apps/admin-portal/backend/console-shell');
 const V = require('../../apps/admin-portal/backend/console-views');
 const M = require('../../apps/admin-portal/backend/console-views-more');
+const T = require('../../apps/admin-portal/backend/console-team');
+const CW = require('../../apps/admin-portal/backend/console-workflows');
+const team = require('./team');
+const settings = require('./console-settings');
+const googleAuth = require('./google-auth');
+const connectors = require('./connectors');
+const platform = require('./platform');
 
-const page = (s, csrf, count, opts, extra = {}) => d.shell(s, extra.tasks, count).then(data => ({ html: frame({ ...opts, csrf, data }) }));
+const page0 = (s, csrf, count, opts, extra = {}) => d.shell(s, extra.tasks, count).then(data => ({ html: frame({ ...opts, csrf, data }) }));
 const ID = /^\d{1,18}$/;
 
-async function get(s, u, csrf, said, count) {
+// who: the signed in person; it trims the rail and names the Owner menu.
+async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
   if (q.get('view') === 'classic') return null;
+  const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
+  const extra = await settingsGet(s, u, csrf, said, who, page, count);
+  if (extra) return extra;
   if (p === '/admin') {
     const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days);
     return page(s, csrf, count, { title: 'Home', active: 'home', crumbs: [['Home']], body: V.homePage(home, csrf, said) }, { tasks: home.tasks });
@@ -44,8 +55,9 @@ async function get(s, u, csrf, said, count) {
 
 const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 // Content kit edits and the creator photo. Returns { json } for fetch callers, or null for paths that are not ours.
-async function post(s, u, b, form) {
+async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
+  if (who) { const t = await teamPost(s, u, b, form, who) || await CW.post(s, u, b); if (t) return t; }
   if (p === '/admin/kit/new') {
     const kind = ['banner', 'reel', 'image'].includes(b.type) ? b.type : '', file = form?.files?.media;
     if (!kind) fail(400, 'Pick banner, reel or image.');
@@ -77,6 +89,67 @@ async function post(s, u, b, form) {
     return { location: `/admin/creators/${m[1]}?tab=settings` };
   }
   return null;
+}
+
+
+// ---- Settings, Team, My profile, Connections and Workflows (the redesigned Settings area)
+const EVENT_ACTIONS = ['integration save', 'integration enable', 'integration disable', 'integration ok', 'integration error', 'integration disconnect', 'connector save', 'connector enable', 'connector disable', 'connector disconnect'];
+async function connectionsData(s) {
+  const store = s.store || s, [integrations, conn, log] = await Promise.all([platform.integrations.list(s), connectors.list(store),
+    rows(s.pool, 'SELECT action,target,ts FROM admin_audit WHERE action=ANY($1) ORDER BY ts DESC,id DESC LIMIT 300', [EVENT_ACTIONS])]);
+  const events = {};
+  for (const r of log) (events[r.target] ||= []).push(r);
+  const env = s.env || {};
+  return { integrations, ...conn, events, publicUrl: env.PUBLIC_URL || '', stripe: { webhook: !!env.STRIPE_WEBHOOK_SECRET, key: !!env.STRIPE_SECRET_KEY },
+    googleEnv: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), googleRedirect: googleAuth.redirectUri(s) };
+}
+async function settingsGet(s, u, csrf, said, who, page, count) {
+  const p = u.pathname, q = u.searchParams, nav = who || { staffId: null, role: 'owner' };
+  const at = (title, body) => page(s, csrf, count, { title, active: 'settings', crumbs: [['Settings', '/admin/settings'], [title]], body });
+  if (p === '/admin/settings') return at('Settings', T.settingsPage(await settings.load(s), { csrf, flash: said, google: !!(await googleAuth.credentials(s)) }));
+  if (p === '/admin/team') return at('Team', T.teamPage({ staff: await team.list(s), domain: await team.domain(s.pool) }, { csrf, flash: said, who: nav, google: !!(await googleAuth.credentials(s)) }));
+  if (p === '/admin/profile') return at('My profile', T.profilePage(nav.staffId ? await team.me(s, nav.staffId) : null, { csrf, flash: said }));
+  if (p === '/admin/team/preview') {
+    const { ASSET } = require('../../apps/admin-portal/backend/console-shell');
+    return { html: T.joinInvite({ program: await team.programName(s.pool), email: 'new.person@' + ((await team.domain(s.pool)) || 'yourcompany.com'), role: 'member', domain: await team.domain(s.pool), google: true, token: '', preview: true }, { css: ASSET.css, js: ASSET.admin }) };
+  }
+  if (p === '/admin/connectors/integrations' && !q.has('app') && !q.has('webhook')) return at('Connections', require('../../apps/admin-portal/backend/apps-views').connections(await connectionsData(s), csrf, said));
+  if (p === '/admin/workflows' && !q.has('id')) return at('Workflows', await CW.listPage(s, csrf, said));
+  const w = /^\/admin\/workflows\/(\d{1,18}|rule-(?:sale|hold))$/.exec(p);
+  if (w) return at('Workflows', await CW.builderPage(s, w[1], csrf, said));
+  return null;
+}
+
+const rowOf = async (s, who, id) => { const r = (await team.list(s)).find(x => x.id === String(id)); return { id: String(id), row: r ? T.teamRow(r, who.staffId) : '' }; };
+const jsonField = (v, fallback) => { if (typeof v !== 'string') return v ?? fallback; try { return JSON.parse(v); } catch { return fallback; } };
+async function teamPost(s, u, b, form, who) {
+  const p = u.pathname;
+  if (p === '/admin/settings/save') return { json: { ok: true, questions: (await settings.save(s, who, b)).questions } };
+  if (p === '/admin/team/domain') return { json: { ok: true, domain: await team.setDomain(s, who, b.domain) } };
+  if (p === '/admin/team/invite') {
+    const emails = jsonField(b.emails, String(b.emails || '').split(/[\s,;]+/));
+    return { json: { ok: true, ...(await team.invite(s, who, { emails: Array.isArray(emails) ? emails : [], role: b.role })) } };
+  }
+  if (p === '/admin/team/profile') {
+    if (!who.staffId) fail(400, 'You sign in with the owner password, so there is no profile to save.');
+    const file = form?.files?.photo;
+    let photo = null;
+    if (file?.length) {
+      const media = await uploads.saveMedia(s.env, file);
+      if (media.kind !== 'image' || !/^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(media.url)) fail(400, 'Use a PNG, JPEG or WebP photo.');
+      photo = media.url;
+    }
+    await team.saveProfile(s, who.staffId, b, photo);
+    return { location: '/admin/profile' };
+  }
+  const m = /^\/admin\/team\/(\d{1,18})\/(resend|copy-link|role|deactivate|reactivate)$/.exec(p);
+  if (!m) return null;
+  const [, id, action] = m;
+  if (action === 'resend') { await team.reinvite(s, who, id); return { json: { ok: true } }; }
+  if (action === 'copy-link') return { json: { ok: true, url: (await team.reinvite(s, who, id, { copy: true })).url } };
+  if (action === 'role') { const r = await team.setAccess(s, who, id, { role: b.role, perms: jsonField(b.perms, null) }); return { json: { ok: true, role: r.role, ...(await rowOf(s, who, id)) } }; }
+  await team.setActive(s, who, id, action === 'reactivate');
+  return { json: { ok: true, ...(await rowOf(s, who, id)) } };
 }
 
 module.exports = { get, post };

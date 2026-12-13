@@ -67,6 +67,16 @@ async function toggle(store, id, on) {
   });
 }
 
+// Removes every saved key and turns the connector off. Repeating it changes nothing.
+async function disconnect(store, id) {
+  const m = mod(id);
+  if (m.status) fail(409, 'This connector has nothing to disconnect.');
+  await transaction(store.pool, async db => {
+    await db.query("UPDATE connectors SET config_enc=NULL,enabled=false,status='unconfigured',last_error=NULL,auto_verify=false,updated_at=now() WHERE id=$1", [id]);
+    await audit(db, 'connector disconnect', id);
+  });
+}
+
 // Posts a connector may fetch: pending or approved, on an active account, on its platforms, tracking window still open. Public URLs only, no creator identity.
 // Least recently read first, so every open post gets a turn when there are more than the limit.
 const work = (pool, platforms, limit = 500) => rows(pool, `SELECT s.id AS submission_id,s.platform,s.url AS post_url,s.post_key,
@@ -215,4 +225,4 @@ function describe(r, kind) {
   return `Checked ${r.posts} posts. ${r.found} counts found: ${r.accepted} stored, ${r.duplicate + r.stale} already known, ${r.refused} refused, ${r.dropped} dropped.${acct}`;
 }
 
-module.exports = { config, describe, MODULES, byId, SCOPES, seed, list, save, toggle, test, fetchNow, sweep, issue, rotate, revoke, authenticate, ingest, workFor, work, safeError };
+module.exports = { config, describe, MODULES, byId, SCOPES, seed, list, save, toggle, disconnect, test, fetchNow, sweep, issue, rotate, revoke, authenticate, ingest, workFor, work, safeError };

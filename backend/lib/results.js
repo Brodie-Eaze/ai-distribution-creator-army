@@ -64,6 +64,8 @@ const LINES = [
   [/^\/admin\/connectors\/integrations\/webhook$/, 'Webhook added. Events are sent to it from now on.'],
   [/^\/admin\/connectors\/integrations\/sync-date$/, 'First import date saved. Next: run the GoHighLevel sync.'],
   [/^\/admin\/connectors\/integrations\/sync$/, 'GoHighLevel sync finished. New sign-ups and sales are in.'],
+  [/^\/admin\/connectors\/(integrations\/)?(\w+)\/disconnect$/, 'Disconnected. The saved keys were removed.'],
+  [/^\/admin\/team\/profile$/, 'Profile saved. Your team sees the new details straight away.'],
   [/^\/admin\/accounts\/bulk$/, 'Accounts updated.'],
   [/^\/admin\/workflows/, 'Workflow saved.']
 ];

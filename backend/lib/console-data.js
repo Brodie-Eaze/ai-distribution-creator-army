@@ -99,6 +99,10 @@ async function tasks(s) {
     act: t.kind === 'approval' ? { label: 'Approve', post: `/admin/tasks/${t.id}/approve` } : { label: 'Done', post: `/admin/tasks/${t.id}/done` }, alt: t.kind === 'approval' ? { label: 'Reject', post: `/admin/tasks/${t.id}/reject` } : null });
   for (const al of (await require('./workflows').ownerAttention(s)).alerts) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
     body: String(al.text).slice(0, 600), href: al.run_id ? `/admin/workflows` : '', act: { label: 'Mark read', post: `/admin/tasks/${al.id}/read-alert` } });
+  // Someone is invited but Google sign-in is off, so nobody can join. Shown only then, so a fresh install stays quiet.
+  if ((await first(s.pool, "SELECT count(*)::int n FROM staff WHERE status='invited'")).n && !(await require('./google-auth').credentials(s)))
+    out.push({ id: 'google-signin', group: 'Fix', title: 'Connect Google sign-in so your team can join', state: 'Connect', dot: 'am', ts: new Date(), name: '', body: 'Invites are out, but no one can accept them until Google sign-in is connected.',
+      href: '/admin/connectors/integrations', act: { label: 'Connect Google sign-in', href: '/admin/connectors/integrations' } });
   const order = { Decide: 0, Pay: 1, Fix: 2 };
   return out.sort((a, b) => order[a.group] - order[b.group] || +new Date(a.ts || 0) - +new Date(b.ts || 0));
 }

@@ -1,6 +1,6 @@
 import '../../global.css';
 import { requireOptionalNativeModule } from 'expo';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { PortalHost } from '@rn-primitives/portal';
@@ -56,7 +56,7 @@ function Gate() {
       <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Inbox' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="celebrate" options={sheet} />
@@ -67,7 +67,7 @@ function Gate() {
         <Stack.Screen name="links" options={{ title: 'Links' }} />
         <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
-        <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
+        <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal', headerRight: () => <Button small variant="ghost" label="Done" onPress={() => router.back()} /> }} />
         <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement' }} />
         <Stack.Screen name="onboarding/rules" options={{ title: 'Rules check' }} />
         <Stack.Screen name="onboarding/notifications" options={{ title: 'Notifications' }} />

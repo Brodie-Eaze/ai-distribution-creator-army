@@ -73,8 +73,8 @@ export default function SignIn() {
       </Animated.View>
 
       <View style={styles.actions}>
-        {!!(message || notice) && !emailOpen && <Banner text={message || notice!} />}
-        {!!errorText && !emailOpen && <Banner text={errorText} tone="danger" />}
+        {!!(message || notice) && !emailOpen && <T v="sub" muted center accessibilityRole="alert" style={{ marginBottom: 4 }}>{message || notice}</T>}
+        {!!errorText && !emailOpen && <T v="sub" center color={colors.danger} accessibilityRole="alert" style={{ marginBottom: 4 }}>{errorText}</T>}
         {apple && (
           <Apple.AppleAuthenticationButton buttonType={Apple.AppleAuthenticationButtonType.CONTINUE} buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}
             cornerRadius={12} style={styles.apple} onPress={() => { if (!action.busy) appleSignIn(); }} />
@@ -120,6 +120,6 @@ const styles = StyleSheet.create({
   brand: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   mark: { width: 88, height: 88, borderRadius: 20, borderCurve: 'continuous' },
   actions: { paddingHorizontal: 20, paddingBottom: 8, gap: 12 },
-  apple: { width: '100%', height: 50 },
+  apple: { width: '100%', height: 48 },
   legal: { marginTop: 8, lineHeight: 18 },
 });

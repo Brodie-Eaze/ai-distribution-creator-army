@@ -10,7 +10,7 @@ import type { EarningsFull } from '../lib/types';
 import { Button, colors, EmptyState, haptic, LoadError, money, Screen, Skeleton, T } from '../ui';
 
 export default function Celebrate() {
-  const { sale: id } = useLocalSearchParams<{ sale?: string }>();
+  const { sale: id, alone } = useLocalSearchParams<{ sale?: string; alone?: string }>();
   const e = useApi<EarningsFull>('/earnings?range=30');
   const sales = e.data?.seat_sales;
   const sale = id
@@ -19,13 +19,15 @@ export default function Celebrate() {
   const reduce = useReducedMotion();
   const nav = useNavigation();
   // Celebrate only ever sits on the tabs. If a push or link opened it over another screen, clear the stack and show it alone.
+  // The re-opened copy carries alone=1 and never clears again, or it loops.
   useEffect(() => {
+    if (alone) return;
     const routes = nav.getState()?.routes ?? [];
     if (routes.length > 2 || (routes.length === 2 && routes[0].name !== '(tabs)')) {
       router.dismissAll();
-      router.navigate({ pathname: '/celebrate', params: { sale: id ?? '' } });
+      router.navigate({ pathname: '/celebrate', params: { sale: id ?? '', alone: '1' } });
     }
-  }, [nav, id]);
+  }, [nav, id, alone]);
   const saleKey = sale?.id ?? sale?.date;
   useEffect(() => {
     if (saleKey) haptic.success();

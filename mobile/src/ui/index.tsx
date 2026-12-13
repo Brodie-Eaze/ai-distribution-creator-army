@@ -148,7 +148,7 @@ export function Button({
         <>
           {leading}
           {icon && <Icon name={icon} color={fg} size={17} />}
-          <T color={fg} center style={{ flexShrink: 1, fontSize: small ? 15 : 16, fontWeight: '600' }}>
+          <T color={fg} center style={{ flexShrink: 1, fontSize: small ? 15 : 17, fontWeight: '600' }}>
             {label}
           </T>
         </>

@@ -265,7 +265,7 @@ export function GradButton({ label, icon, onPress, onLongPress, disabled }: { la
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress}
       style={({ pressed }) => ({ height: 48, borderRadius: 12, backgroundColor: disabled ? 'rgba(255,255,255,0.2)' : pressed ? '#d4d4d4' : '#ffffff', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 })}>
       {icon}
-      <T style={{ fontSize: 16, fontWeight: '600', color: disabled ? 'rgba(255,255,255,0.3)' : '#0a0a0a' }}>{label}</T>
+      <T style={{ fontSize: 17, fontWeight: '600', color: disabled ? 'rgba(255,255,255,0.3)' : '#0a0a0a' }}>{label}</T>
     </Pressable>
   );
 }

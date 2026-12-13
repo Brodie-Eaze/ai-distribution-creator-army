@@ -39,7 +39,7 @@ export default function Post() {
   const cells = useMemo(() => layout(items, platform === 'all'), [items, platform]);
   const refresh = () => Promise.all([kit.refresh(), drop.refresh()]);
   return (
-    <Screen onRefresh={refresh} refreshing={kit.refreshing}>
+    <Screen tab onRefresh={refresh} refreshing={kit.refreshing}>
       {options.length > 1 && (
         <View style={{ marginHorizontal: -16 }}>
           <ScrollView

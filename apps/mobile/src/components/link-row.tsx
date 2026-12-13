@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { bareLink } from '../lib/format';
+import { shortLink } from '../lib/format';
 import { ContentMenu, IconButton, T, useCopy } from '../ui';
 
 export function LinkRow({ url }: { url: string }) {
@@ -7,9 +7,9 @@ export function LinkRow({ url }: { url: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingLeft: 16, paddingRight: 6 }}>
       <View style={{ flex: 1 }}>
-        <ContentMenu href={url} text={url} label={bareLink(url)}>
+        <ContentMenu href={url} text={url} label={shortLink(url)}>
           <T numberOfLines={1} ellipsizeMode="middle" style={{ paddingVertical: 12 }}>
-            {bareLink(url)}
+            {shortLink(url)}
           </T>
         </ContentMenu>
       </View>

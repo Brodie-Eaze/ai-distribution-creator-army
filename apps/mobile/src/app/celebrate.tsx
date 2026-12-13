@@ -23,7 +23,7 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-nativ
 import { BreathingGlow, Confetti } from '../components/confetti';
 import { useCountUp } from '../components/glow';
 import { PillButton } from '../components/pill';
-import { bareLink, dayLabel } from '../lib/format';
+import { bareLink, dayLabel, shortLink } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import type { EarningsFull, Me } from '../lib/types';
 import { colors, EmptyState, haptic, LoadError, money, Skeleton, T } from '../ui';
@@ -103,7 +103,7 @@ function Body({ sale, link, top }: { sale: Sale; link: string | null; top: numbe
           <Text style={styles.pillText}>{hold ? `On hold until ${dayLabel(hold)}` : 'Ready to request'}</Text>
         </View>
         <Text style={styles.note}>
-          {link ? `Through ${bareLink(link)}` : ''}
+          {link ? `Through ${shortLink(link)}` : ''}
           {hold ? `${link ? '\n' : ''}If it’s refunded before then, it’s reversed.` : ''}
         </Text>
       </Animated.View>
@@ -208,7 +208,7 @@ function ShareNews({ sale, me, onClose }: { sale: Sale; me: Me | undefined; onCl
           <T v="caption" style={{ color: 'rgba(255,255,255,0.55)' }}>Creator Army {'·'} AI Distribution</T>
           <Text style={[styles.cardAmount, !show && { letterSpacing: 4, color: 'rgba(255,255,255,0.85)' }]} accessibilityLabel={show ? amount : 'Amount hidden'}>{show ? amount : '••••••'}</Text>
           <Text style={styles.cardLine}>A referral joined as a partner{'\n'}through my link.</Text>
-          <T v="small" style={{ position: 'absolute', left: 22, bottom: 20, color: 'rgba(255,255,255,0.6)' }}>{[me?.display_name, link].filter(Boolean).join(' · ')}</T>
+          <T v="small" style={{ position: 'absolute', left: 22, bottom: 20, color: 'rgba(255,255,255,0.6)' }}>{[me?.display_name, link && shortLink(link)].filter(Boolean).join(' · ')}</T>
         </View>
         <View style={styles.srow}>
           <T>Show the amount</T>

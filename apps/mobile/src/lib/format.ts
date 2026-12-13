@@ -15,6 +15,12 @@ export const readyLine = (state: string) => {
 
 export const bareLink = (url: string) => url.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '');
 
+/** Host and path only, no query or fragment: the short form to show. Copy and share keep the full URL. */
+export const shortLink = (url: string, max = 32) => {
+  const s = bareLink(url).replace(/[?#].*$/, '').replace(/\/$/, '');
+  return s.length > max ? s.slice(0, max - 1) + '\u2026' : s;
+};
+
 /** "Sat 26 Dec". Accepts an ISO string or a Date. */
 export const dayLabel = (d: string | Date) =>
   new Date(d).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
@@ -38,8 +44,9 @@ export function streakLine(p: Posting | null | undefined) {
 type Counts = { clicks: number; registrations: number; partners: number };
 export const resultsLine = (c: Counts) =>
   `${plural(c.clicks, 'click', 'clicks')} · ${plural(c.registrations, 'sign-up', 'sign-ups')} · ${plural(c.partners, 'new partner', 'new partners')}`;
+// Non-breaking hyphens so "sign-ups" never splits across two lines.
 export const weekLine = (c: Counts) =>
-  `This week your link got ${plural(c.clicks, 'click', 'clicks')}, ${plural(c.registrations, 'workshop sign-up', 'workshop sign-ups')} and ${plural(c.partners, 'new partner', 'new partners')}.`;
+  `This week your link got ${plural(c.clicks, 'click', 'clicks')}, ${plural(c.registrations, 'workshop sign\u2011up', 'workshop sign\u2011ups')} and ${plural(c.partners, 'new partner', 'new partners')}.`;
 
 /** Whole days, hours, minutes and seconds left. All zero once it has started. */
 export function countdown(startsAt: string | number | Date, now = Date.now()) {
@@ -52,6 +59,19 @@ export function countdownShort(startsAt: string | number | Date, now = Date.now(
   if (c.over) return 'Live now';
   return c.d ? `${c.d}d ${c.h}h ${c.m}m` : c.h ? `${c.h}h ${c.m}m` : `${Math.max(1, c.m)}m`;
 }
+
+/** "in 3 days", "tomorrow", "in 5h 20m", "in 12m", "Live now". Whole units, rounded down. */
+export function untilLine(startsAt: string | number | Date, now = Date.now()) {
+  const c = countdown(startsAt, now);
+  if (c.over) return 'Live now';
+  if (c.d >= 2) return `in ${c.d} days`;
+  if (c.d === 1) return 'tomorrow';
+  return c.h ? `in ${c.h}h ${c.m}m` : `in ${Math.max(1, c.m)}m`;
+}
+
+/** "Wed 7:30 pm \u00b7 in 3 days". */
+export const workshopWhen = (startsAt: string | number | Date, now = Date.now()) =>
+  `${new Date(startsAt).toLocaleDateString('en-AU', { weekday: 'short' })} ${timeLabel(new Date(startsAt))} \u00b7 ${untilLine(startsAt, now)}`;
 
 /** "Morning, Maya" by local hour. */
 export const greeting = (name: string, hour = new Date().getHours()) =>

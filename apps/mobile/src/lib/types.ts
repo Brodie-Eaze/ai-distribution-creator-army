@@ -7,6 +7,8 @@ export type PathStep = { key: string; title: string; why: string; done: boolean;
 export type Me = {
   id: string;
   display_name: string;
+  /** Profile photo, or null. The app shows a silhouette when null. Never initials. */
+  photo_url?: string | null;
   code: string;
   status: string;
   main_link: string;

@@ -72,7 +72,7 @@ function Line({ k, v, border }: { k: string; v: string; border?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 30, paddingBottom: 40 },
+  body: { paddingHorizontal: 20, paddingTop: 30, paddingBottom: 40 },
   fig: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: colors.ink, textAlign: 'center', marginTop: 24, fontVariant: ['tabular-nums'] },
   group: { marginTop: 26, borderRadius: 12, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.07)' },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 13 },

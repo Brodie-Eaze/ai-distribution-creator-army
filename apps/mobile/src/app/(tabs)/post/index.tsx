@@ -41,14 +41,14 @@ export default function Post() {
   return (
     <Screen tab onRefresh={refresh} refreshing={kit.refreshing}>
       {options.length > 1 && (
-        <View style={{ marginHorizontal: -16 }}>
+        <View style={{ marginHorizontal: -20 }}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             accessibilityLabel="Platform"
             onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.x > 4)}
             scrollEventThrottle={32}
-            contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 4 }}
+            contentContainerStyle={{ gap: 8, paddingHorizontal: 20, paddingVertical: 4 }}
           >
             {options.map((p) => {
               const on = p === platform;

@@ -12,7 +12,6 @@ const http = require('http');
 const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 4010);
-const PUBLIC = process.env.PUBLIC_URL || 'https://creators.example.com';
 const LOGIN_CODE = '246810';
 const STEP_UP_CODE = '135790';
 const BASE = '/api/m/v1';
@@ -95,6 +94,8 @@ const KIT = [
 ];
 // Sample pieces for the Post tab. Photos are the comp's sample creators, served from mock/kit. Order is the server's order.
 const MEDIA = process.env.MOCK_ORIGIN || `http://localhost:${PORT}`;
+// Creator links resolve to the mock's own /c/ page so the in-app browser can open them.
+const PUBLIC = process.env.PUBLIC_URL || MEDIA;
 const piece = (id, platform, type, title, body, media_kind, banner = false) => ({ id, platform, type, title, body, media_kind, banner });
 KIT.push(
   piece('26', 'youtube', 'reel', 'Free workshop this Sunday', '#ad Sunday, 6:30 pm Brisbane time. Free. Bring your questions.', 'video', true),
@@ -126,6 +127,7 @@ function newCreator(email, fresh) {
     id: id(),
     email,
     display_name: fresh ? 'New creator' : 'Maya Reid',
+    photo_url: fresh ? null : `${MEDIA}/mock-media/08.jpg`,
     code,
     status: 'active',
     leaderboard_visible: true,
@@ -155,7 +157,7 @@ function newCreator(email, fresh) {
     deleted: false,
   };
   if (!fresh) {
-    c.postDays.push(day(Date.now() - 3 * D));
+    c.postDays.push(day(Date.now() - D), day(Date.now() - 2 * D), day(Date.now() - 3 * D));
     c.links.push(link(c, 'Instagram', 'instagram', 352, 34), link(c, 'TikTok', 'tiktok', 60, 4));
     c.accounts.push({ id: id(), platform: 'tiktok', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
     c.accounts.push({ id: id(), platform: 'instagram', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
@@ -317,7 +319,7 @@ function pathFor(c) {
 }
 
 function meBody(c) {
-  return { id: c.id, display_name: c.display_name, code: c.code, status: c.status, main_link: c.quiz_passed_at ? `${PUBLIC}/c/${c.code}` : '', leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
+  return { id: c.id, display_name: c.display_name, photo_url: c.photo_url ?? null, code: c.code, status: c.status, main_link: `${PUBLIC}/c/${c.code}`, leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
 }
 
 function kitItem(c, k) {
@@ -505,6 +507,14 @@ function posting(c) {
   }
   return { streak, week: days.filter((d) => d >= day(Date.now() - 6 * D)).length, last_posted_on: days[0] ?? null, posted_today: days[0] === day(Date.now()) };
 }
+// Next Thursday-ish evening: 7:30 pm Brisbane (UTC+10, no daylight saving), at least two days out.
+function nextWorkshop() {
+  const t = new Date(Date.now() + 2 * D);
+  t.setUTCHours(9, 30, 0, 0);
+  while (t.getTime() < Date.now() + 2 * D) t.setUTCDate(t.getUTCDate() + 1);
+  while (new Date(t.getTime() + 10 * H).getUTCDay() !== 4) t.setUTCDate(t.getUTCDate() + 1);
+  return { starts_at: t.toISOString().replace(/\.\d{3}Z$/, 'Z'), label: 'Free live workshop', display: `${new Date(t.getTime() + 10 * H).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, 7:30 pm Brisbane time` };
+}
 on('GET', '/home', ({ c }) => {
   const e = earnings(c);
   const r = results(c, '30');
@@ -521,7 +531,7 @@ on('GET', '/home', ({ c }) => {
     month: { ...r.current, sentence: r.sentence },
     rank: c.links.length ? { rank: 1, of: 42 } : { rank: null, of: null },
     announcements: [{ id: '3', title: 'Summer workshop clips is live', body_markdown: 'A new paid campaign is open on the board. Read the brief before you post.', pinned: true, created_at: iso(2 * D) }],
-    next_workshop: { starts_at: iso(-3 * D), label: 'Free live workshop', display: `${new Date(Date.now() + 3 * D).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}, 7:00 pm Brisbane time` },
+    next_workshop: nextWorkshop(),
     unread_notifications: c.notifications.filter((n) => !n.read_at).length,
     posting: posting(c),
   }];
@@ -823,6 +833,7 @@ const server = http.createServer((req, res) => {
     try {
       const media = u.pathname.match(/^\/mock-media\/(\d\d)\.jpg$/);
       if (media) return send(res, 200, require('fs').readFileSync(require('path').join(__dirname, 'kit', media[1] + '.jpg')), 'image/jpeg');
+      if (u.pathname.startsWith('/c/')) return send(res, 200, '<!doctype html><meta name=viewport content="width=device-width"><title>Creator link</title><body style="font:20px -apple-system;padding:40px">Creator link (mock)', 'text/html; charset=utf-8');
       if (!u.pathname.startsWith(BASE)) fail(404, 'not_found', 'Not found.');
       const path = u.pathname.slice(BASE.length) || '/';
       const route = routes.find((r) => r.method === req.method && r.re.test(path));

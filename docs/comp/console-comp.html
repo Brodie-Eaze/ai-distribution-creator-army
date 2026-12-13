@@ -1009,7 +1009,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <p class="v-said" id="wSaid" role="status" hidden></p>
   <section class="v-hero" id="wNext" aria-label="Next session"></section>
   <h2 class="v-h2"><span class="v-t" id="wHead">Guests</span><button class="v-link" type="button" id="wBack" hidden>Back to next session</button></h2>
-  <div class="v-tools"><nav class="v-fil" id="wTabs" aria-label="Guest status"></nav><div class="v-tr2"><label class="v-srch"><input id="wQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off"><kbd>/</kbd></label><nav class="v-seg" id="wView" aria-label="View"><button type="button" data-v="list">List</button><button type="button" data-v="grid" class="on">Grid</button></nav></div></div>
+  <div class="v-tools"><nav class="v-fil" id="wTabs" aria-label="Guest status"></nav><div class="v-tr2"><label class="v-srch"><input id="wQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off"><kbd>/</kbd></label></div></div>
   <div class="v-list" id="wGuests"></div>
   <h2 class="v-h2"><span class="v-t" id="wByH">Sign-ups by creator link</span></h2>
   <div class="v-rks" id="wBy"></div>
@@ -1437,11 +1437,9 @@ const vis=id=>!$('#s-'+id).hidden;
 const busy=e=>e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]');
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 // Faces: KIMG photos, women 0 2 3 4 5 8 9 11 14 15, men the rest.
-const FACE={'Maya Reid':0,'Jordan Cole':7,'Sam Okafor':10,'Lee Tran':19,'Quinn QA':13,'Test Creator':6,'Stage One':12,'Quinn Tester':11,'Riley Shaw':2,'Nina Patel':8,'Portfolio Test':1,'Ava Brooks':9,
- 'Olivia Grant':5,'Ben Carter':16,'Priya Shah':15,'Tom Walsh':17,'Ella Nguyen':3,'Jack Morris':18,'Grace Kim':14,'Lucas Ford':1,'Hannah Lowe':14,'Daniel Price':18,'Zoe Adams':2,'Ryan Hughes':6,'Mia Collins':5,'Noah Bell':12,
- 'Chloe Evans':3,'Liam Scott':7,'Ruby Hall':15,'Ethan Ward':16,'Isla Murphy':8,'Chris Moore':17,'Leo Turner':19,'Amelia Cook':11,'Henry Ross':10,'Test partner 1':13,'Test partner 2':1};
-const face=n=>KIMG[FACE[n]??0];
-const av=(n,c='')=>`<span class="v-av ${c}" style="background-image:url(${face(n)})" aria-hidden="true"></span>`;
+const FACE={'Maya Reid':0,'Jordan Cole':7,'Sam Okafor':10,'Lee Tran':19,'Quinn QA':13,'Test Creator':6,'Stage One':12,'Quinn Tester':11,'Riley Shaw':2,'Nina Patel':8,'Portfolio Test':1,'Ava Brooks':9}; // creators and applicants only: workshop guests and new partners come from creators' networks and have no photo
+const face=n=>n in FACE?KIMG[FACE[n]]:null;
+const av=(n,c='')=>face(n)?`<span class="v-av ${c}" style="background-image:url(${face(n)})" aria-hidden="true"></span>`:`<span class="v-av v-av0 ${c}" aria-hidden="true"></span>`;
 // Result line: says what changed and who now sees it. Optional Undo.
 function say(el,text,undo){el=typeof el==='string'?$(el):el;if(!el)return;
   el.innerHTML=`<span>${esc(text)}</span>${undo?'<button class="kb kb-t" type="button">Undo</button>':''}`;
@@ -1692,7 +1690,7 @@ const SESS=[
  {id:'29nov',d:'Sun 29 Nov',guests:[G('Chloe Evans','Maya Reid','Thu 26 Nov'),G('Liam Scott','','Tue 24 Nov'),G('Ruby Hall','','Fri 27 Nov'),G('Ethan Ward','','Sat 28 Nov')]},
  {id:'22nov',d:'Sun 22 Nov',guests:[G('Isla Murphy','Maya Reid','Thu 19 Nov'),G('Chris Moore','','Wed 18 Nov',1),G('Leo Turner','','Fri 20 Nov'),G('Amelia Cook','','Sat 21 Nov'),G('Henry Ross','','Sat 21 Nov')]}];
 console.assert(sum(SESS.map(s=>s.guests.length))===23&&SESS.flatMap(s=>s.guests).filter(g=>g.via==='Maya Reid').length===8,'workshop guests do not match sign-up figures');
-let wS=0,wT='reg',wEdit=false,wV='grid';
+let wS=0,wT='reg',wEdit=false,wV='list';
 const NEXT=SESS[0];
 const startAt=()=>new Date(`${NEXT.iso}T${NEXT.t}:00+10:00`); // Brisbane, no daylight saving
 const fmtT=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${ap}`};
@@ -1946,13 +1944,13 @@ function hTop(){const el=$('#hTop');if(!el)return;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-hc]');if(!t||CR[+t.dataset.hc].n==='Maya Reid')return;e.preventDefault();location.hash='creators';setTimeout(()=>crPeek(+t.dataset.hc),80)});
 function hFeed(){const el=$('#hFeed');if(!el)return;
   const ev=[...PO.filter(p=>p.st==='paid').map(p=>({k:'po'+p.id,who:p.who,t:`<b>${p.who}</b> payout recorded as paid`,amt:money(p.amt),when:'Now'})),
-   {k:'s4',who:'Hannah Lowe',t:'<b>Hannah Lowe</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'Today'},
-   {k:'g1',who:'Priya Shah',t:'<b>Priya Shah</b> signed up for Sun 20 Dec through Maya Reid',when:'Today'},
-   {k:'s3',who:'Daniel Price',t:'<b>Daniel Price</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'1d'},
+   {k:'s4',who:'Maya Reid',t:'<b>Hannah Lowe</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'Today'},
+   {k:'g1',who:'Maya Reid',t:'<b>Priya Shah</b> signed up for Sun 20 Dec through Maya Reid',when:'Today'},
+   {k:'s3',who:'Maya Reid',t:'<b>Daniel Price</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'1d'},
    {k:'r2',who:'Quinn QA',t:'<b>Quinn QA</b> asked to be paid',amt:'$339.85',when:'1d'},
-   {k:'g2',who:'Ben Carter',t:'<b>Ben Carter</b> signed up for Sun 20 Dec through Maya Reid',when:'1d'},
-   {k:'g3',who:'Tom Walsh',t:'<b>Tom Walsh</b> signed up for Sun 20 Dec through Jordan Cole',when:'3d'},
-   {k:'g4',who:'Ella Nguyen',t:'<b>Ella Nguyen</b> signed up for Sun 20 Dec through Sam Okafor',when:'4d'}];
+   {k:'g2',who:'Maya Reid',t:'<b>Ben Carter</b> signed up for Sun 20 Dec through Maya Reid',when:'1d'},
+   {k:'g3',who:'Jordan Cole',t:'<b>Tom Walsh</b> signed up for Sun 20 Dec through Jordan Cole',when:'3d'},
+   {k:'g4',who:'Sam Okafor',t:'<b>Ella Nguyen</b> signed up for Sun 20 Dec through Sam Okafor',when:'4d'}];
   const first=!hSeen;hSeen=hSeen||new Set();
   el.innerHTML=ev.slice(0,7).map((x,n)=>`<div class="v-fe${first||!hSeen.has(x.k)?' new':''}" style="animation-delay:${first?n*50:0}ms">${av(x.who)}<span class="tx">${x.t}</span><span class="amt">${x.amt||''}</span><span class="when">${x.when}</span></div>`).join('');
   ev.forEach(x=>hSeen.add(x.k))}

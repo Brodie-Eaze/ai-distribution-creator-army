@@ -50,7 +50,7 @@ async function setStatus(pool, ids, status, { confirmed = false, by = 'owner' } 
 
 // Account page: one account, a daily series of views across its posts, the posts and the sync log.
 async function detail(store, id, days = 30) {
-  const a = await first(store.pool, 'SELECT a.*,c.display_name,c.code FROM content_accounts a JOIN creators c ON c.id=a.creator_id WHERE a.id=$1', [id]);
+  const a = await first(store.pool, `SELECT a.*,c.display_name,c.code,(SELECT l.status FROM social_links l WHERE l.account_id=a.id AND l.status<>'revoked') AS link_status FROM content_accounts a JOIN creators c ON c.id=a.creator_id WHERE a.id=$1`, [id]);
   if (!a) fail(404);
   const [daily, posts, syncs, campaigns] = await Promise.all([
     // Each day: the sum of each post's latest count seen by the end of that day.
@@ -59,6 +59,7 @@ async function detail(store, id, days = 30) {
     rows(store.pool, `SELECT p.*,s.id AS submission_id,s.status AS submission_status,s.flagged_at,s.source AS submission_source,k.title AS campaign_title,
       (SELECT v.views FROM content_account_post_views v WHERE v.post_id=p.id ORDER BY v.observed_at DESC LIMIT 1) AS latest,
       (SELECT v.source FROM content_account_post_views v WHERE v.post_id=p.id ORDER BY v.observed_at DESC LIMIT 1) AS latest_source,
+      (SELECT v.metrics FROM content_account_post_views v WHERE v.post_id=p.id AND v.metrics IS NOT NULL ORDER BY v.observed_at DESC LIMIT 1) AS latest_metrics,
       COALESCE((SELECT v.views FROM content_account_post_views v WHERE v.post_id=p.id AND v.observed_at < current_date - ($2::int - 1) ORDER BY v.observed_at DESC LIMIT 1),
         (SELECT v.views FROM content_account_post_views v WHERE v.post_id=p.id ORDER BY v.observed_at LIMIT 1)) AS base
       FROM content_account_posts p LEFT JOIN content_submissions s ON s.post_key=p.post_key LEFT JOIN content_campaigns k ON k.id=s.campaign_id
@@ -147,6 +148,9 @@ async function record(store, source, item, { autoVerify = false, connector = tru
   });
   return { account_id: Number(a.id), result: 'accepted', posts };
 }
+// Only known counts, as whole numbers. Anything else from a connector is dropped.
+const METRICS = ['likes', 'comments', 'shares', 'reach', 'saves'];
+const metricsOf = m => { const o = Object.fromEntries(METRICS.filter(k => Number.isSafeInteger(m?.[k]) && m[k] >= 0).map(k => [k, m[k]])); return Object.keys(o).length ? o : null; };
 async function recordPost(store, source, a, it, autoVerify, connector) {
   const post = content.parsePost(it.post_url), observed = new Date(it.observed_at), posted = it.posted_at ? new Date(it.posted_at) : null;
   if (!post || post.platform !== a.platform) return { result: 'refused', reason: 'bad_url' };
@@ -179,7 +183,7 @@ async function recordPost(store, source, a, it, autoVerify, connector) {
       await audit(db, 'account post moved', `account_post:${p.id}`, `account:${p.account_id} to account:${a.id} ${sameHandle ? 'same handle' : 'author confirmed'}`);
     } else if (confirmed && !p.owner_confirmed_at) await db.query('UPDATE content_account_posts SET owner_confirmed_at=now(),disputed_at=NULL WHERE id=$1', [p.id]);
     if (posted) await db.query('UPDATE content_account_posts SET posted_at=COALESCE(posted_at,$2) WHERE id=$1', [p.id, posted]);
-    const v = await first(db, 'INSERT INTO content_account_post_views(post_id,source,external_id,views,observed_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT (source,external_id) DO NOTHING RETURNING id', [p.id, source, String(it.external_id).slice(0, 200), it.views, observed]);
+    const v = await first(db, 'INSERT INTO content_account_post_views(post_id,source,external_id,views,observed_at,metrics) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (source,external_id) DO NOTHING RETURNING id', [p.id, source, String(it.external_id).slice(0, 200), it.views, observed, metricsOf(it.metrics)]);
     return { result: v ? 'accepted' : 'duplicate' };
   });
   // A submitted post also gets the count on its submission, through the normal snapshot rules. A duplicate retries it:

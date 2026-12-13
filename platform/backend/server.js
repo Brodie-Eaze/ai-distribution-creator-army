@@ -21,6 +21,7 @@ const connectors = require('./lib/connectors');
 const mcp = require('./lib/mcp');
 const accounts = require('./lib/accounts');
 const accountsViews = require('./lib/accounts-views');
+const social = require('./lib/social');
 const uploads = require('./lib/uploads');
 const engines = require('./lib/engine-routes');
 const workshopSettings = require('./lib/workshop-settings');
@@ -148,7 +149,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (extra.id) return out(contentViews.post(await content.postDetail(store, extra.id, cr.id), token_, nonce, opts));
       return out(contentViews.posts(await content.creatorPosts(pool, cr.id), params.get('tab'), nonce, opts));
     }
-    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(await content.accounts(store, cr.id), token_, opts), await hub.audiences(pool)));
+    const [accts, links, providers] = await Promise.all([content.accounts(store, cr.id), social.links(pool, cr.id), social.available(system)]);
+    const notice = { platform: params.get('connect'), result: params.get('result') };
+    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(accts, token_, { ...opts, links, providers, notice }), await hub.audiences(pool)));
   };
   // Machine endpoints: bearer tokens, no cookies, no CSRF. Every auth failure is 401 with an empty body.
   const machine = async (req, res, u) => {
@@ -495,6 +498,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (limited(`content-account:${creator.id}`)) fail(429);
             await content.declareAccount(store, creator, b); return redirect(res, '/hub/settings#accounts');
           }
+          cm = /^\/hub\/accounts\/(\d{1,18})\/disconnect$/.exec(u.pathname);
+          if (cm) { await social.unlink(system, creator, cm[1]); return redirect(res, '/hub/settings#accounts'); }
           cm = /^\/hub\/accounts\/(\d{1,18})\/remove$/.exec(u.pathname);
           if (cm) { await content.removeAccount(pool, creator, cm[1], b.confirm === 'on'); return redirect(res, '/hub/settings#accounts'); }
           if (u.pathname === '/hub/posts' && /^\d{1,18}$/.test(String(b.item))) { await hub.logPost(pool, creator.id, b.item, b.platform); return redirect(res, b.back === 'home' ? '/hub' : '/hub/content'); }
@@ -657,6 +662,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!cr) fail(404);
         const [ks, ac] = await Promise.all([content.board(store, cr), content.accounts(store, cr.id)]);
         return send(res, 200, JSON.stringify([...ks.map(k => ['Campaigns', k.title, `/hub/campaigns/${k.id}`, k.status]), ...ac.map(a => ['Accounts', '@' + a.handle, '/hub/settings#accounts', a.platform])]), 'application/json');
+      }
+      // Instagram and TikTok login. A plain link starts it (the form-action policy would block a form redirecting off site); the state binds it to this creator.
+      const sc = /^\/hub\/connect\/(instagram|tiktok)(\/callback)?$/.exec(u.pathname);
+      if (sc) {
+        const cr = c.ca_preview === undefined ? await store.bySession(readSession(c.ca_creator, env.HMAC_KEY)) : null;
+        if (!cr) return redirect(res, '/login', 302);
+        if (!sc[2]) { if (limited(`social-connect:${cr.id}`)) fail(429); return redirect(res, await social.start(system, cr, sc[1]), 302); }
+        return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
       let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
       if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {

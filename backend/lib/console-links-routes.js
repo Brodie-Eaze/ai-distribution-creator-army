@@ -1,0 +1,55 @@
+// Routes for Links control (spec 9). Wired from console-routes.js; the area check ('links') already ran in team.authorize.
+const { fail, rows } = require('./store');
+const cl = require('./console-links');
+const links = require('./links');
+const V = require('../../apps/admin-portal/backend/links-control-views');
+
+const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control';
+const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE status='active' ORDER BY name LIMIT 200");
+const actorOf = who => String(who?.by || 'owner');
+const back = (path, msg) => ({ location: `${path}?msg=${msg}` });
+const ids = v => String(v || '').split(',').map(x => x.trim()).filter(x => ID.test(x));
+const filterOf = b => ({ creators: ids(b.creators), template: b.template || '' });
+
+async function get(s, u, csrf, page) {
+  const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = q.msg;
+  const at = (title, body) => page(s, csrf, 0, { title, active: 'links', crumbs: [['Links', '/admin/links'], [title]], body });
+  if (p === BASE) return at('Links control', V.controlPage(await cl.list(s.pool, q), q, csrf, msg, await templates(s.pool)));
+  if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
+  if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE));
+  const m = /^\/admin\/links\/control\/(\d{1,18})$/.exec(p);
+  if (m) return at('Link', V.linkPage(await cl.detail(s.pool, m[1]), csrf, msg, s.env));
+  return null;
+}
+
+async function post(s, u, b, who) {
+  const p = u.pathname, pool = s.pool, actor = actorOf(who);
+  if (!p.startsWith(BASE)) return null;
+  if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return back(BASE + '/settings', 'settings'); }
+  if (p === BASE + '/bulk/preview') {
+    await cl.bulkPreview(pool, filterOf(b), b);
+    const keep = new URLSearchParams(Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: b.template, creators: b.creators }).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 600)]));
+    return { location: `${BASE}/preview?${keep}` };
+  }
+  if (p === BASE + '/bulk/apply') { const r = await cl.bulkApply(pool, actor, filterOf(b), b); return { location: `${BASE}?msg=bulk&bulk=${r.id}` }; }
+  const m = /^\/admin\/links\/control\/(\d{1,18})\/(status|destination|rotate|undo)$/.exec(p);
+  if (!m) return null;
+  const id = m[1];
+  if (m[2] === 'status') await cl.update(pool, actor, id, { status: b.status, reason: b.reason });
+  else if (m[2] === 'destination') await cl.update(pool, actor, id, { destination_url: b.destination_url ?? '', expires_at: b.expires_at ?? '', expired_url: b.expired_url ?? '' });
+  else if (m[2] === 'rotate') await cl.rotate(pool, actor, id);
+  else { if (!ID.test(b.change || '')) fail(400, 'Choose a change to undo.'); await cl.undo(pool, actor, b.change); }
+  return back(`${BASE}/${id}`, { status: 'saved', destination: 'saved', rotate: 'rotated', undo: 'undone' }[m[2]]);
+}
+
+// Creator level controls sit under /admin/creators, next to the creator.
+async function postCreator(s, u, b, who) {
+  const m = /^\/admin\/creators\/(\d{1,18})\/(pause|resume|slug)$/.exec(u.pathname);
+  if (!m) return null;
+  const actor = actorOf(who);
+  if (m[2] === 'slug') await cl.setSlug(s.pool, actor, m[1], b.slug);
+  else await cl.pauseCreator(s.pool, actor, m[1], b.reason, m[2] === 'resume');
+  return { location: `/admin/creators/${m[1]}?tab=settings&msg=${m[2] === 'slug' ? 'slug' : m[2] === 'pause' ? 'paused' : 'resumed'}` };
+}
+
+module.exports = { get, post, postCreator };

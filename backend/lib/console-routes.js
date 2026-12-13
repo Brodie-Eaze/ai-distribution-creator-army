@@ -51,6 +51,7 @@ async function get(s, u, csrf, said, count, who = null) {
     const w = await pg.workshopsPage(s, q.get('session'));
     return page(s, csrf, count, { title: 'Workshops', active: 'workshops', crumbs: [['Workshops']], body: M.workshopsPage(w, csrf, s.env, said, q.get('tab'), q.get('q')) });
   }
+  if (p.startsWith('/admin/links/control')) { const lc = await require('./console-links-routes').get(s, u, csrf, page); if (lc) return lc; }
   if (p === '/admin/links') {
     const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
     return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr }) });
@@ -69,6 +70,9 @@ const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
   if (who) { const t = await teamPost(s, u, b, form, who) || await CW.post(s, u, b); if (t) return t; }
+  const lr = require('./console-links-routes');
+  const lp = await lr.post(s, u, b, who) || await lr.postCreator(s, u, b, who);
+  if (lp) return lp;
   if (p === '/admin/kit/new') {
     const kind = ['banner', 'reel', 'image'].includes(b.type) ? b.type : '', file = form?.files?.media;
     if (!kind) fail(400, 'Pick banner, reel or image.');

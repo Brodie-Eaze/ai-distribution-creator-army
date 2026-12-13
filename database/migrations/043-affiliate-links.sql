@@ -32,6 +32,7 @@ ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS expired_url text CHECK (expir
 ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS created_by text NOT NULL DEFAULT 'creator' CHECK (created_by IN ('system','creator','owner'));
 ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS health text CHECK (health IN ('ok','failing'));
 ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS health_checked_at timestamptz;
+ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS health_failures int NOT NULL DEFAULT 0;
 ALTER TABLE creator_links ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 UPDATE creator_links SET status = 'archived' WHERE archived_at IS NOT NULL AND status <> 'archived';
 CREATE UNIQUE INDEX IF NOT EXISTS creator_links_default ON creator_links(creator_id) WHERE is_default;

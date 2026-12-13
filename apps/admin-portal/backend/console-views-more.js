@@ -122,7 +122,7 @@ function contentPage(items, csrf, flash) {
 ${said(flash)}<p class="said kp-said" id="ksaid" role="status" hidden></p>
 <div class="kbar"><nav class="kfil" aria-label="Show"><button class="on" data-k="all">All <span>${counts.all}</span></button><button data-k="reel">Reels <span>${counts.reel}</span></button><button data-k="image">Images <span>${counts.image}</span></button><button data-k="hidden">Hidden <span>${counts.hidden}</span></button></nav>
 <label class="ksrch"><input id="kq" placeholder="Search content" aria-label="Search content" autocomplete="off"><kbd>/</kbd></label></div>
-<p class="khint">Drag anything to move it, including banners. Click a piece to edit it, make it a banner, or delete it.</p><div class="kgrid" id="kgrid"></div>
+<div class="kgrid" id="kgrid"></div>
 <p class="v-more crs-empty" id="kEmpty" hidden>Nothing here yet. Add a banner, a reel or an image and creators see it in their hub and app.</p>
 <script type="application/json" id="cx-kit">${json(data)}</script></div></section>`;
 }

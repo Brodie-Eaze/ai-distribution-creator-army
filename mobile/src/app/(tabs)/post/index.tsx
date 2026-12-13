@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { Bar, Mark, Ring } from '../../../components/glow';
+import { Bar, Enter, Mark, Ring } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
 import { useApi } from '../../../lib/hooks';
 import type { Drop, Home, KitItem } from '../../../lib/types';
@@ -89,11 +89,10 @@ export default function Post() {
         {!kit.data && kit.loading ? (
           <Skeleton hero />
         ) : items.length ? (
-          items.map((item) => (
-            <PostItem
-              key={item.id}
-              item={kit.data?.items.find((k) => k.id === item.id) ?? item}
-            />
+          items.map((item, i) => (
+            <Enter key={item.id} i={i}>
+              <PostItem item={kit.data?.items.find((k) => k.id === item.id) ?? item} />
+            </Enter>
           ))
         ) : (
           <EmptyState title="No posts for this platform" />

@@ -328,3 +328,40 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('figure.area').forEach(f => f.classList.add('drawn'));
   for (const v of document.querySelectorAll('.kthumb video')) { const a = v.closest('.kthumb'); a.addEventListener('mouseenter', () => v.play().catch(() => {})); a.addEventListener('mouseleave', () => { v.pause(); v.currentTime = 0; }); }
 });
+// Live Home: refetch the page every 10s while it is open and visible, then fold in what changed.
+// New rows slide in with a pink flash, the big number ticks to its new value, the chart redraws.
+// Skips a round while a dialog is open or someone is typing, so nothing moves under them.
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.querySelector('[data-live]'); if (!root) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, dot = root.querySelector('.live');
+  const tick = (el, to) => {
+    const from = Number(el.textContent.replace(/[^\d.-]/g, '')) || 0, end = Number(to.replace(/[^\d.-]/g, ''));
+    if (still || !Number.isFinite(end) || from === end) { el.textContent = to; return; }
+    const t0 = performance.now(), step = t => { const p = Math.min(1, (t - t0) / 700); el.textContent = p < 1 ? Math.round(from + (end - from) * (1 - Math.pow(1 - p, 3))).toLocaleString('en-AU') : to; if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  };
+  const swap = (sel, doc, fn) => { const a = document.querySelectorAll(sel), b = doc.querySelectorAll(sel); if (a.length === b.length) a.forEach((el, i) => fn(el, b[i])); };
+  const poll = async () => {
+    if (document.hidden || document.querySelector('dialog[open]') || document.activeElement?.matches('input,textarea,select')) return;
+    try {
+      const r = await fetch(location.href, { credentials: 'same-origin', headers: { 'x-live': '1' } });
+      if (!r.ok || r.redirected) throw new Error(String(r.status));
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if (!doc.querySelector('[data-live]')) throw new Error('signed out');
+      swap('.lbig', doc, (a, b) => { if (a.textContent !== b.textContent) tick(a, b.textContent); });
+      swap('.lsub, .legend', doc, (a, b) => { if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; });
+      swap('figure.area, .cempty', doc, (a, b) => { if (a.outerHTML.replace(/ class="[^"]*drawn[^"]*"/, '') !== b.outerHTML) { const n = b.cloneNode(true); n.classList.add('drawn'); a.replaceWith(n); if (n.matches('[data-chart]') && typeof chartTip === 'function') chartTip(n); } });
+      swap('main tbody, main .rows', doc, (a, b) => {
+        if (a.innerHTML === b.innerHTML) return;
+        const seen = new Set([...a.children].map(x => x.textContent));
+        a.innerHTML = b.innerHTML;
+        for (const row of a.children) if (!seen.has(row.textContent)) row.classList.add('fresh');
+      });
+      swap('.lempty', doc, (a, b) => { if (a.textContent !== b.textContent) a.replaceWith(b.cloneNode(true)); });
+      if (!document.querySelector('.lempty') !== !doc.querySelector('.lempty')) location.reload();
+      dot?.classList.remove('off');
+    } catch { dot?.classList.add('off'); }
+  };
+  setInterval(poll, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+});

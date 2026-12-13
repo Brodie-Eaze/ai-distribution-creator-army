@@ -1,6 +1,7 @@
 import NativeSegments, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Link, router, Stack, type Href } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import {
@@ -246,7 +247,7 @@ export function Section({
   footer?: string;
 }) {
   return (
-    <View style={[{ marginBottom: 18 }, style]}>
+    <Animated.View entering={FadeInDown.duration(420).easing(Easing.out(Easing.cubic))} style={[{ marginBottom: 18 }, style]}>
       {(title || action) && (
         <View style={styles.sectionHead}>
           <T v="label" accessibilityRole="header" style={{ flex: 1 }}>
@@ -261,7 +262,7 @@ export function Section({
           {footer}
         </T>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

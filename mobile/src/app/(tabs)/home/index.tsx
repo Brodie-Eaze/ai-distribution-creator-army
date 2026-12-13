@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
-import { GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
+import { Enter, GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
 import { routeFromUrl } from '../../../lib/deeplinks';
 import { useApi } from '../../../lib/hooks';
@@ -76,19 +76,19 @@ export default function Home() {
         <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
         {h ? (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 36 }}>
+            <Enter><Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 36 }}>
               <T style={styles.figure} accessibilityRole="header">{money0(shown)}</T>
               <T v="sub" muted style={{ marginTop: 2 }}>{money(h.earnings.pending).amount} on the way</T>
               {curve.some((v) => v > 0) && <View style={{ marginTop: 12, marginHorizontal: -20 }}><GlowLine values={curve} height={104} /></View>}
-            </Pressable>
+            </Pressable></Enter>
 
             {link && (
-              <View style={{ marginTop: 28 }}>
+              <Enter i={1} style={{ marginTop: 28 }}>
                 <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
-              </View>
+              </Enter>
             )}
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 }}>
+            <Enter i={2} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 }}>
               {h.post_of_day && (
                 <Story label="Post today" fresh onPress={() => router.push('/kit/' + h.post_of_day!.id)}>
                   <View style={styles.storyIn}><Icon name="square.and.pencil" size={20} color={colors.ink} /></View>
@@ -115,13 +115,13 @@ export default function Home() {
               <Story label="Training" onPress={() => router.push('/training')}>
                 <View style={styles.storyIn}><Icon name="play.fill" size={20} color={colors.ink} /></View>
               </Story>
-            </View>
+            </Enter>
 
-            <View style={styles.head}>
+            <Enter i={3} style={styles.head}>
               <T v="h2">Activity</T>
               <T v="sub" muted onPress={() => router.push('/notifications')} accessibilityRole="link">See all</T>
-            </View>
-            {recent.map((n) => <ActivityRow key={n.id} n={n} onPress={() => open(n)} />)}
+            </Enter>
+            {recent.map((n, i) => <Enter key={n.id} i={4 + i}><ActivityRow n={n} onPress={() => open(n)} /></Enter>)}
             <View style={{ height: 90 }} />
           </>
         ) : (

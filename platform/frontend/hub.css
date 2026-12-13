@@ -1062,3 +1062,18 @@ body.app .kthumb:hover .ktile{transform:translateY(-3px);border-color:rgba(255,6
 .conn-row:hover .conn-act .conn-off,.conn-act:focus-within .conn-off{opacity:1;pointer-events:auto}
 .conn-row:hover .conn-act:has(.conn-off) .conn-done,.conn-act:focus-within .conn-done{opacity:0}
 .conn-note{margin:0 0 8px;color:var(--foreground)}
+/* Live Home */
+.live{display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-size:12px;font-weight:500;color:#a1a1aa}
+.live i{width:7px;height:7px;border-radius:50%;background:#ff3d77;box-shadow:0 0 0 0 rgba(255,61,119,.6)}
+.live.off i{background:#52525b;box-shadow:none;animation:none}
+.live.off{color:#71717a}
+@media (prefers-reduced-motion:no-preference){
+  .live i{animation:livepulse 2s ease-out infinite}
+  tr.fresh,.rows>.fresh{animation:freshin .6s cubic-bezier(.16,1,.3,1) both,freshglow 2.4s ease .2s both}
+  .lbig.bump{animation:bump .5s cubic-bezier(.16,1,.3,1)}
+}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(255,61,119,.55)}70%{box-shadow:0 0 0 8px rgba(255,61,119,0)}100%{box-shadow:0 0 0 0 rgba(255,61,119,0)}}
+@keyframes freshin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes freshglow{0%{background:rgba(255,61,119,.14)}100%{background:transparent}}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+.lbig{transform-origin:left center}

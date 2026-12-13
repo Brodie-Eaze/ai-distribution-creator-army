@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
@@ -113,6 +113,11 @@ export function useCountUp(target: number, ms = 900) {
   return v;
 }
 
+// Rises into place on first show, staggered by position. Reanimated skips it when the phone has Reduce Motion on.
+export function Enter({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <Animated.View entering={FadeInDown.duration(420).delay(Math.min(i, 8) * 60).easing(Easing.out(Easing.cubic))} style={style}>{children}</Animated.View>;
+}
+
 // Pressable that springs down a little when touched, like Instagram buttons.
 export function Press({ style, children, ...p }: PressableProps & { style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const s = useSharedValue(1);
@@ -215,9 +220,13 @@ export function GlowLine({ values, height = 120 }: { values: number[]; height?: 
     return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
   }).join(' ');
   const last = pts.at(-1);
+  const reveal = useSharedValue(0);
+  useEffect(() => { if (w) reveal.set(withTiming(w, { duration: 1100, easing: Easing.inOut(Easing.cubic) })); }, [w, reveal]);
+  const clip = useAnimatedStyle(() => ({ width: reveal.get() }));
   return (
     <View style={{ height }} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessibilityElementsHidden>
       {!!pts.length && (
+        <Animated.View style={[{ height, overflow: 'hidden' }, clip]}>
         <Svg width={w} height={height}>
           <Defs>
             <Grad id={'g' + id} y1="0" y2="0" />
@@ -233,6 +242,7 @@ export function GlowLine({ values, height = 120 }: { values: number[]; height?: 
           {last && <Circle cx={last[0]} cy={last[1]} r={11} fill={colors.grad[2]} opacity={0.3} />}
           {last && <Circle cx={last[0]} cy={last[1]} r={5} fill="#fff" />}
         </Svg>
+        </Animated.View>
       )}
     </View>
   );

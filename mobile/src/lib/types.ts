@@ -162,7 +162,7 @@ export type Results = {
   by_platform: (Counts & { label: string; conversion: number })[];
   events: { ts: string; kind: string; text: string; amount: Money | null }[];
   milestones: { label: string; target: number; have: number; done: boolean; next: boolean }[];
-  best_creative?: { id: number; title: string; clicks: number; signups: number; sales: number } | null;
+  best_creative?: { id: number; title: string; image_url?: string | null; clicks: number; signups: number; sales: number } | null;
 };
 
 export type PayoutRow = { id: string; requested_at: string; amount: Money; status: string; reference: string | null };

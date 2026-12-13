@@ -1,7 +1,8 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Cover, Funnel, GradNumber, Pulse, Rise } from '../../../components/flair';
 import { Eyebrow, GlowLine, GradButton, useCountUp } from '../../../components/glow';
 import { Meter } from '../../../components/meter';
 import { ago, plural } from '../../../lib/format';
@@ -72,13 +73,13 @@ export default function Results() {
           <Skeleton hero lines={5} />
         ) : (
           <>
-            <View style={{ marginTop: 28 }}>
-              <T v="small" muted>Sign-ups · {RANGE_WORD[range]}</T>
-              <T style={styles.figure} accessibilityRole="header">{Math.round(shown).toLocaleString('en-AU')}</T>
-              <T v="sub" muted>
-                {plural(c.partners, 'sale', 'sales')} · {plural(c.clicks, 'click', 'clicks')}
-                {change ? `  ·  ${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% on before` : ''}
-              </T>
+            <View style={{ marginTop: 28 }} accessible accessibilityLabel={`${c.registrations} sign-ups, ${RANGE_WORD[range]}`}>
+              <View style={styles.liveRow}>
+                <Pulse />
+                <T v="small" muted>Live  ·  Sign-ups, {RANGE_WORD[range]}</T>
+              </View>
+              <GradNumber value={Math.round(shown).toLocaleString('en-AU')} />
+              {!!change && <T v="sub" muted style={{ marginTop: -4 }}>{change > 0 ? '↑' : '↓'} {Math.abs(change)}% on the period before</T>}
               {curve.length > 1 && curve.at(-1)! > 0 && (
                 <View style={{ marginTop: 14, marginHorizontal: -20 }}><GlowLine values={curve} height={120} /></View>
               )}
@@ -91,6 +92,15 @@ export default function Results() {
               />
             </View>
 
+            {c.clicks > 0 && (
+              <View style={{ marginTop: 34 }}>
+                <Eyebrow>From click to sale</Eyebrow>
+                <View style={{ marginTop: 14 }}>
+                  <Funnel stages={[{ label: 'Clicks', value: c.clicks }, { label: 'Sign-ups', value: c.registrations }, { label: 'Sales', value: c.partners }]} />
+                </View>
+              </View>
+            )}
+
             {next && (
               <View style={{ marginTop: 22 }}>
                 <Meter first label={'Next: ' + next.label} value={`${Math.min(next.have, next.target).toLocaleString('en-AU')} of ${next.target.toLocaleString('en-AU')}`} pct={Math.min(1, next.have / next.target)} />
@@ -99,6 +109,7 @@ export default function Results() {
 
             {best && (
               <Pressable accessibilityRole="button" accessibilityLabel={'Open your best post, ' + best.title} onPress={() => router.push(('/kit/' + best.id) as never)} style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}>
+                {best.image_url ? <Image source={{ uri: best.image_url }} style={styles.thumb} /> : <Cover title={best.title} width={54} height={72} />}
                 <View style={{ flex: 1 }}>
                   <T v="caption" muted>Your best post</T>
                   <T v="callout" numberOfLines={1}>{best.title}</T>
@@ -154,14 +165,16 @@ export default function Results() {
 
             {!!live.length && (
               <View style={{ marginTop: 26 }}>
-                <Eyebrow>Live</Eyebrow>
+                <Eyebrow>Latest</Eyebrow>
                 {live.map((e, i) => (
-                  <View key={e.ts + e.kind + i} style={[styles.event, !!i && styles.rule]}>
+                  <Rise key={e.ts + e.kind + i} index={i}>
+                  <View style={[styles.event, !!i && styles.rule]}>
                     <View style={[styles.dot, /commission|partner/.test(e.kind) && styles.hot]} />
                     <T v="sub" style={{ flex: 1 }} numberOfLines={1}>{e.text}</T>
-                    {e.amount && e.kind === 'commission' ? <T v="sub">{money(e.amount).amount}</T> : null}
+                    {e.amount && e.kind === 'commission' ? <GradNumber value={money(e.amount).amount} size={20} /> : null}
                     <T v="small" muted>{ago(e.ts)}</T>
                   </View>
+                  </Rise>
                 ))}
               </View>
             )}
@@ -181,11 +194,12 @@ export default function Results() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, marginTop: 18 },
   rule: { marginTop: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
   amount: { fontSize: 24, lineHeight: 28, fontWeight: '300', letterSpacing: -0.4, color: colors.ink, fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
+  thumb: { width: 54, height: 72, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.card },
   event: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.55)' },
   hot: { backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 1, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },

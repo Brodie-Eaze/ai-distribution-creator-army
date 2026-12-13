@@ -1,4 +1,5 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
+import { Pulse } from '../../../components/flair';
 import { plural } from '../../../lib/format';
 import * as SecureStore from 'expo-secure-store';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -91,7 +92,7 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
       </Svg>
       <View style={[styles.top, { top: insets.top + 10 }]} pointerEvents="none">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {(isNew || item.hot) && <View style={styles.newDot} />}
+          {item.hot && !isNew ? <Pulse /> : isNew ? <View style={styles.newDot} /> : null}
           <T v="sub" style={styles.shadow}>{isNew ? 'New · ' : item.hot ? 'Working now · ' : ''}{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
         </View>
         <T v="sub" style={[styles.shadow, { color: 'rgba(255,255,255,0.7)' }]}>{index + 1} of {total}</T>

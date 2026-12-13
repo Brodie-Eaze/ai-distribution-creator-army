@@ -365,3 +365,18 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(poll, 10000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 });
+// People lists: whole row opens the profile, Copy link, tick boxes drive the bulk bar.
+document.addEventListener('DOMContentLoaded', () => {
+  const t = document.querySelector('table.ptable'); if (!t) return;
+  t.addEventListener('click', e => {
+    const c = e.target.closest('[data-copylink]');
+    if (c) { navigator.clipboard.writeText(location.origin + '/c/' + c.dataset.copylink).then(() => typeof toast === 'function' && toast('Link copied')).catch(() => {}); return; }
+    const tr = e.target.closest('tr[data-href]');
+    if (tr && !e.target.closest('a,button,input,label,form,details')) location.href = tr.dataset.href;
+  });
+  const bar = document.getElementById('bulk'), boxes = [...t.querySelectorAll('input[data-id]')], all = t.querySelector('[data-selall]');
+  if (!bar) return;
+  const sync = () => { const n = boxes.filter(b => b.checked); bar.hidden = !n.length; bar.querySelector('.bcount').textContent = `${n.length} selected`; bar.elements.ids.value = n.map(b => b.dataset.id).join(','); if (all) all.checked = n.length === boxes.length && n.length > 0; };
+  boxes.forEach(b => b.addEventListener('change', sync)); all?.addEventListener('change', () => { boxes.forEach(b => { b.checked = all.checked; }); sync(); });
+  bar.addEventListener('submit', e => { const a = e.submitter?.value; if (!e.submitter?.name || e.submitter.name === 'one') return; if (!confirm(`${e.submitter.textContent} for ${bar.querySelector('.bcount').textContent.replace(' selected', '')} creators?`)) e.preventDefault(); });
+});

@@ -429,6 +429,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return redirect(res, `/admin/creators/${m[1]}`);
           }
           // Home nudge: email each creator in the group a fresh welcome (same relay as Reissue), capped so the request stays fast.
+          // Creators list: one row's action (one=action:id) or the ticked rows (action + ids). Reminders are capped like the Home nudge.
+          if (u.pathname === '/admin/creators/bulk') {
+            const [one, oneId] = String(b.one || '').split(':');
+            const action = one || b.action, ids = (oneId ? [oneId] : [].concat(b.ids || []).flatMap(x => String(x).split(','))).filter(x => /^\d{1,18}$/.test(x)).slice(0, 100);
+            if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
+            if (action === 'remind') for (const id of ids.slice(0, 25)) await issue(await store.reissue(id));
+            else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
+            return redirect(res, '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
+          }
           m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
           if (m) {
             if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.');
@@ -597,10 +606,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/admin/creators') {
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);
-          const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
+          const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, stage: (x.status !== 'active' ? '3' : !x.agreement_accepted_at ? '1' : !x.password_hash ? '2' : '0'), clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
           const list = (await store.creators()).map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
             .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (dir === 'asc' ? 1 : -1));
-          return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system)));
+          const waiting = (await pool.query("SELECT count(*)::int n FROM applications WHERE status='pending'")).rows[0].n;
+          return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system), waiting));
         }
         let a = /^\/admin\/creators\/(\d{1,18})$/.exec(u.pathname);
         if (a) {

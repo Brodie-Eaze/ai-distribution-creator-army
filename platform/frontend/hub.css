@@ -1086,3 +1086,51 @@ body.app .kthumb:hover .ktile{transform:translateY(-3px);border-color:rgba(255,6
 .ivbar{flex-wrap:wrap;gap:8px}.ivbar form{margin:0}
 .ivchange{margin-top:14px}.ivchange summary{cursor:pointer;color:#a1a1aa;font-size:13px}
 .ivurl{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}.ivurl .field{flex:1;min-width:260px;margin:0}
+/* People lists (Creators, Applications) */
+.ptabs{display:flex;gap:28px;margin:4px 0 22px;border-bottom:1px solid rgba(255,255,255,.08)}
+.ptabs a{padding:0 0 12px;font-size:15px;font-weight:500;color:#a1a1aa;position:relative}
+.ptabs a[aria-current]{color:#fff}
+.ptabs a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--grad)}
+.ptabs b{font-weight:600;color:#ff3d77;margin-left:4px}
+.ptools{display:flex;align-items:center;gap:12px;margin-bottom:14px}.ptools .searchbar{flex:0 1 320px}
+.ptools .pcount{margin-left:auto;color:#a1a1aa;font-size:13px}
+.showmenu .pop a{display:block;padding:8px 12px;border-radius:8px;color:#e4e4e7}.showmenu .pop a[aria-current]{color:#fff;font-weight:600;background:rgba(255,255,255,.06)}
+.bulkbar{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-bottom:12px;border:1px solid rgba(255,61,119,.35);border-radius:12px;background:rgba(255,61,119,.06)}
+.bulkbar[hidden]{display:none}.bulkbar .bcount{font-weight:600;margin-right:auto}
+table.ptable{font-size:14.5px}
+table.ptable th{font-size:12.5px;font-weight:500;color:#a1a1aa}
+table.ptable th a{color:inherit}table.ptable th[aria-sort] a{color:#fff}
+table.ptable td{padding-top:15px;padding-bottom:15px}
+table.ptable tr[data-href]{cursor:pointer}
+table.ptable .sel{width:28px}
+table.ptable .cname{font-weight:500;color:#fff}
+table.ptable .stage{color:#d4d4d8}table.ptable .s-needs{color:#ff8fb0}table.ptable .s-paused{color:#71717a}
+table.ptable .lastwrap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#a1a1aa}
+table.ptable .racts{display:flex;gap:6px;opacity:0;transition:opacity .15s}
+table.ptable tr:hover .racts,table.ptable tr:focus-within .racts{opacity:1}
+.btn.sm{padding:5px 10px;font-size:12.5px;min-height:0}
+table.ptable tr{position:relative}
+table.ptable .lastwrap{display:block}
+table.ptable .racts{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding-left:24px;background:linear-gradient(90deg,transparent,#0b0b0d 18px)}
+table.ptable tr:not(:hover):not(:focus-within) .racts{pointer-events:none}
+.ptabs.utabs a::before{display:none}
+table.ptable tr{position:static}table.ptable td:last-child{position:relative}
+table.ptable .racts{right:0}
+table.ptable .sub{display:block;color:#a1a1aa;font-size:13px;margin-top:2px}
+table.ptable .socials{color:#d4d4d8;line-height:1.6}
+table.ptable .s-waiting{color:#ff8fb0}table.ptable .s-declined{color:#71717a}
+table.ptable .racts form{margin:0}table.ptable .racts .dlg{display:inline}
+/* Row actions stay visible (no hover-only controls); they sit after the time instead of over it. */
+table.ptable .lastwrap{display:flex;align-items:center;justify-content:space-between;gap:14px}
+table.ptable .racts{position:static;transform:none;padding:0;background:none;opacity:.6;pointer-events:auto}
+table.ptable tr:not(:hover):not(:focus-within) .racts{pointer-events:auto}
+table.ptable tr:hover .racts,table.ptable tr:focus-within .racts{opacity:1}
+table.ptable details.racts .pop{right:0;left:auto;min-width:160px}
+table.ptable details.racts .pop .mi{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:8px;background:none;border:0;color:#e4e4e7;font:inherit;font-size:13.5px;cursor:pointer}
+table.ptable details.racts .pop .mi:hover{background:rgba(255,255,255,.06)}
+table.ptable details.racts{opacity:1;position:relative}
+table.ptable details.racts[open]{z-index:30}
+table.ptable details.racts .pop{z-index:30;background:#141416;border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.6)}
+table.ptable details.racts summary{color:#d4d4d8}
+table.ptable td:last-child{position:static}
+table.ptable tr:has(details[open]){position:relative;z-index:40}

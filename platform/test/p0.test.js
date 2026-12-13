@@ -314,7 +314,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const app = await row('SELECT * FROM applications WHERE email_hmac=$1', [p.email(apply.email)]);
     assert.doesNotMatch(app.payload_enc, /Brisbane/);
     assert.deepEqual(JSON.parse(p.decrypt(app.payload_enc, 'applications.payload_enc')).answers, [{ question: 'Which city do you post from?', answer: 'Brisbane secret answer' }]);
-    assert.match(await page('/admin/applications', cookie), /Brisbane secret answer/);
+    assert.match(await page(`/admin/applications/${app.id}`, cookie), /Brisbane secret answer/);
     assert.equal((await request(`/admin/questions/${qs[0].id}/delete`, { csrf: key }, { Cookie: cookie })).status, 303);
     assert.deepEqual(await (await request('/api/questions')).json(), []);
   });

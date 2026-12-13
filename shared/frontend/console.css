@@ -1352,5 +1352,5 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .v-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .v-fld .v-pf{display:flex;flex-wrap:wrap;margin-top:8px;border-radius:18px}
 @media (max-width:560px){.v-two{grid-template-columns:1fr}}
-.v-fld .v-pf input{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0}
-.v-fld .v-pf label{display:block;margin:0;color:inherit}
+.v-fld .v-plat input{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0}
+.v-fld .v-plat label{display:block;margin:0;color:inherit}

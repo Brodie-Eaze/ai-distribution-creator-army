@@ -291,7 +291,7 @@
         const v = { subject: subj ? subj.value : '', body: body ? body.value : '' };
         if (!v.body.trim() || (ch === 'email' && !v.subject.trim())) return;
         msgT = setTimeout(async () => {
-          const t = W.templates.find(x => x.id === String(c.template_id)), name = t ? t.name : (nameOf(st) + ' · ' + ($('#wfT') ? $('#wfT').textContent : '')).slice(0, 80);
+          const t = W.templates.find(x => x.id === String(c.template_id)), name = t ? t.name : (st.name || ($('#wfT') ? $('#wfT').textContent : '') || W.labels[st.type]).slice(0, 80);
           try {
             const j = await post('/admin/workflows/message', { id: t ? t.id : '', channel: ch, name, ...v });
             if (t) Object.assign(t, v); else { W.templates.push({ id: j.id, name, channel: ch, locked: false, ...v }); c.template_id = j.id; save(); }
@@ -319,7 +319,8 @@
       function draw() {
         const steps = chain(), trig = '<button class="wf-n trg' + (sel === 'trigger' ? ' sel' : '') + '" type="button" data-wfn="trigger"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>' + esc(trigName()) + '</b></span></button>';
         $('#wfFlow').innerHTML = trig + steps.map((st, i) => line(i) + node(st, i)).join('') + line(steps.length) + (dirtyPub ? '<button class="kb kb-p" type="button" data-wfpub>Publish changes</button>' : '');
-        $('#wfP').innerHTML = panel();
+        // Keep the panel while someone is typing a message in it, so an autosave never takes their cursor.
+        if (!(document.activeElement && document.activeElement.closest('#wfP [data-wfm]'))) $('#wfP').innerHTML = panel();
       }
       document.addEventListener('click', async e => {
         if (!e.target.closest('#s-workflows')) return;

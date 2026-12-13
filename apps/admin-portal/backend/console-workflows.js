@@ -104,7 +104,7 @@ async function builderPage(s, id, csrf, said) {
   const rule = /^rule-(sale|hold)$/.exec(String(id));
   if (rule) return fixedPage(rule[1], csrf, await stats(s));
   const w = await wf.get(s.pool, id), def = wf.cleanDef(w.draft) || wf.blankDef();
-  const [runs, templates, stat] = await Promise.all([wf.runs(s.pool, id, 50), rows(s.pool, 'SELECT id::text,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name'), stats(s)]);
+  const [runs, templates, stat] = await Promise.all([wf.runs(s.pool, id, 50), rows(s.pool, 'SELECT id::text,name,channel,subject,body,locked FROM message_templates WHERE deleted_at IS NULL ORDER BY name'), stats(s)]);
   const n = series(stat.runs, String(id)).reduce((a, b) => a + b, 0), { branched } = flow(def), on = w.status === 'published';
   const data = { csrf, id: String(w.id), def, status: w.status, templates, branched, topics: wf.TOPICS, editable: EDITABLE, merge: MERGE_FIELDS, triggers: Object.entries(wf.TRIGGERS).map(([k, t]) => [k, t.label]),
     labels: Object.fromEntries(Object.entries(wf.STEPS).map(([k, t]) => [k, t.label])) };
@@ -134,6 +134,19 @@ async function post(s, u, b) {
     const id = await wf.create(s.pool, { name: t[0], folder: '' });
     await wf.saveDraft(s.pool, id, { name: t[0], def: { trigger: { type: t[2], filters: {} }, settings: { reenter: false }, start: t[4], steps: t[3] } });
     return ok({ id: String(id), url: `/admin/workflows/${id}` });
+  }
+  // The email or SMS a step sends, written in the builder panel. Same rules as the full builder; system messages stay locked.
+  if (p === '/admin/workflows/message') {
+    const channel = String(b.channel), name = String(b.name || '').trim(), subject = String(b.subject || '').trim(), body = String(b.body || '');
+    if (!['email', 'sms'].includes(channel) || !name || name.length > 80 || !body.trim() || body.length > 10000 || (channel === 'email' && !subject) || subject.length > 200) fail(400, 'Add a subject and a message.');
+    await require('../../../backend/lib/platform').outbox.checkTemplateRefs(s.pool, [subject, body].join(' '));
+    if (isId(b.id)) {
+      const r = await s.pool.query('UPDATE message_templates SET name=$2,subject=$3,body=$4,updated_at=now() WHERE id=$1 AND channel=$5 AND deleted_at IS NULL AND NOT locked', [b.id, name, channel === 'email' ? subject : null, body, channel]);
+      if (!r.rowCount) fail(400, 'This message is locked or gone.');
+      return ok({ id: String(b.id) });
+    }
+    const r = await first(s.pool, 'INSERT INTO message_templates(name,channel,subject,body) VALUES($1,$2,$3,$4) RETURNING id::text', [name, channel, channel === 'email' ? subject : null, body]);
+    return ok({ id: r.id });
   }
   const m = /^\/admin\/workflows\/(\d{1,18})\/(save|toggle|test|rename)$/.exec(p);
   if (!m) return null;

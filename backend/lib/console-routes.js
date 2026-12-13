@@ -1,6 +1,6 @@
 // Routing for the redesigned console. server.js has already checked the admin session (and the CSRF token on POST) before calling in.
 // GET returns { html } or null so the legacy handlers keep serving anything not redesigned. ?view=classic always falls through to the old page.
-const { fail, rows } = require('./store');
+const { fail, rows, first } = require('./store');
 const hub = require('./hub');
 const uploads = require('./uploads');
 const d = require('./console-data');
@@ -138,7 +138,11 @@ async function settingsGet(s, u, csrf, said, who, page, count) {
   if (p === '/admin/connectors/integrations' && !q.has('app') && !q.has('webhook')) return at('Connections', require('../../apps/admin-portal/backend/apps-views').connections(await connectionsData(s), csrf, said));
   if (p === '/admin/workflows' && !q.has('id')) return at('Workflows', await CW.listPage(s, csrf, said));
   const w = /^\/admin\/workflows\/(\d{1,18}|rule-(?:sale|hold))$/.exec(p);
-  if (w) return at('Workflows', await CW.builderPage(s, w[1], csrf, said));
+  if (w) {
+    const name = w[1] === 'rule-sale' ? 'A sale is made through a creator link' : w[1] === 'rule-hold' ? 'The hold ends' : (await first(s.pool, 'SELECT name FROM workflows WHERE id=$1', [w[1]]))?.name;
+    if (!name) return null;
+    return page(s, csrf, count, { title: name, active: 'settings', crumbs: [['Settings', '/admin/settings'], ['Workflows', '/admin/workflows'], [name]], body: await CW.builderPage(s, w[1], csrf, said) });
+  }
   return null;
 }
 

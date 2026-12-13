@@ -277,8 +277,29 @@
         return '<button class="wf-n' + (sel === st.id ? ' sel' : '') + (ran === st.id ? ' run' : '') + '" type="button" data-wfn="' + esc(st.id) + '"><span class="wf-i">' + (i + 1) + '</span><span class="wf-nt"><small>'
           + esc(W.labels[st.type] || st.type) + (sub(st) ? ' · ' + esc(sub(st)) : '') + '</small><b>' + esc(nameOf(st)) + '</b></span></button>' + (bad ? '<p class="wf-hint">' + esc(bad.msg) + '</p>' : '');
       };
-      const tplF = (ch, c) => '<label class="v-fld"><span>Message</span><select data-wff="template_id"><option value="">Pick one</option>' + tmpl(ch).map(t => '<option value="' + t.id + '"' + (String(c.template_id) === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label>'
-        + (tmpl(ch).length ? '' : '<p class="wf-hint">You have no ' + ch + ' messages yet. Add one in Messages first.</p>');
+      // The message is written right here. Blank means a new one, saved once it has a subject and body; a system message is read only.
+      const tplF = (ch, c, tags) => {
+        const t = W.templates.find(x => x.id === String(c.template_id)) || {}, lk = t.locked ? ' disabled' : '';
+        return '<label class="v-fld"><span>Message</span><select data-wff="template_id"><option value="">New message</option>' + tmpl(ch).map(x => '<option value="' + x.id + '"' + (String(c.template_id) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>'
+          + (ch === 'email' ? '<label class="v-fld"><span>Subject</span><input data-wfm="subject" maxlength="200" value="' + esc(t.subject || '') + '"' + lk + '></label>' : '')
+          + '<label class="v-fld"><span>' + (ch === 'email' ? 'Body' : 'Text') + '</span><textarea class="wf-body" data-wfm="body" rows="8" maxlength="10000"' + lk + '>' + esc(t.body || '') + '</textarea></label>' + (t.locked ? '' : tags);
+      };
+      let msgT = 0, lastF = null;
+      const saveMsg = () => {
+        clearTimeout(msgT);
+        const st = def.steps[sel], c = st.config, ch = st.type === 'send_sms' ? 'sms' : 'email', subj = $('#wfP [data-wfm="subject"]'), body = $('#wfP [data-wfm="body"]');
+        const v = { subject: subj ? subj.value : '', body: body ? body.value : '' };
+        if (!v.body.trim() || (ch === 'email' && !v.subject.trim())) return;
+        msgT = setTimeout(async () => {
+          const t = W.templates.find(x => x.id === String(c.template_id)), name = t ? t.name : (nameOf(st) + ' · ' + ($('#wfT') ? $('#wfT').textContent : '')).slice(0, 80);
+          try {
+            const j = await post('/admin/workflows/message', { id: t ? t.id : '', channel: ch, name, ...v });
+            if (t) Object.assign(t, v); else { W.templates.push({ id: j.id, name, channel: ch, locked: false, ...v }); c.template_id = j.id; save(); }
+            const nb = $('[data-wfn="' + st.id + '"]'); if (nb) nb.outerHTML = node(st, chain().indexOf(st));
+            const o = $('#wfP select[data-wff="template_id"]'); if (o && !t && sel === st.id) o.outerHTML = tplF(ch, c, '').match(/<select[\s\S]*?<\/select>/)[0];
+          } catch (err) { say('#wfSaid', err.message); }
+        }, 700);
+      };
       const panel = () => {
         const st = def.steps[sel];
         if (sel === 'trigger') return '<p class="v-k">Trigger</p><h3>' + esc(trigName()) + '</h3><label class="v-fld"><span>Starts when</span><select data-wft>' + W.triggers.map(t => '<option value="' + t[0] + '"' + (t[0] === def.trigger.type ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select></label><p class="wf-hint">Changing the trigger clears its filters. Add filters in the full builder.</p>';
@@ -289,7 +310,7 @@
         const tag = '<label class="v-fld"><span>Tag</span><input data-wff="tag" maxlength="40" value="' + esc(c.tag) + '"></label>';
         const f = {
           wait: '<div class="wf-row2"><label class="v-fld"><span>Wait</span><input data-wff="amount" type="number" min="1" value="' + esc(c.amount) + '"></label><label class="v-fld"><span>Unit</span><select data-wff="unit">' + ['minutes', 'hours', 'days'].map(u => '<option' + (u === c.unit ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></label></div>' + (c.kind !== 'duration' ? '<p class="wf-hint">This wait runs to a date or the workshop. Change it in the full builder.</p>' : ''),
-          send_email: tplF('email', c), send_sms: tplF('sms', c),
+          send_email: tplF('email', c, tags), send_sms: tplF('sms', c, tags),
           notify_owner: '<label class="v-fld"><span>Message</span><textarea data-wff="text" rows="3" maxlength="300">' + esc(c.text) + '</textarea></label>' + tags + '<label class="wf-check"><input type="checkbox" data-wff="email"' + (c.email ? ' checked' : '') + '> Also email me</label>',
           notify_creator: '<label class="v-fld"><span>About</span><select data-wff="topic">' + W.topics.map(t => '<option value="' + t + '"' + (t === c.topic ? ' selected' : '') + '>' + esc(t.replace(/_/g, ' ')) + '</option>').join('') + '</select></label><p class="wf-hint">Sent in the creator app. For email or SMS, use the full builder.</p>',
           add_tag: tag, remove_tag: tag }[st.type];
@@ -318,7 +339,7 @@
           return;
         }
         const tg = e.target.closest('[data-wftag]');
-        if (tg) { const f = $('#wfP [data-wff="text"]'); if (!f) return; const p = f.selectionStart ?? f.value.length; f.value = f.value.slice(0, p) + tg.dataset.wftag + f.value.slice(f.selectionEnd ?? p); f.focus(); f.dispatchEvent(new Event('input', { bubbles: true })); return; }
+        if (tg) { const f = lastF && lastF.isConnected && !lastF.disabled ? lastF : $('#wfP [data-wff="text"], #wfP [data-wfm="body"]'); if (!f) return; const p = f.selectionStart ?? f.value.length; f.value = f.value.slice(0, p) + tg.dataset.wftag + f.value.slice(f.selectionEnd ?? p); f.focus(); f.dispatchEvent(new Event('input', { bubbles: true })); return; }
         if (e.target.closest('[data-wfpub]')) {
           try { await post('/admin/workflows/' + W.id + '/toggle', { on: 'on', publish: 'on', confirm: 'on' }); dirtyPub = false; draw(); say('#wfSaid', 'Changes are live. New runs use them.'); } catch (err) { say('#wfSaid', err.message); }
           return;
@@ -335,7 +356,9 @@
           t.disabled = false;
         }
       });
+      document.addEventListener('focusin', e => { if (e.target.closest('#wfP [data-wfm], #wfP [data-wff="text"]')) lastF = e.target; });
       document.addEventListener('input', e => {
+        if (e.target.closest('#wfP [data-wfm]') && def.steps[sel]) { saveMsg(); return; }
         const f = e.target.closest('#wfP [data-wff]'); if (!f || !def.steps[sel]) return;
         const st = def.steps[sel], k = f.dataset.wff; st.config = st.config || {};
         const v = f.type === 'checkbox' ? f.checked : f.type === 'number' ? +f.value : f.value;

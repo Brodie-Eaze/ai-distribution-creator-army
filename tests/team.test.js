@@ -275,6 +275,17 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     const bad = await (await asOwner(`/admin/workflows/${made.id}/save`, { def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'a', steps: { a: { id: 'a', type: 'notify_owner', config: { text: 'Hi {{not_a_field}}', email: false }, next: null } } } })).json();
     assert.ok(bad.errors.length, 'unknown merge fields are flagged');
     assert.equal((await asStaff(roles.member, `/admin/workflows/${made.id}/toggle`, { on: 'on' })).status, 403, 'staff without Settings access cannot touch workflows');
+    // The builder panel writes the email a step sends: create, edit, refuse bad merge fields and locked system messages.
+    const msg = await (await asOwner('/admin/workflows/message', { channel: 'email', name: 'Builder test', subject: 'Hi {{first_name}}', body: 'See you at {{workshop_start}}.' })).json();
+    assert.equal(msg.ok, true, JSON.stringify(msg));
+    assert.equal((await (await asOwner('/admin/workflows/message', { id: msg.id, channel: 'email', name: 'Builder test', subject: 'Changed', body: 'New body' })).json()).ok, true);
+    assert.deepEqual(await one('SELECT subject,body FROM message_templates WHERE id=$1', [msg.id]), { subject: 'Changed', body: 'New body' });
+    assert.equal((await asOwner('/admin/workflows/message', { channel: 'email', name: 'x', subject: 'Hi', body: '{{not_a_field}}' })).status, 400);
+    assert.equal((await asOwner('/admin/workflows/message', { channel: 'email', name: 'x', subject: '', body: 'No subject' })).status, 400);
+    await pool.query('UPDATE message_templates SET locked=true WHERE id=$1', [msg.id]);
+    assert.equal((await asOwner('/admin/workflows/message', { id: msg.id, channel: 'email', name: 'x', subject: 'Hi', body: 'Overwrite' })).status, 400, 'a locked message is not edited here');
+    assert.equal((await asStaff(roles.member, '/admin/workflows/message', { channel: 'sms', name: 'x', body: 'y' })).status, 403);
+    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /href="\/admin\/workflows">Workflows<\/a>/, 'the breadcrumb leads back to the list');
   });
 
   await t.test('team 13: every page in the Settings area renders for the owner, with no inline style and no long dashes', async () => {

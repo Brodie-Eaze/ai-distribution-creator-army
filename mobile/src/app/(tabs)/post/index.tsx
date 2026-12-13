@@ -1,10 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Bar, Mark, Ring } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
 import { useApi } from '../../../lib/hooks';
-import type { CampaignRow, Drop, Home, KitItem } from '../../../lib/types';
+import type { Drop, Home, KitItem } from '../../../lib/types';
 import {
   Chips,
   colors,
@@ -68,7 +67,6 @@ function PostItem({ item }: { item: KitItem }) {
 export default function Post() {
   const kit = useApi<{ items: KitItem[]; platforms: string[] }>('/content/kit');
   const home = useApi<Home>('/home');
-  const campaigns = useApi<{ items: CampaignRow[] }>('/campaigns?sort=new');
   const drop = useApi<Drop>('/content/drop');
   const [platform, setPlatform] = useState('all');
   const platforms = kit.data?.platforms ?? [];
@@ -77,13 +75,13 @@ export default function Post() {
   const items = (
     today ? [today, ...(kit.data?.items.filter((k) => k.id !== today.id) ?? [])] : (kit.data?.items ?? [])
   ).filter((item) => platform === 'all' || item.platform === platform || item.platform === 'any');
-  const refresh = () => Promise.all([kit.refresh(), home.refresh(), campaigns.refresh(), drop.refresh()]);
+  const refresh = () => Promise.all([kit.refresh(), home.refresh(), drop.refresh()]);
   const copy = useCopy();
   return (
     <Screen onRefresh={refresh} refreshing={kit.refreshing}>
       <Chips label="Platform" options={options.map((p) => ({ key: p, label: p === 'all' ? 'All' : platformLabel(p) }))} value={platform} onChange={setPlatform} />
       <LoadError
-        error={kit.error ?? home.error ?? campaigns.error ?? drop.error}
+        error={kit.error ?? home.error ?? drop.error}
         updatedAt={kit.updatedAt}
         onRetry={refresh}
       />
@@ -114,19 +112,6 @@ export default function Post() {
           ))}
         </Section>
       )}
-      <Section title="Campaigns">
-        {campaigns.data?.items
-          .filter((c) => c.state.label !== 'Closed' && (platform === 'all' || c.platforms.includes(platform)))
-          .map((c, i) => (
-            <Row
-              first={!i}
-              key={c.id}
-              title={c.title}
-              subtitle={c.state.label}
-              onPress={() => router.push('/campaigns/' + c.id)}
-            />
-          ))}
-      </Section>
     </Screen>
   );
 }

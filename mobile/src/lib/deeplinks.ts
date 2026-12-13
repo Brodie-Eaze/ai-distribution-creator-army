@@ -51,8 +51,8 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
     case 'posts':
       if ((seg[1] === 'campaign' || seg[1] === 'review') && ID.test(seg[2] ?? '')) return `/posts/${seg[1]}/${seg[2]}`;
       return '/post';
-    case 'campaigns':
-      return ID.test(seg[1] ?? '') ? `/campaigns/${seg[1]}` : '/post';
+    case 'kit':
+      return ID.test(seg[1] ?? '') ? `/kit/${seg[1]}` : '/post';
     case 'content':
       if (seg[1] === 'kit' && ID.test(seg[2] ?? '')) return `/kit/${seg[2]}`;
       if (seg[1] === 'learn' && ID.test(seg[2] ?? '')) return `/lessons/${seg[2]}`;
@@ -63,10 +63,10 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       if (seg[1] === 'payout') return '/me/payout';
       if (seg[1] === 'notifications') return '/me/notifications';
       return '/me';
+    // Paid campaigns are gone: old campaign and submit links open the Post feed.
+    case 'campaigns':
     case 'submit':
-      if (ID.test(params.kit ?? '')) return '/submit?kit=' + params.kit;
-      if (ID.test(params.campaign ?? '')) return '/submit?campaign=' + params.campaign;
-      return '/submit';
+      return '/post';
     case 'post':
       return '/post';
     case 'celebrate':

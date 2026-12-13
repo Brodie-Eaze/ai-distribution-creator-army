@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ActivityRow } from '../../../components/activity';
 import { GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
 import { STEP_ROUTE } from '../../../components/path';
-import { reminderRow, useReminders } from '../../../components/reminders';
 import { routeFromUrl } from '../../../lib/deeplinks';
 import { useApi } from '../../../lib/hooks';
 import { setBadge } from '../../../lib/notifications';
@@ -22,14 +21,11 @@ export default function Home() {
   const level = res.data?.milestones.filter((x) => x.done).length ?? 0;
   const goal = res.data?.milestones.find((x) => x.next) ?? res.data?.milestones.find((x) => !x.done);
   const [now] = useState(() => Date.now());
-  const { due, read } = useReminders();
   const { api } = useSession();
   const copy = useCopy();
   const h = home.data, m = me.data;
-  const unread = (inbox.data?.unread ?? h?.unread_notifications ?? 0) + due.filter((r) => !r.read).length;
-  const recent = [...due.map((r) => reminderRow(r, 'Your copied post')), ...(inbox.data?.items ?? [])]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 5);
+  const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
+  const recent = (inbox.data?.items ?? []).slice(0, 5);
   const sale = inbox.data?.items.find((n) => !n.read_at && ['sale', 'sale_made'].includes(n.key));
   const creatorId = m?.id, noticeId = sale?.id, saleId = sale?.sale_id;
   useFocusEffect(
@@ -54,8 +50,7 @@ export default function Home() {
   const days = when ? Math.max(0, Math.ceil((when.getTime() - now) / 86400000)) : null;
   const open = (n: Notification) => {
     if (!n.read_at) {
-      if (n.id.startsWith('copy-')) read(n.id.slice(5));
-      else void api.post<{ unread: number }>('/notifications/read', { ids: [n.id] }).then((r) => { setBadge(r.unread); inbox.reload(); }).catch(() => {});
+      void api.post<{ unread: number }>('/notifications/read', { ids: [n.id] }).then((r) => { setBadge(r.unread); inbox.reload(); }).catch(() => {});
     }
     router.push(routeFromUrl(n.deep_link) ?? '/notifications');
   };

@@ -2,12 +2,11 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { reminderRow, useReminders } from '../components/reminders';
 import { routeFromUrl } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
-import type { KitItem, Notification } from '../lib/types';
+import type { Notification } from '../lib/types';
 import { ago } from '../lib/format';
 import { Button, colors, EmptyState, haptic, LoadError, Row, SIDE, Skeleton, space, T, useToast, type IconName } from '../ui';
 
@@ -29,12 +28,9 @@ export default function InboxScreen() {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [readHere, setReadHere] = useState<Set<string>>(new Set());
-  const reminders = useReminders();
   const toast = useToast();
-  const kit = useApi<{ items: KitItem[] }>(reminders.due.length ? '/content/kit' : null);
-  const localRows = reminders.due.map(r => reminderRow(r, kit.data?.items.find(k => k.id === r.post)?.title ?? 'Your copied post'));
   const d = inbox.data;
-  const items = [...new Map([...localRows, ...(d?.items ?? []), ...more].map(n => [n.id, n])).values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const items = [...new Map([...(d?.items ?? []), ...more].map(n => [n.id, n])).values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const next = cursor === undefined ? d?.next_cursor : cursor;
 
   useEffect(() => {
@@ -42,11 +38,6 @@ export default function InboxScreen() {
   }, [d?.unread]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const markRead = async (body: { ids: string[] } | { all: true }) => {
-    if ('all' in body) reminders.read();
-    if ('ids' in body && body.ids[0].startsWith('copy-')) {
-      reminders.read(body.ids[0].slice(5));
-      return;
-    }
     try {
       const r = await api.post<{ unread: number }>('/notifications/read', body);
       const ids = 'ids' in body ? body.ids : items.map(n => n.id);

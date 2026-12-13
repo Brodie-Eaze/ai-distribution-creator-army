@@ -169,7 +169,10 @@ async function saveCampaign(pool, id, b) {
     return Number(id);
   });
 }
+// Creators are paid only commission on partner sales. Paid post campaigns stay off unless CAMPAIGNS=on (the campaign tests set it).
+const off = () => process.env.CAMPAIGNS !== 'on' && fail(410, 'Paid campaigns are off. Creators earn commission on partner sales only.');
 async function campaignAction(pool, id, action, b = {}) {
+  if (action === 'launch') off();
   return transaction(pool, async db => {
     const c = await lockCampaign(db, id);
     if (action === 'launch') {
@@ -219,6 +222,7 @@ async function joinable(db, c, creator) {
   if (fresh.content_banned_at) fail(403, 'You cannot join campaigns.');
 }
 async function join(store, creator, id, apply, pitch) {
+  off();
   await transaction(store.pool, async db => {
     const c = await lockCampaign(db, id, false);
     await joinable(db, c, creator);
@@ -340,6 +344,7 @@ async function campaignForCreator(store, creator, id) {
 
 // Submit a post. Checks run in order inside one transaction that holds the campaign row.
 async function submit(store, creator, id, b, now = Date.now()) {
+  off();
   if (b.confirm !== 'on' && b.confirm !== true) fail(400, 'Tick the box to confirm you read the requirements.');
   return transaction(store.pool, async db => {
     const c = await lockCampaign(db, id, false), m = await member(db, id, creator.id);

@@ -5,6 +5,7 @@ const { cleanApplication } = require('../backend/lib/input');
 const content = require('../backend/lib/content');
 const accounts = require('../backend/lib/accounts');
 
+process.env.CAMPAIGNS = 'on'; // the campaign engine is off in the app; its tests run it on
 module.exports = function fixtures(pool, env, applicant, prefix) {
   const store = new Store(pool, privacy(env)), DAY = 86400000;
   let n = 0, pid = { conn: 8000000, acct: 9000000 }[prefix] || 7000000;

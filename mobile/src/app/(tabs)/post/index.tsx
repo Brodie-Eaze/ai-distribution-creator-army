@@ -3,7 +3,8 @@ import { plural } from '../../../lib/format';
 import * as SecureStore from 'expo-secure-store';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, FlatList, type FlatListProps, Image, Pressable, RefreshControl, StyleSheet, View, } from 'react-native';
+import { AppState, FlatList, type FlatListProps, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { GradButton } from '../../../components/glow';
@@ -66,7 +67,7 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
         <Reel uri={video} active={active} muted={muted} onToggle={onToggleSound} />
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={StyleSheet.absoluteFill}>
-          {img ? <Image source={{ uri: img }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <Cover text={item.body.split(/\n{2,}/)[0]} />}
+          {img ? <Image source={img} contentFit="cover" transition={150} recyclingKey={item.id} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <Cover text={item.body.split(/\n{2,}/)[0]} />}
         </Pressable>
       )}
       <Svg style={StyleSheet.absoluteFill} pointerEvents="none">

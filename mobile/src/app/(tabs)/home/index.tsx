@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Pressable } from '../../../ui/pressable';
 import { GradButton } from '../../../components/glow';
 import { ago, plural } from '../../../lib/format';
@@ -64,8 +65,7 @@ export default function Results() {
   const RANGES: Range[] = ['7', '30', '90', 'all'];
   const label = (k: Range) => (k === 'all' ? 'All time' : `Last ${k} days`);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen onRefresh={refresh} refreshing={r.refreshing} transparent>
+    <Screen edges={[]} onRefresh={refresh} refreshing={r.refreshing}>
         <LoadError error={r.error ?? home.error} updatedAt={r.updatedAt} onRetry={refresh} />
         <View style={styles.filter}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Date range, ' + label(range)} onPress={() => choose('Date range', RANGES.map(label), (i) => setRange(RANGES[i]))} style={({ pressed }) => [styles.chip, pressed && { opacity: 0.6 }]}>
@@ -127,8 +127,7 @@ export default function Results() {
             <View style={{ height: 100 }} />
           </>
         )}
-      </Screen>
-    </View>
+    </Screen>
   );
 }
 
@@ -170,7 +169,7 @@ function PostTile({ item }: { item: KitItem }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.title}, ${n} ${word}`} onPress={() => router.push(('/kit/' + item.id) as never)} style={({ pressed }) => [{ width: TILE_W }, pressed && { opacity: 0.6 }]}>
       <View style={styles.thumb}>
-        {image ? <Image source={{ uri: image }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <T style={styles.thumbText} numberOfLines={5}>{item.title}</T>}
+        {image ? <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} recyclingKey={item.id} /> : <T style={styles.thumbText} numberOfLines={5}>{item.title}</T>}
       </View>
       <T style={styles.tileValue}>{n.toLocaleString('en-AU')}</T>
       <T v="caption" muted>{word}</T>

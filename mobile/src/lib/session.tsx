@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createApi, type Api } from './api';
 import { clearToken, getToken, setToken } from './auth';
 import { config } from './config';
-import { Image, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { Image } from 'expo-image';
 import { getPreviewToken } from './preview';
 import type { KitItem, Me } from './types';
 
@@ -75,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       api.get<unknown>(path).then((data) => {
         responseCache.set(path, { data, at: Date.now() });
         if (path === '/content/kit') {
-          for (const k of (data as { items?: KitItem[] }).items ?? []) if (k.image_url) Image.prefetch(k.image_url).catch(() => {});
+          for (const k of (data as { items?: KitItem[] }).items ?? []) if (k.image_url) Image.prefetch(k.image_url, 'disk').catch(() => {});
         }
       }).catch(() => {});
     }

@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { GradButton, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
 import { useApi } from '../../lib/hooks';
@@ -38,8 +39,8 @@ export default function KitDetail() {
       <T v="sub" muted>{platformLabel(item.platform)}</T>
       <View style={{ marginTop: 12 }}>
         {image ? (
-          <Image source={{ uri: image }} resizeMode="cover" accessibilityLabel={`Image for ${item.title}`}
-            onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}
+          <Image source={image} contentFit="cover" transition={150} accessibilityLabel={`Image for ${item.title}`}
+            onLoad={(e) => { const { width, height } = e.source; if (width && height) setRatio(width / height); }}
             style={[styles.media, { aspectRatio: ratio }]} />
         ) : item.media_kind === 'video' && item.media_url ? (
           <Press accessibilityRole="button" accessibilityLabel="Open the reel to save it" onPress={() => Linking.openURL(item.media_url!)} style={[styles.cover, { alignItems: 'center', justifyContent: 'center' }]}>

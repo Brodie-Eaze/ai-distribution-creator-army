@@ -1126,3 +1126,10 @@ body.app .lpanel{transition:none}
 .live i{display:none}.live{margin-left:8px}body.app .fresh,body.app .bump{animation:none!important}
 /* Result line after an action: what happened, then what is next. Plain, readable, no box. */
 .said{margin:0 0 18px;padding:0 0 0 12px;border-left:2px solid #ff3d77;font-size:14px;line-height:20px;color:#f4f4f5}
+/* Today: the owner's queue at the top of Home. Rows over hairlines, one button each. */
+.today{margin:0 0 32px}.today h2{font-size:13px;font-weight:500;color:#a1a1aa;margin:0 0 8px;padding-bottom:8px;border-bottom:1px solid #27272a}
+.today .rows{display:flex;flex-direction:column}
+.today .trow,.today .lrow{display:flex;align-items:center;gap:16px;min-height:52px;padding:8px 0;border-bottom:1px solid #1f1f23;background:none;border-radius:0;box-shadow:none}
+.today .ttext,.today .ltext{flex:1;font-size:14px;color:#f4f4f5}.today .ltext b{font-weight:400}
+.today .twhen{font-size:13px;color:#71717a;white-space:nowrap}
+.today .lempty{color:#a1a1aa;font-size:14px;padding:12px 0}

@@ -102,10 +102,23 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
     // Agreement and password nudges really email the creators (a fresh welcome with new links); the rest just open the list.
     .map(([st, text, n]) => st ? `<div class="lrow"><span class="ltext"><b>${n} creator${n === 1 ? '' : 's'} ${text}</b></span>${act(`/admin/creators/nudge/${st}`, 'Send reminder', csrf, 'outline small', `Email ${n === 1 ? 'this creator' : 'these ' + n + ' creators'} a fresh welcome with new sign-in and agreement links. Their old links stop working.`)}</div>`
       : row('/admin/creators', `${n} creator${n === 1 ? '' : 's'} ${text}`, 'View'));
-  const attention = [...(o7.pending_applications ? [row('/admin/applications', `${o7.pending_applications} application${o7.pending_applications === 1 ? '' : 's'} waiting`, 'Review')] : []),
+  const attention = [
     ...(x.tasks ? [row('/admin/tasks', `${x.tasks} open task${x.tasks === 1 ? '' : 's'} and approval items`, 'Open')] : []),
     ...(x.alerts || []).map(a => `<div class="lrow"><span class="ltext"><b>${escape(a.text)}</b></span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'outline small')}</div>`),
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} record${x.sync === 1 ? '' : 's'} not sent to GHL`, 'Review and resend')] : []), ...nudges];
+  // Today: one row per thing waiting on the owner, oldest first. Each row has the one button that finishes it; the row leaves when it is done.
+  const td = x.today || { apps: [], payouts: [], sales: [], stuck: [] }, nm = a => escape([a.data?.first_name, a.data?.last_name].filter(Boolean).join(' ') || a.data?.name || 'Applicant');
+  const trow = (when, text, btn) => ({ when: +new Date(when || 0), html: `<div class="trow"><span class="ttext">${text}</span><span class="twhen" title="${escape(new Date(when || Date.now()).toLocaleString('en-AU'))}">${ago(when)}</span>${btn}</div>` });
+  const open = (href, label) => `<a class="btn small" href="${href}">${label}</a>`;
+  const today = [
+    ...td.apps.filter(a => !a.interview_status).map(a => trow(a.created_at, `${nm(a)} applied`, open(`/admin/applications/${a.id}`, 'Review'))),
+    ...td.apps.filter(a => a.interview_status === 'done').map(a => trow(a.interview_updated_at, `${nm(a)} was interviewed. Approve or decline.`, open(`/admin/applications/${a.id}`, 'Decide'))),
+    ...td.apps.filter(a => a.interview_status === 'booked').map(a => trow(a.interview_updated_at, `${nm(a)} has an interview booked`, open(`/admin/applications/${a.id}`, 'Open'))),
+    ...td.apps.filter(a => a.interview_status === 'no_show').map(a => trow(a.interview_updated_at, `${nm(a)} missed their interview`, open(`/admin/applications/${a.id}`, 'Follow up'))),
+    ...td.sales.map(p => trow(p.ts, `A ${dollars(Number(p.gross))} sale has no creator`, open('/admin/unattributed', 'Assign creator'))),
+    ...td.payouts.map(r => trow(r.requested_at, `${escape(x.names?.creators?.[String(r.creator_id)] || 'A creator')} asked to be paid ${dollars(Number(r.amount_cents))}`, open(`/admin/creators/${r.creator_id}`, 'Pay'))),
+  ].sort((a, b) => a.when - b.when).map(r => r.html);
+  const todayList = today.length || attention.length ? `<div class="rows">${today.join('')}${attention.join('')}</div>` : '<p class="lempty">Nothing needs you. New applications, interviews, sales and payout requests show here.</p>';
   // Home is the creator scoreboard: what the army produced in the range, who produced it, what just happened, what needs you.
   const range = ['7', '30', '90', '365'].includes(String(x.range)) ? String(x.range) : '30', rangeName = range === '365' ? 'Last 12 months' : `Last ${range} days`;
   const t = x.total, n = v => new Intl.NumberFormat('en-AU').format(v), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
@@ -128,11 +141,10 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const head = tab === 'sales' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="num">Commission</th><th class="end">Status</th>' : '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>';
   const empty = tab === 'sales' ? 'No sales yet. A sale shows here when someone a creator sent buys a partner seat.' : 'No workshop sign-ups yet. They show here as people register through a creator link.';
   const nudged = x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${plural(x.nudged, 'creator')}.</p>` : '';
-  return shell('Home', `<section class="lbal" data-live><div><p class="lcur">${rangeName} <span class="live" aria-label="Updates live"><i></i>Live</span></p><p class="lbig">${n(t.partners)}</p><p class="lsub">${t.partners === 1 ? 'partner' : 'partners'} from ${plural(t.clicks, 'click')}, ${plural(t.registrations, 'sign-up')} and ${n(t.attended)} attended · ${plural(board.length, 'active creator')}</p></div>${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</section>${nudged}
+  return shell('Home', `<section class="today" id="attention-list"><h2>Today</h2>${todayList}</section><section class="lbal" data-live><div><p class="lcur">${rangeName} <span class="live" aria-label="Updates live"><i></i>Live</span></p><p class="lbig">${n(t.partners)}</p><p class="lsub">${t.partners === 1 ? 'partner' : 'partners'} from ${plural(t.clicks, 'click')}, ${plural(t.registrations, 'sign-up')} and ${n(t.attended)} attended · ${plural(board.length, 'active creator')}</p></div>${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</section>${nudged}
 <section class="lpanel"><h2>Clicks and sign-ups</h2>${areaChart(x.daily, `Clicks and sign-ups, ${rangeName.toLowerCase()}`)}</section>
 <section class="lpanel"><div class="lhead"><h2>Creators</h2><a class="tlink" href="/admin/creators">All creators</a></div>${creatorsTable}</section>
 <section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, lbl]) => `<a href="/admin?activity=${k}&amp;range=${range}"${k === tab ? ' aria-current="page"' : ''}>${lbl}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
-${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}
 ${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a class="btn" href="/admin?log=all#log">Change log</a></p>'}`, 'overview', csrf);
 }
 const ASHOW = { open: ['Waiting and interviewing', a => a.status === 'pending'], waiting: ['Waiting', a => a.status === 'pending' && !a.interview_status], interviewing: ['Interviewing', a => a.status === 'pending' && !!a.interview_status], approved: ['Approved', a => a.status === 'approved'], declined: ['Declined', a => a.status === 'declined'], all: ['Everyone', () => true] };

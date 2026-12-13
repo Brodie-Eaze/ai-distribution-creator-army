@@ -14,6 +14,7 @@ const pathViews = require('./lib/path-views');
 const { appError } = require('./lib/portal-views');
 const { handleStripe, approvePayment } = require('./lib/payments');
 const results = require('./lib/results');
+const unattributed = require('./lib/unattributed');
 const { relay } = require('./lib/relay');
 const views = require('./lib/views');
 const content = require('./lib/content');
@@ -445,7 +446,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
             if (action === 'remind') { let sent = 0; for (const id of ids.slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
             else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
-            return redirect(res, '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
+            return redirect(res, b.back === '/admin' ? '/admin' : '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
           }
           m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
           if (m) {
@@ -586,7 +587,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
           commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
           signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
           names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        // Today: every item waiting on the owner, one row each, oldest first, each with the button that finishes it.
+        const today = {
+          apps: (await store.applications()).filter(a => a.status === 'pending'),
+          payouts: (await pool.query("SELECT id,creator_id,amount_cents,currency,requested_at FROM payout_requests WHERE status='requested' ORDER BY requested_at")).rows,
+          sales: (await unattributed.queue(store)).slice(0, 20),
+          stuck: await hub.attention(store) };
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);

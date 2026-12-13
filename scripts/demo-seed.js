@@ -79,6 +79,12 @@ const clean = s => s.toLowerCase().replace(/[^a-z]/g, '');
 
 async function seeded(pool) { return (await pool.query('SELECT 1 FROM creators LIMIT 1')).rows.length > 0; }
 
+// Rotating DEMO_CREATOR_PASSWORD on Railway takes effect on the next boot, without reseeding.
+async function syncMayaPassword(pool, privacy, env) {
+  const row = (await pool.query('SELECT id FROM creators WHERE email_hmac=$1', [privacy.email('maya.reid@example.com')])).rows[0];
+  if (row) await pool.query('UPDATE creators SET password_hash=$1 WHERE id=$2', [hub.hashPassword(env.DEMO_CREATOR_PASSWORD), row.id]);
+}
+
 async function seed(system, options = {}) {
   const env = options.env || system.env, log = options.log || system.log || (() => {});
   if (env.DEMO_MODE !== '1') throw new Error('demo-seed: refusing to run without DEMO_MODE=1');
@@ -88,7 +94,7 @@ async function seed(system, options = {}) {
   try {
     // One seeder at a time; a second boot while the first still runs waits here and then finds the data.
     await c.query('SELECT pg_advisory_lock(hashtextextended($1,0))', ['demo-seed']);
-    if (await seeded(pool)) { log('demo-seed: already seeded'); return false; }
+    if (await seeded(pool)) { await syncMayaPassword(pool, privacy, env); log('demo-seed: already seeded'); return false; }
     const ctx = { system, store, env, log, pool, privacy, people: new Map(), workshopIds: [], regs: [], clickIds: [] };
     await people(ctx); await staff(ctx); await kit(ctx); await workshopRows(ctx); await traffic(ctx); await sales(ctx);
     await payoutRows(ctx); await engagement(ctx); await tasks(ctx);

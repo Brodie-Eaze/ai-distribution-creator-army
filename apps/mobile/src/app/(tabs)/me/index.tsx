@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Press, ProgressRing, Silhouette } from '../../../components/glow';
+import { Press } from '../../../components/glow';
+import { Avatar } from '../../../components/home';
 import { StepUpSheet } from '../../../components/stepup';
 import { config } from '../../../lib/config';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -57,9 +58,7 @@ export default function MeTab() {
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 14 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
-              <ProgressRing pct={goal ? goal.have / goal.target : 1} size={88} stroke={4}>
-                <Silhouette size={74} />
-              </ProgressRing>
+              <Avatar uri={me.data?.photo_url} size={88} stroke={4} ring={goal ? goal.have / goal.target : 1} />
             </Pressable>
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (

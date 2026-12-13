@@ -76,7 +76,7 @@ async function ownerPost(key,action,id,s,b,file) {
   const rev = { rev:b.rev };
   switch (`${key}/${action}`) {
     case 'tasks/done': case 'tasks/approve': case 'tasks/reject': await workflows.taskAction(s,id,action); break;
-    case 'tasks/read-alert': await workflows.readAlert(pool,id); return {location:'/admin#attention'};
+    case 'tasks/read-alert': await workflows.readAlert(pool,id); return {location:'/admin/tasks'};
     case 'custom-values/field': await cv.fields.save(pool,b,rev); break;
     case 'custom-values/delete-field': if (b.confirm !== 'on') fail(400); await cv.fields.remove(pool,id); break;
     case 'custom-values/save': await cv.save(pool,b,rev); break;
@@ -207,6 +207,7 @@ async function admin(s,u,csrf,body,file) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
+    if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
     if (r.location) return {location:r.location};
     if (!r.secret) return {location:base + (r.query || '')};
     secret = r.secret;

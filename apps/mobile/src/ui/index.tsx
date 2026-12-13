@@ -1,13 +1,14 @@
 import NativeSegments, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, FadeInUp, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Link, router, Stack, type Href } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ComponentType,
@@ -116,36 +117,45 @@ export function Button({
   leading?: ReactNode;
 }) {
   const off = !!(disabled || busy || offline);
-  const fg = variant === 'primary' ? colors.onAccent : variant === 'ghost' ? colors.ink : variant === 'danger' ? colors.danger : colors.ink;
+  const dead = !!(disabled || offline);
+  const fg = dead ? colors.offInk : variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.danger : colors.ink;
+  const reduce = useReducedMotion();
+  const s = useSharedValue(1);
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: off, busy: !!busy }}
       disabled={off}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        {
-          minHeight: small ? 44 : 50,
-          backgroundColor:
-            variant === 'primary' ? colors.accent : variant === 'ghost' ? 'transparent' : colors.secondary,
-          opacity: off ? 0.55 : pressed ? 0.7 : 1,
-        },
-        style,
-      ]}
+      onPress={() => { haptic.light(); onPress?.(); }}
+      onPressIn={() => { if (!reduce) s.set(withSpring(0.97, { damping: 20, stiffness: 400 })); }}
+      onPressOut={() => { if (!reduce) s.set(withSpring(1, { damping: 14, stiffness: 300 })); }}
     >
-      {busy ? (
-        <ActivityIndicator color={fg} />
-      ) : (
-        <>
-          {leading}
-          {icon && <Icon name={icon} color={fg} size={18} />}
-          <T v={small ? 'sub' : 'h2'} color={fg} center style={{ flexShrink: 1 }}>
-            {label}
-          </T>
-        </>
-      )}
+      <Animated.View
+        style={[
+          styles.button,
+          {
+            minHeight: small ? 44 : 56,
+            borderRadius: small ? 22 : 28,
+            backgroundColor: dead && variant !== 'ghost' ? colors.offBg : variant === 'primary' ? colors.accent : variant === 'ghost' ? 'transparent' : colors.secondary,
+          },
+          style,
+          a,
+        ]}
+      >
+        {busy ? (
+          <ActivityIndicator color={fg} />
+        ) : (
+          <>
+            {leading}
+            {icon && <Icon name={icon} color={fg} size={18} />}
+            <T v={small ? 'sub' : 'h2'} color={fg} center style={{ flexShrink: 1 }}>
+              {label}
+            </T>
+          </>
+        )}
+      </Animated.View>
     </Pressable>
   );
 }
@@ -358,24 +368,22 @@ export function Figure({ m }: { m: Money }) {
     </T>
   );
 }
+/** Grey block that breathes. Holds still with Reduce Motion. */
+export function Bone({ style }: { style?: StyleProp<ViewStyle> }) {
+  const reduce = useReducedMotion();
+  const o = useSharedValue(1);
+  useEffect(() => {
+    if (!reduce) o.set(withRepeat(withSequence(withTiming(0.55, { duration: 800 }), withTiming(1, { duration: 800 })), -1));
+  }, [reduce, o]);
+  const a = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return <Animated.View style={[{ backgroundColor: colors.card, borderRadius: 12 }, style, a]} />;
+}
 export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: boolean }) {
   return (
-    <View
-      accessible
-      accessibilityLabel="Loading"
-      accessibilityState={{ busy: true }}
-      style={{ gap: 10, paddingVertical: 10 }}
-    >
+    <View accessible accessibilityLabel="Loading" accessibilityState={{ busy: true }} style={{ gap: 12, paddingVertical: 8 }}>
+      {hero && <Bone style={{ height: 280, borderRadius: 24 }} />}
       {Array.from({ length: Math.min(lines, 5) }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            height: hero && i === 0 ? 48 : 30,
-            width: i % 2 ? '72%' : '100%',
-            borderRadius: 8,
-            backgroundColor: colors.card,
-          }}
-        />
+        <Bone key={i} style={{ height: hero ? 56 : 30, width: i % 2 ? '72%' : '100%' }} />
       ))}
     </View>
   );
@@ -611,11 +619,15 @@ export function Sheet({
 const ToastCtx = createContext<(text: string, ok?: boolean) => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState('');
+  const [ok, setOk] = useState(true);
+  const [stamp, setStamp] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const inset = useSafeAreaInsets();
-  const show = useCallback((text: string) => {
+  const show = useCallback((text: string, good = true) => {
     clearTimeout(timer.current);
     setMessage(text);
+    setOk(good);
+    setStamp((n) => n + 1);
     AccessibilityInfo.announceForAccessibility(text);
     timer.current = setTimeout(() => setMessage(''), 1500);
   }, []);
@@ -623,20 +635,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={show}>
       {children}
       {!!message && (
-        <View
+        <Animated.View
+          key={message + stamp}
+          entering={FadeInUp.springify().damping(16).stiffness(220)}
+          exiting={FadeOutDown.duration(180)}
           pointerEvents="none"
-          style={{
-            position: 'absolute',
-            bottom: inset.bottom + 62,
-            alignSelf: 'center',
-            backgroundColor: colors.secondary,
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            borderRadius: 12,
-          }}
+          style={{ position: 'absolute', bottom: inset.bottom + 96, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.popover, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, paddingHorizontal: 16, height: 40, borderRadius: 20 }}
         >
-          <T v="sub">{message}</T>
-        </View>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ok ? colors.pink : colors.danger }} />
+          <T v="sub" style={{ fontWeight: '600' }}>{message}</T>
+        </Animated.View>
       )}
     </ToastCtx.Provider>
   );

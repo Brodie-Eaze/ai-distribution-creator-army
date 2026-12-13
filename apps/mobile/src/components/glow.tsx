@@ -268,8 +268,8 @@ export function ProgressRing({ pct, size = 40, stroke = 3, children }: { pct: nu
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Defs><Grad id={'p' + id} /></Defs>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.12)" strokeWidth={stroke} fill="none" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={`url(#p${id})`} strokeWidth={stroke} fill="none" strokeLinecap="round"
-          strokeDasharray={`${c * Math.max(0.02, Math.min(1, pct))} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        {pct > 0 && <Circle cx={size / 2} cy={size / 2} r={r} stroke={`url(#p${id})`} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          strokeDasharray={`${c * Math.max(0.04, Math.min(1, pct))} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />}
       </Svg>
       {children}
     </View>

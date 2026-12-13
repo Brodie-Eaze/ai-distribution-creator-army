@@ -1,4 +1,4 @@
-import { untilLine, countdown, countdownShort, dayLabel, greeting, resultsLine, streakLine, weekLine, type Posting } from '../src/lib/format';
+import { streakRing, untilLine, countdown, countdownShort, dayLabel, greeting, resultsLine, streakLine, weekLine, type Posting } from '../src/lib/format';
 
 const p = (o: Partial<Posting> = {}): Posting => ({ streak: 0, week: 0, last_posted_on: null, posted_today: false, ...o });
 
@@ -46,4 +46,12 @@ test('untilLine words the wait in whole units', () => {
   expect(untilLine(at(5 * H + 20 * 60e3), now)).toBe('in 5h 20m');
   expect(untilLine(at(12 * 60e3), now)).toBe('in 12m');
   expect(untilLine(at(-1), now)).toBe('Live now');
+});
+
+test('streak ring fills over a week and restarts', () => {
+  expect(streakRing(undefined)).toBe(0);
+  expect(streakRing(p())).toBe(0);
+  expect(streakRing(p({ streak: 1 }))).toBeCloseTo(1 / 7);
+  expect(streakRing(p({ streak: 7 }))).toBe(1);
+  expect(streakRing(p({ streak: 8 }))).toBeCloseTo(1 / 7);
 });

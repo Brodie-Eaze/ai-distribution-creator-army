@@ -4,8 +4,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { useReducedMotion } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import ReAnimated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import GoogleSignIn from '../components/google-sign-in';
 import { config } from '../lib/config';
 import { useAction } from '../lib/hooks';
@@ -33,8 +33,9 @@ function BrandGlow() {
       <Svg width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none">
         <Defs>
           <RadialGradient id="bg" cx="0.5" cy="0.5" rx="0.5" ry="0.5">
-            <Stop offset="0" stopColor={colors.pink} stopOpacity="0.85" />
-            <Stop offset="0.55" stopColor="#a855f7" stopOpacity="0.3" />
+            <Stop offset="0" stopColor={colors.pink} stopOpacity="1" />
+            <Stop offset="0.4" stopColor={colors.pink} stopOpacity="0.38" />
+            <Stop offset="0.7" stopColor="#a855f7" stopOpacity="0.14" />
             <Stop offset="1" stopColor="#000" stopOpacity="0" />
           </RadialGradient>
         </Defs>
@@ -51,6 +52,7 @@ export default function SignIn() {
   const [apple, setApple] = useState(false), [message, setMessage] = useState(''), [emailOpen, setEmailOpen] = useState(false);
   const [agreement, setAgreement] = useState(false), [terms, setTerms] = useState('');
   const action = useAction(), legal = useAction();
+  const insets = useSafeAreaInsets();
   const [fade] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Apple.isAvailableAsync().then(setApple).catch(() => {});
@@ -99,18 +101,25 @@ export default function SignIn() {
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <Animated.View style={[styles.brand, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-        <View style={styles.markWrap}><BrandGlow /><Image source={require('../../assets/icon.png')} accessibilityLabel="AI Distribution" style={styles.mark} /></View>
-        <T v="caption" muted center style={{ marginTop: 36, letterSpacing: 2.4, fontWeight: '600' }}>AI DISTRIBUTION</T>
-        <T v="large" center accessibilityRole="header" style={{ marginTop: 6 }}>Creator Army</T>
-        <T v="callout" muted center style={{ marginTop: 10, fontSize: 17, lineHeight: 24 }}>Post. Share your link. Get paid.</T>
+        <View style={styles.markWrap}><BrandGlow /><View style={styles.markShadow}><Image source={require('../../assets/icon.png')} accessibilityLabel="AI Distribution" style={styles.mark} /></View></View>
+        <T v="caption" muted center style={{ marginTop: 44, letterSpacing: 2.4, fontWeight: '600' }}>AI DISTRIBUTION</T>
+        <T center accessibilityRole="header" maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} style={styles.headline}>Creator Army</T>
+        <T v="callout" muted center style={{ marginTop: 12, fontSize: 18, lineHeight: 25 }}>Post. Share your link. Get paid.</T>
       </Animated.View>
 
+      {!!notice && !emailOpen && (
+        <ReAnimated.View pointerEvents="none" entering={FadeIn.duration(500).delay(150)} style={[styles.notice, { top: insets.top + 8 }]} accessibilityRole="alert">
+          <View style={styles.noticeDot} />
+          <T v="small" style={{ fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{notice}</T>
+        </ReAnimated.View>
+      )}
+
       <View style={styles.actions}>
-        {!!(message || notice) && !emailOpen && <Banner text={message || notice!} />}
+        {!!message && !emailOpen && <Banner text={message} />}
         {!!errorText && !emailOpen && <Banner text={errorText} tone="danger" />}
         {apple && (
           <Apple.AppleAuthenticationButton buttonType={Apple.AppleAuthenticationButtonType.CONTINUE} buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}
-            cornerRadius={12} style={styles.apple} onPress={() => { if (!action.busy) appleSignIn(); }} />
+            cornerRadius={28} style={styles.apple} onPress={() => { if (!action.busy) appleSignIn(); }} />
         )}
         <GoogleSignIn busy={action.busy} onToken={(token) => finish('/auth/google', { id_token: token })} onError={setMessage} />
         <Button label="Continue with email" icon="envelope.fill" onPress={() => { action.setError(null); setEmailOpen(true); }} />
@@ -151,10 +160,14 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   brand: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
-  markWrap: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', left: -114, top: -114, width: 340, height: 340 },
-  mark: { width: 96, height: 96, borderRadius: 22, borderCurve: 'continuous' },
+  markWrap: { width: 128, height: 128, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', left: -136, top: -136, width: 400, height: 400 },
+  markShadow: { borderRadius: 30, borderCurve: 'continuous', backgroundColor: '#0a0a0a', shadowColor: colors.pink, shadowOpacity: 0.55, shadowRadius: 32, shadowOffset: { width: 0, height: 8 } },
+  mark: { width: 128, height: 128, borderRadius: 30, borderCurve: 'continuous' },
+  headline: { marginTop: 6, fontSize: 44, lineHeight: 52, fontWeight: '700', letterSpacing: -1, color: colors.ink },
+  notice: { position: 'absolute', top: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.popover, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  noticeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
   actions: { paddingHorizontal: 20, paddingBottom: 12, gap: 12 },
-  apple: { width: '100%', height: 50 },
+  apple: { width: '100%', height: 56 },
   legal: { marginTop: 8, lineHeight: 18 },
 });

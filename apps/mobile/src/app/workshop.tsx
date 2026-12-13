@@ -24,7 +24,7 @@ export default function WorkshopScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen options={{ title: 'Workshop', headerLargeTitleEnabled: false }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: foot + 24 }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: foot + 24 }}>
         <LoadError error={me.error ?? home.error} updatedAt={me.updatedAt} />
         {!m || !home.data ? <Skeleton lines={5} /> : !w || !c ? <T v="title">No workshop booked yet</T> : (
           <>
@@ -65,5 +65,5 @@ const styles = StyleSheet.create({
   cd: { flexDirection: 'row', marginTop: 22, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
   num: { fontSize: 44, lineHeight: 50, fontWeight: '200', letterSpacing: -1, color: colors.ink, fontVariant: ['tabular-nums'] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, minHeight: 52, paddingLeft: 16, paddingRight: 6, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.08)' },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

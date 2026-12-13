@@ -15,6 +15,7 @@ const LINES = [
   [/^\/admin\/creators\/#\/reset-password$/, 'Password cleared. They set a new one from their next invite link.'],
   [/^\/admin\/creators\/#\/name$/, 'Name saved.'],
   [/^\/admin\/creators\/#\/rate$/, 'Commission rate saved. It applies to new commissions only.'],
+  [/^\/admin\/creators\/#\/photo$/, 'Photo saved. It shows on tiles, the timeline and their page.'],
   [/^\/admin\/creators\/#\/note$/, 'Note saved. Only admins see it.'],
   [/^\/admin\/creators\/#\/links\/#\/archive$/, 'Link archived. Clicks on it no longer count.'],
   [/^\/admin\/creators\/#\/links\/#\/restore$/, 'Link restored. Clicks count again.'],
@@ -67,6 +68,7 @@ const LINES = [
   [/^\/admin\/connectors\/(integrations\/)?(\w+)\/disconnect$/, 'Disconnected. The saved keys were removed.'],
   [/^\/admin\/team\/profile$/, 'Profile saved. Your team sees the new details straight away.'],
   [/^\/admin\/accounts\/bulk$/, 'Accounts updated.'],
+  [/^\/admin\/tasks\/#\/(done|approve|reject|read-alert)$/, (b, m) => ({ done: 'Marked done.', approve: 'Approved.', reject: 'Rejected.', 'read-alert': 'Alert marked read.' })[m[1]]],
   [/^\/admin\/workflows/, 'Workflow saved.']
 ];
 // path is the request path; ids become # so one line covers every record.

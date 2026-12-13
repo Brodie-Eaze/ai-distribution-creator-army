@@ -58,7 +58,7 @@
   const gal = $('#crGal'); if (gal) {
     let stg = '', q = '';
     const rowsAll = () => $$('[data-p]', $('#s-creators'));
-    const filter = () => { let n = 0; rowsAll().forEach(el => { const ok = (!stg || el.dataset.stage === stg) && (!q || el.dataset.q.includes(q)); el.hidden = !ok; if (ok && el.closest('#crGal,#crList') && !el.closest('#crList[hidden]') && !el.closest('#crGal[hidden]')) n++; }); $('#crCount').textContent = n + (n === 1 ? ' person' : ' people'); };
+    const filter = () => { let n = 0; rowsAll().forEach(el => { const ok = (!stg || el.dataset.stage === stg) && (!q || el.dataset.q.includes(q)); el.hidden = !ok; if (ok && el.closest('#crGal,#crList') && !el.closest('#crList[hidden]') && !el.closest('#crGal[hidden]')) n++; }); $('#crCount').textContent = n + (n === 1 ? ' person' : ' people'); $('#crNone').hidden = n > 0 || !rowsAll().length; };
     $$('.v-stg').forEach(b => b.addEventListener('click', () => { stg = stg === b.dataset.stg ? '' : b.dataset.stg; $$('.v-stg').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.stg === stg))); filter(); }));
     $('#crQ').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); filter(); });
     const setView = v => { $('#crGal').hidden = v === 'list'; $('#crList').hidden = v !== 'list'; $$('#crView button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); localStorage.setItem('cxCreators', v); filter(); };
@@ -80,6 +80,11 @@
     addEventListener('keydown', e => { if (typing() || e.metaKey) return; const i = rows.findIndex(r => r.classList.contains('on')); if (e.key === 'j' || e.key === 'k') { const n = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))]; show(n.dataset.t); n.scrollIntoView({ block: 'nearest' }); } });
   }
 
+  // Applications: search the list. A mailto link that also records the step (the hidden form posts once the mail app opens).
+  $('#apQ')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); let n = 0; $$('#apList .v-ap[data-q]').forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); if (!r.hidden) n++; }); $('#apNone').hidden = n > 0; $('#apNone').textContent = q ? 'No applications match that search.' : 'Nobody here yet.'; });
+  addEventListener('keydown', e => { if (e.key === '/' && !typing() && $('#apQ')) { e.preventDefault(); $('#apQ').focus(); } });
+  document.addEventListener('click', e => { const m = e.target.closest('a[data-after]'); if (m) setTimeout(() => document.getElementById(m.dataset.after)?.submit(), 400); });
+
   // Workshops guest search.
   $('#gQ')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); $$('#wGuests .v-gu[data-q]').forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); }); });
   addEventListener('keydown', e => { if (e.key === '/' && !typing() && $('#gQ')) { e.preventDefault(); $('#gQ').focus(); } });
@@ -97,6 +102,7 @@
 
   // Payouts: select, then record each as paid with the transfer reference. The app never moves money.
   const pr = $('#pRows'); if (pr) {
+    const paid = sessionStorage.getItem('cxPaid'); if (paid) { sessionStorage.removeItem('cxPaid'); const el = $('.v-said'); if (el) { el.hidden = false; el.innerHTML = '<span></span>'; el.firstChild.textContent = paid; } }
     const dlg = $('#dlg'), bar = $('#pbar'), boxes = () => $$('input[data-po]', pr), picked = () => boxes().filter(b => b.checked);
     const money = c => (c / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
     const sync = () => { const p = picked(); bar.classList.toggle('on', p.length > 0); $('#pbarN').textContent = p.length + ' selected'; $('#pbarT').textContent = ' · ' + money(p.reduce((n, b) => n + +b.dataset.amt, 0)); };
@@ -110,7 +116,7 @@
     $('#sent').addEventListener('change', ok); $('#ref').addEventListener('input', ok);
     $('#confirm').addEventListener('click', async () => {
       $('#confirm').disabled = true; const err = $('#payErr');
-      try { for (const b of dlg._list) await post(b.dataset.post, { reference: $('#ref').value.trim() }); location.href = '/admin/payouts?tab=paid'; }
+      try { const list = dlg._list, ref = $('#ref').value.trim(), total = list.reduce((n, x) => n + +x.dataset.amt, 0); for (const x of list) await post(x.dataset.post, { reference: ref }); sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(total)}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
       catch (x) { err.textContent = x.message; err.hidden = false; ok(); }
     });
     if (location.hash.startsWith('#pay-')) { const b = $(`${location.hash} input[data-po]`); if (b) { b.checked = true; sync(); } }

@@ -22,15 +22,15 @@ export const colors = {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const SIDE = 16;
 export const variants = {
-  large: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.4 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  h2: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 22 },
-  row: { fontSize: 17, lineHeight: 22 },
-  callout: { fontSize: 16, lineHeight: 21 },
-  sub: { fontSize: 15, lineHeight: 20 },
-  small: { fontSize: 13, lineHeight: 18 },
-  label: { fontSize: 13, lineHeight: 18 },
+  large: { fontSize: 24, lineHeight: 27, fontWeight: '700' },
+  title: { fontSize: 20, lineHeight: 25, fontWeight: '700' },
+  h2: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  body: { fontSize: 14, lineHeight: 18 },
+  row: { fontSize: 16, lineHeight: 20 },
+  callout: { fontSize: 14, lineHeight: 18 },
+  sub: { fontSize: 14, lineHeight: 18 },
+  small: { fontSize: 12, lineHeight: 16 },
+  label: { fontSize: 12, lineHeight: 16 },
   caption: { fontSize: 12, lineHeight: 16 },
 } satisfies Record<string, TextStyle>;
 export type Variant = keyof typeof variants;
@@ -43,8 +43,8 @@ export const stackOptions = {
   headerBlurEffect: 'systemChromeMaterialDark',
   headerTintColor: colors.accent,
   headerUserInterfaceStyle: 'dark',
-  headerTitleStyle: { color: colors.ink, fontWeight: '600' },
-  headerLargeTitleStyle: { color: colors.ink, fontWeight: '700' },
+  headerTitleStyle: { color: colors.ink, fontWeight: '700', fontSize: 16 },
+  headerLargeTitleStyle: { color: colors.ink, fontWeight: '700', fontSize: 24 },
   headerBackButtonDisplayMode: 'minimal',
   fullScreenGestureEnabled: true,
   headerShadowVisible: false,

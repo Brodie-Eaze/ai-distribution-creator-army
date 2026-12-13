@@ -122,6 +122,6 @@ export default function LinksScreen() {
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
-  title: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
-  num: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink },
+  num: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

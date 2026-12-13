@@ -22,6 +22,6 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 14 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginBottom: 10 },
-  value: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  value: { fontSize: 16, lineHeight: 20, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
 });

@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
@@ -66,10 +66,6 @@ export default function Results() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen onRefresh={refresh} refreshing={r.refreshing} transparent>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View style={styles.top}>
-          <T style={styles.h1} accessibilityRole="header">Results</T>
-        </View>
         <LoadError error={r.error ?? home.error} updatedAt={r.updatedAt} onRetry={refresh} />
         <View style={styles.filter}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Date range, ' + label(range)} onPress={() => choose('Date range', RANGES.map(label), (i) => setRange(RANGES[i]))} style={({ pressed }) => [styles.chip, pressed && { opacity: 0.6 }]}>
@@ -183,18 +179,16 @@ function PostTile({ item }: { item: KitItem }) {
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  h1: { fontSize: 32, lineHeight: 38, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
   filter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 30, marginBottom: 4 },
-  sectionText: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: colors.ink },
-  action: { fontSize: 15, color: colors.muted },
+  sectionText: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: colors.ink },
+  action: { fontSize: 14, color: colors.muted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8 },
-  rowLabel: { fontSize: 15, lineHeight: 20, color: colors.ink },
-  rowValue: { fontSize: 15, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  rowLabel: { fontSize: 14, lineHeight: 18, color: colors.ink },
+  rowValue: { fontSize: 14, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   thumb: { width: TILE_W, height: TILE_H, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.raised, padding: 10, justifyContent: 'flex-end' },
-  thumbText: { fontSize: 13, lineHeight: 17, color: colors.ink },
-  tileValue: { marginTop: 8, fontSize: 15, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  thumbText: { fontSize: 12, lineHeight: 16, color: colors.ink },
+  tileValue: { marginTop: 8, fontSize: 14, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

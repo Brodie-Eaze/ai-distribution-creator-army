@@ -4,7 +4,7 @@ import { stackOptions } from '../../../ui/theme';
 export default function Layout() {
   return (
     <Stack screenOptions={stackOptions}>
-      <Stack.Screen name="index" options={{ title: 'Creator Army' }} />
+      <Stack.Screen name="index" options={{ title: 'Results' }} />
     </Stack>
   );
 }

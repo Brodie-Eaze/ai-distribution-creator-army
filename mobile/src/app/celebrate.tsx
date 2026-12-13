@@ -70,5 +70,5 @@ export default function Celebrate() {
 }
 
 const styles = StyleSheet.create({
-  figure: { fontSize: 48, lineHeight: 56, fontWeight: '700', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

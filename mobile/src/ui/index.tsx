@@ -118,7 +118,7 @@ export function Button({
   const off = !!(disabled || busy || offline);
   const primary = variant === 'primary';
   const fg = primary ? '#0a0a0a' : variant === 'danger' ? colors.danger : colors.ink;
-  const h = small ? 40 : 48;
+  const h = small ? 32 : 44;
   return (
     <Pressable
       accessibilityRole="button"
@@ -130,7 +130,7 @@ export function Button({
         styles.button,
         {
           minHeight: h,
-          borderRadius: 12,
+          borderRadius: small ? 8 : 12,
           borderWidth: variant === 'danger' ? StyleSheet.hairlineWidth : 0,
           borderColor: 'rgba(255,69,58,0.55)',
           // Meta: pressing shifts the fill, it never shrinks or fades the button.
@@ -146,7 +146,7 @@ export function Button({
         <>
           {leading}
           {icon && <Icon name={icon} color={fg} size={17} />}
-          <T color={fg} center style={{ flexShrink: 1, fontSize: small ? 15 : 17, fontWeight: '600' }}>
+          <T color={fg} center style={{ flexShrink: 1, fontSize: 14, fontWeight: '600' }}>
             {label}
           </T>
         </>
@@ -395,7 +395,7 @@ export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: b
 export function EmptyState({ title, reason, action }: { title: string; reason?: string; action?: ReactNode }) {
   return (
     <View style={{ paddingVertical: 20, gap: 8 }}>
-      <T style={{ fontSize: 22, lineHeight: 28, fontWeight: '700' }}>{title}</T>
+      <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '700' }}>{title}</T>
       {!!reason && <T muted>{reason}</T>}
       {action}
     </View>
@@ -761,12 +761,12 @@ const inline = (t: string) =>
   );
 const styles = StyleSheet.create({
   glow: { shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  figure: { fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { fontSize: 28, lineHeight: 32, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
   eyebrow: { flex: 1, color: colors.muted, letterSpacing: 1.2, fontWeight: '600' },
-  mdHead: { fontSize: 20, lineHeight: 26, fontWeight: '700', color: colors.ink, marginTop: 6 },
-  mdBody: { fontSize: 16, lineHeight: 24, color: 'rgba(235,235,245,0.82)' },
+  mdHead: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: colors.ink, marginTop: 6 },
+  mdBody: { fontSize: 16, lineHeight: 20, color: 'rgba(235,235,245,0.82)' },
   mdItem: { flexDirection: 'row', gap: 14, paddingVertical: 12 },
-  mdNum: { fontSize: 16, lineHeight: 24, fontWeight: '400', color: colors.muted, fontVariant: ['tabular-nums'] },
+  mdNum: { fontSize: 16, lineHeight: 20, fontWeight: '400', color: colors.muted, fontVariant: ['tabular-nums'] },
   button: {
     borderRadius: 12,
     paddingHorizontal: 18,
@@ -802,7 +802,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     paddingHorizontal: 16,
     paddingVertical: 11,
-    fontSize: 17,
+    fontSize: 16,
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
 });

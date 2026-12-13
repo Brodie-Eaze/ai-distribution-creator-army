@@ -40,10 +40,10 @@ export function ActivityRow({ n, unread, onPress }: { n: Folded; unread: boolean
           <Icon name={c.symbol} size={17} color={c.money ? '#0a0a0a' : '#fafafa'} />
         </AvatarFallback>
       </Avatar>
-      <Text className="flex-1 text-[15px] leading-5" numberOfLines={2}>
-        <Text className="text-[15px] font-semibold">{c.title}</Text>
+      <Text className="flex-1 text-sm leading-[18px]" numberOfLines={2}>
+        <Text className="text-sm font-semibold">{c.title}</Text>
         {c.sub ? ` ${c.sub}` : ''}
-        <Text className="text-[15px] text-muted-foreground">{'  '}{ago(n.created_at)}</Text>
+        <Text className="text-sm text-muted-foreground">{'  '}{ago(n.created_at)}</Text>
       </Text>
       <View className={cn('size-2 rounded-full', unread ? 'bg-[#ff3d77]' : 'bg-transparent')} />
     </Pressable>

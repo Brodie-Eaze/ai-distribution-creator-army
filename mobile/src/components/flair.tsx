@@ -32,7 +32,7 @@ export function Cover({ title, width, height, radius = 12 }: { title: string; wi
       </Svg>
       {width < 80
         ? <T style={{ fontSize: width * 0.5, lineHeight: width * 0.62, fontWeight: '200', color: '#fff' }}>{title.trim().charAt(0).toUpperCase()}</T>
-        : <T numberOfLines={4} style={{ alignSelf: 'stretch', paddingHorizontal: 12, fontSize: Math.round(width / 7.5), lineHeight: Math.round(width / 6), fontWeight: '300', letterSpacing: -0.2, color: '#fff' }}>{title}</T>}
+        : <T numberOfLines={4} style={{ alignSelf: 'stretch', paddingHorizontal: 12, fontSize: Math.round(width / 7.5), lineHeight: Math.round(width / 6), fontWeight: '300', color: '#fff' }}>{title}</T>}
     </View>
   );
 }

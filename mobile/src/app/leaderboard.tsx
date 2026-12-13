@@ -40,9 +40,9 @@ const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   mine: { marginHorizontal: -16, paddingHorizontal: 16, backgroundColor: colors.popover },
-  rank: { width: 22, fontSize: 15, fontWeight: '600', color: colors.muted, fontVariant: ['tabular-nums'] },
+  rank: { width: 22, fontSize: 14, fontWeight: '600', color: colors.muted, fontVariant: ['tabular-nums'] },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   initials: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  name: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
-  value: { fontSize: 15, color: colors.ink, fontVariant: ['tabular-nums'] },
+  name: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink },
+  value: { fontSize: 14, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

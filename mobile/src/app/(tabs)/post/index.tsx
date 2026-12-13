@@ -208,13 +208,13 @@ export default function Creatives() {
 
 const styles = StyleSheet.create({
   cover: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 120, backgroundColor: '#0c0c0c' },
-  coverText: { fontSize: 28, lineHeight: 35, fontWeight: '700', letterSpacing: -0.3 },
+  coverText: { fontSize: 24, lineHeight: 27, fontWeight: '700' },
   top: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between' },
   newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#ffffff', shadowOffset: { width: 0, height: 0 } },
   sound: { position: 'absolute', right: 20, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 20, right: 20, bottom: 0, gap: 8 },
   title: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: '#fff' },
-  body: { fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
+  body: { fontSize: 14, lineHeight: 18, color: 'rgba(255,255,255,0.88)' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

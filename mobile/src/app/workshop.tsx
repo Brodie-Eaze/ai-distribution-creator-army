@@ -29,6 +29,6 @@ export default function WorkshopScreen() {
 }
 
 const styles = StyleSheet.create({
-  when: { marginTop: 4, fontSize: 22, lineHeight: 28, fontWeight: '700', color: colors.ink },
-  label: { marginTop: 18, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink },
+  when: { marginTop: 4, fontSize: 20, lineHeight: 25, fontWeight: '700', color: colors.ink },
+  label: { marginTop: 18, fontSize: 16, lineHeight: 20, fontWeight: '600', color: colors.ink },
 });

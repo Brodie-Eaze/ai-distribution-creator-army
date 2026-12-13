@@ -121,5 +121,5 @@ export default function Earnings() {
 }
 
 const styles = StyleSheet.create({
-  figure: { marginTop: 2, fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { marginTop: 2, fontSize: 28, lineHeight: 32, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

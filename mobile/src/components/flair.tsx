@@ -21,16 +21,31 @@ export function GradNumber({ value, size = 104 }: { value: string; size?: number
 }
 
 // Stand-in cover for a text-only creative: the brand gradient, dimmed, with its first letter.
-export function Cover({ title, width, height }: { title: string; width: number; height: number }) {
+export function Cover({ title, width, height, radius = 12 }: { title: string; width: number; height: number; radius?: number }) {
   const id = useId().replace(/:/g, '');
   return (
-    <View style={{ width, height, borderRadius: 12, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width, height, borderRadius: radius, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
       <Svg style={StyleSheet.absoluteFill} width={width} height={height}>
         <Defs><LinearGradient id={'c' + id} x1="0" y1="0" x2="1" y2="1">{stops(0.55)}</LinearGradient></Defs>
         <Rect width={width} height={height} fill="#0a0a0a" />
         <Rect width={width} height={height} fill={`url(#c${id})`} />
       </Svg>
-      <T style={{ fontSize: width * 0.5, fontWeight: '200', color: '#fff' }}>{title.trim().charAt(0).toUpperCase()}</T>
+      {width < 80
+        ? <T style={{ fontSize: width * 0.5, lineHeight: width * 0.62, fontWeight: '200', color: '#fff' }}>{title.trim().charAt(0).toUpperCase()}</T>
+        : <T numberOfLines={4} style={{ alignSelf: 'stretch', paddingHorizontal: 12, fontSize: Math.round(width / 7.5), lineHeight: Math.round(width / 6), fontWeight: '300', letterSpacing: -0.2, color: '#fff' }}>{title}</T>}
+    </View>
+  );
+}
+
+// Soft dark fade at the bottom of a tile so white labels read over any image.
+export function Fade({ height = '50%' }: { height?: `${number}%` | number }) {
+  const id = useId().replace(/:/g, '');
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height }}>
+      <Svg width="100%" height="100%">
+        <Defs><LinearGradient id={'d' + id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#000" stopOpacity={0} /><Stop offset="1" stopColor="#000" stopOpacity={0.7} /></LinearGradient></Defs>
+        <Rect width="100%" height="100%" fill={`url(#d${id})`} />
+      </Svg>
     </View>
   );
 }

@@ -116,7 +116,8 @@ function csv(entries) {
 async function report(pool, creatorId, params) {
   const range = period(params.get('range')), sort = columns.includes(params.get('sort')) ? params.get('sort') : 'label', dir = params.get('dir') === 'desc' ? 'desc' : 'asc';
   const status = statuses.includes(params.get('status')) ? params.get('status') : '';
-  const type = eventTypes.includes(params.get('type')) ? params.get('type') : '';
+  // 'outcomes' is every kind but clicks, so a burst of clicks cannot push sign-ups and sales off the list.
+  const type = eventTypes.includes(params.get('type')) || params.get('type') === 'outcomes' ? params.get('type') : '';
   const current = (await groupedMetrics(pool, creatorId, range.since, range.until))[creatorId] || emptyMetrics();
   const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
   const links = (await rows(pool, 'SELECT id,label,source,campaign,archived_at FROM creator_links WHERE creator_id=$1 ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
@@ -158,7 +159,7 @@ async function report(pool, creatorId, params) {
     UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
     UNION ALL SELECT c.id,c.paid_at,'paid','','',c.amount-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status='paid' AND c.paid_at IS NOT NULL
-  ) SELECT ts,kind,platform,label,amount,currency FROM events WHERE ts>=$2 AND ts<$3 AND ($4='' OR kind=$4) ORDER BY ts DESC,id DESC,kind LIMIT 30`, [creatorId, range.since, range.until, type]);
+  ) SELECT ts,kind,platform,label,amount,currency FROM events WHERE ts>=$2 AND ts<$3 AND ($4='' OR kind=$4 OR ($4='outcomes' AND kind<>'click')) ORDER BY ts DESC,id DESC,kind LIMIT 30`, [creatorId, range.since, range.until, type]);
   return { range, sort, dir, status, type, current, previous, links: [main, ...sorted(links, sort, dir)], platforms: sorted([...bySource.values()], sort, dir), daily, events, ledger: await ledger(pool, creatorId, range, status) };
 }
 module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

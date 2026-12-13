@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { Bar, Eyebrow, GradButton, Mark, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
-import { bareLink } from '../../lib/format';
+import { GradNumber } from '../../components/flair';
+import { bareLink, plural } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
 import { colors, ContentMenu, EmptyState, Icon, IconButton, LoadError, Screen, shareText, Skeleton, space, T, useCopy } from '../../ui';
@@ -63,6 +64,25 @@ export default function KitDetail() {
           </Press>
         )}
       </View>
+      {item.results && (
+        <View style={styles.insights}>
+          <T style={styles.insightsTitle}>Post insights</T>
+          <View style={{ flexDirection: 'row', marginTop: 14 }}>
+            {([['Clicks', item.results.clicks], ['Sign-ups', item.results.signups], ['Sales', item.results.sales]] as const).map(([label, n]) => (
+              <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+                {label === 'Sales' && n > 0 ? <GradNumber value={String(n)} size={30} /> : <T style={styles.insightValue}>{n.toLocaleString('en-AU')}</T>}
+                <T v="caption" muted>{label}</T>
+              </View>
+            ))}
+          </View>
+          {(item.results.clicks > 0 || !!item.team_signups_7d) && (
+            <T v="small" muted style={{ marginTop: 14, textAlign: 'center' }}>
+              {[item.results.clicks > 0 && `${Math.round((item.results.signups / item.results.clicks) * 100)}% of your clicks signed up`,
+                !!item.team_signups_7d && `${plural(item.team_signups_7d, 'sign-up', 'sign-ups')} across the team this week`].filter(Boolean).join('  ·  ')}
+            </T>
+          )}
+        </View>
+      )}
       <View style={{ marginTop: 22, gap: 14 }}>
         {paras.map((p, i) => (
           <T key={i} selectable style={styles.body}>{p}</T>
@@ -91,6 +111,9 @@ const styles = StyleSheet.create({
   coverText: { fontSize: 32, lineHeight: 38, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
   play: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
   save: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 12 },
+  insights: { marginTop: 22, paddingVertical: 18, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  insightsTitle: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  insightValue: { fontSize: 26, lineHeight: 32, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   body: { fontSize: 18, lineHeight: 27, color: colors.ink },
   link: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   linkIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },

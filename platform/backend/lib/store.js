@@ -144,6 +144,8 @@ class Store {
       const a = await first(db, 'SELECT * FROM applications WHERE id=$1 FOR UPDATE', [id]);
       if (!a) fail(404); if (a.status !== 'pending') fail(409);
       const data = JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard = token(), onboarding = token();
+      // One creator per email: a second application from the same person would make a second account that sign-in cannot tell apart.
+      if (await first(db, 'SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [this.privacy.email(data.email)])) fail(409, 'This email already belongs to a creator. Decline this application.');
       const name = `${data.first_name} ${data.last_name}`;
       const handle = new URL(data.platforms[0].link).pathname.split('/').filter(Boolean).at(-1) || 'creator';
       const slug = handle.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'creator';

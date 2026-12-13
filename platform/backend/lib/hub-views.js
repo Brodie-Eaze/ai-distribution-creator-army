@@ -36,15 +36,18 @@ function funnel(m) {
   return figTable(steps.map(([label, n], i) => [label, `${n}<span class="change">${i ? (steps[i - 1][1] ? pct(n, steps[i - 1][1]) + ' ' + steps[i - 1][0].toLowerCase() : '') : 'last 30 days'}</span>`]), 'Funnel');
 }
 function postCard(i, c, env, csrf, stats, links, opts = {}) {
-  const linkFor = p => `${env.PUBLIC_URL}/c/${c.code}${links[p] ? '?' + new URLSearchParams({ utm_source: p, utm_campaign: links[p] }) : ''}`;
-  const link = linkFor(i.platform), limit = LIMITS[i.platform], len = i.body.length + 2 + link.length, n = stats.byItem[i.id] || 0;
+  // utm_content=k<id> credits clicks and sign-ups to this post, same as the app.
+  const linkFor = p => `${env.PUBLIC_URL}/c/${c.code}?${new URLSearchParams({ ...(links[p] ? { utm_source: p, utm_campaign: links[p] } : {}), utm_content: 'k' + i.id })}`;
+  // Every post that carries the link must be disclosed, so the copied caption opens with #ad unless the body already discloses (same as the app).
+  const body = /#ad\b|paid partnership/i.test(i.body) ? i.body : '#ad ' + i.body;
+  const link = linkFor(i.platform), limit = LIMITS[i.platform], len = body.length + 2 + link.length, n = stats.byItem[i.id] || 0;
   const more = i.body.split('\n').length > 2 || i.body.length > 120;
   // Whop task card: header with one blue pill, clamped body, hairline footer. Blue is used once per card.
   // 16:9 cover slot on top: the post image when there is one, otherwise the platform tile.
   const media = i.media_kind === 'video' ? `<video src="${escape(i.media_url)}" controls playsinline preload="metadata"></video>` : i.media_url ? `<img src="${escape(i.media_url)}" alt="" loading="lazy">` : '';
   const thumb = `<div class="thumb">${media || (i.image_url ? `<img src="${escape(i.image_url)}" alt="" loading="lazy">` : ptile(i.platform, 'ct'))}${i.media_url ? `<a class="btn small dl" href="${escape(i.media_url)}" download>Download ${i.media_kind === 'video' ? 'video' : 'image'}</a>` : ''}</div>`;
   return `<article class="post${opts.feature ? ' feature' : ''}" id="card-${i.id}">${thumb}<div class="thead">${ptile(i.platform)}<span class="tkind"><span>${escape(pname[i.platform] || i.platform)}</span><b>${escape(i.item_type[0].toUpperCase() + i.item_type.slice(1))}</b></span><button class="btn primary small" type="button" data-copy="post-${i.id}" data-append="${escape(link)}" data-toast="Copied with your link">Copy with link</button></div><h3>${escape(i.title)}</h3>
-<pre class="post-body" id="post-${i.id}">${escape(i.body)}</pre><p class="post-link">${escape(link)}</p>${more ? `<button class="tbtn" type="button" data-more="post-${i.id}">Show more</button>` : ''}
+<pre class="post-body" id="post-${i.id}">${escape(body)}</pre><p class="post-link">${escape(link)}</p>${more ? `<button class="tbtn" type="button" data-more="post-${i.id}">Show more</button>` : ''}
 <p class="meta charcount${limit && len > limit ? ' over' : ''}">${limit ? `${len} of ${limit} characters with your link${len > limit ? '. Too long for ' + escape(pname[i.platform]) : ''}` : `${len} characters with your link`}${links[i.platform] ? ' · uses your ' + escape(pname[i.platform]) + ' tracking link' : ''}</p><p class="status" role="status"></p>
 <form class="posted" action="/hub/posts" method="post">${hidden('csrf', csrf)}${hidden('item', i.id)}${opts.feature ? hidden('back', 'home') : ''}<span class="meta">${n ? `Posted ${n} time${n === 1 ? '' : 's'}` : 'Not posted yet'}</span>${i.platform === 'any' ? `<select class="push" name="platform" aria-label="Where you posted it">${platforms.filter(p => p !== 'any').map(p => `<option value="${p}">${escape(pname[p])}</option>`).join('')}</select>` : ''}<button class="btn outline small${i.platform === 'any' ? '' : ' push'}" type="submit" data-toast="Marked as posted">I posted this</button></form></article>`;
 }

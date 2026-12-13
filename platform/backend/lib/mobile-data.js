@@ -119,13 +119,16 @@ async function home(s,c) {
     month:{...month,sentence:sentence(month,'30')},rank:board.me,announcements:ann.map(({id,title,body,pinned,created_at}) => ({id,title,body_markdown:body,pinned,created_at})),next_workshop:next,unread_notifications:await unread(s,c)};
 }
 async function results(s,c,q) {
-  const r = await portal.report(s.pool,c.id,q);
+  const r = await portal.report(s.pool,c.id,new URLSearchParams({range:q.get('range') || '',type:'outcomes'}));
   const ms = hub.milestones((await groupedMetrics(s.pool,c.id,new Date(0)))[c.id] || emptyMetrics()), next = ms.find(x => !x.done);
   const perf = await creativeStats(s.pool,c.id), score = x => [x.sales,x.signups,x.clicks];
-  const top = Object.entries(perf).sort(([,a],[,b]) => { const x = score(b), y = score(a); return x[0]-y[0] || x[1]-y[1] || x[2]-y[2]; })[0];
-  const item = top && (await hub.items(s.pool,'content')).find(i => String(i.id) === top[0] && i.published);
+  const abs = u => u ? new URL(u,s.env.PUBLIC_URL).href : null, live = new Map((await hub.items(s.pool,'content')).filter(i => i.published).map(i => [String(i.id),i]));
+  // The post that brought the creator the most: sales, then sign-ups, then clicks.
+  const ranked = Object.entries(perf).filter(([id]) => live.has(id)).sort(([,a],[,b]) => { const x = score(b), y = score(a); return x[0]-y[0] || x[1]-y[1] || x[2]-y[2]; });
+  const topPosts = ranked.slice(0,1).map(([id,st]) => { const i = live.get(id);
+    return {id:i.id,title:i.title,platform:i.platform,image_url:abs(i.image_url || (i.media_kind === 'image' ? i.media_url : null)),video:i.media_kind === 'video',...st}; });
   return {range:r.range.range,current:counts(r.current),previous:r.previous && counts(r.previous),sentence:sentence(r.current,r.range.range),daily:r.daily,
-    by_link:r.links.map(linkStats),by_platform:r.platforms.map(linkStats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),amount:e.currency ? money(e.amount,e.currency) : null})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:item ? {id:item.id,title:item.title,image_url:(i => i ? new URL(i,s.env.PUBLIC_URL).href : null)(item.image_url || (item.media_kind === 'image' ? item.media_url : null)),...top[1]} : null};
+    by_link:r.links.map(linkStats),by_platform:r.platforms.map(linkStats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),amount:e.currency ? money(e.amount,e.currency) : null})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
 }
 const reviewPost = r => ({id:r.id,kind:'review',campaign_title:null,platform:r.platform,url:r.url,status:r.status === 'changes' ? 'rejected' : r.status,reason:hub.REJECT_REASONS[r.reason_code] || null,note:r.reason || null,submitted_at:r.created_at});
 const campaignPost = r => ({id:r.id,kind:'campaign',campaign_title:r.title,platform:r.platform,url:r.url,status:r.status,on_hold:!!r.flagged_at,views:Number(r.views),earned:money(r.earned),available_on:r.first_pending && new Date(+r.first_pending + HOLD),submitted_at:r.submitted_at});

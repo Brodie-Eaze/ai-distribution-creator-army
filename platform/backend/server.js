@@ -322,10 +322,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (x[2] === 'name') await hub.rename(store, x[1], b.display_name);
             else if (x[2] === 'note') await hub.note(store, x[1], b.note);
             else await hub.resetPassword(pool, x[1]);
-            return redirect(res, `/admin/creators/${x[1]}`);
+            return redirect(res, `/admin/creators/${x[1]}${x[2] === 'reset-password' ? '' : '?tab=settings'}`);
           }
           x = /^\/admin\/creators\/(\d{1,18})\/links\/(\d{1,18})\/(archive|restore)$/.exec(u.pathname);
-          if (x) { await portal.archiveLink(pool, (await hub.creatorById(store, x[1])).id, x[2], x[3] === 'restore'); return redirect(res, `/admin/creators/${x[1]}`); }
+          if (x) { await portal.archiveLink(pool, (await hub.creatorById(store, x[1])).id, x[2], x[3] === 'restore'); return redirect(res, `/admin/creators/${x[1]}?tab=links`); }
           x = /^\/admin\/items\/(content|lesson|announcement)\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
           if (x) {
             if (x[2]) {
@@ -339,12 +339,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
           x = /^\/admin\/creators\/(\d{1,18})\/(rate|payout-details)$/.exec(u.pathname);
           if (x) {
             const cr = await hub.creatorById(store, x[1]);
-            if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}`); }
+            if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}?tab=settings`); }
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
             return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(c.ca_admin)));
           }
           x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
-          if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications'); }
+          if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications?tab=questions'); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }

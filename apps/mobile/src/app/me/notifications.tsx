@@ -4,7 +4,7 @@ import { useAction, useApi } from '../../lib/hooks';
 import { pushStatus, registerDevice, type PushStatus } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
 import type { Prefs } from '../../lib/types';
-import { Banner, Button, LoadError, Screen, Section, Skeleton, space, SwitchRow, T, useToast } from '../../ui';
+import { Banner, Button, LoadError, Screen, Section, Skeleton, SwitchRow, useToast } from '../../ui';
 
 export default function NotificationPrefs() {
   const { api } = useSession();
@@ -46,7 +46,7 @@ export default function NotificationPrefs() {
           <Button small label="Open Settings" onPress={() => Linking.openSettings()} />
         </>
       )}
-      {status === 'undetermined' && <Button variant="primary" label="Turn on notifications" onPress={turnOn} />}
+      {status === 'undetermined' && <Button variant="primary" style={{ marginBottom: 24 }} label="Turn on notifications" onPress={turnOn} />}
       {!d ? (
         <Skeleton lines={8} />
       ) : (

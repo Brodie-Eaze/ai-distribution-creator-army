@@ -44,7 +44,7 @@ export default function Results() {
       ) : (
         <>
           <Enter>
-            <Text style={styles.fig} accessibilityLabel={`${d.current.clicks} clicks`} maxFontSizeMultiplier={1.2}>{shown}</Text>
+            <Text style={styles.fig} accessibilityLabel={`${d.current.clicks} clicks`} maxFontSizeMultiplier={1.2}>{shown}<Text style={styles.unit}> clicks</Text></Text>
             <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{`${plural(d.current.registrations, 'sign-up', 'sign-ups')} · ${plural(d.current.partners, 'new partner', 'new partners')}`}</T>
           </Enter>
           {days.length > 1 && (
@@ -74,9 +74,10 @@ export default function Results() {
 }
 
 const styles = StyleSheet.create({
-  fig: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
+  fig: { fontSize: 72, lineHeight: 80, fontWeight: '600', letterSpacing: -3, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
+  unit: { fontSize: 22, fontWeight: '500', letterSpacing: -0.3, color: 'rgba(255,255,255,0.55)' },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   legendDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fff', shadowColor: colors.pink, shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
   sect: { marginTop: 28 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8 },
 });

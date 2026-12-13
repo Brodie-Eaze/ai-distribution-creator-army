@@ -235,12 +235,12 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondary : colors.card })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
     >
       {body}
     </Pressable>
   ) : (
-    <View style={{ backgroundColor: colors.card }}>{body}</View>
+    body
   );
 }
 
@@ -759,24 +759,21 @@ const styles = StyleSheet.create({
   },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.hot },
-  group: { borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.card, overflow: 'hidden' },
+  group: {},
   sectionHead: {
     minHeight: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   row: {
-    minHeight: 48,
-    marginLeft: 16,
-    paddingRight: 16,
-    paddingVertical: 7,
+    minHeight: 52,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 14,
   },
-  separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  separator: {},
   input: {
     minHeight: 50,
     backgroundColor: colors.card,

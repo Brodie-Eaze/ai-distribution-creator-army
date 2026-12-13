@@ -401,7 +401,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
             a.source = 'Added by the team';
             const saved = await store.apply(a, 'admin');
-            return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.approve(saved.id))));
+            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(saved.id)), who));
           }
           if (u.pathname === '/admin/settings/interview-url') {
             const url = String(b.url || '').trim();
@@ -415,7 +415,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
-            return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.approve(m[1]))));
+            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1])), who));
           }
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
           if (u.pathname === '/admin/queues/resend-all') {
@@ -450,7 +450,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
             if (action === 'remind') { let sent = 0; for (const id of ids.slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
             else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
-            return redirect(res, b.back === '/admin' ? '/admin' : '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
+            return redirect(res, ['/admin', '/admin/tasks'].includes(b.back) ? b.back : '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
           }
           m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
           if (m) {
@@ -461,7 +461,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return redirect(res, `/admin?nudged=${group.length}`);
           }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
-          if (m) return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.reissue(m[1]))));
+          if (m) return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.reissue(m[1])), who, true));
         }
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
@@ -620,7 +620,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
         }
         const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
-        if (redesigned) return send(res, 200, redesigned.html);
+        if (redesigned) return redesigned.location ? redirect(res, redesigned.location, 302) : send(res, 200, redesigned.html);
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.

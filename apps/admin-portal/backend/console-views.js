@@ -53,7 +53,7 @@ function homePage(d, csrf, flash) {
   const f = d.funnel, label = `New sales through creators, last ${d.days} days`;
   const o = d.money, pay = o.ready;
   const needs = d.tasks.slice(0, 4);
-  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href)}">${av(t.creator, '') || '<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act, csrf, 'kb-g kb-s')}</div>`).join('')
+  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href)}">${av(t.creator, '') || '<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
     || '<p class="v-more home-empty">Nothing waiting on you.</p>';
   const w = (v, t) => (v / t * 100).toFixed(3) + '%';
   const seg = (v, c) => v ? `<i class="${c}"${st({ width: w(v, o.total) })}></i>` : '';
@@ -105,12 +105,16 @@ function creatorsPage(d, csrf, flash, view) {
   const empty = !d.people.length ? '<p class="v-more crs-empty">No creators or applications yet. Share the apply link to get the first one.</p>' : '';
   return `<section class="screen" id="s-creators"><div class="wrap"><nav class="ptabs"><a href="/admin/creators" class="on">Creators</a><a href="/admin/applications">Applications <span class="v-appn">${d.applications}</span></a></nav>
 <div class="ph"><div><h1>Creators</h1><p>Everyone who applied or posts for you, grouped by stage.</p></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
-<button class="mi" type="button" data-copy="/api/apply" hidden>Copy apply link</button><a class="mi" href="/admin/applications">Applications</a><a class="mi" href="/admin/creators?view=classic">Classic list and export</a></div></details><a class="kb kb-p" href="/admin/creators?view=classic#add">Invite creator</a></div></div>
+<button class="mi" type="button" data-copy="/#apply">Copy apply link</button><a class="mi" href="/admin/applications">Applications</a><a class="mi" href="/admin/creators?view=classic">Classic list and export</a></div></details><button class="kb kb-p" type="button" data-open="sh-add">Invite creator</button></div></div>
 ${said(flash)}<div class="v-pipe" id="crPipe" aria-label="Pipeline">${pipe}</div>
 <div class="v-tools"><label class="v-srch"><input id="crQ" placeholder="Search creators" aria-label="Search creators" autocomplete="off"><kbd>/</kbd></label><div class="v-tr2"><span class="v-count" id="crCount"></span>
 <nav class="v-seg" id="crView" aria-label="View"><button type="button" data-v="list"${view === 'list' ? ' class="on"' : ''}>List</button><button type="button" data-v="gallery"${view !== 'list' ? ' class="on"' : ''}>Gallery</button></nav></div></div>
-${empty}<div class="v-crs" id="crGal"${view === 'list' ? ' hidden' : ''}><div class="v-gal">${order.map(tile).join('')}</div></div><div class="v-crs" id="crList"${view !== 'list' ? ' hidden' : ''}>${list}</div>
+${empty}<p class="v-more crs-empty" id="crNone" hidden>Nobody matches that.</p><div class="v-crs" id="crGal"${view === 'list' ? ' hidden' : ''}><div class="v-gal">${order.map(tile).join('')}</div></div><div class="v-crs" id="crList"${view !== 'list' ? ' hidden' : ''}>${list}</div>
 <form class="v-fbar" id="vbar" method="post" action="/admin/creators/bulk" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}${hidden('back', '')}<span><b id="vbarN">0 selected</b></span><input type="hidden" name="ids" id="vbarIds"><button class="kb kb-g" type="submit" name="action" value="remind">Send reminder</button><button class="kb kb-g" type="submit" name="action" value="pause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="v-fx" type="button" id="vbarX" aria-label="Clear selection">×</button></form>
+<dialog class="v-sheet" id="sh-add" aria-label="Invite creator"><form class="v-sh" method="post" action="/admin/creators/add"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Invite creator</p>${hidden('csrf', csrf)}<p class="v-shsub">Adds them as approved, the same as accepting an application. You get their private links once.</p>
+<label class="v-fld">First name<input name="first_name" maxlength="80" required autocomplete="off"></label><label class="v-fld">Last name<input name="last_name" maxlength="80" required autocomplete="off"></label><label class="v-fld">Email<input name="email" type="email" maxlength="200" required autocomplete="off"></label><label class="v-fld">Phone<input name="phone" type="tel" maxlength="40" required autocomplete="off"></label>
+<label class="v-fld">Main platform<select name="platform">${['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn', 'X'].map(x => `<option>${x}</option>`).join('')}</select></label><label class="v-fld">Profile link<input name="link" type="url" maxlength="300" required placeholder="https://"></label>
+<div class="v-acts"><button class="kb kb-p" type="submit">Add creator</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>
 </div></section>`;
 }
 

@@ -336,6 +336,7 @@ async function tick(s) {
   await workshops.reminders(s);
   await workflows.pass(s);
   await plugins.pass(s);
+  await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
   await platform.pass(s,{senders:await require('./engine-delivery').adapters(s),jobHandlers:{...workshops.jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {

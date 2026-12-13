@@ -59,6 +59,8 @@ const CREATOR_PUSH = {
 };
 for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) => e.creator_id
   ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type, ref: e.dedupe_key } }) : null);
+// Setup reminders are queued by lib/mail.js with their own job key, not by a domain event.
+CREATOR_PUSH['onboarding.reminder'] = { topic: 'setup', title: 'Finish your setup', body: 'A few steps are open before your link works.', deep_link: 'creatorarmy://onboarding' };
 
 function creatorHandler({ fetch = globalThis.fetch } = {}) {
   return async (job, s) => {

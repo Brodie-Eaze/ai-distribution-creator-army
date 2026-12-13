@@ -282,7 +282,7 @@ async function backfillContacts(system) {
 // ---------- Events and bus ----------
 const EVENT_TYPES = ['creator.approved', 'link.clicked', 'registration.created', 'attendance.recorded', 'attendance.no_show', 'sale.created',
   'commission.created', 'commission.reversed', 'commission.available', 'payout.requested', 'payout.paid', 'inbound.received',
-  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled'];
+  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled', 'creator.onboarded'];
 const PII_KEYS = new Set(['email', 'phone', 'name', 'first_name', 'last_name', 'join_url', 'body']);
 // Rejects PII keys at any depth; money keys must be integer cents.
 function checkData(data, path = '') {
@@ -393,7 +393,7 @@ const toHmac = (system, channel, to) => channel === 'email' ? system.privacy.ema
 // Queue inside the transaction of the change that causes it. Returns the id, or null when the idempotency key already exists.
 async function queue(db, system, m) {
   if (!['email', 'sms'].includes(m.channel)) fail(400, 'Unknown channel.');
-  if (!['contact', 'creator', 'owner'].includes(m.audience)) fail(400, 'Unknown audience.');
+  if (!['contact', 'creator', 'owner', 'applicant'].includes(m.audience)) fail(400, 'Unknown audience.');
   if (!['workshop', 'workflow', 'notification', 'owner'].includes(m.source)) fail(400, 'Unknown source.');
   if (typeof m.marketing !== 'boolean') fail(400, 'marketing must be true or false.');
   if (typeof m.idempotencyKey !== 'string' || !m.idempotencyKey || m.idempotencyKey.length > 200) fail(400, 'An idempotency key is required.');
@@ -409,7 +409,7 @@ async function queue(db, system, m) {
   const r = await first(db, `INSERT INTO messages(channel,audience,contact_id,creator_id,to_hmac,payload_enc,marketing,idempotency_key,source,status,send_after,last_error)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,now()),$12) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
   [m.channel, m.audience, m.contactId || null, m.creatorId || null, toHmac(system, m.channel, to),
-    system.privacy.encrypt(JSON.stringify({ to, subject, body }), 'messages.payload_enc'), m.marketing, m.idempotencyKey, m.source,
+    system.privacy.encrypt(JSON.stringify({ to, subject, body, html: typeof m.html === 'string' ? m.html : undefined }), 'messages.payload_enc'), m.marketing, m.idempotencyKey, m.source,
     error ? 'failed' : 'queued', m.sendAfter || null, error]);
   if (r && error) await audit(db, 'message failed', String(r.id), error);
   return r ? Number(r.id) : null;
@@ -478,7 +478,8 @@ async function drain(system, senders = {}, now = new Date()) {
   });
   for (const m of claimed) {
     if (!await relock(pool, 'messages', 'sending', m)) continue;
-    if (await isSuppressed(pool, m.channel, m.to_hmac)) { await settle(m, 'suppressed', 'Recipient opted out'); continue; }
+    // An account email to a creator (not marketing) still goes to someone who unsubscribed from reminders (spec O9).
+    if (!(m.audience === 'creator' && !m.marketing) && await isSuppressed(pool, m.channel, m.to_hmac)) { await settle(m, 'suppressed', 'Recipient opted out'); continue; }
     if (m.audience === 'contact') {
       const c = await first(pool, 'SELECT email_consent_at,sms_consent_at,forgotten_at FROM contacts WHERE id=$1', [m.contact_id]);
       if (!c || c.forgotten_at) { await settle(m, 'failed', 'Contact was forgotten'); continue; }
@@ -500,9 +501,10 @@ async function drain(system, senders = {}, now = new Date()) {
       const unsub = /\{\{\s*unsubscribe_url\s*\}\}/g;
       if (m.marketing && m.channel === 'email' && !p.body.match(unsub)) p.body += '\n\nUnsubscribe: {{unsubscribe_url}}';
       p.body = p.body.replace(unsub, () => unsubscribeUrl(system.env, m.channel, m.to_hmac));
+      if (p.html) p.html = p.html.replace(unsub, () => unsubscribeUrl(system.env, m.channel, m.to_hmac));
     } catch { await settle(m, 'failed', 'Message could not be prepared'); continue; }
     try {
-      const r = await senders[m.channel].send({ to: p.to, subject: p.subject, body: p.body, idempotencyKey: m.idempotency_key });
+      const r = await senders[m.channel].send({ to: p.to, subject: p.subject, body: p.body, ...(p.html ? { html: p.html } : {}), idempotencyKey: m.idempotency_key });
       await settle(m, 'sent', null, r?.ref ? String(r.ref).slice(0, 200) : null);
     } catch (e) {
       if (['stop', 'bounced'].includes(e?.suppress)) {

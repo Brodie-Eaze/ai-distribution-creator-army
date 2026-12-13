@@ -47,7 +47,7 @@ export default function Earnings() {
   const pick = home.data?.post_of_day;
 
   return (
-    <Screen tab transparent onRefresh={refresh} refreshing={e.refreshing}>
+    <Screen tab title="Earnings" transparent onRefresh={refresh} refreshing={e.refreshing}>
       <LoadError error={e.error ?? me.error} updatedAt={e.updatedAt} onRetry={refresh} />
       {d && figure ? (
         <>

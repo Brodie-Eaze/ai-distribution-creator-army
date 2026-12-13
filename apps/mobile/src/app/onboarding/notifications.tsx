@@ -17,7 +17,8 @@ export default function TurnOnNotifications() {
   const { api } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const done = () => router.replace('/links');
+  // Home goes under Links so the last setup step has a way back.
+  const done = () => { router.replace('/home'); router.push('/links'); };
 
   const turnOn = async () => {
     setBusy(true);

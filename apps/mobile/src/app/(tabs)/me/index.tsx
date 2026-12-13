@@ -49,8 +49,7 @@ export default function MeTab() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-    <Screen tab transparent edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
+    <Screen tab title="Me" edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
       <LoadError error={me.error} updatedAt={me.updatedAt} onRetry={me.reload} />
       {!m ? (
         <Skeleton lines={8} />
@@ -63,7 +62,7 @@ export default function MeTab() {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>
-                  <T style={{ fontWeight: '300', fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
+                  <T style={{ fontWeight: '300', fontSize: 24, lineHeight: 30, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
                   <T v="caption" muted>{l}</T>
                 </View>
               ))}
@@ -154,7 +153,6 @@ export default function MeTab() {
         </>
       )}
     </Screen>
-    </View>
   );
 }
 

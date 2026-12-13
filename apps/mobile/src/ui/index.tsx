@@ -302,7 +302,8 @@ export function Screen({
   const insets = useSafeAreaInsets();
   return (
     <>
-      {title && !sheet && <Stack.Screen options={{ title }} />}
+      {/* Tab roots draw their own large title: the native one does not collapse under NativeTabs, so it floated over the list. */}
+      {title && !sheet && <Stack.Screen options={tab ? { title, headerShown: false } : { title }} />}
       <ScrollView
         style={{ flex: 1, backgroundColor: transparent ? 'transparent' : colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
@@ -320,6 +321,11 @@ export function Screen({
           ) : undefined
         }
       >
+        {tab && title && !sheet && (
+          <T accessibilityRole="header" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: 0.4, marginTop: 8, marginBottom: 12 }}>
+            {title}
+          </T>
+        )}
         {sheet && title && (
           <T v="title" accessibilityRole="header" style={{ marginBottom: 16 }}>
             {title}

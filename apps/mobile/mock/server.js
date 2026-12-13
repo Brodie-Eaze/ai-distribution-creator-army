@@ -77,11 +77,11 @@ const QUIZ = [
   ['You tell followers they could make $10k a month.', 'no', 'That is an income claim. Never say what anyone will earn.'],
   ['You explain the workshop in your own words and keep every claim as written.', 'yes', 'Own voice, same claims. Allowed.'],
   ['You DM 200 strangers your link in one afternoon.', 'no', 'Mass DMs are spam.'],
-  ['You say "only 3 seats left" without the team saying so.', 'no', 'Fake urgency is not allowed.'],
+  ['You say "only 3 spots left" without the team saying so.', 'no', 'Fake urgency is not allowed.'],
   ['You post from the TikTok account you declared in the app.', 'yes', 'Declared accounts are the ones that count.'],
   ['You hide #ad at the end of 30 hashtags.', 'no', 'Disclosure must be easy to see.'],
   ['You ask the team before posting a reply you are unsure about.', 'yes', 'Asking first is always allowed.'],
-  ['You quote the seat price in a story.', 'no', 'Your link goes to a free workshop. No prices.'],
+  ['You quote a price in a story.', 'no', 'Your link goes to a free workshop. No prices.'],
   ['You share your link in your bio with "Paid partnership" shown.', 'yes', 'Disclosed link in bio. Allowed.'],
 ];
 const WORKSHOP_IMAGE = 'data:image/png;base64,' + require('fs').readFileSync(require.resolve('./workshop.png')).toString('base64');
@@ -89,7 +89,7 @@ const KIT = [
   { id: '21', platform: 'instagram', type: 'caption', title: 'Most people use AI like a search bar', body: '#ad Most people use AI like a search bar. One question, one answer, close the tab.\n\nThe people getting ahead use it like a team that never clocks off. It writes, it follows up, it books the calls.\n\nFree live workshop this week. Link below.' },
   { id: '22', platform: 'tiktok', type: 'script', title: 'Three things I learned', body: '#ad Three things I learned at a free AI workshop this week. One. Most local businesses still answer every lead by hand. Two. The tools are simpler than they look. Three. You do not need to be technical to explain them. Link in bio if you want the next free session.' },
   { id: '23', platform: 'linkedin', type: 'post', title: 'For business owners', body: 'Paid partnership. If you own a local business and keep hearing about AI but do not know where to start, there is a free live workshop that walks through it step by step. No sales pitch on the call. I found it useful.' },
-  { id: '24', platform: 'any', type: 'story', title: 'Quick story frame', body: '#ad Free live workshop on AI for local businesses. Tap the link to save your seat.' },
+  { id: '24', platform: 'any', type: 'story', title: 'Quick story frame', body: '#ad Free live workshop on AI for local businesses. Tap the link to save your spot.' },
   { id: '25', platform: 'x', type: 'post', title: 'Short one', body: '#ad Went to a free workshop on how local businesses use AI to answer leads. Worth an hour.' },
 ];
 // Sample pieces for the Post tab. Photos are the comp's sample creators, served from mock/kit. Order is the server's order.
@@ -614,7 +614,7 @@ on('GET', '/content/hooks', () => [200, { groups: [
 ] }]);
 on('GET', '/content/offer', () => [200, {
   one_line: 'A free live workshop that shows people how to bring AI tools to local businesses.',
-  model: ['Your link sends people to the free workshop.', 'The team runs the workshop live.', 'You are paid commission under your agreement when a partner seat sells.'],
+  model: ['Your link sends people to the free workshop.', 'The team runs the workshop live.', 'You are paid commission under your agreement when someone you referred joins as a partner.'],
   agents: ['Local business owners', 'People who want to help local businesses use AI'],
   workshop: ['Free to join', 'Live, about an hour', 'Questions answered on the call'],
   faq: [{ q: 'Is it really free?', a: 'Yes. The workshop is free to join.' }, { q: 'How much will I make?', a: 'We never say what anyone will earn. The workshop explains the program.' }],

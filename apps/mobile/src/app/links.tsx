@@ -68,7 +68,7 @@ export default function LinksScreen() {
 
           <Section title="Tracking links" action={<Button small variant="ghost" label="New link" disabled={atCap} onPress={() => setOpen(true)} />}>
             {atCap && <T v="small" muted>You can have {d.limit} active links. Archive a link before adding or restoring another.</T>}
-            {d.items.filter((l) => !l.archived_at).length === 0 && <T muted>Make a link for each platform you post on.</T>}
+            {d.items.filter((l) => !l.archived_at).length === 0 && <T muted style={{ paddingHorizontal: 16, paddingVertical: 14 }}>Make a link for each platform you post on.</T>}
             {d.items.filter((l) => !l.archived_at).map(linkRow)}
           </Section>
 

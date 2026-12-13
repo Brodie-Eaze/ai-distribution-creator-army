@@ -77,9 +77,8 @@ const initials = name => escape(String(name || '?').trim().split(/\s+/).slice(0,
 // Our own brand glyph: blue tile with an upward A stroke. Not anyone else's logo.
 const MARK = '<img class="mark" src="/brand/mark-sm.svg" width="20" height="20" alt="">';
 const wordmark = (href, tag = 'a') => tag === 'a' ? `<a class="word" href="${href}">${MARK}AI Distribution</a>` : `<p class="word">${MARK}AI Distribution</p>`;
-// Empty state (shadcn): a 40px muted icon tile, a 16px title, one muted line and one action. art picks the icon.
-// No icon tile: house rule is no icons in the UI.
-const emptyState = (title, body = '', cta = '') => `<div class="empty"><h3>${title}</h3>${body ? `<p>${body}</p>` : ''}${cta}</div>`;
+// Empty state: body text is no longer shown: empty states are a light title and one action.
+const emptyState = (title, body = '', cta = '') => `<div class="empty"><h3>${title}</h3>${cta}</div>`;
 // Dialog (shadcn): a native <dialog> opened with showModal() by ui.js, so it sits in the top layer above sticky headers and
 // stacking contexts, traps focus and closes on Escape. ui.js adds the Cancel button beside the form's submit and returns focus.
 let dlgSeq = 0;

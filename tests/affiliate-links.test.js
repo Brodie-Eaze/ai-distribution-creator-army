@@ -421,7 +421,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const { dashboard } = await store.reissue(F.creator.id), jarCookie = jar(await fetch(`${base}/me/${dashboard}`, { redirect: 'manual' }));
     const res = await fetch(`${base}/hub/links`, { headers: { Cookie: jarCookie } }), html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/);
+    assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/); assert.ok(html.includes(`Your link <b>/c/${F.slug}</b>`), 'the sidebar link uses the link name');
     assert.match(html, /Use a different sub-ID for each post to see which one worked\./);
     const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, ' ');
     assert.doesNotMatch(text, /6,997|\bseat\b/i); assert.doesNotMatch(text, /[–—]/);
@@ -498,7 +498,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     assert.equal((await fetch(`${base}/admin/links/control`, { redirect: 'manual' })).status, 302, 'signed out is sent to sign in');
     const F = await makeCreator('Console'); await links.createLink(pool, F.creator.id, { label: 'Console link', source: 'other' });
     const l = await row("SELECT id FROM creator_links WHERE creator_id=$1 AND label='Console link'", [F.creator.id]);
-    const list = await page('/admin/links/control?search=console'); assert.equal(list.status, 200); assert.match(await list.text(), /Console link|console/i);
+    const list = await page('/admin/links/control?search=console'); assert.equal(list.status, 200); const listHtml = await list.text(); assert.match(listHtml, /console/i); assert.doesNotMatch(listHtml, /v2:/, 'names are shown decrypted');
     assert.equal((await page(`/admin/links/control/${l.id}`)).status, 200); assert.equal((await page('/admin/links/control/999999999')).status, 404);
     assert.equal((await page('/admin/links/control/settings')).status, 200);
     assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused', reason: 'Checking' }, false)).status, 403, 'no CSRF, no change');

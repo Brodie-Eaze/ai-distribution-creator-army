@@ -4,6 +4,10 @@ const cl = require('./console-links');
 const links = require('./links');
 const V = require('../../apps/admin-portal/backend/links-control-views');
 const payments = require('./payments');
+// display_name is stored encrypted; the list and detail queries return it as stored.
+const plain = (s, v) => v && s.privacy.decrypt(v, 'creators.display_name');
+const named = (s, d) => ({ ...d, rows: d.rows.map(r => ({ ...r, display_name: plain(s, r.display_name) })) });
+const namedDetail = (s, d) => ({ ...d, link: { ...d.link, display_name: plain(s, d.link.display_name) } });
 
 const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control';
 const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE status='active' ORDER BY name LIMIT 200");
@@ -15,7 +19,7 @@ const filterOf = b => ({ creators: ids(b.creators), template: b.template || '' }
 async function get(s, u, csrf, page) {
   const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = q.msg;
   const at = (title, body) => page(s, csrf, 0, { title, active: 'links', crumbs: [['Links', '/admin/links'], [title]], body });
-  if (p === BASE) return at('Links control', V.controlPage(await cl.list(s.pool, q), q, csrf, msg, await templates(s.pool)));
+  if (p === BASE) return at('Links control', V.controlPage(named(s, await cl.list(s.pool, q)), q, csrf, msg, await templates(s.pool)));
   if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
   if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE));
   if (p === '/admin/commissions') {
@@ -24,7 +28,7 @@ async function get(s, u, csrf, page) {
     return page(s, csrf, 0, { title: 'Held commissions', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Held commissions']], body: V.heldPage(held.map(h => ({ ...h, display_name: s.privacy.decrypt(h.display_name, 'creators.display_name') })), csrf, msg) });
   }
   const m = /^\/admin\/links\/control\/(\d{1,18})$/.exec(p);
-  if (m) return at('Link', V.linkPage(await cl.detail(s.pool, m[1]), csrf, msg, s.env));
+  if (m) return at('Link', V.linkPage(namedDetail(s, await cl.detail(s.pool, m[1])), csrf, msg, s.env));
   return null;
 }
 

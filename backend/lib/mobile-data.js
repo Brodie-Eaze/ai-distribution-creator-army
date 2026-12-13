@@ -7,7 +7,7 @@ const { LIMITS } = require('../../apps/creator-portal/backend/hub-views'), { HOL
 const { signSession,readSession,tokenHash } = require('./security');
 const money = (v,currency = 'aud') => ({cents:Number(v),currency,display:views.money(Number(v),currency)});
 const counts = ({clicks,registrations,attended,partners}) => ({clicks,registrations,attended,partners});
-const mainLink = (s,c) => `${s.env.PUBLIC_URL}/c/${c.code}`;
+const mainLink = (s,c) => `${s.env.PUBLIC_URL}/c/${c.slug || c.code}`;
 const label = c => payouts.detailsLabel(c) || null;
 const payout = r => ({id:r.id,requested_at:r.requested_at,amount:money(r.amount_cents,r.currency),status:r.status,reference:r.reference || null});
 const account = a => ({id:a.id,platform:a.platform,handle:a.handle,verified:a.status === 'active',used:a.used,created_at:a.created_at});

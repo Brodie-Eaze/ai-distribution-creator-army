@@ -20,11 +20,11 @@ class Store {
   }
   async byToken(value, kind) {
     if (!/^[\w-]{43}$/.test(value) || !['dashboard', 'onboarding'].includes(kind)) return null;
-    return this.decode(await first(this.pool, `SELECT * FROM creators WHERE ${kind}_token_hash=$1 AND status='active'`, [tokenHash(value)]));
+    return this.decode(await first(this.pool, `SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c WHERE ${kind}_token_hash=$1 AND status='active'`, [tokenHash(value)]));
   }
   async bySession(session) {
     if (session?.role !== 'creator' || !/^\d+$/.test(String(session.id))) return null;
-    return this.decode(await first(this.pool, "SELECT * FROM creators WHERE id=$1 AND dashboard_token_hash=$2 AND status='active'", [session.id, session.binding]));
+    return this.decode(await first(this.pool, "SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c WHERE id=$1 AND dashboard_token_hash=$2 AND status='active'", [session.id, session.binding]));
   }
   async apply(a, ip) {
     return first(this.pool, 'INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES($1,$2,$3) RETURNING id',

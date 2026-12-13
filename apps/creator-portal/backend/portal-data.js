@@ -9,7 +9,7 @@ const { nextWorkshop } = require('../../../backend/lib/console-data');
 
 const TZ = 'Australia/Brisbane';
 const mediaPath = p => /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(p || '') ? p : '';
-const mainLink = (env, c) => `${env.PUBLIC_URL}/c/${c.code}`;
+const mainLink = (env, c) => `${env.PUBLIC_URL}/c/${c.slug || c.code}`;
 // Every post that carries the link is disclosed, so a copied caption opens with #ad unless the body already says so.
 const withAd = body => /#ad\b|paid partnership/i.test(body) ? body : '#ad ' + body;
 

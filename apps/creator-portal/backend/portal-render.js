@@ -7,11 +7,18 @@ const data = require('./portal-data');
 const pages = require('./portal-pages');
 const { shell } = require('./portal-shell');
 
-const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'payouts'];
+const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'payouts', 'start', 'agreement'];
 // Home, Content kit (and one piece), Training, Leaderboard, Results and Earnings. opts.csrf is the session token for the forms.
 async function render(system, name, cr, params, opts, extra = {}) {
   const { pool, store } = system, csrf = opts.csrf;
   const items = await data.kit(system, cr, await hub.postStats(pool, cr.id)), x = await data.context(system, cr, items);
+  if (name === 'start' || name === 'agreement') {
+    const sv = require('./start-views'), ob = require('../../../backend/lib/onboarding'), ag = require('../../../backend/lib/agreement');
+    const st = await ob.refresh(system, cr.id), fresh = await first(pool, 'SELECT * FROM creators WHERE id=$1', [cr.id]);
+    const std = await ag.standing(pool, cr.id), cur = { ...fresh, display_name: system.privacy.decrypt(fresh.display_name, 'creators.display_name') };
+    if (name === 'start') return sv.startPage(system, cur, st, std, csrf, opts, x, params);
+    return sv.agreementPage(system, cur, std, await require('../../../backend/lib/store').rows(pool, 'SELECT version,accepted_at FROM agreement_acceptances WHERE creator_id=$1 ORDER BY accepted_at DESC', [cr.id]), csrf, opts, x, params);
+  }
   if (name === 'home') {
     const d = await data.today(pool, cr, items);
     return pages.home(cr, { ...d, more: items.filter(i => i.id !== d.pick?.id && !i.posted).slice(0, 4), announcements: await hub.items(pool, 'announcement'), celebration: await data.celebration(pool, cr) }, x, csrf, opts);

@@ -152,4 +152,6 @@ async function teamPost(s, u, b, form, who) {
   return { json: { ok: true, ...(await rowOf(s, who, id)) } };
 }
 
-module.exports = { get, post };
+// A page from another module in the console frame (used by the emails and agreement pages).
+const framed = (s, csrf, count, who, opts) => page0(s, csrf, count, { ...opts, who });
+module.exports = { get, post, framed };

@@ -173,8 +173,18 @@ async function postDetail(s,c,id) {
   if (d.reviewed_at) timeline.push({at:d.reviewed_at,kind:d.status,text:d.status});
   return {...campaignPost(d),campaign:{id:d.campaign_id,title:d.title},window_open:d.windowOpen,window_closes_at:d.windowEnds,timeline:timeline.sort((a,b) => a.at-b.at),series:d.snaps.filter(x => x.status === 'verified').map(x => ({views:Number(x.verified_views)}))};
 }
-function agreement(c) {
-  const a = views.agreement();
-  return {version:a.version,text_markdown:a.text,accepted_at:c.agreement_accepted_at,checklist:Object.fromEntries(['link_copied','agreement','disclosure','post_voice','post_disclosure','first_post'].map(k => [k,k === 'agreement' ? !!c.agreement_accepted_at : !!c.checklist[k]])),disclosure_markdown:views.content('disclosure')};
+// The agreement as the app shows it: the published text (never the unpublished draft), its plain summary, the separate consent ticks, and what this creator has accepted.
+async function agreement(s,c) {
+  const ag = require('./agreement'), std = await ag.standing(s.pool,c.id), v = std.current;
+  if (!v) return {published:false,version:null,text_markdown:'',summary_markdown:'',accepted:false,accepted_at:null,consents:[],message:'The creator agreement is not available yet.',disclosure_markdown:views.content('disclosure')};
+  const p = ag.parts(v.body);
+  return {published:true,version:v.version,sha256:v.body_sha256,effective_at:v.effective_at,change_summary:v.change_summary,text_markdown:p.clauses,summary_markdown:p.summary,accepted:std.ok && std.onCurrent,
+    accepted_at:std.accepted?.accepted_at || null,accepted_version:std.accepted?.version || null,consents:ag.CONSENTS.map(([key,label]) => ({key,label})),disclosure_markdown:views.content('disclosure')};
 }
-module.exports = {me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,account,payout};
+// GET /onboarding: the same eight steps and progress as the portal, from the same records.
+async function onboarding(s,c) {
+  const ob = require('./onboarding'), st = await ob.refresh(s,c.id);
+  return {done:st.done_count,total:st.total,complete:st.complete,completed_at:st.row.onboarding_completed_at,next:st.next?.key || null,
+    steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null}))};
+}
+module.exports = {me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};

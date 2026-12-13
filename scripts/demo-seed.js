@@ -104,7 +104,11 @@ const application = (p, i) => cleanApplication({ first_name: p.first, last_name:
   platforms: (p.platforms || [p.platform]).map(([name, audience]) => ({ name, link: HOST[name] + p.handle, audience })),
   post_frequency: 'A few times a week', on_camera: 'Comfortable on camera', why: `I talk about ${p.niche.toLowerCase()} with my audience and want something useful to recommend.` });
 async function people(ctx) {
-  const { store, pool, env } = ctx, agreement = views.agreement().version;
+  const { store, pool, env } = ctx, ag = require('../backend/lib/agreement'), sys = { pool, privacy: store.privacy, env, log: () => {} };
+  // A published agreement so the demo can walk the whole setup. These business details are made up and only exist in the demo database.
+  for (const [k, v] of Object.entries({ legal_entity_name: 'Example Distribution Pty Ltd', business_abn: '51824753556', business_address: 'Level 1, 1 Example Street, Brisbane QLD 4000', business_contact_email: 'hello@example.com' }))
+    await pool.query('INSERT INTO platform_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [k, v]);
+  if (!await ag.latest(pool)) await ag.publish(sys, { by: 'demo', summary: '', material: true });
   for (const [i, p] of CREATORS.entries()) {
     const app = await store.apply(application(p, i), 'demo-ip');
     const made = await store.approve(app.id);
@@ -114,7 +118,8 @@ async function people(ctx) {
     const photo = await uploads.saveMedia(env, fs.readFileSync(path.join(FRONT, p.photo)));
     await pool.query('UPDATE creators SET photo_url=$1 WHERE id=$2', [photo.url, made.creator.id]);
     if (p.stage !== 'onboarding') {
-      await store.onboarding(made.creator, { agreement: 'on', agreement_version: agreement, link_copied: 'on', disclosure: 'on', discord: 'on', post_voice: 'on', post_disclosure: 'on', first_post: 'on' }, agreement, 'demo-ip');
+      await store.onboarding(made.creator, { link_copied: 'on', disclosure: 'on', discord: 'on', post_voice: 'on', post_disclosure: 'on', first_post: 'on' }, null, 'demo-ip');
+      await ag.accept(sys, made.creator, { version: (await ag.latest(pool)).version, typedName: `${p.first} ${p.last}`, consents: { read: true, age: true, disclosure: true, claims: true }, ip: 'demo-ip', ua: 'demo', surface: 'portal' });
       await pool.query('UPDATE creators SET agreement_accepted_at=$2, quiz_passed_at=$2 WHERE id=$1', [made.creator.id, ago(p.joined - 1)]);
     }
     // Only Maya's password is shared. The others get a random one nobody keeps, so the console does not flag them as "no password".

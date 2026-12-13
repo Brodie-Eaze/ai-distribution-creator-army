@@ -35,10 +35,14 @@ const team = require('./lib/team');
 const staffRoutes = require('./lib/staff-routes');
 const googleAuth = require('./lib/google-auth');
 const mobileApi = require('./lib/mobile-api');
+const affB = require('./lib/affiliate-b-routes');
+const mail = require('./lib/mail');
+const onboarding = require('./lib/onboarding');
+const agreement = require('./lib/agreement');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|portal-legacy\.css|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|portal-legacy\.css|start\.(?:css|js)|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -49,7 +53,7 @@ function cookies(req) {
 }
 function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '', extra = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com${extra.emailPreview ? " 'unsafe-inline'" : ''}; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview || extra.emailPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
 // After a console action, the next page says what happened: the line rides in a cookie that lives for one page view.
@@ -124,6 +128,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
       dashboard_url: `${env.PUBLIC_URL}/me/${result.dashboard}`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
+    // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
+    await mail.approved(system, result).catch(() => log('mail: welcome email not queued'));
     const err = await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
@@ -137,6 +143,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const [allTime, bell] = await Promise.all([groupedMetrics(pool, cr.id, new Date(0)), hub.notifications(pool, cr.id)]);
     const all = allTime[cr.id] || emptyMetrics(), ms = hub.milestones(all);
     opts = { ...opts, csrf: token_, who: cr.display_name, bell, level: hub.level(ms), done: { start: !!cr.agreement_accepted_at, rules: !!cr.quiz_passed_at, links: !!cr.quiz_passed_at && counts.campaigns > 0, review: counts.approved >= 3 } };
+    // Setup progress above Home, and the payout reminder above Home and Earnings (spec 3.2).
+    if (['home', 'payouts'].includes(name) && !opts.readonly) {
+      const st = await onboarding.refresh(system, cr.id), hasCommission = (await pool.query('SELECT 1 FROM commissions WHERE creator_id=$1 LIMIT 1', [cr.id])).rows.length > 0;
+      opts = { ...opts, banner: (opts.banner || '') + require('../apps/creator-portal/backend/start-views').banner(name === 'home' ? st : { ...st, next: null }, hasCommission, opts.base || '') };
+    }
     const out = (html, extra = {}) => send(res, 200, html, 'text/html; charset=utf-8', nonce, extra);
     if (portalRender.NAMES.includes(name)) return out(await portalRender.render(system, name, cr, params, opts, extra), name === 'content' ? { images: true } : name === 'training' ? { frames: true } : {});
     opts = await portalRender.bridge(system, cr, opts);
@@ -237,7 +248,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (['/api/connectors/views', '/api/connectors/work', '/mcp', '/api/kit/items'].includes(u.pathname)) return await machine(req, res, u);
       if (req.method === 'POST') {
         // Only signed creators and owners get the larger multipart upload limits.
-        const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
+        const upload = /^\/hub\/(?:campaign-posts\/\d{1,18}\/views|profile)$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         // One lookup per request: the owner password cookie or an active staff session.
         const who = /^\/(?:admin\/|join\/profile$)/.test(u.pathname) ? await team.principal(system, c) : null;
@@ -266,6 +277,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             let saved, relayOnly = !system.ready;
             if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
             // An alert that fails to queue must never fail the application.
+            if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
             const error = await relay(env, 'GHL_HOOK', a, 'apply', log);
             if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
@@ -307,6 +319,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', [cookie('ca_admin', '', 0), cookie('ca_staff', '', 0)]); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'), 'by ' + who.by);
           if (u.pathname === '/admin/team/invite' && staffLimited('invite:' + who.by)) fail(429, 'Too many invites. Try again later.');
+          const abPost = await affB.adminPost(system, u, b, who);
+          if (abPost) { res.resultLine = abPost.line; return redirect(res, abPost.location); }
           const consolePost = await consoleRoutes.post(system, u, b, form, who);
           if (consolePost) return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location);
           // Workshop link and dates, shown at the top of the Workshops page.
@@ -417,7 +431,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (iv) { await store.interview(iv[1], b); return redirect(res, `/admin/applications/${iv[1]}#interview`); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
-            if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
+            if (m[2] === 'decline') { await store.decline(m[1], b.reason); await mail.declined(system, m[1], b.share_reason === 'on' ? String(b.reason).slice(0, 300) : '').catch(() => log('mail: decline note not queued')); return redirect(res, '/admin/applications'); }
             return send(res, 200, adminViews.issued(csrf(who.cookie), await issue(await store.approve(m[1]))));
           }
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
@@ -469,7 +483,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
-          await store.onboarding(creator, b, views.agreement().version, ip); return redirect(res, '/start/');
+          if (b.agreement) fail(400, 'Accept the agreement on the agreement page.');
+          await store.onboarding(creator, b, null, ip); await onboarding.refresh(system, creator.id); return redirect(res, '/hub/start');
         }
         if (u.pathname.startsWith('/me/')) {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
@@ -499,6 +514,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (target) { if (!creator.quiz_passed_at) fail(403); await engines.funnels.setLinkFunnel(pool,creator.id,target[1],b.funnel_id); return redirect(res,'/hub/workshops'); }
           const app = /^\/hub\/apps\/(\d{1,18})\/(approve|revoke)$/.exec(u.pathname);
           if (app) { await engines.plugins.links.decide(system,creator.id,app[1],app[2] === 'approve' ? 'approved' : 'revoked'); return redirect(res,'/hub/workshops'); }
+          const onb = await affB.creatorPost(system, u, b, creator, { ip, ua: String(req.headers['user-agent'] || ''), form, limited });
+          if (onb) return onb.json ? send(res, 200, JSON.stringify(onb.json), 'application/json') : redirect(res, onb.location);
           if (u.pathname === '/hub/password') { await hub.setPassword(pool, creator, b); return redirect(res, '/hub/settings?saved=password'); }
           if (u.pathname === '/hub/niche') { await hub.setAudience(pool, creator.id, b.audience); return redirect(res, '/hub/settings?saved=1'); }
           if (u.pathname === '/hub/settings') { await hub.settings(store, creator, b); return redirect(res, '/hub/settings?saved=1'); }
@@ -622,6 +639,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
           return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
         }
+        const abGet = await affB.adminGet(system, u, t, adminViews.attention.getStore().said);
+        if (abGet?.raw !== undefined) return send(res, 200, abGet.raw, 'text/html; charset=utf-8', '', { emailPreview: true });
+        if (abGet) return send(res, 200, (await consoleRoutes.framed(system, t, adminViews.attention.getStore().count, who, { title: abGet.title, active: 'settings', crumbs: abGet.crumbs, body: abGet.body })).html, 'text/html; charset=utf-8', '', { consolePreview: true });
         const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
         if (redesigned) return send(res, 200, redesigned.html);
         const engine = await engines.admin(system,u,t);
@@ -739,7 +759,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!sc[2]) { if (limited(`social-connect:${cr.id}`)) fail(429); return redirect(res, await social.start(system, cr, sc[1]), 302); }
         return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
-      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|start|agreement)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      if (u.pathname === '/hub/agreement/print') {
+        const cr = await creatorSession(c);
+        if (!cr) return redirect(res, '/login', 302);
+        const std = await agreement.standing(pool, cr.id), want = u.searchParams.get('version');
+        const mine = want && (await pool.query('SELECT 1 FROM agreement_acceptances WHERE creator_id=$1 AND version=$2', [cr.id, want])).rows.length;
+        const v = mine ? await agreement.bySha(pool, want) : std.current;
+        if (!v) fail(404);
+        return send(res, 200, require('../apps/creator-portal/backend/start-views').printPage(std, v, cr.display_name), 'text/html; charset=utf-8');
+      }
       if (hm && (!hm[2] || ['campaigns', 'campaign-posts', 'content'].includes(hm[1]))) {
         const cr = await creatorSession(c);
         if (!cr) return redirect(res, '/login', 302);
@@ -758,7 +787,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);
         const signed = existing?.role === 'creator' && existing.id === creator.id && existing.binding === creator.dashboard_token_hash ? c.ca_creator : sessionCookie(creator, res);
-        if (m[1] === 'start') return send(res, 200, views.onboarding(creator, env, csrf(signed)));
+        if (m[1] === 'start') return await renderHub(res, 'start', creator, csrf(signed), u.searchParams, {});
         return redirect(res, '/hub', 302);
       }
       if (/^\/(me|start)\//.test(u.pathname)) fail(404);

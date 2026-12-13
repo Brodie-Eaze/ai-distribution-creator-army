@@ -17,7 +17,8 @@ async function get(s,c,p,q) {
     case '/home': return data.home(s,c);
     case '/notifications': return data.inbox(s,c,q);
     case '/notification-preferences': return data.prefs(s,c);
-    case '/onboarding/agreement': return data.agreement(c);
+    case '/onboarding': return data.onboarding(s,c);
+    case '/onboarding/agreement': return data.agreement(s,c);
     case '/onboarding/rules': return {passed_at:c.quiz_passed_at,rules:path.postingRules.map(([title,why]) => ({title,why})),quiz:hub.quiz().sort(() => Math.random()-.5),pass_mark:hub.QUIZ.length-1,total:hub.QUIZ.length};
     case '/links': return data.links(s,c,q);
     case '/content/kit': return data.kit(s,c,q);
@@ -81,9 +82,16 @@ async function write(s,c,p,method,b,ip,file,limited) {
       if (b.leaderboard_visible !== undefined && typeof b.leaderboard_visible !== 'boolean') fail(400);
       await hub.settings(store,c,{display_name:b.display_name ?? c.display_name,leaderboard_visible:(b.leaderboard_visible ?? c.leaderboard_visible) ? 'on' : ''});
       return [200,await data.me(s,{...await fresh(s,c),session_id:c.session_id})];
-    case 'POST /onboarding/agreement':
-      await store.onboarding(c,{...b.checklist,agreement_version:b.agreement_version},views.agreement().version,ip);
-      return [200,data.agreement(await fresh(s,c))];
+    case 'POST /onboarding/agreement': case 'POST /agreement/accept':
+      await require('./agreement').accept(s,c,{version:b.version ?? b.agreement_version,typedName:b.typed_name,consents:b.consents || {},ip,ua:b.ua || '',surface:'app'});
+      await require('./onboarding').refresh(s,c.id);
+      return [200,await data.agreement(s,await fresh(s,c))];
+    case 'PATCH /me/profile': {
+      const ob = require('./onboarding'), cur = await fresh(s,c);
+      await ob.saveProfile(s,cur,{display_name:b.display_name ?? cur.display_name,niche:b.niche ?? cur.niche,bio:b.bio ?? cur.bio});
+      return [200,await data.onboarding(s,c)];
+    }
+    case 'PATCH /me/tax': await require('./onboarding').saveTax(s,c,b); return [200,await data.onboarding(s,c)];
     case 'POST /onboarding/rules': return [200,await hub.gradeQuiz(pool,c.id,b.answers || {})];
     case 'POST /links': {
       if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');
@@ -169,7 +177,7 @@ function handler(s,limited) {
       const header = req.headers.authorization || '', isPreview = /^Preview(?:\s|$)/i.test(header) || previewCookie !== undefined;
       const cPreview = isPreview ? await preview.creator(s.store, /^Preview /i.test(header) ? header.slice(8) : previewCookie, s.env.HMAC_KEY) : null;
       if (isPreview && method !== 'GET') fail(403,preview.MESSAGE);
-      if (method === 'GET' && p === '/auth/agreement') return send([200,{text_markdown:views.agreement().text}]);
+      if (method === 'GET' && p === '/auth/agreement') return send([200,{text_markdown:(await require('./agreement').latest(s.pool))?.body || ''}]);
       const login = method === 'POST' && ['/auth/magic-link','/auth/exchange','/auth/apple','/auth/google'].includes(p);
       const c = cPreview || (login ? null : await auth.authenticate(s,header));
       if (c && perSession(`m:${c.preview ? 'preview:'+c.id : c.session_id}`)) throw Object.assign(new Error(),{status:429,retryAfter:60});

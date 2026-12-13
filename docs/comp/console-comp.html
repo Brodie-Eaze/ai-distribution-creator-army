@@ -1007,6 +1007,196 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   .tm-gh,.tm-gr{grid-template-columns:minmax(0,1fr) 44px 44px 72px}.jn{padding-top:72px}.jn h1{font-size:26px;line-height:32px}}
 @media (prefers-reduced-motion:reduce){.tm-chip,.jn{animation:none}.tm-act,.tm-row,.tm-pill{transition:none}}
 
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 18px;border-radius:999px;border:0;font:500 14px/1 Inter,sans-serif;letter-spacing:-.005em;cursor:pointer;white-space:nowrap;transition:transform .15s ease-out,background .15s ease-out,box-shadow .15s ease-out,color .15s ease-out}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb:active{transform:scale(.97)}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb:disabled{opacity:.35;cursor:not-allowed;transform:none}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-p{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-p:not(:disabled):hover{background:#f1f1f1;box-shadow:0 8px 28px rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.35)}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-g{color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-g:hover{background:rgba(255,255,255,.2)}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-t{color:rgba(255,255,255,.7);background:none;padding:0 12px}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-t:hover{color:#fff}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-red{color:#fff;background:#e5484d}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-red:hover{background:#f05a5f}
+:is(#s-connections,#s-workflows,#cxSheet,#wfTpl) .kb-s{height:34px;padding:0 14px;font-size:13px}
+/* Connections: app tiles like the live Apps page */
+.cx-sec{margin-top:36px}.cx-sec:first-child{margin-top:8px}
+.cx-sec h2{margin:0 0 6px;font-size:15px;font-weight:500;color:var(--mute)}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:32px}
+.cx-t{display:flex;align-items:center;gap:16px;min-height:84px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .18s ease-out}
+.cx-t:hover{background:linear-gradient(90deg,transparent,#111113 8%,#111113 92%,transparent)}
+.cx-lg{position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--hx);flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:box-shadow .3s ease-out}
+.cx-lg svg{width:24px;height:24px}.cx-lg b{font-size:15px;font-weight:500;color:#fff;letter-spacing:.02em}
+.cx-t.on .cx-lg{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 24px -4px var(--hx)}
+.cx-tx{flex:1;min-width:0}.cx-tx b{display:block;font-size:15px;font-weight:500}
+.cx-tx span{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-dot{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9);flex:none}
+.cx-t.flip .cx-dot{animation:cxglow 1.2s ease-out}
+@keyframes cxglow{0%{box-shadow:0 0 0 0 rgba(255,255,255,.9)}60%{box-shadow:0 0 0 8px rgba(255,255,255,0)}100%{box-shadow:0 0 8px rgba(255,255,255,.9)}}
+.cx-t .kb{flex:none;height:34px!important;padding:0 16px!important;font-size:13px!important}
+.cx-hd{display:flex;align-items:center;gap:14px;margin-top:4px}.cx-hd h2{font-size:22px;font-weight:500}
+.cx-hd .cx-lg{width:52px;height:52px}
+.cx-st{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
+.cx-get{display:inline-block;margin-top:22px;font-size:14px;color:rgba(255,255,255,.85);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.3)}
+.cx-get:hover{color:#fff}
+.cx-f .v-fld input{font-family:Inter,sans-serif}
+.cx-set{float:right;font-size:12px;color:var(--faint)}
+.cx-more{margin-top:18px;font-size:14px;color:var(--mute)}.cx-more summary{cursor:pointer;list-style:none}.cx-more summary::before{content:"›";display:inline-block;margin-right:8px;transition:transform .15s ease-out}.cx-more[open] summary::before{transform:rotate(90deg)}
+.cx-chk{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;cursor:pointer}.cx-chk input{accent-color:#fff}
+.cx-url{display:flex;align-items:center;gap:8px;margin-top:8px;height:44px;padding:0 6px 0 14px;border-radius:12px;background:#141417;border:1px solid var(--line2);font-size:14px;color:rgba(255,255,255,.85)}
+.cx-url code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:inherit}
+.cx-ok{display:flex;align-items:center;gap:10px;min-height:24px;margin-top:14px;font-size:14px;color:rgba(255,255,255,.85)}
+.cx-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;animation:cxspin .7s linear infinite;flex:none}
+@keyframes cxspin{to{transform:rotate(360deg)}}
+.cx-note{margin-top:10px;font-size:12px;line-height:18px;color:var(--faint)}
+.cx-log{margin-top:28px}.cx-log p.v-k{margin-bottom:6px}
+.cx-log li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:19px;list-style:none}
+.cx-log ul{margin:0;padding:0}.cx-log li span:first-child{color:var(--faint)}
+.cx-dis{margin-top:24px;display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:13px;color:rgba(255,255,255,.85)}
+/* Workflows list */
+.wf-head,.wf-r{display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 52px;align-items:center;gap:20px}
+.wf-head{height:40px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+.wf-r{min-height:72px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .18s ease-out}
+.wf-r:hover{background:linear-gradient(90deg,transparent,#111113 6%,#111113 94%,transparent)}
+.wf-r.off .wf-s{opacity:.45}
+.wf-s{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-size:14px;color:var(--mute)}
+.wf-c{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:rgba(255,255,255,.85);font-size:13px;white-space:nowrap}
+.wf-c.tr{background:rgba(255,255,255,.12);color:#fff}
+.wf-lk{font-size:12px;color:var(--faint);margin-left:4px}
+.wf-run{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}.wf-run .v-spk{width:80px;height:22px}
+.wf-last{font-size:13px;color:var(--mute)}
+.wf-r .sw:disabled{opacity:.35;cursor:not-allowed}
+/* Workflow builder */
+.wf-back{font-size:14px;color:var(--mute)}.wf-back:hover{color:#fff}
+.wf-bh{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin:14px 0 20px}
+.wf-bh h1{font-size:28px;line-height:36px;font-weight:500}.wf-bh p{margin-top:4px;color:var(--mute);font-size:14px}
+.wf-ba{display:flex;align-items:center;gap:14px}.wf-onl{display:flex;align-items:center;gap:10px;font-size:14px;color:rgba(255,255,255,.85);cursor:pointer}
+.wf-lock{display:flex;gap:10px;align-items:baseline;margin:0 0 20px;font-size:14px;color:rgba(255,255,255,.85)}
+.wf-g{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:40px;margin-top:24px}
+.wf-flow{display:flex;flex-direction:column;align-items:center;padding:12px 0 40px}
+.wf-n{display:flex;align-items:center;gap:14px;width:100%;max-width:440px;min-height:60px;padding:10px 18px 10px 12px;border:0;border-radius:18px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:#fff;text-align:left;cursor:pointer;font-family:inherit;transition:box-shadow .2s ease-out,background .2s ease-out}
+.wf-n:hover{background:rgba(255,255,255,.07)}
+.wf-n.sel{box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
+.wf-n.run{box-shadow:inset 0 0 0 1px rgba(255,61,119,.8),0 0 28px -6px rgba(255,61,119,.8)}
+.wf-n.done .wf-i{background:#fff;color:#0a0a0a}
+.wf-i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.08);font-size:12px;color:rgba(255,255,255,.8);flex:none;transition:background .2s ease-out}
+.wf-n.trg .wf-i{background:#fff;color:#0a0a0a;font-size:11px;width:auto;padding:0 10px;border-radius:999px}
+.wf-nt{min-width:0}.wf-nt small{display:block;font-size:12px;color:var(--mute)}.wf-nt b{display:block;font-weight:500;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-l{position:relative;width:1px;height:44px;background:rgba(255,255,255,.16)}
+.wf-plus{position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border:0;border-radius:50%;background:#0b0b0d;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);color:rgba(255,255,255,.8);font-size:15px;line-height:1;cursor:pointer;transition:background .15s ease-out,transform .15s ease-out}
+.wf-plus:hover{background:#fff;color:#0a0a0a;transform:scale(1.08)}
+.wf-menu{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:440px;margin:-6px 0 10px;animation:vin .16s ease-out}
+.wf-yn{display:flex;gap:28px;margin:10px 0 0;font-size:12px;color:var(--faint)}
+.wf-p{position:sticky;top:88px;align-self:start;padding-left:28px;border-left:1px solid var(--line);min-height:240px}
+.wf-p h3{font-size:18px;font-weight:500;margin-top:6px}
+.wf-p .v-fld input:disabled,.wf-p .v-fld textarea:disabled,.wf-p .v-fld select:disabled{opacity:.6}
+.wf-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wf-tags button{height:26px;padding:0 10px;border:0;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:rgba(255,255,255,.8);font:400 12px Inter,sans-serif;cursor:pointer}
+.wf-tags button:hover{background:rgba(255,255,255,.14);color:#fff}
+.wf-hint{color:var(--mute);font-size:14px;line-height:21px;margin-top:8px}
+.wf-row2{display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px}
+.wf-h li{display:grid;grid-template-columns:120px minmax(0,1fr) 110px;gap:16px;align-items:center;min-height:52px;border-bottom:1px solid var(--line);font-size:14px;list-style:none}
+.wf-h ul{margin:0;padding:0}.wf-h li span:first-child{color:var(--mute);font-size:13px}
+.wf-h .w{color:var(--mute);font-size:13px}
+.wf-st{display:inline-flex;align-items:center;gap:8px}.wf-st i{width:7px;height:7px;border-radius:50%;background:#fff}.wf-st.sk i{background:#52525b}.wf-st.fl i{background:var(--pink)}
+.wf-tpl{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:68px;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;color:#fff;text-align:left;font-family:inherit;cursor:pointer}
+.wf-tpl b{display:block;font-weight:500;font-size:15px}.wf-tpl small{display:block;margin-top:3px;font-size:13px;color:var(--mute);line-height:19px}
+.wf-tpl:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.3)}
+@media (prefers-reduced-motion:reduce){.cx-spin{animation-duration:2s}.cx-t.flip .cx-dot,.wf-menu{animation:none}.wf-n,.wf-plus,.cx-t,.wf-r{transition:none}}
+@media (max-width:700px){
+  .cx-grid{grid-template-columns:minmax(0,1fr)}
+  .wf-head{display:none}.wf-r{grid-template-columns:minmax(0,1fr) 52px;padding:12px 0}.wf-run,.wf-last{display:none}
+  .wf-g{grid-template-columns:minmax(0,1fr)}.wf-p{position:static;padding:24px 0 0;border-left:0;border-top:1px solid var(--line)}
+  .wf-h li{grid-template-columns:minmax(0,1fr) auto}.wf-h li .w{grid-column:1/-1}
+}
+/* One switch everywhere: track, knob, pink when on */
+input.sw{appearance:none;-webkit-appearance:none;display:inline-block;width:36px!important;height:20px!important;min-width:36px;max-width:36px;padding:0!important;margin:0!important;border:0!important;border-radius:999px!important;background:#2a2a2e!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);position:relative;cursor:pointer;flex:none;outline:none;transition:background .2s ease-out,box-shadow .2s ease-out}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .2s ease-out}
+input.sw:checked{background:var(--pink)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 0 14px -4px var(--pink)}
+input.sw:checked::after{left:3px;transform:translateX(16px);background:#fff}
+input.sw:focus-visible{box-shadow:0 0 0 2px #09090b,0 0 0 4px rgba(255,255,255,.5)}
+input.sw:disabled{opacity:.35;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){input.sw,input.sw::after{transition:none}}
+/* Settings: Linear style rows */
+:is(#s-settings) .kb{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 18px;border:0;border-radius:999px;font:500 14px Inter,sans-serif;cursor:pointer;transition:background .18s ease-out,transform .12s ease-out,opacity .18s ease-out}
+:is(#s-settings) .kb-p{color:#0a0a0a;background:#fff}:is(#s-settings) .kb-p:hover{background:#f1f1f1}
+:is(#s-settings) .kb-g{color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}:is(#s-settings) .kb-g:hover{background:rgba(255,255,255,.18)}
+:is(#s-settings) .kb-t{color:rgba(255,255,255,.7);background:none;padding:0 12px}:is(#s-settings) .kb-t:hover{color:#fff}
+:is(#s-settings) .kb-s{height:34px;padding:0 14px;font-size:13px}
+.st-sec{display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px;padding:32px 0;border-top:1px solid var(--line)}
+.st-sec:first-child{border-top:0;padding-top:8px}
+.st-h h2{font-size:15px;line-height:22px;font-weight:500}.st-h p{margin-top:4px;font-size:13px;line-height:19px;color:var(--mute)}
+.st-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);align-items:center;gap:24px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line)}
+.st-b>.st-r:last-child{border-bottom:0}
+.st-r b{display:block;font-size:14px;font-weight:500}.st-r small{display:block;margin-top:2px;font-size:13px;color:var(--mute)}
+.st-r>.sw{justify-self:end}
+.st-in{width:100%;height:36px;padding:0 12px;border:0;border-radius:10px;background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:#fff;font:400 14px Inter,sans-serif;outline:none;color-scheme:dark;transition:box-shadow .15s ease-out,background .15s ease-out}
+.st-in:hover{background:rgba(255,255,255,.05)}.st-in:focus{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
+.st-q{justify-self:end;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.st-rule{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:32px;align-items:start}
+.st-rule>p:first-child{font-size:17px;line-height:28px;color:rgba(255,255,255,.92)}
+.st-lock{font-size:13px;line-height:19px;color:var(--mute);padding-left:16px;border-left:1px solid var(--line2)}
+.st-rule .st-r{grid-column:1/-1;border-top:1px solid var(--line);border-bottom:0;margin-top:4px}
+.st-qr{display:flex;align-items:center;gap:8px;min-height:54px;border-bottom:1px solid var(--line);transition:opacity .15s ease-out,background .15s ease-out}
+.st-qr:hover{background:linear-gradient(90deg,transparent,#111113 6%,#111113 94%,transparent)}
+.st-qr.drag{opacity:.35}.st-qr.over{box-shadow:inset 0 2px 0 rgba(255,255,255,.7)}
+.st-gr{width:20px;text-align:center;color:var(--faint);cursor:grab;user-select:none;font-size:13px;letter-spacing:-2px}
+.st-n{width:22px;font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.st-qi{flex:1;min-width:0;height:36px;padding:0 8px;border:0;border-radius:8px;background:none;color:#fff;font:400 14px Inter,sans-serif;outline:none}
+.st-qi:hover{background:rgba(255,255,255,.04)}.st-qi:focus{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
+.st-rq{height:28px;padding:0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.05);color:var(--mute);font:500 12px Inter,sans-serif;cursor:pointer;flex:none;transition:background .15s ease-out,color .15s ease-out}
+.st-rq[aria-pressed="true"]{background:rgba(255,255,255,.14);color:#fff}
+.st-qx{width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--faint);font-size:16px;cursor:pointer;flex:none}.st-qx:hover{background:rgba(255,255,255,.08);color:#fff}
+.st-add{margin-top:16px}
+.st-bar{position:fixed;left:50%;bottom:28px;z-index:45;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 20px;border-radius:999px;background:rgba(24,24,27,.82);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 20px 50px rgba(0,0,0,.55);font-size:14px;color:rgba(255,255,255,.85);transform:translateX(-50%);animation:stbar .22s ease-out}
+.st-bar>span{margin-right:8px;white-space:nowrap}
+@keyframes stbar{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+/* Team */
+.tm-domL{margin:-12px 0 22px;font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:34px}
+.tm-domL b{font-weight:500;color:#fff}
+.tm-lk{border:0;background:none;padding:0;color:rgba(255,255,255,.85);font:400 14px Inter,sans-serif;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.3);cursor:pointer}.tm-lk:hover{color:#fff}
+#tmDomE{display:inline-flex;align-items:center;gap:6px}#tmDomE[hidden]{display:none}
+#tmDom{height:34px;width:200px;padding:0 12px;border:0;border-radius:10px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3);color:#fff;font:400 14px Inter,sans-serif;outline:none}
+.tm-fc{display:flex;gap:6px;flex-wrap:wrap}
+.tm-fc button{height:30px;padding:0 13px;border:0;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:rgba(255,255,255,.75);font:500 13px Inter,sans-serif;cursor:pointer;transition:background .15s ease-out}
+.tm-fc button:hover{background:rgba(255,255,255,.1)}.tm-fc button.on{background:#fff;color:#0a0a0a;box-shadow:none}
+.tm-head,.tm-row{grid-template-columns:minmax(0,1fr) 140px 170px 110px 40px}
+.tm-act{position:static;transform:none;opacity:1;pointer-events:auto;padding:0;background:none;justify-self:end}
+.tm-row.cf .tm-act{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:48px;background:linear-gradient(90deg,transparent,#111113 48px)}
+.tm-more{width:32px;height:32px;border:0;border-radius:50%;background:none;color:rgba(255,255,255,.6);font-size:16px;letter-spacing:1px;cursor:pointer;transition:background .15s ease-out}
+.tm-more:hover,.tm-more[aria-expanded="true"]{background:rgba(255,255,255,.1);color:#fff}
+.tm-menu{position:absolute;right:0;top:calc(100% - 6px);z-index:30;display:flex;flex-direction:column;min-width:190px;padding:6px;border-radius:14px;background:rgba(24,24,27,.94);backdrop-filter:blur(16px);box-shadow:0 0 0 1px rgba(255,255,255,.1),0 18px 44px rgba(0,0,0,.55);animation:vin .16s ease-out}
+.tm-menu .tm-b{width:100%;text-align:left;border-radius:9px}.tm-menu .tm-b:hover{background:rgba(255,255,255,.08);color:#fff}
+.tm-rw{position:relative;display:inline-flex;justify-self:start}
+.tm-rw::after{content:"▾";position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--mute);pointer-events:none}
+.tm-rsel{appearance:none;-webkit-appearance:none;height:30px;padding:0 28px 0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:rgba(255,255,255,.9);font:500 13px Inter,sans-serif;cursor:pointer;color-scheme:dark;outline:none}
+.tm-rsel:hover{background:rgba(255,255,255,.1)}.tm-rsel:focus-visible{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}.tm-rsel:disabled{cursor:default;background:none;box-shadow:none;color:var(--mute)}
+.tm-rw:has(:disabled)::after{display:none}
+.tm-st{display:flex;align-items:center;gap:9px}.tm-st>i{width:7px;height:7px;border-radius:50%;flex:none;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.7)}
+.tm-st.invited>i{background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7)}.tm-st.off>i{background:#52525b;box-shadow:none}
+.tm-st>span{min-width:0}
+/* Invite sheet */
+#tmInv .v-sh{padding-top:30px}#tmInv .kp-x{top:28px}
+#tmInv h2{margin:0;padding-right:52px;line-height:36px}
+#tmInv .v-shsub{margin-top:6px}
+.tm-hint{margin-top:8px;font-size:12px;color:var(--faint)}
+.tm-ro{padding:12px 14px;margin:0 -14px;border:0;border-radius:14px;transition:background .15s ease-out}
+.tm-ro:hover{background:rgba(255,255,255,.03)}.tm-ro:has(input:checked){background:rgba(255,255,255,.07)}
+.tm-ro input{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:1px 0 0;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35);cursor:pointer;transition:box-shadow .15s ease-out}
+.tm-ro input:checked{box-shadow:inset 0 0 0 5px #fff}.tm-ro input:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:2px}
+#tmRoles{display:flex;flex-direction:column;gap:2px}
+#tmSend:disabled{opacity:.42!important;background:#fff!important;color:#0a0a0a!important}
+.tm-gl{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:13px;color:var(--mute)}.tm-gl b{font-weight:500;color:rgba(255,255,255,.85)}
+.tm-gl svg{width:14px;height:14px;flex:none}
+@media (max-width:700px){
+  .st-sec{grid-template-columns:minmax(0,1fr);gap:16px}.st-r{grid-template-columns:minmax(0,1fr)}.st-r>.sw,.st-q{justify-self:start}
+  .st-rule{grid-template-columns:minmax(0,1fr);gap:12px}.st-lock{padding-left:12px}
+  .st-bar{left:16px;right:16px;transform:none;justify-content:flex-end;animation:none}.st-bar>span{margin-right:auto}
+  .tm-head{display:none}.tm-row{grid-template-columns:minmax(0,1fr) 40px;padding:10px 0}.tm-row .tm-rw,.tm-row .tm-st,.tm-row .tm-last{display:none}
+}
+.crumb>*{min-width:0}.crumb>*:last-child{overflow:hidden;text-overflow:ellipsis}
+#tmList .v-avs{display:none}
+.st-rule{grid-template-columns:minmax(0,1fr) 250px}
 /* Phone (390): compact rail on top, everything wide scrolls inside itself instead of widening the page */
 @media (max-width:700px){
   .side{position:sticky;top:0;z-index:25;display:flex;flex-direction:row;align-items:center;gap:8px;height:auto;padding:8px 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
@@ -1298,39 +1488,18 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <!-- CONNECTIONS -->
 <section class="screen" id="s-connections" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team">Team</a><a href="#connections" class="on">Connections</a><a href="#workflows">Workflows</a></nav>
-  <div class="ph"><div><h1>Connections</h1><p>Services this console reads from and sends to.</p></div>
-    <div class="acts"><button class="btn btn-p" type="button">Reconnect GoHighLevel</button></div></div>
-  <p class="lead">7 of 9 connected.<span class="muted">GoHighLevel stopped 3 days ago. 79 records are waiting to send.</span></p>
-  <div class="sf clip"><table class="tbl">
-    <thead><tr><th>Service</th><th>Used for</th><th>Status</th><th>Last sync</th><th></th></tr></thead>
-    <tbody>
-      <tr class="flag"><td><span class="nm">GoHighLevel</span><span class="sub">Token expired Thu 10 Dec</span></td><td>Contacts and follow-up</td><td><span class="st"><i class="rd"></i>Disconnected · 79 not sent</span></td><td>3 days ago</td><td class="chev">Reconnect ›</td></tr>
-      <tr><td><span class="nm">Zoom</span><span class="sub">Connected as AI Distribution</span></td><td>Workshop meetings</td><td><span class="st"><i></i>Connected</span></td><td>2 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">Stripe</span><span class="sub">Read only. Never moves money.</span></td><td>Sales and fees</td><td><span class="st"><i></i>Connected</span></td><td>5 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">Email</span><span class="sub">Resend · sending domain verified</span></td><td>Invites and reminders</td><td><span class="st"><i></i>Connected</span></td><td>1 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">SMS</span><span class="sub">Twilio</span></td><td>Workshop reminders</td><td><span class="st"><i></i>Connected</span></td><td>1h ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">Google</span><span class="sub">Calendar</span></td><td>Interview booking</td><td><span class="st"><i></i>Connected</span></td><td>10 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">Instagram</span><span class="sub">Business login</span></td><td>Post tracking</td><td><span class="st"><i></i>Connected</span></td><td>30 min ago</td><td class="chev">Manage ›</td></tr>
-      <tr><td><span class="nm">TikTok</span><span class="sub">Not connected</span></td><td>Post tracking</td><td><span class="st"><i class="gy"></i>Not connected</span></td><td class="muted">Never</td><td class="chev">Connect ›</td></tr>
-      <tr><td><span class="nm">YouTube</span><span class="sub">Not connected</span></td><td>Post tracking</td><td><span class="st"><i class="gy"></i>Not connected</span></td><td class="muted">Never</td><td class="chev">Connect ›</td></tr>
-    </tbody></table></div>
+  <div class="ph"><div><h1>Connections</h1><p>The services Creator Army uses for workshops, messages and sales. It runs on its own without a CRM.</p></div></div>
+  <p class="v-said" id="cxSaid" role="status" hidden></p>
+  <div id="cxGrid"></div>
 </div></section>
 
 <!-- WORKFLOWS -->
 <section class="screen" id="s-workflows" hidden><div class="wrap"><nav class="ptabs"><a href="#settings">Settings</a><a href="#team">Team</a><a href="#connections">Connections</a><a href="#workflows" class="on">Workflows</a></nav>
-  <div class="ph"><div><h1>Workflows</h1><p>What happens on its own after each step.</p></div>
-    <div class="acts"><button class="btn btn-p" type="button">New workflow</button></div></div>
-  <div class="sf clip"><table class="tbl">
-    <thead><tr><th>When</th><th>Then</th><th class="r">Runs, 30 days</th><th>Last run</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr><td class="nm">Someone applies</td><td>Email you, send the applicant a booking link</td><td class="r">12</td><td>6h ago</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr><td class="nm">Application approved</td><td>Send set-password link and agreement</td><td class="r">7</td><td>Mon 7 Dec</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr class="flag"><td class="nm">Workshop sign-up</td><td>Send contact to GoHighLevel</td><td class="r">23</td><td>3 days ago</td><td><span class="st"><i class="rd"></i>Failing · 79 waiting</span></td></tr>
-      <tr><td class="nm">24 hours before a workshop</td><td>Email and SMS reminder</td><td class="r">3</td><td>Sat 5 Dec</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr><td class="nm">Sale with a creator link</td><td>Credit the creator, start 14 day hold</td><td class="r">2</td><td>1h ago</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr><td class="nm">Hold ends</td><td>Mark commission payable, tell you</td><td class="r">0</td><td>Next Sat 26 Dec</td><td><span class="st"><i></i>On</span></td></tr>
-      <tr><td class="nm">Creator quiet for 14 days</td><td>Send a nudge email</td><td class="r">0</td><td>Never</td><td><span class="st"><i class="gy"></i>Paused</span></td></tr>
-    </tbody></table></div>
+  <p class="v-said" id="wfSaid" role="status" hidden></p>
+  <div id="wfListV"><div class="ph"><div><h1>Workflows</h1><p>What happens on its own after each step. Creator Army sends its own email, SMS and bookings.</p></div>
+    <div class="acts"><button class="kb kb-p" type="button" id="wfNew">New workflow</button></div></div>
+    <div class="wf-head" aria-hidden="true"><span>Workflow</span><span>Runs, 30 days</span><span>Last run</span><span>On</span></div><div id="wfList"></div></div>
+  <div id="wfB" hidden></div>
 </div></section>
 
 <!-- TEAM -->
@@ -1338,9 +1507,9 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <div class="ph"><div><h1>Team</h1><p>The people who run Creator Army with you. They sign in with their Google work account.</p></div>
     <div class="acts"><button class="kb kb-p" type="button" data-tminv>Invite people</button></div></div>
   <p class="v-said" id="tmSaid" role="status" hidden></p>
-  <label class="tm-dom">Work domain<input id="tmDom" value="example.com" spellcheck="false" aria-describedby="tmDomH"><span id="tmDomH">Sample domain. Only Google accounts on this domain can be invited.</span></label>
-  <div class="tm-tools"><input id="tmQ" type="search" placeholder="Search team" aria-label="Search team" autocomplete="off"><span class="tm-n" id="tmN"></span></div>
-  <div class="tm-head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span></div>
+  <p class="tm-domL">People sign in with Google on <b id="tmDomV">example.com</b><span aria-hidden="true">·</span><button class="tm-lk" type="button" data-domed>Change</button><span id="tmDomE" hidden><input id="tmDom" value="example.com" spellcheck="false" aria-label="Work domain"><button class="kb kb-p kb-s" type="button" data-domok>Save</button><button class="kb kb-t kb-s" type="button" data-domx>Cancel</button></span></p>
+  <div class="tm-tools"><input id="tmQ" type="search" placeholder="Search team" aria-label="Search team" autocomplete="off"><div class="tm-fc" id="tmN" role="group" aria-label="Filter by status"></div></div>
+  <div class="tm-head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span><span></span></div>
   <div id="tmList"></div>
 </div></section>
 
@@ -1356,37 +1525,29 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <!-- SETTINGS -->
 <section class="screen" id="s-settings" hidden><div class="wrap"><nav class="ptabs"><a href="#settings" class="on">Settings</a><a href="#team">Team</a><a href="#connections">Connections</a><a href="#workflows">Workflows</a></nav>
-  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules and the apply form. Who can sign in lives in Team.</p></div>
-    <div class="acts"><button class="btn btn-s" type="button" data-tminv>Invite teammate</button><button class="btn btn-p" type="button">Save changes</button></div></div>
-  <div class="sh"><h2>Business</h2></div>
-  <div class="sf form">
-    <div class="f"><label for="bn">Business name</label><input class="inp" id="bn" value="AI Distribution"></div>
-    <div class="f"><label for="pn">Program name</label><input class="inp" id="pn" value="Creator Army"></div>
-    <div class="f"><label for="tz">Time zone</label><span class="selw" style="display:block"><select class="sel" id="tz"><option>Brisbane (AEST)</option></select></span></div>
-    <div class="f"><label for="cur">Currency</label><span class="selw" style="display:block"><select class="sel" id="cur"><option>AUD</option></select></span></div>
-    <div class="f" style="grid-column:1/-1"><label for="ib">Interview booking link</label><input class="inp" id="ib" value="Google Calendar · 20 minute interview"></div>
+  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules, the apply form and your alerts. Who can sign in lives in Team.</p></div></div>
+  <p class="v-said" id="stSaid" role="status" hidden></p>
+  <div id="stF">
+  <section class="st-sec"><div class="st-h"><h2>Business</h2><p>What creators see.</p></div><div class="st-b">
+    <label class="st-r"><span><b>Business name</b></span><input class="st-in" name="bn" value="AI Distribution" aria-label="Business name"></label>
+    <label class="st-r"><span><b>Program name</b><small>Creators see this in the app.</small></span><input class="st-in" name="pn" value="Creator Army" aria-label="Program name"></label>
+    <label class="st-r"><span><b>Time zone</b><small>Workshops and payouts follow it.</small></span><select class="st-in" name="tz" aria-label="Time zone"><option>Brisbane (AEST)</option><option>Sydney (AEDT)</option><option>Melbourne (AEDT)</option><option>Perth (AWST)</option></select></label>
+    <label class="st-r"><span><b>Currency</b></span><select class="st-in" name="cur" aria-label="Currency"><option>AUD</option></select></label>
+    <label class="st-r"><span><b>Interview booking link</b><small>Sent to every applicant.</small></span><input class="st-in" name="ib" value="Google Calendar · 20 minute interview" aria-label="Interview booking link"></label>
+  </div></section>
+  <section class="st-sec"><div class="st-h"><h2>Commission</h2><p>How creators earn.</p></div><div class="st-b st-rule">
+    <p>Creators earn 5% of the cash collected, net of Stripe fees. The last creator link clicked within 90 days gets the credit. Commission is held 14 days, then becomes payable.</p>
+    <p class="st-lock">Fixed rules. Changing them needs a new agreement.</p>
+    <div class="st-r"><span><b>New partner price</b></span><span class="st-q">$6,997.00 AUD</span></div>
+  </div></section>
+  <section class="st-sec"><div class="st-h"><h2>Apply form</h2><p>Drag to reorder.</p></div><div class="st-b">
+    <div id="stQ"></div><button class="kb kb-g kb-s st-add" type="button" data-qadd>Add a question</button>
+  </div></section>
+  <section class="st-sec"><div class="st-h"><h2>Notifications</h2><p>Emails sent to you.</p></div><div class="st-b">
+    <label class="st-r"><span><b>Email me when someone applies</b></span><input class="sw" type="checkbox" name="n1" checked></label><label class="st-r"><span><b>Email me when a payout is requested</b></span><input class="sw" type="checkbox" name="n2" checked></label><label class="st-r"><span><b>Email me when a connection fails</b></span><input class="sw" type="checkbox" name="n3" checked></label><label class="st-r"><span><b>Daily summary at 7:00 am</b></span><input class="sw" type="checkbox" name="n4"></label>
+  </div></section>
   </div>
-  <div class="sec"><div class="sh"><h2>Commission</h2></div>
-    <div class="sf figs">
-      <div class="fig"><span>New partner</span><b>$6,997.00</b><small>AUD</small></div>
-      <div class="fig"><span>Commission</span><b>5%</b><small>Net of Stripe fees</small></div>
-      <div class="fig"><span>Attribution window</span><b>90 days</b><small>Last creator link wins</small></div>
-      <div class="fig"><span>Hold</span><b>14 days</b><small>Then payable</small></div>
-    </div></div>
-  <div class="sec"><div class="sh"><h2>Apply form questions</h2><span class="muted small">Shown in this order</span></div>
-    <div class="sf rows">
-      <div><b>1. Why do you want to join?</b><span class="muted small">Required</span></div>
-      <div><b>2. How often do you post?</b><span class="muted small">Required</span></div>
-      <div><b>3. Have you promoted a product before?</b><span class="muted small">Optional</span></div>
-      <div><b>4. Links to 3 posts you are proud of</b><span class="muted small">Required</span></div>
-    </div></div>
-  <div class="sec"><div class="sh"><h2>Notifications</h2></div>
-    <div class="sf rows">
-      <div><label for="n1"><b>Email me when someone applies</b></label><input class="sw" type="checkbox" id="n1" checked></div>
-      <div><label for="n2"><b>Email me when a payout is requested</b></label><input class="sw" type="checkbox" id="n2" checked></div>
-      <div><label for="n3"><b>Email me when a connection fails</b></label><input class="sw" type="checkbox" id="n3" checked></div>
-      <div><label for="n4"><b>Daily summary at 7:00 am</b></label><input class="sw" type="checkbox" id="n4"></div>
-    </div></div>
+  <div class="st-bar" id="stBar" role="region" aria-label="Unsaved changes" hidden><span>You have unsaved changes</span><button class="kb kb-t kb-s" type="button" data-stx>Discard</button><button class="kb kb-p kb-s" type="button" data-stok>Save changes</button></div>
 </div></section>
 
 </div>
@@ -1412,7 +1573,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
       <a class="pi" href="#mark-paid">Record a payout<span>Payouts</span></a>
       <a class="pi" href="#content">Add content<span>Content</span></a>
       <a class="pi" href="#workshops">Copy workshop join link<span>Sun 20 Dec</span></a>
-      <a class="pi" href="#connections">Reconnect GoHighLevel<span>79 records waiting</span></a>
+      <a class="pi" href="#workflows">Workflows<span>Settings</span></a>
     </div>
   </div>
   <footer><span>↑ ↓ to move</span><span>↵ to open</span><span>esc to close</span></footer>
@@ -1447,14 +1608,13 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <dialog id="tmInv" class="v-sheet" aria-labelledby="tmInvT"><form class="v-sh" id="tmInvF" novalidate>
   <button class="kp-x" type="button" data-close aria-label="Close">×</button>
-  <p class="v-k">Team</p>
-  <h2 id="tmInvT" style="margin-top:28px">Invite people</h2>
+  <h2 id="tmInvT">Invite people</h2>
   <p class="v-shsub">Add work emails. Paste a list to add many at once.</p>
   <p class="tm-lab" id="tmChipL">Work emails</p>
   <div class="tm-chips" id="tmChips"><input id="tmChipIn" inputmode="email" autocomplete="off" spellcheck="false" aria-labelledby="tmChipL"></div>
-  <p class="tm-bad" id="tmBad" role="status" hidden></p>
+  <p class="tm-hint">Press Enter or paste a list</p><p class="tm-bad" id="tmBad" role="status" hidden></p>
   <p class="tm-lab">Role</p><div id="tmRoles" role="radiogroup" aria-label="Role"></div>
-  <p class="v-shnote" id="tmG"></p>
+  <p class="tm-gl" id="tmG"></p>
   <a class="tm-prev" href="#join" data-prev>Preview what they see</a>
   <div class="v-acts"><button class="kb kb-p" type="submit" id="tmSend" disabled>Send invites</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
 </form></dialog>
@@ -1469,6 +1629,11 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   <div class="v-acts"><button class="kb kb-p" type="submit">Save changes</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
 </form></dialog>
 
+<dialog id="cxSheet" class="v-sheet" aria-labelledby="cxT"><div class="v-sh" id="cxBody"></div></dialog>
+<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh">
+  <button class="kp-x" type="button" data-close aria-label="Close">×</button>
+  <p class="v-k">Workflows</p><h2 id="wfTplT" style="margin-top:28px">Start from a template</h2>
+  <p class="v-shsub">Pick one and change anything in the builder.</p><div id="wfTplL"></div></div></dialog>
 <div class="comp-tag">Design comp · sample data</div>
 
 <script>
@@ -1479,7 +1644,7 @@ const PARENT={application:'creators',applications:'creators',creator:'creators',
 
 function show(d,on){if(on&&!d.open){d.showModal();if(d===pal)palIn.focus()}if(!on&&d.open)d.close()}
 function route(){
-  let h=location.hash.slice(1)||'home';
+  let h=(location.hash.slice(1)||'home').split('/')[0];
   if(!$('#s-'+(STATE[h]||h)))h='home';
   const s=STATE[h]||h, nav=STATE[h]?h:(PARENT[s]||s);
   $$('.screen').forEach(e=>e.hidden=e.id!=='s-'+s);
@@ -1850,7 +2015,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='mForm')return;e.prevent
   const ch=[M.code!==old.code&&`code is now ${M.code}`,M.link!==old.link&&`main link is now ${M.link}`].filter(Boolean);
   say('#mSaid',ch.length?`Saved. Maya's ${ch.join(' and her ')}. Maya sees it in her hub and app now.`:'Nothing changed.',ch.length?()=>{Object.assign(M,old);mFacts()}:null)});
 const MACT=[['Sun 13 Dec','Hannah Lowe joined as a partner','$344.59 on hold until 27 Dec'],['Sun 13 Dec','Commission hold started, 14 days','',1],['Sat 12 Dec','Daniel Price joined as a partner','$344.59 on hold until 26 Dec'],['Sat 12 Dec','Commission hold started, 14 days','',1],
- ['Thu 10 Dec','Posted “Why I stopped renting”','14 clicks since'],['Thu 10 Dec','Sign-up contact sent to GoHighLevel','',1],['Tue 8 Dec','Set-password email sent','Not opened'],['Sat 5 Dec','Workshop reminders sent for Sun 6 Dec','',1],['Wed 18 Nov','Signed the agreement',''],['Wed 18 Nov','Set-password link sent','',1],['Thu 12 Nov','Approved as a creator','']];
+ ['Thu 10 Dec','Posted “Why I stopped renting”','14 clicks since'],['Thu 10 Dec','Zoom link sent to a workshop sign-up','',1],['Tue 8 Dec','Set-password email sent','Not opened'],['Sat 5 Dec','Workshop reminders sent for Sun 6 Dec','',1],['Wed 18 Nov','Signed the agreement',''],['Wed 18 Nov','Set-password link sent','',1],['Thu 12 Nov','Approved as a creator','']];
 let mSys=false;
 function mAct(){$('#mAct').innerHTML=MACT.filter(x=>mSys||!x[3]).map(([d,t,n,sys])=>`<div class="v-row v-ev"><span class="${sys?'f':'m'}">${d}</span><span${sys?' class="f"':''}>${t}</span><span class="m">${n}</span></div>`).join('');
   $('#mSys').textContent=mSys?'Hide system events':`Show ${MACT.filter(x=>x[3]).length} system events`}
@@ -2066,8 +2231,7 @@ const TK=[
  {g:'Decide',id:'sale',t:'$6,997.00 new sale has no creator',st:'Assign',dot:'',age:'20d',who:'Chris Moore',href:'#sales',b:'Chris Moore joined on Mon 23 Nov after the Sun 22 Nov workshop. No creator link was clicked in the 90 days before. Assign a creator or leave it as a direct sale.',assign:1,act:'Assign creator'},
  {g:'Fix',id:'pw',t:'Maya Reid has no password',st:'Waiting on Maya',dot:'am',age:'5d',who:'Maya Reid',href:'#creator',b:'Set-password email sent Tue 8 Dec and not opened. She cannot see her $689.18 until she sets it. This clears when she does.',act:'Resend password link',resend:'Sent. Maya gets a new set-password link by email now. This task clears when she sets her password.'},
  {g:'Fix',id:'jc',t:'Jordan Cole has not signed the agreement',st:'Waiting on Jordan',dot:'am',age:'3d',who:'Jordan Cole',href:'#creators',b:'Jordan is sending sign-ups, 18 clicks and 2 so far, but cannot earn commission until the agreement is signed.',act:'Resend agreement',resend:'Sent. Jordan gets the agreement by email now. This task clears when he signs.'},
- {g:'Fix',id:'so',t:'Stage One never logged in',st:'Inactive',dot:'am',age:'21d',who:'Stage One',href:'#creators',b:'Approved test account. The invite went out 21 days ago and was never used.',act:'Resend invite',resend:'Sent. Stage One gets a fresh invite by email now. This task clears when they sign in.'},
- {g:'Fix',id:'ghl',t:'GoHighLevel disconnected. 79 records not sent.',st:'Reconnect',dot:'',age:'3d',who:'',href:'#connections',b:'The GoHighLevel token expired on Thu 10 Dec. Workshop sign-ups since then have not reached your follow-up. They send as soon as you reconnect.',act:'Reconnect GoHighLevel',go:'#connections'}];
+ {g:'Fix',id:'so',t:'Stage One never logged in',st:'Inactive',dot:'am',age:'21d',who:'Stage One',href:'#creators',b:'Approved test account. The invite went out 21 days ago and was never used.',act:'Resend invite',resend:'Sent. Stage One gets a fresh invite by email now. This task clears when they sign in.'}];
 let tCur=0;const tSnz=new Set();
 function tItems(){ // Pay tasks come straight from payouts, so they clear when the payout is recorded
   const pay=pOf('pay').map(p=>({g:'Pay',id:'po'+p.id,po:p.id,t:`${p.who} asked to be paid ${money(p.amt)}`,st:'Pay',dot:'',age:p.req==='Fri 11 Dec'?'2d':'1d',who:p.who,href:'#payouts',b:`For ${p.sale}. Bank details on file. Send ${money(p.amt)} from your bank, then record it here.`,act:'Record as paid'}));
@@ -2201,7 +2365,7 @@ hNeed();hWs();hTop();hFeed();hMoney();
 
 // Menu v2: counts that need the owner, a live workshop strip, and the account row.
 (function(){
-  const n={creators:[4,0],payouts:[2,0],tasks:[11,1]};
+  const n={creators:[4,0],payouts:[2,0],tasks:[tItems().length,1]};
   $$('.side .rail:not(.rfoot) .ri').forEach(a=>{const k=a.hash.slice(1); if(n[k])a.insertAdjacentHTML('beforeend',`<span class="ri-n${n[k][1]?' hot':''}">${n[k][0]}</span>`)});
   const f=$('.side .rfoot');
   f.insertAdjacentHTML('beforebegin',`<a class="rws" href="#workshops" style="--img:url(${KIMG[4]})"><span><b>Next workshop</b><em id="rwsT" style="font-style:normal">Sun 20 Dec, 6:30 pm</em></span></a>`);
@@ -2234,8 +2398,8 @@ mChart();addEventListener('hashchange',()=>{if(location.hash==='#creator')mChart
 
 /* ---------- Top bar: breadcrumb, activity bell, owner menu, palette lists ---------- */
 const CRUMB={home:['Home'],tasks:['Tasks'],creators:['Creators'],applications:['Creators','Applications'],application:['Creators','Ava Brooks'],creator:['Creators','Maya Reid'],workshops:['Workshops'],links:['Links'],content:['Content'],payouts:['Payouts'],sales:['Payouts','Sales'],settings:['Settings'],connections:['Settings','Connections'],workflows:['Settings','Workflows'],preview:['Preview']};
-const CRH={Creators:'#creators',Payouts:'#payouts',Settings:'#settings'};
-function crumb(){const h=location.hash.slice(1)||'home',c=CRUMB[STATE[h]||h]||['Home'];
+const CRH={Creators:'#creators',Payouts:'#payouts',Settings:'#settings',Workflows:'#workflows'};
+function crumb(){const hp=(location.hash.slice(1)||'home').split('/'),h=hp[0],w=hp[1]&&typeof WF!=='undefined'&&WF.find(x=>x.id===hp[1]),c=w?['Settings','Workflows',w.tr]:CRUMB[STATE[h]||h]||['Home'];
   $('#crumb').innerHTML=c.map((t,i)=>i<c.length-1?`<a href="${CRH[t]}">${t}</a><i>/</i>`:`<b>${t}</b>`).join('')}
 addEventListener('hashchange',crumb);crumb();
 function tmClose(keep){[['#bellBtn','#bellPop'],['#ownBtn','#ownPop']].forEach(([b,p])=>{if(p!==keep){$(p).hidden=true;$(b).setAttribute('aria-expanded','false')}})}
@@ -2273,21 +2437,22 @@ const tmName=t=>t.n||t.e;
 function tmRow(t){
   const ph=t.ph?`<span class="v-av" style="background-image:url(${t.ph})" aria-hidden="true"></span>`:'<span class="v-avs"></span>';
   const who=t.st==='invited'?`<b>${esc(t.e)}</b><small>Not joined yet</small>`:`<b>${esc(t.n)}${t.you&&t.n!=='You'?'<em>you</em>':''}</b><small>${esc(t.e)}</small>`;
-  const st=t.st==='active'?'Active':t.st==='invited'?`Invited<small>sent ${ago(t.sent)}</small>`:'Deactivated';
+  const st=`<i></i><span>${t.st==='active'?'Active':t.st==='invited'?`Invited<small>sent ${ago(t.sent)}</small>`:'Deactivated'}</span>`;
   const B=(k,l)=>`<button class="tm-b" type="button" data-ta="${k}">${l}</button>`;
   let a;
   if(tmCf&&tmCf.id===t.id){const q=tmCf.k==='resend'?[`Send ${esc(t.e)} a new invite?`,'Resend']:[`Deactivate ${esc(tmName(t))}? They lose access straight away.`,'Deactivate'];
     a=`<span class="tm-cq">${q[0]}</span><button class="kb kb-p" type="button" data-ta="yes">${q[1]}</button><button class="kb kb-t" type="button" data-ta="no">Keep</button>`}
-  else a=t.you?B('me','My profile'):t.st==='off'?B('on','Reactivate'):(t.st==='invited'?B('resend','Resend invite')+B('copy','Copy invite link'):'')+B('edit','Edit')+B('off','Deactivate');
-  return `<div class="tm-row${t.st==='off'?' off':''}${tmCf&&tmCf.id===t.id?' cf':''}" data-tm="${t.id}"><div class="tm-who">${ph}<span>${who}</span></div><span class="tm-role">${t.r}</span><span class="tm-st ${t.st}">${st}</span><span class="tm-last">${t.st==='invited'?'Not yet':esc(t.last)}</span><div class="tm-act">${a}</div></div>`}
-function tmRender(){const q=$('#tmQ').value.toLowerCase().trim(),rows=TM.filter(t=>!q||`${t.n} ${t.e} ${t.r}`.toLowerCase().includes(q));
+  else a=`<button class="tm-more" type="button" data-ta="menu" aria-haspopup="menu" aria-expanded="${tmMenu===t.id}" aria-label="Actions for ${esc(tmName(t))}">⋯</button>`+(tmMenu===t.id?`<div class="tm-menu" role="menu">${t.you?B('me','My profile'):t.st==='off'?B('on','Reactivate'):(t.st==='invited'?B('resend','Resend invite')+B('copy','Copy invite link'):'')+B('edit','Edit access')+B('off','Deactivate')}</div>`:'');
+  return `<div class="tm-row${t.st==='off'?' off':''}${tmCf&&tmCf.id===t.id?' cf':''}" data-tm="${t.id}"><div class="tm-who">${ph}<span>${who}</span></div><span class="tm-rw"><select class="tm-rsel" data-trole aria-label="Role for ${esc(tmName(t))}"${t.you||t.st==='off'?' disabled':''}>${[...Object.keys(ROLES),...(t.r==='Custom'?['Custom']:[])].map(r=>`<option${r===t.r?' selected':''}${r==='Custom'?' disabled':''}>${r}</option>`).join('')}</select></span><span class="tm-st ${t.st}">${st}</span><span class="tm-last">${t.st==='invited'?'Not yet':esc(t.last)}</span><div class="tm-act">${a}</div></div>`}
+function tmRender(){const q=$('#tmQ').value.toLowerCase().trim(),rows=TM.filter(t=>(!tmF||t.st===tmF)&&(!q||`${t.n} ${t.e} ${t.r}`.toLowerCase().includes(q)));
   $('#tmList').innerHTML=rows.length?rows.map(tmRow).join(''):`<p class="tm-none">No one on the team matches ${esc(q)}.</p>`;
-  const c=k=>TM.filter(t=>t.st===k).length;$('#tmN').textContent=`${c('active')} active · ${c('invited')} invited · ${c('off')} deactivated`}
+  const c=k=>TM.filter(t=>t.st===k).length;$('#tmN').innerHTML=[['active','active'],['invited','invited'],['off','deactivated']].map(([k,l])=>`<button type="button" data-tf="${k}" aria-pressed="${tmF===k}"${tmF===k?' class="on"':''}>${c(k)} ${l}</button>`).join('')}
 $('#tmQ').addEventListener('input',tmRender);
 $('#tmDom').addEventListener('change',e=>{const v=e.target.value.trim().toLowerCase().replace(/^@/,'');
-  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v)){e.target.value=DOM;say('#tmSaid','That is not a domain. Use something like yourcompany.com.');return}
-  const was=DOM;DOM=v;e.target.value=v;say('#tmSaid',`Only Google accounts on ${v} can be invited now.`,()=>{DOM=was;$('#tmDom').value=was})});
+  if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v)){e.target.value=DOM;$('#tmDomV').textContent=DOM;say('#tmSaid','That is not a domain. Use something like yourcompany.com.');return}
+  const was=DOM;if(v===was)return;DOM=v;e.target.value=v;$('#tmDomV').textContent=v;say('#tmSaid',`Only Google accounts on ${v} can be invited now.`,()=>{DOM=was;$('#tmDom').value=was;$('#tmDomV').textContent=was})});
 $('#tmList').addEventListener('click',async e=>{const b=e.target.closest('[data-ta]');if(!b)return;const t=TM.find(x=>x.id==b.closest('[data-tm]').dataset.tm),k=b.dataset.ta,was={...t};
+  if(k==='menu'){tmMenu=tmMenu===t.id?null:t.id;tmRender();$(`[data-tm="${t.id}"] .tm-menu .tm-b`)?.focus();return}tmMenu=null;
   if(k==='resend'||k==='off'){tmCf={id:t.id,k};tmRender();$(`[data-tm="${t.id}"] [data-ta=yes]`)?.focus();return}
   if(k==='no'){tmCf=null;tmRender();return}
   const back=()=>{Object.assign(t,was);tmRender()};
@@ -2303,7 +2468,7 @@ $('#tmList').addEventListener('click',async e=>{const b=e.target.closest('[data-
 /* invite sheet */
 function tmInvOpen(){tmChips=[];$('#tmChipIn').value='';$('#tmChipIn').placeholder=`name@${DOM}`;$('#tmBad').hidden=true;
   $('#tmRoles').innerHTML=Object.entries(ROLES).map(([r,l])=>`<label class="tm-ro"><input type="radio" name="role" value="${r}"${r==='Member'?' checked':''}><span><b>${r}</b><small>${l}</small></span></label>`).join('');
-  $('#tmG').textContent=`People join with Google. Each person gets an email, clicks the invite and signs in with their Google work account on ${DOM}. There is no password to set.`;
+  $('#tmG').innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg><span>They join with Google on <b>${esc(DOM)}</b>. No password to set.</span>`;
   chipDraw();$('#tmInv').showModal();$('#tmChipIn').focus()}
 function chipAdd(raw){const bad=[],dup=[];
   raw.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean).forEach(x=>{const m=/^[^@\s]+@([^@\s]+\.[^@\s]+)$/.exec(x);
@@ -2312,7 +2477,7 @@ function chipAdd(raw){const bad=[],dup=[];
   $('#tmBad').textContent=msg;$('#tmBad').hidden=!msg;chipDraw()}
 function chipDraw(){const box=$('#tmChips');box.querySelectorAll('.tm-chip').forEach(c=>c.remove());
   $('#tmChipIn').insertAdjacentHTML('beforebegin',tmChips.map((c,i)=>`<span class="tm-chip"><span>${esc(c)}</span><button type="button" data-chip="${i}" aria-label="Remove ${esc(c)}">×</button></span>`).join(''));
-  $('#tmSend').disabled=!tmChips.length;$('#tmSend').textContent=tmChips.length>1?`Send ${tmChips.length} invites`:'Send invite'+(tmChips.length?'':'s')}
+  $('#tmSend').disabled=!tmChips.length;$('#tmSend').textContent=tmChips.length?`Send ${tmChips.length} invite${tmChips.length>1?'s':''}`:'Send invites'}
 $('#tmChips').addEventListener('click',e=>{const x=e.target.closest('[data-chip]');if(x){tmChips.splice(+x.dataset.chip,1);chipDraw()}$('#tmChipIn').focus()});
 $('#tmChipIn').addEventListener('keydown',e=>{const v=e.target.value;
   if(['Enter',',',' ',';'].includes(e.key)||(e.key==='Tab'&&v.trim())){e.preventDefault();if(v.trim()){chipAdd(v);e.target.value=''}return}
@@ -2371,6 +2536,195 @@ Object.assign(CRUMB,{team:['Settings','Team'],profile:['Settings','My profile'],
 Object.assign(PARENT,{team:'settings',profile:'settings',join:'settings'});
 function tmRoute(){const h=location.hash.slice(1);if(h==='team')tmRender();if(h==='profile')pfMeRender();if(h==='join')jnRender(1)}
 addEventListener('hashchange',tmRoute);tmRoute();crumb();route();
+
+const LOGO={"zoom":{"hex":"0B5CFF","path":"M5.033 14.649H.743a.74.74 0 0 1-.686-.458.74.74 0 0 1 .16-.808L3.19 10.41H1.06A1.06 1.06 0 0 1 0 9.35h3.957c.301 0 .57.18.686.458a.74.74 0 0 1-.161.808L1.51 13.59h2.464c.585 0 1.06.475 1.06 1.06zM24 11.338c0-1.14-.927-2.066-2.066-2.066-.61 0-1.158.265-1.537.686a2.061 2.061 0 0 0-1.536-.686c-1.14 0-2.066.926-2.066 2.066v3.311a1.06 1.06 0 0 0 1.06-1.06v-2.251a1.004 1.004 0 0 1 2.013 0v2.251c0 .586.474 1.06 1.06 1.06v-3.311a1.004 1.004 0 0 1 2.012 0v2.251c0 .586.475 1.06 1.06 1.06zM16.265 12a2.728 2.728 0 1 1-5.457 0 2.728 2.728 0 0 1 5.457 0zm-1.06 0a1.669 1.669 0 1 0-3.338 0 1.669 1.669 0 0 0 3.338 0zm-4.82 0a2.728 2.728 0 1 1-5.458 0 2.728 2.728 0 0 1 5.457 0zm-1.06 0a1.669 1.669 0 1 0-3.338 0 1.669 1.669 0 0 0 3.338 0z"},"claude":{"hex":"D97757","path":"m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"},"youtube":{"hex":"FF0000","path":"M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"},"tiktok":{"hex":"111113","path":"M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"},"instagram":{"hex":"FF0069","path":"M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"},"stripe":{"hex":"635BFF","path":"M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"},"gcal":{"hex":"4285F4","path":"M18.316 5.684H24v12.632h-5.684V5.684zM5.684 24h12.632v-5.684H5.684V24zM18.316 5.684V0H1.895A1.894 1.894 0 0 0 0 1.895v16.421h5.684V5.684h12.632zm-7.207 6.25v-.065c.272-.144.5-.349.687-.617s.279-.595.279-.982c0-.379-.099-.72-.3-1.025a2.05 2.05 0 0 0-.832-.714 2.703 2.703 0 0 0-1.197-.257c-.6 0-1.094.156-1.481.467-.386.311-.65.671-.793 1.078l1.085.452c.086-.249.224-.461.413-.633.189-.172.445-.257.767-.257.33 0 .602.088.816.264a.86.86 0 0 1 .322.703c0 .33-.12.589-.36.778-.24.19-.535.284-.886.284h-.567v1.085h.633c.407 0 .748.109 1.02.327.272.218.407.499.407.843 0 .336-.129.614-.387.832s-.565.327-.924.327c-.351 0-.651-.103-.897-.311-.248-.208-.422-.502-.521-.881l-1.096.452c.178.616.505 1.082.977 1.401.472.319.984.478 1.538.477a2.84 2.84 0 0 0 1.293-.291c.382-.193.684-.458.902-.794.218-.336.327-.72.327-1.149 0-.429-.115-.797-.344-1.105a2.067 2.067 0 0 0-.881-.689zm2.093-1.931l.602.913L15 10.045v5.744h1.187V8.446h-.827l-2.158 1.557zM22.105 0h-3.289v5.184H24V1.895A1.894 1.894 0 0 0 22.105 0zm-3.289 23.5l4.684-4.684h-4.684V23.5zM0 22.105C0 23.152.848 24 1.895 24h3.289v-5.184H0v3.289z"},"sms":{"hex":"F22F46","path":"M12 0C5.381-.008.008 5.352 0 11.971V12c0 6.64 5.359 12 12 12 6.64 0 12-5.36 12-12 0-6.641-5.36-12-12-12zm0 20.801c-4.846.015-8.786-3.904-8.801-8.75V12c-.014-4.846 3.904-8.786 8.75-8.801H12c4.847-.014 8.786 3.904 8.801 8.75V12c.015 4.847-3.904 8.786-8.75 8.801H12zm5.44-11.76c0 1.359-1.12 2.479-2.481 2.479-1.366-.007-2.472-1.113-2.479-2.479 0-1.361 1.12-2.481 2.479-2.481 1.361 0 2.481 1.12 2.481 2.481zm0 5.919c0 1.36-1.12 2.48-2.481 2.48-1.367-.008-2.473-1.114-2.479-2.48 0-1.359 1.12-2.479 2.479-2.479 1.361-.001 2.481 1.12 2.481 2.479zm-5.919 0c0 1.36-1.12 2.48-2.479 2.48-1.368-.007-2.475-1.113-2.481-2.48 0-1.359 1.12-2.479 2.481-2.479 1.358-.001 2.479 1.12 2.479 2.479zm0-5.919c0 1.359-1.12 2.479-2.479 2.479-1.367-.007-2.475-1.112-2.481-2.479 0-1.361 1.12-2.481 2.481-2.481 1.358 0 2.479 1.12 2.479 2.481z"},"email":{"hex":"27272A","path":"M2.023 0v24h5.553v-8.434h2.998L15.326 24h6.65l-5.372-9.258a7.652 7.652 0 0 0 3.316-3.016c.709-1.21 1.062-2.57 1.062-4.08 0-1.462-.353-2.767-1.062-3.91-.709-1.165-1.692-2.079-2.95-2.742C15.737.331 14.355 0 12.823 0Zm5.553 4.87h4.219c.731 0 1.349.125 1.851.376.526.252.925.618 1.2 1.098.274.457.412.994.412 1.611S15.132 9.12 14.88 9.6c-.229.48-.572.856-1.03 1.13-.434.252-.948.38-1.542.38H7.576Z"}};
+/* ---------- Route change: nothing floating leaks to the next page ---------- */
+addEventListener('hashchange',()=>{const h=(location.hash.slice(1)||'home').split('/')[0];
+  if(h!=='payouts'&&h!=='mark-paid'&&pSel.size){pSel.clear();pRender()}
+  if(h!=='creators'&&h!=='applications'&&crSel.size){crSel.clear();crRender()}
+  if(crOpen>=0&&h!=='creators'&&h!=='applications')crPeek(-1);
+  $$('dialog.v-sheet[open]:not(#dlg)').forEach(d=>d.close());tmClose();barRender()}); // #dlg belongs to the #mark-paid route
+/* ---------- Connections ---------- */
+const lg=id=>{const g=LOGO[id];return `<span class="cx-lg" style="--hx:#${g?g.hex:'27272A'}">${g?`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="${g.path}"/></svg>`:'<b>HL</b>'}</span>`};
+const F=(k,l,o={})=>({k,l,...o});
+const CX=[
+ {id:'claude',g:'AI',n:'Claude',tag:'Run the console from Claude',st:'on',claude:1,acct:'1 token · read only',sync:'2h ago',
+  log:[['Today 10:12','Listed the review queue'],['Today 10:11','Read campaign stats'],['Sat 12 Dec','Read payouts'],['Fri 11 Dec','Listed creators'],['Fri 11 Dec','Token created, read only']]},
+ {id:'zoom',g:'Workshops and messages',n:'Zoom',tag:'Live workshops',st:'on',get:'https://marketplace.zoom.us/develop/create',acct:'AI Distribution workshops',sync:'2 min ago',
+  f:[F('account_id','Account ID',{set:1}),F('client_id','Client ID',{set:1}),F('client_secret','Client secret',{sec:1,set:1}),F('webhook_secret','Webhook secret token',{sec:1,set:1}),F('host_user','Host user',{set:1})],
+  log:[['Today 9:58','Checked the connection'],['Sun 6 Dec','Recorded attendance for 11 guests'],['Sun 6 Dec','Workshop started on time'],['Sat 5 Dec','Created the meeting for Sun 6 Dec'],['Thu 3 Dec','Webhook verified']]},
+ {id:'email',g:'Workshops and messages',n:'Email',tag:'Email to creators',st:'on',acct:'Sending domain verified',sync:'1 min ago',
+  f:[F('url','Webhook URL',{set:1}),F('signing_secret','Signing secret',{sec:1,set:1})],more:[F('api_key','Provider API key',{sec:1}),F('from_address','From address'),F('from_name','From name')],
+  log:[['Today 9:59','Sent a booking link'],['Thu 10 Dec','Sent a Zoom link to a workshop sign-up'],['Tue 8 Dec','Sent a set-password email'],['Sat 5 Dec','Sent workshop reminders'],['Thu 3 Dec','Domain check passed']]},
+ {id:'sms',g:'Workshops and messages',n:'SMS',tag:'Texts via Twilio',st:'on',get:'https://console.twilio.com',acct:'Twilio messaging service',sync:'1h ago',
+  f:[F('account_sid','Account SID',{set:1}),F('auth_token','Auth token',{sec:1,set:1})],more:[F('messaging_service_sid','Messaging service SID',{set:1}),F('from_number','From number')],
+  log:[['Today 9:00','Checked the connection'],['Sat 5 Dec','Sent 8 workshop reminders'],['Sat 5 Dec','1 reminder undelivered, number off'],['Sat 28 Nov','Sent 6 workshop reminders'],['Thu 26 Nov','Connected']]},
+ {id:'gcal',g:'Workshops and messages',n:'Google Calendar',tag:'Interview booking',st:'on',oauth:'Google',acct:'Owner calendar',sync:'10 min ago',
+  log:[['Today 9:50','Read free times for bookings'],['Fri 11 Dec','Booked an intro call'],['Wed 9 Dec','Booked an intro call'],['Mon 7 Dec','Moved a call at the guest’s request'],['Mon 23 Nov','Connected with Google']]},
+ {id:'stripe',g:'Payments',n:'Stripe',tag:'Read only. Never moves money.',st:'on',get:'https://dashboard.stripe.com/apikeys',acct:'Restricted key, read only',sync:'5 min ago',
+  f:[F('rk','Restricted key',{sec:1,set:1})],
+  log:[['Today 9:55','Read 2 new payments'],['Today 8:40','Read fees for a payment'],['Sat 12 Dec','Read a refund'],['Fri 11 Dec','Read 1 new payment'],['Thu 26 Nov','Connected, read only']]},
+ {id:'instagram',g:'View counts',n:'Instagram',tag:'View counts',st:'on',oauth:'Instagram',acct:'Business login',sync:'30 min ago',
+  log:[['Today 9:30','Counted views on 14 posts'],['Today 3:30','Counted views on 14 posts'],['Sat 12 Dec','Found 2 new posts'],['Fri 11 Dec','Counted views on 12 posts'],['Tue 1 Dec','Connected with Instagram']]},
+ {id:'tiktok',g:'View counts',n:'TikTok',tag:'View counts',st:'none',get:'https://developers.tiktok.com',f:[F('client_key','TikTok client key'),F('client_secret','TikTok client secret',{sec:1})]},
+ {id:'youtube',g:'View counts',n:'YouTube',tag:'View counts',st:'none',get:'https://console.cloud.google.com/apis/library/youtube.googleapis.com',f:[F('api_key','API key',{sec:1})]},
+ {id:'ghl',g:'Optional',n:'GoHighLevel',tag:'Send a copy. Creator Army works without it',st:'none',get:'https://app.gohighlevel.com',
+  f:[F('token','Private integration token',{sec:1}),F('location_id','Location ID')],more:[F('form_ids','Form IDs to import'),F('pipeline_id','Pipeline ID'),F('sync_minutes','Sync interval in minutes')]}];
+let cxCur=null;
+function cxRender(flip){const G=[...new Set(CX.map(c=>c.g))];
+  $('#cxGrid').innerHTML=G.map(g=>`<section class="cx-sec"><h2>${g}</h2><div class="cx-grid">${CX.filter(c=>c.g===g).map(c=>`<div class="cx-t${c.st==='on'?' on':''}${c.id===flip?' flip':''}" data-cx="${c.id}" role="button" tabindex="0" aria-label="${esc(c.n)}">${lg(c.id)}<div class="cx-tx"><b>${esc(c.n)}</b><span>${c.st==='on'?'<i class="cx-dot"></i>Connected':c.st==='off'?'Off · keys kept':esc(c.tag)}</span></div><button class="kb ${c.st==='none'?'kb-p':'kb-g'}" type="button" tabindex="-1">${c.st==='none'?'Connect':'Manage'}</button></div>`).join('')}</div></section>`).join('')}
+const cxFld=(c,f)=>`<label class="v-fld"><span>${esc(f.l)}${f.sec&&f.set?'<em class="cx-set">Key set</em>':''}</span><input name="${f.k}" ${f.sec?'type="password" autocomplete="off"':'type="text"'} placeholder="${f.set?'Set. Leave blank to keep it':''}" data-req="${c.more&&c.more.includes(f)?0:1}" data-set="${f.set?1:0}" maxlength="500"></label>`;
+function cxOpen(id){const c=CX.find(x=>x.id===id);if(!c)return;cxCur=c;const on=c.st!=='none';
+  const stl=c.st==='on'?`<i class="cx-dot"></i>Connected · checked ${c.sync}`:c.st==='off'?'Off. Keys kept, nothing syncs.':'Not connected';
+  let body='';
+  if(c.claude)body=`<div class="v-fld" style="margin-top:22px"><span>Server URL</span><div class="cx-url"><code id="cxUrl">https://console.example.com/mcp</code><button class="kb kb-g kb-s" type="button" data-cxcopy>Copy</button></div></div>
+   <p class="v-k" style="margin-top:22px">What Claude can do</p>${['campaigns:read','submissions:read','submissions:review','accounts:read','accounts:write','kit:write'].map(s=>`<label class="cx-chk"><input type="checkbox"${s.endsWith('read')?' checked':''}> ${s}</label>`).join('')}
+   <div class="v-acts" style="justify-content:flex-start"><button class="kb kb-p" type="button" data-cxtok>Create token</button></div>`;
+  else if(c.oauth)body=on?'':`<p class="wf-hint">You sign in with ${c.oauth} and pick the account. Nothing to copy or paste.</p><div class="v-acts" style="justify-content:flex-start"><button class="kb kb-p" type="button" data-cxoauth>Continue with ${c.oauth}</button></div><p class="cx-note">In the live app this opens ${c.oauth} sign-in. Inert in this comp.</p>`;
+  else body=`${c.get?`<a class="cx-get" href="${c.get}" target="_blank" rel="noopener">Get your ${esc(c.n)} keys ↗</a>`:''}<div class="cx-f">${c.f.map(f=>cxFld(c,f)).join('')}${c.more?`<details class="cx-more"><summary>More settings</summary>${c.more.map(f=>cxFld(c,f)).join('')}</details>`:''}</div>
+   <div class="v-acts" style="justify-content:flex-start"><button class="kb kb-p" type="button" data-cxsave>Save</button>${on?`<button class="kb kb-g" type="button" data-cxtog>${c.st==='on'?'Turn off':'Turn on'}</button>`:''}</div>`;
+  const log=c.log&&on?`<div class="cx-log"><p class="v-k">Last 5 events</p><ul>${c.log.map(([w,t])=>`<li><span>${w}</span><span>${esc(t)}</span></li>`).join('')}</ul></div><div class="cx-dis" id="cxDis"><button class="kb kb-t" type="button" data-cxdis style="padding:0">Disconnect</button></div>`:'';
+  $('#cxBody').innerHTML=`<button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Connections · ${c.g}</p><div class="cx-hd">${lg(c.id)}<div><h2 id="cxT">${esc(c.n)}</h2><p class="cx-st" style="margin:4px 0 0">${stl}</p></div></div><p class="v-shsub" style="margin-top:16px">${esc(c.tag)}.${c.st!=='none'&&c.acct?` Connected as ${esc(c.acct)}.`:''}</p>${body}<p class="cx-ok" id="cxOk" hidden></p>${log}`;
+  const d=$('#cxSheet');if(!d.open)d.showModal()}
+function cxSet(c,st,msg){const prev=c.st;c.st=st;cxRender(st==='on'?c.id:'');if($('#cxSheet').open)cxOpen(c.id);
+  say('#cxSaid',msg,()=>{c.st=prev;cxRender();if($('#cxSheet').open&&cxCur===c)cxOpen(c.id)})}
+function cxCheck(then,txt){const ok=$('#cxOk');ok.hidden=false;ok.innerHTML='<i class="cx-spin"></i>Checking';
+  $$('#cxBody .v-acts .kb').forEach(b=>b.disabled=true);
+  setTimeout(()=>{then();const o=$('#cxOk');if(o){o.hidden=false;o.innerHTML=`<i class="cx-dot"></i>${txt}`}},matchMedia('(prefers-reduced-motion:reduce)').matches?200:900)}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-cx]');if(t){cxOpen(t.dataset.cx);return}
+  const c=cxCur;if(!c||!e.target.closest('#cxSheet'))return;
+  if(e.target.closest('[data-cxsave]')){const miss=$$('#cxBody input[data-req="1"]').find(i=>!i.value.trim()&&i.dataset.set!=='1');
+    if(miss){const ok=$('#cxOk');ok.hidden=false;ok.textContent=`Add the ${miss.closest('label').firstElementChild.firstChild.textContent} to connect.`;miss.focus();return}
+    const was=c.st;cxCheck(()=>{if(was==='none'){c.f.forEach(f=>f.set=1);c.acct=c.n+' account';c.sync='just now';c.log=[['Just now','Connected and checked'],['Just now','Keys saved, encrypted']]}
+      cxSet(c,'on',was==='none'?`${c.n} connected. Checked just now.`:`${c.n} saved. Checked just now.`)},'Connected. Checked just now');return}
+  if(e.target.closest('[data-cxoauth]')){cxCheck(()=>{c.acct=c.oauth+' account';c.sync='just now';c.log=[['Just now','Connected with '+c.oauth]];cxSet(c,'on',`${c.n} connected with ${c.oauth}.`)},'Connected. Checked just now');return}
+  if(e.target.closest('[data-cxtog]')){cxSet(c,c.st==='on'?'off':'on',c.st==='on'?`${c.n} is off. Keys are kept, nothing syncs.`:`${c.n} is back on.`);return}
+  if(e.target.closest('[data-cxtok]')){cxCheck(()=>{c.log=[['Just now','Token created'],...c.log].slice(0,5)},'Token created. In the live app it shows once here to copy.');return}
+  if(e.target.closest('[data-cxcopy]')){navigator.clipboard&&navigator.clipboard.writeText($('#cxUrl').textContent).catch(()=>{});const b=e.target.closest('[data-cxcopy]');b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500);return}
+  if(e.target.closest('[data-cxdis]')){$('#cxDis').innerHTML=`<span>Disconnect ${esc(c.n)}? It stops syncing now.</span><button class="kb kb-red kb-s" type="button" data-cxdisy>Disconnect</button><button class="kb kb-t kb-s" type="button" data-cxdisn>Keep</button>`;return}
+  if(e.target.closest('[data-cxdisn]')){cxOpen(c.id);return}
+  if(e.target.closest('[data-cxdisy]')){$('#cxSheet').close();const fs=(c.f||[]).map(f=>f.set);(c.f||[]).forEach(f=>f.set=0);cxSet(c,'none',`${c.n} disconnected. Keys removed.`);const u=$('#cxSaid button');if(u)u.addEventListener('click',()=>(c.f||[]).forEach((f,i)=>f.set=fs[i]),{capture:true})}
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-cx]')){e.preventDefault();cxOpen(e.target.dataset.cx)}});
+cxRender();
+/* ---------- Workflows ---------- */
+const WK={email:'Send email',sms:'Send SMS',wait:'Wait',if:'If / else',update:'Update creator',notify:'Notify team'};
+const S=(k,l,o={})=>({k,l,...o});
+const WF=[
+ {id:'apply',tr:'Someone applies',n:12,last:'6h ago',on:1,steps:[S('notify','Email you',{who:'You',msg:'{first_name} applied.'}),S('email','Send booking link',{sub:'Pick a time for your intro call',body:'Hi {first_name},\n\nThanks for applying. Pick a time that suits you here: {booking_link}'})]},
+ {id:'approved',tr:'Application approved',n:7,last:'Mon 7 Dec',on:1,steps:[S('email','Send set-password link',{sub:'Your Creator Army login',body:'Hi {first_name},\n\nYou are in. Set your password here: {login_link}'}),S('email','Send the agreement',{sub:'Your creator agreement',body:'Hi {first_name},\n\nSign your agreement here so commission can start: {agreement_link}'})]},
+ {id:'signup',tr:'Workshop sign-up',n:23,last:'3 days ago',on:1,steps:[S('email','Send the Zoom link',{sub:'Your link for {workshop_time}',body:'Hi {first_name},\n\nYou are booked for {workshop_time}. Join here: {zoom_link}'}),S('update','Add to the reminder list',{fld:'Reminder list',val:'Next workshop'})]},
+ {id:'remind',tr:'24 hours before a workshop',n:3,last:'Sat 5 Dec',on:1,steps:[S('email','Email reminder',{sub:'Tomorrow at {workshop_time}',body:'Hi {first_name},\n\nSee you tomorrow. Your link: {zoom_link}'}),S('sms','SMS reminder',{msg:'See you tomorrow at {workshop_time}. Link: {zoom_link}'})]},
+ {id:'sale',tr:'New partner through a creator link',n:2,last:'1h ago',on:1,lock:1,steps:[S('update','Credit the creator',{fld:'Commission',val:'5% of cash collected'}),S('wait','Hold 14 days',{num:14,unit:'days'}),S('notify','Tell you',{who:'You',msg:'{creator_name} earned a commission.'})]},
+ {id:'hold',tr:'Hold ends',n:0,last:'Next Sat 26 Dec',on:1,lock:1,steps:[S('update','Mark commission payable',{fld:'Commission',val:'Payable'}),S('notify','Tell you',{who:'You',msg:'A commission is ready to pay.'})]},
+ {id:'quiet',tr:'Creator quiet for 14 days',n:0,last:'Never',on:0,steps:[S('email','Send a nudge email',{sub:'New posts to share this week',body:'Hi {first_name},\n\nThere are fresh posts in your kit: {kit_link}'})]}];
+const wfSeries=w=>{const v=Array(10).fill(0);for(let i=0;i<w.n;i++)v[(i*3+w.id.length)%10]++;return v}; // 3 day buckets over 30 days
+const TAGS=['{first_name}','{workshop_time}','{zoom_link}','{booking_link}','{creator_name}'];
+function wfList(){$('#wfList').innerHTML=WF.map(w=>`<div class="wf-r${w.on?'':' off'}" data-wf="${w.id}"><div class="wf-s">When <span class="wf-c tr">${esc(w.tr)}</span> →${w.steps.map(s=>`<span class="wf-c">${esc(s.l)}</span>`).join('<span aria-hidden="true">·</span>')}${w.lock?'<span class="wf-lk">Money rule, fixed</span>':''}</div>
+  <div class="wf-run">${spark(wfSeries(w),80,22)}<span>${w.n}</span></div><div class="wf-last">${w.last}</div>
+  <input class="sw" type="checkbox" role="switch" aria-checked="${!!w.on}" aria-label="${esc(w.tr)} on"${w.on?' checked':''}${w.lock?' disabled title="Money rules are fixed"':''} data-wfsw="${w.id}"></div>`).join('')}
+let wfSel=-1,wfTab='flow',wfMenu=-2,wfFocus=null;
+const wfCur=()=>WF.find(x=>x.id===(location.hash.split('/')[1]||''));
+function wfNode(s,i,lock){const sub=s.k==='email'?s.sub:s.k==='sms'||s.k==='notify'?s.msg:s.k==='wait'?`${s.num} ${s.unit}`:s.k==='update'?`${s.fld}: ${s.val}`:s.k==='if'?s.cond:'';
+  return `<button class="wf-n${wfSel===i?' sel':''}" type="button" data-wfn="${i}"><span class="wf-i">${i+1}</span><span class="wf-nt"><small>${WK[s.k]}${sub?' · '+esc(sub):''}</small><b>${esc(s.l)}</b></span></button>${s.k==='if'?'<div class="wf-yn"><span>Yes: continue</span><span>No: stop here</span></div>':''}`}
+const wfLine=(i,lock)=>`<div class="wf-l">${lock?'':`<button class="wf-plus" type="button" data-wfadd="${i}" aria-label="Add a step here">+</button>`}</div>${wfMenu===i?`<div class="wf-menu">${Object.keys(WK).map(k=>`<button class="wf-c" type="button" data-wfpick="${k}" style="cursor:pointer;border:0">${WK[k]}</button>`).join('')}</div>`:''}`;
+function wfPanel(w){const s=wfSel===-1?null:w.steps[wfSel],ro=w.lock?' disabled':'';
+  if(wfSel===-2)return `<p class="v-k">Trigger</p><h3>${esc(w.tr)}</h3><p class="wf-hint">This starts the workflow. To start on something else, make a new workflow.</p>`;
+  if(!s)return `<p class="v-k">Builder</p><h3>Pick a step to edit it</h3><p class="wf-hint">${w.lock?'Money rules are fixed. The system never moves money.':'Use + between steps to add one. Changes save as you type.'}</p>`;
+  const tg=w.lock?'':`<div class="wf-tags">${TAGS.map(t=>`<button type="button" data-wftag="${t}">${t}</button>`).join('')}</div>`;
+  const fl={email:`<label class="v-fld"><span>Subject</span><input data-wff="sub" value="${esc(s.sub)}"${ro}></label><label class="v-fld"><span>Body</span><textarea data-wff="body" rows="7"${ro}>${esc(s.body)}</textarea></label>${tg}`,
+   sms:`<label class="v-fld"><span>Message</span><textarea data-wff="msg" rows="4"${ro}>${esc(s.msg)}</textarea></label>${tg}`,
+   notify:`<label class="v-fld"><span>Who</span><select data-wff="who"${ro}>${['You','Whole team'].map(o=>`<option${o===s.who?' selected':''}>${o}</option>`).join('')}</select></label><label class="v-fld"><span>Message</span><textarea data-wff="msg" rows="3"${ro}>${esc(s.msg)}</textarea></label>${tg}`,
+   wait:`<div class="wf-row2"><label class="v-fld"><span>Wait</span><input data-wff="num" type="number" min="1" value="${s.num}"${ro}></label><label class="v-fld"><span>Unit</span><select data-wff="unit"${ro}>${['hours','days'].map(o=>`<option${o===s.unit?' selected':''}>${o}</option>`).join('')}</select></label></div>`,
+   if:`<label class="v-fld"><span>If they</span><select data-wff="cond"${ro}>${['Booked a call','Opened the email','Came to the workshop'].map(o=>`<option${o===s.cond?' selected':''}>${o}</option>`).join('')}</select></label><p class="wf-hint">Yes continues to the next step. No stops here.</p>`,
+   update:`<label class="v-fld"><span>Field</span><input data-wff="fld" value="${esc(s.fld)}"${ro}></label><label class="v-fld"><span>Set to</span><input data-wff="val" value="${esc(s.val)}"${ro}></label>`}[s.k];
+  return `<p class="v-k">Step ${wfSel+1} · ${WK[s.k]}</p><h3>${esc(s.l)}</h3>${w.lock?'<p class="wf-hint">Money rules are fixed. The system never moves money.</p>':''}<label class="v-fld"><span>Name</span><input data-wff="l" value="${esc(s.l)}"${ro}></label>${fl}${w.lock?'':`<div class="v-acts" style="justify-content:flex-start"><button class="kb kb-t" type="button" data-wfdel style="padding:0">Delete step</button></div>`}`}
+const RN=['Olivia Grant','Ben Carter','Jordan Cole','Riley Shaw','Nina Patel','Maya Reid','Quinn QA','Stage One','Test Creator','Quinn Tester'];
+function wfHist(w){const n=Math.min(10,w.n);if(!n)return '<p class="wf-hint" style="margin-top:24px">No runs yet.</p>';
+  return `<div class="wf-h"><ul>${[...Array(n)].map((_,k)=>{const d=new Date(2026,11,13-Math.floor(k*2.5));const st=k===3?['sk','Skipped','Already booked a call']:k===6?['fl','Failed','Email bounced. The address does not exist.']:['','Done',''];
+    return `<li><span>${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}</span><span>${RN[k]}${st[2]?`<span class="w" style="display:block">${st[2]}</span>`:''}</span><span class="wf-st ${st[0]}"><i></i>${st[1]}</span></li>`}).join('')}</ul></div>`}
+function wfBuild(){const w=wfCur();if(!w)return;const L=!!w.lock;
+  $('#wfB').innerHTML=`<a class="wf-back" href="#workflows">‹ Workflows</a><div class="wf-bh"><div><h1>When ${esc(w.tr.charAt(0).toLowerCase()+w.tr.slice(1))}</h1><p>${w.n} runs in the last 30 days · last ${w.last}</p></div>
+   <div class="wf-ba"><label class="wf-onl"><input class="sw" type="checkbox" role="switch" aria-checked="${!!w.on}"${w.on?' checked':''}${L?' disabled':''} data-wfsw="${w.id}">${w.on?'On':'Off'}</label><button class="kb kb-g" type="button" data-wftest>Test run</button></div></div>
+   ${L?'<p class="wf-lock">Money rules are fixed. The system never moves money.</p>':''}
+   <nav class="ptabs" style="margin:0"><a href="#" data-wftab="flow"${wfTab==='flow'?' class="on"':''}>Flow</a><a href="#" data-wftab="hist"${wfTab==='hist'?' class="on"':''}>Run history</a></nav>
+   ${wfTab==='hist'?wfHist(w):`<div class="wf-g"><div class="wf-flow"><button class="wf-n trg${wfSel===-2?' sel':''}" type="button" data-wfn="-2"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>${esc(w.tr)}</b></span></button>
+   ${w.steps.map((s,i)=>wfLine(i,L)+wfNode(s,i,L)).join('')}${wfLine(w.steps.length,L)}</div><aside class="wf-p" id="wfP">${wfPanel(w)}</aside></div>`}`}
+function wfRoute(){const hp=location.hash.slice(1).split('/');if(hp[0]!=='workflows')return;const w=hp[1]&&wfCur();
+  $('#wfListV').hidden=!!w;$('#wfB').hidden=!w;if(w){wfSel=-1;wfMenu=-2;wfTab='flow';wfBuild();scrollTo(0,0)}else{if(hp[1])location.replace('#workflows');wfList()}}
+document.addEventListener('change',e=>{const sw=e.target.closest('[data-wfsw]');if(!sw)return;const w=WF.find(x=>x.id===sw.dataset.wfsw),re=()=>{wfList();if(wfCur())wfBuild()};
+  w.on=sw.checked?1:0;re();say('#wfSaid',w.on?`“${w.tr}” is on. It runs from the next trigger.`:`“${w.tr}” is off. Nothing new runs until you switch it back.`,()=>{w.on=w.on?0:1;re()})});
+document.addEventListener('input',e=>{const f=e.target.closest('#wfP [data-wff]');if(!f)return;const w=wfCur(),s=w.steps[wfSel];s[f.dataset.wff]=f.dataset.wff==='num'?+f.value:f.value;
+  const n=$(`#wfB [data-wfn="${wfSel}"]`);if(n){const t=document.createElement('div');t.innerHTML=wfNode(s,wfSel);n.replaceWith(t.firstElementChild)}});
+document.addEventListener('focusin',e=>{if(e.target.closest('#wfP [data-wff]'))wfFocus=e.target});
+document.addEventListener('click',e=>{
+  const r=e.target.closest('.wf-r');if(r&&!e.target.closest('.sw')){location.hash='#workflows/'+r.dataset.wf;return}
+  if(e.target.closest('#wfNew')){$('#wfTplL').innerHTML=TPL.map((t,i)=>`<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${t[0]}</b><small>${t[1]}</small></span><span aria-hidden="true">›</span></button>`).join('');$('#wfTpl').showModal();return}
+  const tp=e.target.closest('[data-tpl]');if(tp){const t=TPL[+tp.dataset.tpl],id='n'+Date.now().toString(36);WF.push({id,tr:t[2],n:0,last:'Never',on:0,steps:t[3].map(s=>({...s}))});$('#wfTpl').close();location.hash='#workflows/'+id;say('#wfSaid',`Draft “${t[0]}” created. It stays off until you switch it on.`);return}
+  const w=wfCur();if(!w||!e.target.closest('#wfB'))return;
+  const tb=e.target.closest('[data-wftab]');if(tb){e.preventDefault();wfTab=tb.dataset.wftab;wfBuild();return}
+  const n=e.target.closest('[data-wfn]');if(n){wfSel=+n.dataset.wfn;wfMenu=-2;wfBuild();return}
+  const a=e.target.closest('[data-wfadd]');if(a){wfMenu=wfMenu===+a.dataset.wfadd?-2:+a.dataset.wfadd;wfBuild();return}
+  const pk=e.target.closest('[data-wfpick]');if(pk){const k=pk.dataset.wfpick,D={email:{sub:'New email',body:'Hi {first_name},\n\n'},sms:{msg:'Hi {first_name}, '},wait:{num:1,unit:'days'},if:{cond:'Booked a call'},update:{fld:'Status',val:'Active'},notify:{who:'You',msg:'{first_name} reached this step.'}};
+    w.steps.splice(wfMenu,0,S(k,k==='wait'?'Wait 1 day':WK[k],D[k]));wfSel=wfMenu;wfMenu=-2;wfBuild();return}
+  if(e.target.closest('[data-wfdel]')){const i=wfSel,s=w.steps.splice(i,1)[0];wfSel=-1;wfBuild();say('#wfSaid',`Deleted “${s.l}”.`,()=>{w.steps.splice(i,0,s);wfSel=i;wfBuild()});return}
+  const tg=e.target.closest('[data-wftag]');if(tg){const f=wfFocus&&wfFocus.isConnected?wfFocus:$('#wfP textarea,#wfP [data-wff="sub"]');if(!f)return;const p=f.selectionStart??f.value.length;f.value=f.value.slice(0,p)+tg.dataset.wftag+f.value.slice(f.selectionEnd??p);f.focus();f.dispatchEvent(new Event('input',{bubbles:true}));return}
+  if(e.target.closest('[data-wftest]')){const b=e.target.closest('[data-wftest]');if(wfTab!=='flow'){wfTab='flow';wfBuild()}
+    const ns=$$('#wfB .wf-n');$$('#wfB [data-wftest]').forEach(x=>x.disabled=true);const ms=matchMedia('(prefers-reduced-motion:reduce)').matches?80:450;
+    ns.forEach((x,i)=>{setTimeout(()=>{x.classList.add('run');setTimeout(()=>{x.classList.remove('run');x.classList.add('done')},ms-60)},i*ms)});
+    setTimeout(()=>{ns.forEach(x=>x.classList.remove('done'));$$('#wfB [data-wftest]').forEach(x=>x.disabled=false);say('#wfSaid',`Test run finished. ${w.steps.length} steps ran on sample data. Nothing was sent.`)},ns.length*ms+300);return}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#wfB').hidden&&!document.querySelector('dialog[open]')&&(wfSel!==-1||wfMenu!==-2)){wfSel=-1;wfMenu=-2;wfBuild()}});
+const TPL=[['Applicant follow-up','Email new applicants a booking link and tell you.','Someone applies',[S('notify','Email you',{who:'You',msg:'{first_name} applied.'}),S('email','Send booking link',{sub:'Pick a time for your intro call',body:'Hi {first_name},\n\nPick a time here: {booking_link}'})]],
+ ['Workshop reminders','Email and SMS the day before, then a last SMS an hour out.','24 hours before a workshop',[S('email','Email reminder',{sub:'Tomorrow at {workshop_time}',body:'Hi {first_name},\n\nSee you tomorrow: {zoom_link}'}),S('wait','Wait 23 hours',{num:23,unit:'hours'}),S('sms','SMS one hour out',{msg:'Starting in an hour: {zoom_link}'})]],
+ ['No-show recovery','Send the replay and a new time to anyone who missed it.','Missed a workshop',[S('wait','Wait 2 hours',{num:2,unit:'hours'}),S('email','Send the replay',{sub:'Sorry we missed you',body:'Hi {first_name},\n\nHere is the replay and the next time: {workshop_time}'})]],
+ ['Creator nudge','Remind quiet creators there are fresh posts to share.','Creator quiet for 14 days',[S('email','Send a nudge email',{sub:'New posts to share this week',body:'Hi {first_name},\n\nFresh posts in your kit: {kit_link}'})]],
+ ['Commission hold ends','Tell you when a commission becomes payable. Money rules stay fixed.','Hold ends',[S('notify','Tell you',{who:'You',msg:'A commission is ready to pay.'})]],
+ ['Blank','Start with a trigger and add steps yourself.','Someone applies',[]]];
+addEventListener('hashchange',wfRoute);wfRoute();crumb();
+
+/* switches announce their state */
+const swSync=()=>$$('input.sw').forEach(i=>{i.setAttribute('role','switch');i.setAttribute('aria-checked',i.checked)});
+document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('input.sw'))e.target.setAttribute('aria-checked',e.target.checked)});
+let swT;new MutationObserver(()=>{clearTimeout(swT);swT=setTimeout(swSync,30)}).observe(document.body,{childList:true,subtree:true});swSync();
+/* ---------- Settings ---------- */
+let STQ=[{t:'Why do you want to join?',r:1},{t:'How often do you post?',r:1},{t:'Have you promoted a product before?',r:0},{t:'Links to 3 posts you are proud of',r:1}];
+const stSnap=()=>JSON.stringify({f:$$('#stF [name]').map(i=>i.type==='checkbox'?i.checked:i.value),q:STQ});
+let stBase='',stDrag=-1;
+function stQ(){$('#stQ').innerHTML=STQ.map((q,i)=>`<div class="st-qr" draggable="true" data-q="${i}"><span class="st-gr" aria-hidden="true" title="Drag to reorder">⋮⋮</span><span class="st-n">${i+1}</span><input class="st-qi" value="${esc(q.t)}" aria-label="Question ${i+1}. Alt and arrow keys move it"><button class="st-rq" type="button" data-qreq aria-pressed="${!!q.r}">${q.r?'Required':'Optional'}</button><button class="st-qx" type="button" data-qdel aria-label="Delete question ${i+1}">×</button></div>`).join('')}
+function stDirty(){$('#stBar').hidden=stSnap()===stBase}
+function stLoad(s){const o=JSON.parse(s);$$('#stF [name]').forEach((i,k)=>{if(i.type==='checkbox')i.checked=o.f[k];else i.value=o.f[k]});STQ=o.q;stQ();swSync();stDirty()}
+$('#stF').addEventListener('input',e=>{const qi=e.target.closest('.st-qi');if(qi)STQ[+qi.closest('[data-q]').dataset.q].t=qi.value;stDirty()});
+$('#stF').addEventListener('change',stDirty);
+$('#stF').addEventListener('click',e=>{const r=e.target.closest('[data-q]'),i=r?+r.dataset.q:-1;
+  if(e.target.closest('[data-qreq]')){STQ[i].r=STQ[i].r?0:1;stQ();stDirty();$(`[data-q="${i}"] [data-qreq]`).focus();return}
+  if(e.target.closest('[data-qdel]')){const q=STQ.splice(i,1)[0];stQ();stDirty();say('#stSaid',`Deleted “${q.t}”.`,()=>{STQ.splice(i,0,q);stQ();stDirty()});return}
+  if(e.target.closest('[data-qadd]')){STQ.push({t:'',r:0});stQ();stDirty();const n=$$('#stQ .st-qi').pop();n.placeholder='Type the question';n.focus()}});
+$('#stQ').addEventListener('keydown',e=>{const qi=e.target.closest('.st-qi');if(!qi||!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();
+  const i=+qi.closest('[data-q]').dataset.q,j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=STQ.length)return;[STQ[i],STQ[j]]=[STQ[j],STQ[i]];stQ();stDirty();$(`[data-q="${j}"] .st-qi`).focus()});
+$('#stQ').addEventListener('dragstart',e=>{const r=e.target.closest('[data-q]');if(!r)return;stDrag=+r.dataset.q;r.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','')});
+$('#stQ').addEventListener('dragover',e=>{const r=e.target.closest('[data-q]');if(stDrag<0||!r)return;e.preventDefault();$$('#stQ .over').forEach(x=>x.classList.remove('over'));r.classList.add('over')});
+$('#stQ').addEventListener('drop',e=>{const r=e.target.closest('[data-q]');if(stDrag<0||!r)return;e.preventDefault();const j=+r.dataset.q,q=STQ.splice(stDrag,1)[0];STQ.splice(j,0,q);stDrag=-1;stQ();stDirty()});
+$('#stQ').addEventListener('dragend',()=>{stDrag=-1;$$('#stQ .drag,#stQ .over').forEach(x=>x.classList.remove('drag','over'))});
+$('#stBar').addEventListener('click',e=>{if(e.target.closest('[data-stok]')){STQ=STQ.filter(q=>q.t.trim());stQ();const was=stBase;stBase=stSnap();stDirty();say('#stSaid','Settings saved.',()=>{stLoad(was);stBase=was;stDirty()})}
+  if(e.target.closest('[data-stx]'))stLoad(stBase)});
+addEventListener('hashchange',()=>{if(!location.hash.startsWith('#settings')&&!$('#stBar').hidden)stLoad(stBase)});
+stQ();stBase=stSnap();stDirty();
+/* ---------- Team: domain line, filters, role pills, row menu ---------- */
+let tmF='',tmMenu=null;
+$('#s-team').addEventListener('click',e=>{
+  if(e.target.closest('[data-domed]')){$('#tmDomE').hidden=false;e.target.closest('[data-domed]').hidden=true;$('#tmDom').value=DOM;$('#tmDom').focus();$('#tmDom').select();return}
+  if(e.target.closest('[data-domok]')){$('#tmDom').dispatchEvent(new Event('change'));tmDomDone();return}
+  if(e.target.closest('[data-domx]')){$('#tmDom').value=DOM;tmDomDone();return}
+  const f=e.target.closest('[data-tf]');if(f){tmF=tmF===f.dataset.tf?'':f.dataset.tf;tmRender()}});
+function tmDomDone(){$('#tmDomE').hidden=true;$('[data-domed]').hidden=false;$('#tmDomV').textContent=DOM}
+$('#tmDom').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#tmDom').dispatchEvent(new Event('change'));tmDomDone()}if(e.key==='Escape'){e.preventDefault();$('#tmDom').value=DOM;tmDomDone()}});
+$('#tmList').addEventListener('change',e=>{const s=e.target.closest('[data-trole]');if(!s)return;const t=TM.find(x=>x.id==s.closest('[data-tm]').dataset.tm),was={r:t.r,p:t.p};
+  t.r=s.value;t.p=preset(s.value);tmRender();say('#tmSaid',`${tmName(t)} is now ${t.r}.`,()=>{Object.assign(t,was);tmRender()})});
+document.addEventListener('click',e=>{if(tmMenu!==null&&!e.target.closest('.tm-menu,[data-ta="menu"]')){tmMenu=null;tmRender()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tmMenu!==null){const id=tmMenu;tmMenu=null;tmRender();$(`[data-tm="${id}"] [data-ta="menu"]`)?.focus()}});
+tmRender();
 </script>
 </body>
 </html>

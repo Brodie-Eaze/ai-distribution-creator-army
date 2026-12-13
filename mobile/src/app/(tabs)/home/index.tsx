@@ -2,10 +2,9 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Dimensions, Image, Pressable, StyleSheet, View } from 'react-native';
-import { Cover, Fade, Funnel, GradNumber, Pulse, Rise } from '../../../components/flair';
+import { Cover, Fade, Rise } from '../../../components/flair';
 import { Ring } from '../../../components/glow';
-import { GlowLine, GradButton, useCountUp } from '../../../components/glow';
-import { Meter } from '../../../components/meter';
+import { GradButton } from '../../../components/glow';
 import { ago, plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import type { Home, KitItem, Me, Notification, Results as ResultsData } from '../../../lib/types';
@@ -24,15 +23,9 @@ export default function Results() {
   const board = useApi<{ me: { rank: number | null; of: number | null } }>('/leaderboard?range=30');
   const copy = useCopy();
   const d = r.data, h = home.data, m = me.data, c = d?.current;
-  const shown = useCountUp(c?.registrations ?? 0);
-  const curve = (d?.daily ?? []).reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + x.registrations], []);
-  const activeDays = (d?.daily ?? []).filter((x) => x.registrations > 0).length;
-  const prev = d?.previous?.registrations;
-  const change = prev && c ? Math.round(((c.registrations - prev) / prev) * 100) : null;
   const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
   const link = m?.main_link ?? null;
   const workshop = h?.next_workshop ?? null;
-  const next = d?.milestones.find((x) => x.next) ?? null;
   const live = (d?.events ?? []).filter((e) => e.kind !== 'click' && e.kind !== 'partner').slice(0, 6);
   // Instagram-style grid: posts that brought results first, then the newest, six in all.
   const score = (i: KitItem) => (i.results?.sales ?? 0) * 1e6 + (i.results?.signups ?? 0) * 1e3 + (i.results?.clicks ?? 0);
@@ -66,7 +59,6 @@ export default function Results() {
     }, [creatorId, noticeId, saleId]),
   );
 
-  const most = Math.max(1, ...(d?.by_link ?? []).map((l) => l.registrations));
   const pct = (now: number, before?: number | null) => (before ? Math.round(((now - before) / before) * 100) : null);
   const overview = c ? [
     { label: 'Clicks', value: c.clicks, change: pct(c.clicks, d?.previous?.clicks) },
@@ -97,21 +89,7 @@ export default function Results() {
           <Skeleton hero lines={5} />
         ) : (
           <>
-            <View style={{ marginTop: 26 }} accessible accessibilityLabel={`${c.registrations} sign-ups, ${RANGE_WORD[range]}`}>
-              <View style={styles.liveRow}>
-                <Pulse />
-                <T v="small" muted>Sign-ups, {RANGE_WORD[range]}</T>
-              </View>
-              <View style={styles.heroRow}>
-                <GradNumber value={Math.round(shown).toLocaleString('en-AU')} size={84} />
-                {!!change && <T style={[styles.delta, change < 0 && styles.down]}>{change > 0 ? '+' : ''}{change}%</T>}
-              </View>
-              {activeDays >= 3 && (
-                <View style={{ marginTop: 4, marginHorizontal: -20 }}><GlowLine values={curve} height={96} /></View>
-              )}
-            </View>
-
-            <Title>Overview</Title>
+            <Title sub={RANGE_WORD[range][0].toUpperCase() + RANGE_WORD[range].slice(1)}>Overview</Title>
             {overview.map((o, i) => (
               <View key={o.label} style={[styles.stat, !!i && styles.rule]}>
                 <T style={[styles.statLabel, { flex: 1 }]}>{o.label}</T>
@@ -143,13 +121,6 @@ export default function Results() {
               </>
             )}
 
-            {c.clicks > 0 && (
-              <>
-                <Title>From click to sale</Title>
-                <Funnel stages={[{ label: 'Clicks', value: c.clicks }, { label: 'Sign-ups', value: c.registrations }, { label: 'Sales', value: c.partners }]} />
-              </>
-            )}
-
             {!!live.length && (
               <>
                 <Title>Recent activity</Title>
@@ -168,7 +139,7 @@ export default function Results() {
                           {sold ? '' : e.text.replace(/^Sign-up/, '')}
                           <T v="sub" muted>  {ago(e.ts)}</T>
                         </T>
-                        {e.amount && e.kind === 'commission' ? <GradNumber value={money(e.amount).amount} size={18} /> : null}
+                        {e.amount && e.kind === 'commission' ? <T style={styles.statValue}>{money(e.amount).amount}</T> : null}
                       </View>
                     </Rise>
                   );
@@ -176,10 +147,9 @@ export default function Results() {
               </>
             )}
 
-            {(next || !!board.data?.me.rank) && <Title>Progress</Title>}
-            {next && <Meter first label={'Next: ' + next.label} value={`${Math.min(next.have, next.target).toLocaleString('en-AU')} of ${next.target.toLocaleString('en-AU')}`} pct={Math.min(1, next.have / next.target)} />}
+            <Title>More</Title>
             {!!board.data?.me.rank && (
-              <Pressable accessibilityRole="button" accessibilityLabel="Open leaderboard" onPress={() => router.push('/leaderboard' as never)} style={({ pressed }) => [styles.stat, next && styles.rule, pressed && { opacity: 0.6 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Open leaderboard" onPress={() => router.push('/leaderboard' as never)} style={({ pressed }) => [styles.stat, pressed && { opacity: 0.6 }]}>
                 <T style={[styles.statLabel, { flex: 1 }]}>Leaderboard</T>
                 <T style={styles.statValue}>#{board.data.me.rank}<T v="sub" muted> of {board.data.me.of}</T></T>
                 <Icon name="chevron.right" size={13} color={colors.muted} />
@@ -198,7 +168,13 @@ export default function Results() {
             <Title action="Manage" onAction={() => router.push('/links')}>Your links</Title>
             {d.by_link.length ? (
               d.by_link.map((l, i) => (
-                <Meter key={l.label} first={!i} label={l.label} value={l.registrations.toLocaleString('en-AU')} sub={`${plural(l.clicks, 'click', 'clicks')} · ${plural(l.partners, 'sale', 'sales')}`} pct={l.registrations / most} />
+                <View key={l.label} style={[styles.stat, !!i && styles.rule]}>
+                  <View style={{ flex: 1 }}>
+                    <T style={styles.statLabel} numberOfLines={1}>{l.label}</T>
+                    <T v="caption" muted>{plural(l.clicks, 'click', 'clicks')} · {plural(l.partners, 'sale', 'sales')}</T>
+                  </View>
+                  <T style={styles.statValue}>{l.registrations.toLocaleString('en-AU')}</T>
+                </View>
               ))
             ) : (
               <T v="sub" muted style={{ paddingVertical: 14 }}>No sign-ups yet</T>
@@ -224,10 +200,13 @@ const sourceMark = (text: string) => {
   return t.includes('instagram') ? 'IG' : t.includes('tiktok') ? 'TT' : t.includes('youtube') ? 'YT' : t.includes('facebook') ? 'FB' : t.includes('linkedin') ? 'IN' : 'CA';
 };
 
-function Title({ children, action, onAction }: { children: string; action?: string; onAction?: () => void }) {
+function Title({ children, sub, action, onAction }: { children: string; sub?: string; action?: string; onAction?: () => void }) {
   return (
     <View style={styles.title}>
-      <T style={styles.titleText} accessibilityRole="header">{children}</T>
+      <View>
+        <T style={styles.titleText} accessibilityRole="header">{children}</T>
+        {!!sub && <T v="caption" muted>{sub}</T>}
+      </View>
       {action && <T v="sub" muted onPress={onAction} accessibilityRole="link">{action}</T>}
     </View>
   );
@@ -256,9 +235,6 @@ const styles = StyleSheet.create({
   face: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   initials: { fontSize: 16, fontWeight: '500', color: colors.ink },
   name: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink },
-  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  delta: { fontSize: 15, fontWeight: '600', color: '#ff8a3d', marginBottom: 18 },
   down: { color: colors.muted },
   title: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 34, marginBottom: 10 },
   titleText: { fontSize: 19, lineHeight: 24, fontWeight: '600', color: colors.ink, letterSpacing: -0.2 },

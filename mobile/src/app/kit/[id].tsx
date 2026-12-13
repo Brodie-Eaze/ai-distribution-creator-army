@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { Bar, Eyebrow, GradButton, Mark, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
-import { GradNumber } from '../../components/flair';
 import { bareLink, plural } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
@@ -70,7 +69,7 @@ export default function KitDetail() {
           <View style={{ flexDirection: 'row', marginTop: 14 }}>
             {([['Clicks', item.results.clicks], ['Sign-ups', item.results.signups], ['Sales', item.results.sales]] as const).map(([label, n]) => (
               <View key={label} style={{ flex: 1, alignItems: 'center' }}>
-                {label === 'Sales' && n > 0 ? <GradNumber value={String(n)} size={30} /> : <T style={styles.insightValue}>{n.toLocaleString('en-AU')}</T>}
+                <T style={styles.insightValue}>{n.toLocaleString('en-AU')}</T>
                 <T v="caption" muted>{label}</T>
               </View>
             ))}

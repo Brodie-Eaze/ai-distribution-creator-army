@@ -73,14 +73,14 @@ export default function SignIn() {
       </Animated.View>
 
       <View style={styles.actions}>
-        {!!(message || notice) && !emailOpen && <T v="sub" muted center accessibilityRole="alert" style={{ marginBottom: 4 }}>{message || notice}</T>}
-        {!!errorText && !emailOpen && <T v="sub" center color={colors.danger} accessibilityRole="alert" style={{ marginBottom: 4 }}>{errorText}</T>}
+        {!!(message || notice) && !emailOpen && <Banner text={message || notice!} />}
+        {!!errorText && !emailOpen && <Banner text={errorText} tone="danger" />}
         {apple && (
           <Apple.AppleAuthenticationButton buttonType={Apple.AppleAuthenticationButtonType.CONTINUE} buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}
             cornerRadius={12} style={styles.apple} onPress={() => { if (!action.busy) appleSignIn(); }} />
         )}
         <GoogleSignIn busy={action.busy} onToken={(token) => finish('/auth/google', { id_token: token })} onError={setMessage} />
-        <Button label="Continue with email" onPress={() => { action.setError(null); setEmailOpen(true); }} />
+        <Button label="Continue with email" icon="envelope.fill" onPress={() => { action.setError(null); setEmailOpen(true); }} />
         <T v="caption" muted center style={styles.legal}>
           By continuing you agree to the{' '}
           <T v="caption" color={colors.ink} accessibilityRole="link" onPress={showTerms}>Creator agreement</T>.{'\n'}New here?{' '}
@@ -96,7 +96,7 @@ export default function SignIn() {
               textContentType="emailAddress" keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} returnKeyType="send" onSubmitEditing={request} />
           ) : (
             <Input key="code" autoFocus placeholder="Six digit code" accessibilityLabel="Six digit code" value={code} onChangeText={(v) => { const c = v.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6 && !action.busy) finish('/auth/exchange', { email: email.trim(), code: c, device_label: Device.modelName ?? 'iPhone' }); }}
-              textContentType="oneTimeCode" autoComplete="one-time-code" keyboardType="number-pad" style={code ? { fontSize: 20, letterSpacing: 6, textAlign: 'center' } : { textAlign: 'center' }} />
+              textContentType="oneTimeCode" autoComplete="one-time-code" keyboardType="number-pad" style={code ? { fontSize: 22, letterSpacing: 6, textAlign: 'center' } : { textAlign: 'center' }} />
           )}
           {!!errorText && <Banner text={errorText} tone="danger" />}
           {notCreator && <Button variant="ghost" small label="Apply to join" onPress={apply} />}
@@ -120,6 +120,6 @@ const styles = StyleSheet.create({
   brand: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   mark: { width: 88, height: 88, borderRadius: 20, borderCurve: 'continuous' },
   actions: { paddingHorizontal: 20, paddingBottom: 8, gap: 12 },
-  apple: { width: '100%', height: 44 },
+  apple: { width: '100%', height: 50 },
   legal: { marginTop: 8, lineHeight: 18 },
 });

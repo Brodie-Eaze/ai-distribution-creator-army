@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { GradButton } from '../components/glow';
-import { shortDate } from '../lib/format';
-import { useApi } from '../lib/hooks';
-import type { EarningsFull, Me } from '../lib/types';
+import { GlowLine, GradButton, useCountUp } from '../../../components/glow';
+import { readyLine, shortDate } from '../../../lib/format';
+import { useApi } from '../../../lib/hooks';
+import type { EarningsFull, Me } from '../../../lib/types';
 import {
   colors,
   EmptyState,
@@ -15,27 +15,35 @@ import {
   Segmented,
   Skeleton,
   T,
-} from '../ui';
+} from '../../../ui';
 
 const segments = ['Pending', 'Ready', 'Paid'] as const;
 type Segment = (typeof segments)[number];
 export default function Earnings() {
   const { segment: requested } = useLocalSearchParams<{ segment?: Segment }>();
+  const segment = requested && segments.includes(requested) ? requested : 'Ready';
   const setSegment = (segment: Segment) => router.setParams({ segment });
   const e = useApi<EarningsFull>('/earnings?range=30'),
     me = useApi<Me>('/me');
   const d = e.data;
-  // Open where the money is: Ready when anything is ready, else Pending.
-  const segment = requested && segments.includes(requested) ? requested : d && !d.available.cents && d.pending.cents ? 'Pending' : 'Ready';
   const refresh = () => Promise.all([e.refresh(), me.refresh()]);
+  const curve = (d?.series ?? []).reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + x.earned], []);
+  const shown = useCountUp((d?.available.cents ?? 0) / 100);
   const lines = d
     ? [
         ...d.seat_sales.map((s) => ({
           date: s.date,
-          title: 'Sale',
+          title: s.partner_ref ?? 'Partner commission',
           amount: money(s.amount).amount,
           state: s.state,
           href: '/earnings-entry?kind=sale&id=' + encodeURIComponent(s.id ?? s.date),
+        })),
+        ...d.campaign_earnings.map((c) => ({
+          date: c.date,
+          title: c.campaign,
+          amount: (c.reversal && c.amount.cents >= 0 ? '-' : '') + money(c.amount).amount,
+          state: c.state,
+          href: '/earnings-entry?kind=campaign&id=' + encodeURIComponent(c.post_id + '/' + c.date),
         })),
       ]
         .filter(
@@ -52,9 +60,10 @@ export default function Earnings() {
       {d ? (
         <>
           <View style={{ marginBottom: 22 }}>
-            <T v="small" muted>Available</T>
-            <T style={styles.figure}>{money(d.available).amount}</T>
-            <T v="sub" muted>{money(d.pending).amount} pending</T>
+            <T v="small" muted>Ready to pay out</T>
+            <T style={styles.figure}>{new Intl.NumberFormat('en-AU', { style: 'currency', currency: d.available.currency, currencyDisplay: 'narrowSymbol' }).format(shown)}</T>
+            <T v="sub" muted>{money(d.pending).amount} pending · {money(d.paid).amount} paid</T>
+            {curve.some((v) => v > 0) && <View style={{ marginTop: 14, marginHorizontal: -20 }}><GlowLine values={curve} height={120} /></View>}
             <View style={{ marginTop: 16 }}>
               {me.data?.payout_details.on_file === false ? (
                 <GradButton label="Add payout details" onPress={() => router.push('/me/payout')} />
@@ -78,7 +87,7 @@ export default function Earnings() {
                   first={!i}
                   key={l.href}
                   title={l.title}
-                  subtitle={shortDate(l.date)}
+                  subtitle={shortDate(l.date) + ' · ' + (segment === 'Pending' ? readyLine(l.state) : segment)}
                   right={l.amount}
                   onPress={() => router.push(l.href)}
                 />
@@ -111,6 +120,9 @@ export default function Earnings() {
               />
             </Section>
           )}
+          <Section>
+            <Row first title="Results" icon="chart.bar" onPress={() => router.push('/results')} />
+          </Section>
         </>
       ) : (
         e.loading && <Skeleton />
@@ -121,5 +133,5 @@ export default function Earnings() {
 }
 
 const styles = StyleSheet.create({
-  figure: { marginTop: 2, fontSize: 28, lineHeight: 32, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

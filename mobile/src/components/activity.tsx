@@ -1,51 +1,33 @@
-import { Pressable, View } from 'react-native';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Text } from '@/components/ui/text';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ago } from '../lib/format';
 import type { Notification } from '../lib/types';
-import { cn } from '../lib/utils';
-import { Icon, type IconName } from '../ui';
+import { colors, Icon, T, type IconName } from '../ui';
+import { Ring } from './glow';
 
-export type Folded = Notification & { count: number };
+export const iconFor = (key: string): IconName =>
+  /sale|payout|commission/.test(key) ? 'dollarsign' : /registration|attended|signup/.test(key) ? 'person.2.fill'
+  : /reject|changes|fix|security|removed/.test(key) ? 'exclamationmark' : /campaign|announcement/.test(key) ? 'megaphone.fill'
+  : /drop|kit/.test(key) ? 'bolt.fill' : /posted|nudge|copy/.test(key) ? 'square.and.pencil' : 'bell.fill';
 
-// Short, scannable copy per kind. The server text stays the fallback.
-function copy(n: Folded): { symbol: IconName; title: string; sub: string; money?: boolean } {
-  switch (n.key) {
-    case 'registration':
-      return { symbol: 'person.fill', title: n.count > 1 ? `${n.count} new sign-ups` : 'New sign-up', sub: '' };
-    case 'sale':
-    case 'sale_made':
-      return { symbol: 'dollarsign', title: 'New sale', sub: '', money: true };
-    case 'payout_sent':
-      return { symbol: 'arrow.down', title: 'Payout sent', sub: n.body, money: true };
-    case 'content':
-      return { symbol: 'photo', title: n.count > 1 ? `${n.count} new creatives` : 'New creative', sub: n.count > 1 ? '' : n.title };
-    case 'new_campaign':
-      return { symbol: 'megaphone.fill', title: 'New campaign', sub: n.body };
-    case 'announcement':
-      return { symbol: 'megaphone.fill', title: 'From the team', sub: n.title };
-    case 'new_device':
-      return { symbol: 'lock.fill', title: 'New sign-in', sub: '' };
-    default:
-      return { symbol: 'bell.fill', title: n.title, sub: n.body };
-  }
-}
-
-export function ActivityRow({ n, unread, onPress }: { n: Folded; unread: boolean; onPress: () => void }) {
-  const c = copy(n);
+// One activity line, Instagram style: round icon, bold title with the detail after it, time on the right.
+export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => void }) {
+  const unread = !n.read_at;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${c.title}. ${c.sub}`} className="-mx-4 flex-row items-center gap-3 px-4 py-2.5 active:bg-accent">
-      <Avatar alt="" className="size-10">
-        <AvatarFallback className={cn(c.money ? 'bg-primary' : 'bg-secondary')}>
-          <Icon name={c.symbol} size={17} color={c.money ? '#0a0a0a' : '#fafafa'} />
-        </AvatarFallback>
-      </Avatar>
-      <Text className="flex-1 text-sm leading-[18px]" numberOfLines={2}>
-        <Text className="text-sm font-semibold">{c.title}</Text>
-        {c.sub ? ` ${c.sub}` : ''}
-        <Text className="text-sm text-muted-foreground">{'  '}{ago(n.created_at)}</Text>
-      </Text>
-      <View className={cn('size-2 rounded-full', unread ? 'bg-[#ff3d77]' : 'bg-transparent')} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      <Ring size={40} filled={unread}>
+        <View style={styles.avatar}><Icon name={iconFor(n.key)} size={17} color={colors.ink} /></View>
+      </Ring>
+      <T v="sub" style={{ flex: 1 }} numberOfLines={2}>
+        <T v="sub" style={{ fontWeight: '600' }}>{n.title}</T>
+        {n.body ? <T v="sub" muted>{'  ' + n.body}</T> : null}
+      </T>
+      <T v="small" muted>{ago(n.created_at)}</T>
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

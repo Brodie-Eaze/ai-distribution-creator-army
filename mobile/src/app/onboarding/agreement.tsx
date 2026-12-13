@@ -41,7 +41,7 @@ export default function AgreementScreen() {
         <Skeleton lines={10} />
       ) : (
         <>
-          <T v="small" muted>Step 1 of 3</T>
+          <T v="small" muted>Step 1 of 5</T>
           {d.accepted_at && (
             <View style={{ marginTop: space.sm }}>
               <Badge tone="accent" label={`Accepted ${new Date(d.accepted_at).toLocaleDateString()}`} />

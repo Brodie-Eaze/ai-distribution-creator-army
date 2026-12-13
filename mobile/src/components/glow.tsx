@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import { Pressable } from '../ui/pressable';
+import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';

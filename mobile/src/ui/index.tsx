@@ -1,3 +1,4 @@
+import NativeSegments, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Link, router, Stack, type Href } from 'expo-router';
@@ -6,9 +7,9 @@ import {
   createContext,
   useCallback,
   useContext,
-  useId,
   useRef,
   useState,
+  type ComponentType,
   type ReactNode,
 } from 'react';
 import {
@@ -19,6 +20,7 @@ import {
   Image,
   Modal,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   Share,
@@ -33,11 +35,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Pressable } from './pressable';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { Money } from '../lib/types';
 import { colors, SIDE, space, variants, type Variant } from './theme';
-import { WebIcon } from './web-icons';
 
 export { colors, SIDE, space };
 export type IconName = Extract<SymbolViewProps['name'], string>;
@@ -70,7 +69,6 @@ export function T({
 }
 
 export function Icon({ name, size = 20, color = colors.ink }: { name: IconName; size?: number; color?: string }) {
-  if (Platform.OS === 'web') return <WebIcon name={name} size={size} color={color} />;
   return (
     <SymbolView
       name={name}
@@ -116,9 +114,7 @@ export function Button({
   leading?: ReactNode;
 }) {
   const off = !!(disabled || busy || offline);
-  const primary = variant === 'primary';
-  const fg = primary ? '#0a0a0a' : variant === 'danger' ? colors.danger : colors.ink;
-  const h = small ? 32 : 44;
+  const fg = variant === 'primary' ? colors.onAccent : variant === 'ghost' ? colors.ink : variant === 'danger' ? colors.danger : colors.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -129,13 +125,10 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          minHeight: h,
-          borderRadius: small ? 8 : 12,
-          borderWidth: variant === 'danger' ? StyleSheet.hairlineWidth : 0,
-          borderColor: 'rgba(255,69,58,0.55)',
-          // Meta: pressing shifts the fill, it never shrinks or fades the button.
-          backgroundColor: primary ? (pressed ? '#d4d4d4' : '#ffffff') : variant === 'secondary' ? (pressed ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.1)') : pressed ? 'rgba(255,255,255,0.08)' : undefined,
-          opacity: off ? 0.4 : 1,
+          minHeight: small ? 44 : 50,
+          backgroundColor:
+            variant === 'primary' ? colors.accent : variant === 'ghost' ? 'transparent' : colors.secondary,
+          opacity: off ? 0.55 : pressed ? 0.7 : 1,
         },
         style,
       ]}
@@ -145,30 +138,13 @@ export function Button({
       ) : (
         <>
           {leading}
-          {icon && <Icon name={icon} color={fg} size={17} />}
-          <T color={fg} center style={{ flexShrink: 1, fontSize: 14, fontWeight: '600' }}>
+          {icon && <Icon name={icon} color={fg} size={18} />}
+          <T v={small ? 'sub' : 'h2'} color={fg} center style={{ flexShrink: 1 }}>
             {label}
           </T>
         </>
       )}
     </Pressable>
-  );
-}
-
-// A thin rule in the brand gradient, under the selected tab.
-function GradRule() {
-  const id = useId().replace(/:/g, '');
-  return (
-    <Svg width="100%" height={2} preserveAspectRatio="none" viewBox="0 0 100 2">
-      <Defs>
-        <LinearGradient id={'g' + id} x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor={colors.grad[0]} />
-          <Stop offset="0.5" stopColor={colors.grad[1]} />
-          <Stop offset="1" stopColor={colors.grad[2]} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100" height="2" rx="1" fill={`url(#g${id})`} />
-    </Svg>
   );
 }
 
@@ -247,17 +223,14 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={cell}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondary : colors.card })}
     >
       {body}
     </Pressable>
   ) : (
-    body
+    <View style={{ backgroundColor: colors.card }}>{body}</View>
   );
 }
-
-// Meta list-cell press: a soft rounded highlight behind the row, no fade.
-export const cell = ({ pressed }: { pressed: boolean }) => [{ marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8 }, pressed && { backgroundColor: 'rgba(255,255,255,0.08)' }];
 
 export function Section({
   title,
@@ -273,16 +246,18 @@ export function Section({
   footer?: string;
 }) {
   return (
-    <View style={[{ marginBottom: 14 }, style]}>
-      {!!action && (
-        <View style={styles.sectionHead} accessibilityLabel={title}>
-          <View style={{ flex: 1 }} />
+    <View style={[{ marginBottom: 18 }, style]}>
+      {(title || action) && (
+        <View style={styles.sectionHead}>
+          <T v="label" accessibilityRole="header" style={{ flex: 1 }}>
+            {title}
+          </T>
           {action}
         </View>
       )}
       <View style={styles.group}>{children}</View>
       {!!footer && (
-        <T v="small" muted style={{ marginTop: 6 }}>
+        <T v="small" muted style={{ marginHorizontal: 16, marginTop: 6 }}>
           {footer}
         </T>
       )}
@@ -368,7 +343,15 @@ export function money(m: Money) {
   }
 }
 export function Figure({ m }: { m: Money }) {
-  return <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>{money(m).amount}</T>;
+  const { amount, cur } = money(m);
+  return (
+    <T v="title">
+      {amount}{' '}
+      <T v="small" muted>
+        {cur}
+      </T>
+    </T>
+  );
 }
 export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: boolean }) {
   return (
@@ -394,8 +377,8 @@ export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: b
 }
 export function EmptyState({ title, reason, action }: { title: string; reason?: string; action?: ReactNode }) {
   return (
-    <View style={{ paddingVertical: 20, gap: 8 }}>
-      <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '700' }}>{title}</T>
+    <View style={{ paddingVertical: 12, gap: 6 }}>
+      <T v="h2">{title}</T>
       {!!reason && <T muted>{reason}</T>}
       {action}
     </View>
@@ -434,6 +417,8 @@ export function LoadError({
   );
 }
 
+// The package's legacy NativeMethods constructor is absent in RN 0.88, its public props still match.
+const SegmentedControl = NativeSegments as unknown as ComponentType<SegmentedControlProps>;
 export function Segmented<K extends string>({
   options,
   value,
@@ -443,20 +428,17 @@ export function Segmented<K extends string>({
   value: K;
   onChange: (v: K) => void;
 }) {
-  // Underline tabs, like the grid/reels/tagged row on an Instagram profile.
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', marginBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline }}>
-      {options.map((o) => {
-        const on = o.key === value;
-        return (
-          <Pressable key={o.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { if (!on) { haptic.select(); onChange(o.key); } }}
-            style={{ flex: 1, alignItems: 'center', paddingTop: 10, gap: 10 }}>
-            <T v="sub" style={{ fontWeight: '600', color: on ? colors.ink : colors.muted }}>{o.label}</T>
-            <View style={{ alignSelf: 'stretch', height: 2, marginBottom: -StyleSheet.hairlineWidth }}>{on && <GradRule />}</View>
-          </Pressable>
-        );
-      })}
-    </View>
+    <SegmentedControl
+      appearance="dark"
+      values={options.map((o) => o.label)}
+      selectedIndex={options.findIndex((o) => o.key === value)}
+      onChange={(e) => {
+        haptic.select();
+        onChange(options[e.nativeEvent.selectedSegmentIndex].key);
+      }}
+      style={{ marginBottom: 16 }}
+    />
   );
 }
 export function choose(title: string, labels: string[], select: (index: number) => void) {
@@ -489,14 +471,13 @@ export function Chips<K extends string>({
   label: string;
 }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={{ gap: 22, paddingVertical: 4 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
       {options.map((o) => {
         const on = o.key === value;
         return (
           <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptic.select(); onChange(o.key); }}
-            style={({ pressed }) => ({ paddingTop: 6, gap: 7, opacity: pressed ? 0.6 : 1 })}>
-            <T v="callout" style={{ fontWeight: on ? '600' : '400', color: on ? colors.ink : colors.muted }}>{o.label}</T>
-            {on ? <GradRule /> : <View style={{ height: 2 }} />}
+            style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.secondary, opacity: pressed ? 0.7 : 1 })}>
+            <T v="sub" style={{ fontWeight: '600', color: on ? colors.bg : colors.ink }}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -525,8 +506,8 @@ export function Input({
 }
 export function Field({ label, ...props }: TextInputProps & { label: string; error?: string | null }) {
   return (
-    <View style={{ gap: 8, marginTop: 16 }}>
-      <T v="sub" muted>{label}</T>
+    <View style={{ gap: 5, marginTop: 12 }}>
+      <T v="label">{label}</T>
       <Input accessibilityLabel={label} {...props} />
     </View>
   );
@@ -578,8 +559,8 @@ export function SwitchRow({
           value={value}
           disabled={disabled}
           onValueChange={onChange}
-          trackColor={{ true: colors.hot, false: colors.raised }}
-          thumbColor="#ffffff"
+          trackColor={{ true: colors.hot }}
+          thumbColor="#fff"
         />
       }
     />
@@ -675,7 +656,6 @@ export function useCopy() {
 }
 export async function shareText(message: string) {
   try {
-    haptic.light();
     return (await Share.share({ message })).action === Share.sharedAction;
   } catch {
     return false;
@@ -724,54 +704,35 @@ export function ContentMenu({
 
 export function Markdown({ text }: { text: string }) {
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 10, padding: 12 }}>
       {text.split(/\n{2,}/).map((block, i) => {
         const heading = /^#+\s/.test(block);
-        const items = block.split('\n');
-        // A list becomes open numbered lines with hairlines, not bullets.
-        if (!heading && items.every((l) => /^\s*([-*]|\d+\.)\s/.test(l)))
-          return (
-            <View key={i}>
-              {items.map((l, j) => (
-                <View key={j} style={[styles.mdItem, !!j && styles.separator]}>
-                  <T style={styles.mdNum}>{String(j + 1).padStart(2, '0')}</T>
-                  <T style={[styles.mdBody, { flex: 1 }]}>{inline(l.replace(/^\s*([-*]|\d+\.)\s+/, ''))}</T>
-                </View>
-              ))}
-            </View>
-          );
         return (
-          <T key={i} style={heading ? styles.mdHead : styles.mdBody}>
-            {inline(block.replace(/^#+\s*/, ''))}
+          <T key={i} v={heading ? 'h2' : 'body'}>
+            {block
+              .replace(/^#+\s*/, '')
+              .replace(/^[-*] /gm, '• ')
+              .split(/(\*\*[^*]+\*\*)/)
+              .map((part, j) =>
+                part.startsWith('**') ? (
+                  <Text key={j} style={{ fontWeight: '600' }}>
+                    {part.slice(2, -2)}
+                  </Text>
+                ) : (
+                  part
+                ),
+              )}
           </T>
         );
       })}
     </View>
   );
 }
-const inline = (t: string) =>
-  t.split(/(\*\*[^*]+\*\*)/).map((part, j) =>
-    part.startsWith('**') ? (
-      <Text key={j} style={{ fontWeight: '600', color: colors.ink }}>
-        {part.slice(2, -2)}
-      </Text>
-    ) : (
-      part
-    ),
-  );
 const styles = StyleSheet.create({
-  glow: { shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  figure: { fontSize: 28, lineHeight: 32, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
-  eyebrow: { flex: 1, color: colors.muted, letterSpacing: 1.2, fontWeight: '600' },
-  mdHead: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: colors.ink, marginTop: 6 },
-  mdBody: { fontSize: 16, lineHeight: 20, color: 'rgba(235,235,245,0.82)' },
-  mdItem: { flexDirection: 'row', gap: 14, paddingVertical: 12 },
-  mdNum: { fontSize: 16, lineHeight: 20, fontWeight: '400', color: colors.muted, fontVariant: ['tabular-nums'] },
   button: {
     borderRadius: 12,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -779,30 +740,32 @@ const styles = StyleSheet.create({
   },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.hot },
-  group: { backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 16, borderCurve: 'continuous' },
+  group: { borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.card, overflow: 'hidden' },
   sectionHead: {
     minHeight: 24,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 16,
     marginBottom: 4,
   },
   row: {
-    minHeight: 56,
-    paddingVertical: 12,
+    minHeight: 48,
+    marginLeft: 16,
+    paddingRight: 16,
+    paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   input: {
-    minHeight: 52,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.24)',
-    borderRadius: 14,
+    minHeight: 50,
+    backgroundColor: colors.card,
+    borderRadius: 10,
     color: colors.ink,
     paddingHorizontal: 16,
     paddingVertical: 11,
-    fontSize: 16,
+    fontSize: 17,
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
 });

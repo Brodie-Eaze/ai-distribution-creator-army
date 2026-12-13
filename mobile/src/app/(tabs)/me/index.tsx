@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { ProgressRing } from '../../../components/glow';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Press, ProgressRing } from '../../../components/glow';
 import { StepUpSheet } from '../../../components/stepup';
 import { config } from '../../../lib/config';
 import { useAction, useApi } from '../../../lib/hooks';
 import { useSession } from '../../../lib/session';
-import type { Home, Me, Results } from '../../../lib/types';
+import type { Me, Results } from '../../../lib/types';
 import {
   Button,
   colors,
@@ -19,6 +19,7 @@ import {
   Sheet,
   Skeleton,
   space,
+  SwitchRow,
   T,
   useToast,
 } from '../../../ui';
@@ -27,22 +28,15 @@ import {
 export default function MeTab() {
   const { api, signOut } = useSession();
   const me = useApi<Me>('/me');
+  const results = useApi<Results>('/results?range=all');
   const toast = useToast();
   const act = useAction();
   const [nameOpen, setNameOpen] = useState(false);
   const [name, setName] = useState('');
   const [everywhere, setEverywhere] = useState(false);
-  const home = useApi<Home>('/home');
-  const res = useApi<Results>('/results?range=all');
   const m = me.data;
-  const level = res.data?.milestones.filter((x) => x.done).length ?? 0;
-  const goal = res.data?.milestones.find((x) => x.next) ?? res.data?.milestones.find((x) => !x.done);
-  const stats = [
-    { label: 'Level', value: String(level) },
-    { label: 'Sign-ups', value: (res.data?.current.registrations ?? 0).toLocaleString('en-AU') },
-    { label: 'Sales', value: (res.data?.current.partners ?? 0).toLocaleString('en-AU') },
-    { label: 'Rank', value: home.data?.rank.rank != null ? '#' + home.data.rank.rank : '-' },
-  ];
+  const level = results.data?.milestones.filter((x) => x.done).length ?? 0;
+  const goal = results.data?.milestones.find((x) => x.next) ?? results.data?.milestones.find((x) => !x.done);
 
   const patch = async (body: Partial<Me>, ok: string) => {
     const r = await act.run(() => api.patch<Me>('/me', body));
@@ -55,40 +49,55 @@ export default function MeTab() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-    <Screen transparent edges={[]} onRefresh={() => Promise.all([me.refresh(), home.refresh(), res.refresh()])} refreshing={me.refreshing}>
+    <Screen transparent edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
       <LoadError error={me.error} updatedAt={me.updatedAt} onRetry={me.reload} />
       {!m ? (
         <Skeleton lines={8} />
       ) : (
         <>
-          <View style={styles.profile}>
-            <ProgressRing pct={goal ? goal.have / goal.target : 1} size={88} stroke={3}>
-              <View style={styles.avatar}>
-                <T style={{ fontSize: 24, fontWeight: '600', color: colors.ink }}>
-                  {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
-                </T>
-              </View>
-            </ProgressRing>
-            <T style={{ marginTop: 12, fontSize: 20, lineHeight: 25, fontWeight: '700' }} numberOfLines={1}>{m.display_name}</T>
-            <T v="sub" muted>@{m.code}</T>
-            <View style={styles.stats}>
-              {stats.map((s) => (
-                <View key={s.label} style={{ flex: 1, alignItems: 'center' }}>
-                  <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{s.value}</T>
-                  <T v="small" muted>{s.label}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 14 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
+              <ProgressRing pct={goal ? goal.have / goal.target : 1} size={88} stroke={4}>
+                <View style={{ width: 74, height: 74, borderRadius: 37, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <T style={{ fontSize: 26, fontWeight: '300', color: colors.ink, letterSpacing: 0.5, paddingHorizontal: 6 }}>
+                    {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
+                  </T>
+                </View>
+              </ProgressRing>
+            </Pressable>
+            <View style={{ flex: 1, flexDirection: 'row' }}>
+              {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
+                <View key={l} style={{ flex: 1, alignItems: 'center' }}>
+                  <T style={{ fontWeight: '300', fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '–' : n.toLocaleString('en-AU')}</T>
+                  <T v="caption" muted>{l}</T>
                 </View>
               ))}
             </View>
-            <Button small label="Edit profile" style={{ alignSelf: 'stretch' }} onPress={() => { setName(m.display_name); setNameOpen(true); }} />
+          </View>
+          <T v="h2" style={{ fontWeight: '700' }}>{m.display_name}</T>
+          <T v="sub" muted>@{m.code} · Level {level}{goal ? ` · ${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}</T>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 24 }}>
+            <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Edit profile</T></Press>
+            <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Leaderboard</T></Press>
           </View>
           <Section title="Account">
-            <Row first title="Payout details" onPress={() => router.push('/me/payout')} />
-            <Row title="Your links" onPress={() => router.push('/links')} />
-            <Row title="Notifications" onPress={() => router.push('/me/notifications')} />
+            <Row first icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
+            <Row icon="person.2" title="Social accounts" onPress={() => router.push('/me/accounts')} />
+            <Row icon="link" title="Your links" onPress={() => router.push('/links')} />
+            <SwitchRow
+              label="Show on leaderboard"
+              value={m.leaderboard_visible}
+              onChange={(v) => patch({ leaderboard_visible: v }, 'Visibility saved')}
+            />
           </Section>
-          <Section title="Posting">
-            <Row first title="Rules" onPress={() => router.push('/onboarding/rules')} />
-            <Row title="Disclosure" onPress={() => router.push('/disclosure')} />
+          <Section title="Learn">
+            <Row first icon="play.rectangle" title="Training" onPress={() => router.push('/training')} />
+            <Row icon="checkmark.shield" title="Rules" onPress={() => router.push('/onboarding/rules')} />
+            <Row icon="number" title="Disclosure" onPress={() => router.push('/disclosure')} />
+            <Row icon="sparkles" title="Know the offer" onPress={() => router.push('/offer')} />
+          </Section>
+          <Section>
+            <Row first title="Notifications" icon="bell" onPress={() => router.push('/me/notifications')} />
           </Section>
           <Section title="Support">
             {!!config.supportEmail && (
@@ -154,8 +163,4 @@ export default function MeTab() {
   );
 }
 
-const styles = StyleSheet.create({
-  profile: { alignItems: 'center', marginBottom: 20 },
-  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-  stats: { flexDirection: 'row', alignSelf: 'stretch', marginTop: 18, marginBottom: 16 },
-});
+const styles = StyleSheet.create({ pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' } });

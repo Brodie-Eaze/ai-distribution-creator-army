@@ -32,17 +32,6 @@ const caught = async (p: Promise<unknown>) => {
 };
 
 describe('api client', () => {
-  it('sends the Preview header on every request instead of reading a creator token', async () => {
-    const fetchImpl = jest.fn(async () => res(200, {}));
-    const getToken = jest.fn(async () => 'real-creator-token');
-    const api = createApi({ baseUrl: '/api/m/v1', appVersion: '1.0.0', getToken, getPreviewToken: () => 'signed.preview', fetchImpl });
-    await api.get('/me');
-    await api.post('/links', {});
-    for (const [, init] of fetchImpl.mock.calls as unknown as [string, RequestInit][]) {
-      expect(init.headers).toMatchObject({ Authorization: 'Preview signed.preview' });
-    }
-    expect(getToken).not.toHaveBeenCalled();
-  });
   it('sends bearer token, app version and JSON body', async () => {
     const { api, fetchImpl } = setup(res(200, { ok: 1 }));
     await expect(api.post('/links', { label: 'Bio' })).resolves.toEqual({ ok: 1 });

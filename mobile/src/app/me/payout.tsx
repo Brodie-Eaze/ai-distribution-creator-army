@@ -35,6 +35,7 @@ export default function PayoutDetails() {
       ) : (
         <>
           <T v="h2">{m.payout_details.on_file ? m.payout_details.label : 'Nothing on file yet'}</T>
+          <T muted style={{ marginTop: space.xs }}>Changing these needs a code we email you. The full details are never shown again in the app.</T>
           <Button style={{ marginTop: space.lg }} variant="primary" label={m.payout_details.on_file ? 'Replace' : 'Add'} onPress={() => setOpen(true)} />
         </>
       )}

@@ -1,225 +1,173 @@
-import { router, Stack, useFocusEffect } from 'expo-router';
-import { plural } from '../../../lib/format';
-import * as SecureStore from 'expo-secure-store';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, FlatList, type FlatListProps, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
-import { Image } from 'expo-image';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { GradButton } from '../../../components/glow';
+import { router, Stack } from 'expo-router';
+import { useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { Bar, Mark, Ring } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
-import { useApi } from '../../../lib/hooks';
-import { shareCreative } from '../../../lib/share-media';
-import type { KitItem } from '../../../lib/types';
-import { colors, EmptyState, haptic, Icon, IconButton, LoadError, shareText, Skeleton, T, useCopy, useToast } from '../../../ui';
+import { useReminders } from '../../../components/reminders';
+import { useAction, useApi } from '../../../lib/hooks';
+import { useSession } from '../../../lib/session';
+import type { CampaignRow, Drop, Home, KitItem } from '../../../lib/types';
+import {
+  Banner,
+  Button,
+  Chips,
+  choose,
+  colors,
+  ContentMenu,
+  EmptyState,
+  IconButton,
+  LoadError,
+  Row,
+  Screen,
+  Section,
+  Skeleton,
+  T,
+  shareText,
+  useCopy,
+  useToast,
+} from '../../../ui';
 
-const SEEN_KEY = 'seen_creatives';
-const poster = (k: KitItem) => (k.media_kind === 'image' ? k.media_url : null) ?? k.image_url;
-
-// A text-only post fills the frame with its words, like a Threads text post.
-function Cover({ text }: { text: string }) {
-  return (
-    <View style={styles.cover}>
-      <T style={styles.coverText} numberOfLines={7}>{text}</T>
-    </View>
-  );
-}
-
-// Plays muted and loops while it is the creative on screen, like a reel. Tap for sound.
-function Reel({ uri, active, muted, onToggle }: { uri: string; active: boolean; muted: boolean; onToggle: () => void }) {
-  const player = useVideoPlayer(uri, (p) => { p.loop = true; p.muted = true; });
-  // The player is a native object; setting its fields is how expo-video is driven.
-  useEffect(() => {
-    if (active) player.play();
-    else { player.pause(); player.replay(); player.pause(); }
-  }, [active, player]);
-  useEffect(() => { Object.assign(player, { muted }); }, [muted, player]);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Turn sound on' : 'Turn sound off'} onPress={onToggle} style={StyleSheet.absoluteFill}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
-    </Pressable>
-  );
-}
-
-function Creative({ item, index, total, height, active, isNew, muted, onToggleSound }: {
-  item: KitItem; index: number; total: number; height: number; active: boolean; isNew: boolean; muted: boolean; onToggleSound: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const copy = useCopy();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const img = poster(item);
-  const video = item.media_kind === 'video' && item.media_url ? item.media_url : null;
-  const share = async () => {
-    setBusy(true);
-    try {
-      if ((await shareCreative(item, shareText)) === 'media') toast('Caption copied. Paste it into your post.');
-    } catch {
-      toast('Could not get the file. Try again.', false);
-    } finally {
-      setBusy(false);
+function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: string[]; onPosted: () => void }) {
+  const { api } = useSession(),
+    act = useAction(),
+    copy = useCopy(),
+    toast = useToast(),
+    reminders = useReminders();
+  const [ratio, setRatio] = useState(1.5);
+  const mark = async (platform: string) => {
+    const r = await act.run(() =>
+      api.post<{ posted_count: number }>('/content/kit/' + item.id + '/posted', { platform }),
+    );
+    if (r) {
+      onPosted();
+      toast('Marked as posted');
     }
   };
   return (
-    <View style={{ height, backgroundColor: '#050505' }}>
-      {video ? (
-        <Reel uri={video} active={active} muted={muted} onToggle={onToggleSound} />
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={StyleSheet.absoluteFill}>
-          {img ? <Image source={img} contentFit="cover" transition={150} recyclingKey={item.id} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <Cover text={item.body.split(/\n{2,}/)[0]} />}
-        </Pressable>
-      )}
-      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Defs>
-          <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#000" stopOpacity="0.55" />
-            <Stop offset="0.22" stopColor="#000" stopOpacity="0" />
-            <Stop offset="0.5" stopColor="#000" stopOpacity="0" />
-            <Stop offset="1" stopColor="#000" stopOpacity="0.92" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#shade)" />
-      </Svg>
-      <View style={[styles.top, { top: insets.top + 10 }]} pointerEvents="none">
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {isNew ? <View style={styles.newDot} /> : null}
-          <T v="sub" style={styles.shadow}>{isNew ? 'New · ' : item.hot ? 'Working now · ' : ''}{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
-        </View>
-        <T v="sub" style={[styles.shadow, { color: 'rgba(255,255,255,0.7)' }]}>{index + 1} of {total}</T>
-      </View>
-      {video && (
-        <View style={[styles.sound, { top: insets.top + 40 }]} pointerEvents="none">
-          <Icon name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={15} color="#fff" />
-        </View>
-      )}
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + 72 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={{ gap: 8 }}>
-          {!!item.results?.clicks && (
-            <View style={styles.resultRow}>
-              <View style={[styles.resultDot, item.results.sales ? styles.hot : null]} />
-              <T v="sub" style={styles.shadow}>{[
-                item.results.sales && plural(item.results.sales, 'sale', 'sales'),
-                item.results.signups && plural(item.results.signups, 'sign-up', 'sign-ups'),
-                plural(item.results.clicks, 'click', 'clicks'),
-              ].filter(Boolean).join(' · ')} from your posts</T>
+    <View style={{ marginBottom: 32, gap: 10 }}>
+      <ContentMenu
+        href={'/kit/' + item.id}
+        text={item.copy_text}
+        label={'Open ' + item.title}
+        onCopy={() => reminders.copied(item.id)}
+      >
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Ring size={30}><Image source={require('../../../../assets/icon.png')} style={{ width: '100%', height: '100%' }} /></Ring>
+            <View style={{ flex: 1 }}>
+              <T v="sub" style={{ fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
+              <T v="caption" muted>{item.posted_count ? 'Posted' : 'Ready to post'}</T>
+            </View>
+          </View>
+          {(item.media_kind === 'image' ? item.media_url : item.image_url) ? (
+            <Image
+              source={{ uri: (item.media_kind === 'image' ? item.media_url : item.image_url)! }}
+              accessibilityLabel={item.title}
+              resizeMode="cover"
+              onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}
+              style={{ width: '100%', aspectRatio: ratio, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}
+            />
+          ) : (
+            <View style={styles.cover}>
+              <Mark size={20} ink="#fff" />
+              <T style={styles.coverText} numberOfLines={4}>{item.title}</T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
+                <T v="caption" muted>#ad</T>
+              </View>
             </View>
           )}
-          {!item.results?.clicks && !!item.team_signups_7d && (
-            <View style={styles.resultRow}>
-              <View style={[styles.resultDot, item.hot ? styles.hot : null]} />
-              <T v="sub" style={styles.shadow}>{plural(item.team_signups_7d, 'sign-up', 'sign-ups')} across the team this week</T>
-            </View>
-          )}
-          {!!img && <T style={[styles.title, styles.shadow]} numberOfLines={2}>{item.title}</T>}
-          {!!img && <T style={[styles.body, styles.shadow]} numberOfLines={3}>{item.body}</T>}
-        </Pressable>
-        <View style={styles.actions}>
-          <View style={{ flex: 1, opacity: busy ? 0.6 : 1 }}>
-            <GradButton label={busy ? 'Getting it ready' : 'Share'} disabled={busy} onPress={share} />
-          </View>
-          <View style={styles.round}>
-            <IconButton name="doc.on.doc" size={20} label="Copy caption and link" onPress={() => copy(item.copy_text, 'Copied with your link')} />
-          </View>
+          <T numberOfLines={3} style={{ lineHeight: 21 }}>{item.body}</T>
         </View>
+      </ContentMenu>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <IconButton name="doc.on.doc" label="Copy caption" onPress={async () => { if (await copy(item.copy_text)) reminders.copied(item.id); }} />
+        <IconButton name="square.and.arrow.up" label="Share caption" onPress={() => shareText(item.copy_text)} />
+        <View style={{ flex: 1 }} />
+        <Button small variant={item.posted_count ? 'ghost' : 'primary'} label={item.posted_count ? 'Posted' : 'Mark as posted'} disabled={item.posted_count > 0} busy={act.busy}
+          onPress={() => item.platform === 'any' ? choose('Posted on', platforms.map(platformLabel), (i) => mark(platforms[i])) : mark(item.platform)} />
       </View>
+      {!!act.error && <Banner tone="danger" text={act.error.message} />}
     </View>
   );
 }
-
-export default function Creatives() {
-  const kit = useApi<{ items: KitItem[] }>('/content/kit');
-  const [height, setHeight] = useState(0);
-  const [active, setActive] = useState(0);
-  const [muted, setMuted] = useState(true);
-  const [appActive, setAppActive] = useState(true);
-  const [focused, setFocused] = useState(true);
-  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
-  // Seen ids load once. The order is fixed when the list arrives, so the feed never reshuffles under a thumb.
-  const [seen, setSeen] = useState<Set<string> | null>(null);
-  const [firstSeen, setFirstSeen] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    SecureStore.getItemAsync(SEEN_KEY).then((v) => {
-      const s = new Set((v ?? '').split(',').filter(Boolean));
-      setFirstSeen(new Set(s));
-      setSeen(s);
-    }).catch(() => setSeen(new Set()));
-    const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'));
-    return () => sub.remove();
-  }, []);
-  const ready = seen !== null;
-  const order = useMemo(() => {
-    if (!kit.data || !ready) return [];
-    const ids = kit.data.items.map((k) => k.id);
-    return [...ids.filter((id) => !firstSeen.has(id)), ...ids.filter((id) => firstSeen.has(id))];
-  }, [kit.data, ready, firstSeen]);
-
-  const byId = new Map((kit.data?.items ?? []).map((k) => [k.id, k]));
-  const items = order.map((id) => byId.get(id)).filter((k): k is KitItem => !!k);
-
-  const markSeen = useCallback((id: string) => {
-    setSeen((s) => {
-      if (!s || s.has(id)) return s;
-      const next = new Set(s).add(id);
-      SecureStore.setItemAsync(SEEN_KEY, [...next].slice(-200).join(',')).catch(() => {});
-      return next;
-    });
-  }, []);
-  const onViewable = useCallback(({ viewableItems }: Parameters<NonNullable<FlatListProps<KitItem>['onViewableItemsChanged']>>[0]) => {
-    const v = viewableItems[0];
-    if (v?.index != null) setActive(v.index);
-    if (v?.item) markSeen((v.item as KitItem).id);
-  }, [markSeen]);
-
+export default function Post() {
+  const kit = useApi<{ items: KitItem[]; platforms: string[] }>('/content/kit');
+  const home = useApi<Home>('/home');
+  const campaigns = useApi<{ items: CampaignRow[] }>('/campaigns?sort=new');
+  const drop = useApi<Drop>('/content/drop');
+  const [platform, setPlatform] = useState('all');
+  const platforms = kit.data?.platforms ?? [];
+  const options = ['all', ...platforms];
+  const today = home.data?.post_of_day;
+  const items = (
+    today ? [today, ...(kit.data?.items.filter((k) => k.id !== today.id) ?? [])] : (kit.data?.items ?? [])
+  ).filter((item) => platform === 'all' || item.platform === platform || item.platform === 'any');
+  // The kit count is refreshed after marking, including today's featured post.
+  const refresh = () => Promise.all([kit.refresh(), home.refresh(), campaigns.refresh(), drop.refresh()]);
+  const copy = useCopy();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-      <Stack.Screen options={{ headerShown: false }} />
-      {!kit.data || !seen ? (
-        <View style={{ padding: 20, paddingTop: 80 }}>
-          <LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} />
-          {kit.loading && <Skeleton hero />}
-        </View>
-      ) : !items.length ? (
-        <View style={{ flex: 1, justifyContent: 'center', padding: 20 }}><EmptyState title="New creatives land here" /></View>
-      ) : (
-        height > 0 && (
-          <FlatList
-            data={items}
-            keyExtractor={(k) => k.id}
-            renderItem={({ item, index }) => (
-              <Creative item={item} index={index} total={items.length} height={height} active={focused && appActive && index === active}
-                isNew={!firstSeen.has(item.id)} muted={muted} onToggleSound={() => { haptic.light(); setMuted((m) => !m); }} />
-            )}
-            extraData={[active, muted, focused, appActive]}
-            pagingEnabled
-            showsVerticalScrollIndicator={false}
-            windowSize={3}
-            getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
-            onViewableItemsChanged={onViewable}
-            viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-            refreshControl={<RefreshControl tintColor="#fff" refreshing={kit.refreshing} onRefresh={kit.refresh} />}
-            contentInsetAdjustmentBehavior="never"
-          />
-        )
+    <Screen onRefresh={refresh} refreshing={kit.refreshing}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <IconButton name="plus" label="Submit post link" onPress={() => router.push('/submit')} />
+          ),
+        }}
+      />
+      <Chips label="Platform" options={options.map((p) => ({ key: p, label: p === 'all' ? 'All' : platformLabel(p) }))} value={platform} onChange={setPlatform} />
+      <LoadError
+        error={kit.error ?? home.error ?? campaigns.error ?? drop.error}
+        updatedAt={kit.updatedAt}
+        onRetry={refresh}
+      />
+      <View style={{ marginTop: 16 }}>
+        {!kit.data && kit.loading ? (
+          <Skeleton hero />
+        ) : items.length ? (
+          items.map((item) => (
+            <PostItem
+              key={item.id}
+              item={kit.data?.items.find((k) => k.id === item.id) ?? item}
+              platforms={platforms}
+              onPosted={() => kit.reload()}
+            />
+          ))
+        ) : (
+          <EmptyState title="No posts for this platform" />
+        )}
+      </View>
+      {platform === 'all' && !!drop.data?.items.length && (
+        <Section title="This week">
+          {drop.data.items.map((d, i) => (
+            <Row
+              first={!i}
+              key={d.id}
+              title={d.title}
+              subtitle={d.script}
+              right={<IconButton name="doc.on.doc" label="Copy script" onPress={() => copy(d.script)} />}
+            />
+          ))}
+        </Section>
       )}
-    </View>
+      <Section title="Campaigns">
+        {campaigns.data?.items
+          .filter((c) => c.state.label !== 'Closed' && (platform === 'all' || c.platforms.includes(platform)))
+          .map((c, i) => (
+            <Row
+              first={!i}
+              key={c.id}
+              title={c.title}
+              subtitle={c.state.label}
+              onPress={() => router.push('/campaigns/' + c.id)}
+            />
+          ))}
+      </Section>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 120, backgroundColor: '#0c0c0c' },
-  coverText: { fontSize: 24, lineHeight: 27, fontWeight: '700' },
-  top: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between' },
-  newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#ffffff', shadowOffset: { width: 0, height: 0 } },
-  sound: { position: 'absolute', right: 20, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
-  bottom: { position: 'absolute', left: 20, right: 20, bottom: 0, gap: 8 },
-  title: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: '#fff' },
-  body: { fontSize: 14, lineHeight: 18, color: 'rgba(255,255,255,0.88)' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
-  round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
-  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  resultDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.7)' },
-  hot: { backgroundColor: '#ffffff' },
-  shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
+  cover: { minHeight: 220, padding: 20, gap: 18, justifyContent: 'space-between', borderRadius: 16, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  coverText: { fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
 });

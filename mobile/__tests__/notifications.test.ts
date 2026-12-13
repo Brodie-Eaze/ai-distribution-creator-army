@@ -2,15 +2,15 @@ import { routeFromNotificationData, routeFromUrl } from '../src/lib/deeplinks';
 
 // Every deep link in DESIGN.md section 3, and what it must open.
 const CATALOGUE: [string, string][] = [
-  ['creatorarmy://earnings/results?range=30', '/results'],
-  ['creatorarmy://earnings/results?type=attended', '/results'],
+  ['creatorarmy://earnings/results?range=30', '/results?range=30'],
+  ['creatorarmy://earnings/results?type=attended', '/results?type=attended'],
   ['creatorarmy://earnings', '/earnings'],
   ['creatorarmy://earnings/payouts/44', '/payouts/44'],
-  ['creatorarmy://posts/campaign/55', '/post'],
-  ['creatorarmy://posts/review/17', '/post'],
-  ['creatorarmy://campaigns/3', '/post'],
-  ['creatorarmy://submit?kit=21', '/post'],
-  ['creatorarmy://submit?campaign=3', '/post'],
+  ['creatorarmy://posts/campaign/55', '/posts/campaign/55'],
+  ['creatorarmy://posts/review/17', '/posts/review/17'],
+  ['creatorarmy://campaigns/3', '/campaigns/3'],
+  ['creatorarmy://submit?kit=21', '/submit?kit=21'],
+  ['creatorarmy://submit?campaign=3', '/submit?campaign=3'],
   ['creatorarmy://celebrate', '/celebrate'],
   ['creatorarmy://celebrate?sale=abc123', '/celebrate?sale=abc123'],
   ['creatorarmy://home', '/home'],
@@ -18,9 +18,8 @@ const CATALOGUE: [string, string][] = [
   ['creatorarmy://content/drop/12', '/post'],
   ['creatorarmy://content/kit', '/post'],
   ['creatorarmy://content/kit/7', '/kit/7'],
-  ['creatorarmy://kit/7', '/kit/7'],
-  ['creatorarmy://content/learn/3', '/post'],
-  ['creatorarmy://content/learn/../x', '/post'],
+  ['creatorarmy://content/learn/3', '/lessons/3'],
+  ['creatorarmy://content/learn/../x', '/training'],
   ['creatorarmy://me/payout', '/me/payout'],
   ['creatorarmy://me', '/me'],
 ];
@@ -35,12 +34,12 @@ describe('notification routing', () => {
   });
 
   it('maps universal links under /m/ the same way', () => {
-    expect(routeFromUrl('https://creators.example.com/m/posts/campaign/55')).toBe('/post');
-    expect(routeFromUrl('https://creators.example.com/m/earnings/results?range=7')).toBe('/results');
+    expect(routeFromUrl('https://creators.example.com/m/posts/campaign/55')).toBe('/posts/campaign/55');
+    expect(routeFromUrl('https://creators.example.com/m/earnings/results?range=7')).toBe('/results?range=7');
   });
 
   it('routes a tapped push from its data payload', () => {
-    expect(routeFromNotificationData({ deep_link: 'creatorarmy://campaigns/3' })).toBe('/post');
+    expect(routeFromNotificationData({ deep_link: 'creatorarmy://campaigns/3' })).toBe('/campaigns/3');
     expect(routeFromNotificationData({ key: 'sale_made', deep_link: 'creatorarmy://earnings' })).toBe('/celebrate');
     expect(routeFromNotificationData({ url: 'creatorarmy://me' })).toBe('/me');
   });

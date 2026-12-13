@@ -4,7 +4,6 @@ import { newIdempotencyKey } from '../lib/api';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { EarningsFull } from '../lib/types';
-import { Eyebrow } from '../components/glow';
 import { Button, colors, Figure, haptic, LoadError, Screen, Skeleton, space, T, useToast } from '../ui';
 
 export default function PayoutRequest() {
@@ -21,9 +20,8 @@ export default function PayoutRequest() {
   return <Screen sheet title="Request payout" edges={['bottom']}>
     <LoadError error={balance.error} updatedAt={balance.updatedAt} onRetry={balance.reload} />
     {d ? <>
-      <Eyebrow>Available</Eyebrow>
       <Figure m={d.available} />
-      <T v="sub" muted>To {d.destination_label ?? 'your payout account'}</T>
+      <T muted>To {d.destination_label ?? 'your payout account'}. The team sends payouts by hand.</T>
       {!!act.error && <T color={colors.danger}>{act.error.message}</T>}
       {!d.can_request && <T muted>{d.why_not}</T>}
       <Button style={{ marginTop: space.xl }} variant="primary" label="Request payout" disabled={!d.can_request} offline={balance.error?.status === 0} busy={act.busy} onPress={confirm} />

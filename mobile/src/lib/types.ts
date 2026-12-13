@@ -30,9 +30,6 @@ export type KitItem = {
   char_limit: number;
   over_limit: boolean;
   posted_count: number;
-  results?: { clicks: number; signups: number; sales: number };
-  team_signups_7d?: number;
-  hot?: boolean;
 };
 
 export type Announcement = { id: string; title: string; body_markdown: string; pinned: boolean; created_at: string };
@@ -162,7 +159,6 @@ export type Results = {
   by_platform: (Counts & { label: string; conversion: number })[];
   events: { ts: string; kind: string; text: string; amount: Money | null }[];
   milestones: { label: string; target: number; have: number; done: boolean; next: boolean }[];
-  best_creative?: { id: number; title: string; image_url?: string | null; clicks: number; signups: number; sales: number } | null;
 };
 
 export type PayoutRow = { id: string; requested_at: string; amount: Money; status: string; reference: string | null };

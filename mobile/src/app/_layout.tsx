@@ -1,13 +1,12 @@
-import '../../global.css';
 import { requireOptionalNativeModule } from 'expo';
-import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { PortalHost } from '@rn-primitives/portal';
 import { useEffect } from 'react';
-import { AppState, Linking, Platform, View } from 'react-native';
+import { AppState, Linking, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ReminderProvider } from '../components/reminders';
 import { stackOptions } from '../ui/theme';
 import { config } from '../lib/config';
 import { registerDevice, setBadge, useNotificationRouting } from '../lib/notifications';
@@ -21,7 +20,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const sheet = { headerShown: false, presentation: 'formSheet' as const, sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.bg } };
 
 function Gate() {
-  const { signedIn, updateRequired, api, previewName, notice } = useSession();
+  const { signedIn, updateRequired, api } = useSession();
   useNotificationRouting(signedIn === true);
 
   useEffect(() => {
@@ -40,7 +39,6 @@ function Gate() {
   }, [signedIn, api]);
 
   if (signedIn === undefined) return null;
-  if (Platform.OS === 'web' && !signedIn) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 16 }}><T>Open this from the console Preview page</T>{notice && <T muted>{notice}</T>}</View>;
   if (updateRequired)
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 16 }}>
@@ -51,26 +49,34 @@ function Gate() {
       </View>
     );
 
-  const navigation = (
+  return (
     <Stack screenOptions={stackOptions}>
       <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="notifications" options={{ title: 'Inbox' }} />
+        <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
+        <Stack.Screen name="campaigns/[id]" options={{ title: 'Campaign' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
+        <Stack.Screen name="results" options={{ title: 'Results' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="training" options={{ title: 'Training' }} />
         <Stack.Screen name="celebrate" options={sheet} />
+        <Stack.Screen name="posts/[kind]/[id]" options={{ title: 'Post details' }} />
         <Stack.Screen name="payouts/[id]" options={sheet} />
+        <Stack.Screen name="submit" options={sheet} />
+        <Stack.Screen name="campaign-rules" options={sheet} />
         <Stack.Screen name="earnings-entry" options={sheet} />
-        <Stack.Screen name="earnings" options={{ title: 'Commission' }} />
         <Stack.Screen name="payout-request" options={sheet} />
         <Stack.Screen name="links" options={{ title: 'Links' }} />
-        <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
-        <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal', headerRight: () => <Button small variant="ghost" label="Done" onPress={() => router.back()} /> }} />
+        <Stack.Screen name="offer" options={{ title: 'Know the offer' }} />
+        <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
+        <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
+        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
         <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement' }} />
         <Stack.Screen name="onboarding/rules" options={{ title: 'Rules check' }} />
         <Stack.Screen name="onboarding/notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="me/accounts" options={{ title: 'Accounts' }} />
         <Stack.Screen name="me/payout" options={{ title: 'Payout details' }} />
         <Stack.Screen name="me/notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="me/delete" options={{ title: 'Delete account' }} />
@@ -82,7 +88,6 @@ function Gate() {
       <Stack.Screen name="+not-found" options={{ headerShown: false }} />
     </Stack>
   );
-  return Platform.OS === 'web' ? <View style={{ flex: 1 }}><View style={{ backgroundColor: colors.card, padding: 8 }}><T v="caption">Preview of {previewName}. Read only.</T>{notice && <T v="caption" accessibilityRole="alert">{notice}</T>}</View>{navigation}</View> : navigation;
 }
 
 export default function Root() {
@@ -92,8 +97,7 @@ export default function Root() {
         <SessionProvider>
           <ToastProvider>
             <StatusBar style="light" />
-            <Gate />
-            <PortalHost />
+            <ReminderProvider><Gate /></ReminderProvider>
           </ToastProvider>
         </SessionProvider>
       </ThemeProvider></SafeAreaProvider>

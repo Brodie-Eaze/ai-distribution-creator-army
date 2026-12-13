@@ -86,10 +86,6 @@ const QUIZ = [
   ['You share your link in your bio with "Paid partnership" shown.', 'yes', 'Disclosed link in bio. Allowed.'],
 ];
 const WORKSHOP_IMAGE = 'data:image/png;base64,' + require('fs').readFileSync(require.resolve('./workshop.png')).toString('base64');
-// Sample media from the platform's own landing assets, served below so the feed can be checked with real photos and video.
-const MEDIA_DIR = require('path').join(__dirname, '../../platform/frontend');
-const MEDIA = { 21: ['/vid/c1.mp4', 'video'], 22: ['/img/c2.jpg', 'image'], 23: ['/vid/c3.mp4', 'video'], 24: ['/img/c4.jpg', 'image'] };
-let mediaBase = '';
 const KIT = [
   { id: '21', platform: 'instagram', type: 'caption', title: 'Most people use AI like a search bar', body: '#ad Most people use AI like a search bar. One question, one answer, close the tab.\n\nThe people getting ahead use it like a team that never clocks off. It writes, it follows up, it books the calls.\n\nFree live workshop this week. Link below.' },
   { id: '22', platform: 'tiktok', type: 'script', title: 'Three things I learned', body: '#ad Three things I learned at a free AI workshop this week. One. Most local businesses still answer every lead by hand. Two. The tools are simpler than they look. Three. You do not need to be technical to explain them. Link in bio if you want the next free session.' },
@@ -301,8 +297,7 @@ function kitItem(c, k) {
   const url = l ? l.url : `${PUBLIC}/c/${c.code}`;
   const copy_text = c.quiz_passed_at ? `${k.body}\n\n${url}` : k.body;
   const limit = CHAR_LIMIT[k.platform] || 2200;
-  const media = MEDIA[k.id] && mediaBase ? { media_url: mediaBase + MEDIA[k.id][0], media_kind: MEDIA[k.id][1] } : { media_url: null, media_kind: null };
-  return { ...k, image_url: null, ...media, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
+  return { ...k, image_url: null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
 }
 
 function results(c, range) {
@@ -779,19 +774,6 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const u = new URL(req.url, 'http://mock');
     const started = Date.now();
-    mediaBase = `http://${req.headers.host}/media`;
-    const m = /^\/media\/(vid|img)\/(c\d\.(?:mp4|jpg))$/.exec(u.pathname);
-    if (m && req.method === 'GET') {
-      try {
-        // AVPlayer needs byte ranges to play video over HTTP.
-        const buf = require('fs').readFileSync(require('path').join(MEDIA_DIR, m[1], m[2])), type = m[1] === 'vid' ? 'video/mp4' : 'image/jpeg';
-        const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-        if (!r) return res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes' }).end(buf);
-        const start = r[1] ? +r[1] : buf.length - +r[2], end = r[1] && r[2] ? Math.min(+r[2], buf.length - 1) : buf.length - 1;
-        return res.writeHead(206, { 'Content-Type': type, 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${buf.length}`, 'Accept-Ranges': 'bytes' }).end(buf.subarray(start, end + 1));
-      }
-      catch { return send(res, 404, { error: { code: 'not_found', message: 'Not found.' } }); }
-    }
     try {
       if (!u.pathname.startsWith(BASE)) fail(404, 'not_found', 'Not found.');
       const path = u.pathname.slice(BASE.length) || '/';

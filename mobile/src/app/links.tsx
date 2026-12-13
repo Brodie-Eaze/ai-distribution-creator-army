@@ -1,18 +1,16 @@
+import { LinkRow } from '../components/link-row';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Pressable } from '../ui/pressable';
-import { GradButton } from '../components/glow';
+import { View } from 'react-native';
 import { PLATFORMS, platformLabel } from '../components/kit';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
-import { Button, cell, Chips, choose, colors, EmptyState, Field, Icon, LoadError, Screen, shareText, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
+import { Button, Chips, EmptyState, Field, LoadError, Row, Screen, Section, Sheet, Skeleton, space, T, useToast } from '../ui';
 
 export default function LinksScreen() {
   const { api } = useSession();
   const toast = useToast();
-  const copy = useCopy();
   const links = useApi<Links>('/links?range=30');
   const act = useAction();
   const [open, setOpen] = useState(false);
@@ -50,78 +48,47 @@ export default function LinksScreen() {
     }
   };
 
-  const live = d?.items.filter((l) => !l.archived_at) ?? [];
-  const archived = d?.items.filter((l) => l.archived_at) ?? [];
-  // Tap a link for its actions, like Instagram's Links list. No hidden long-press.
-  const actions = (url: string, l?: Link) => {
-    const opts = l?.archived_at ? ['Restore'] : ['Copy link', 'Share', ...(l ? ['Archive'] : [])];
-    choose(l?.label ?? 'Main link', opts, (i) => {
-      const o = opts[i];
-      if (o === 'Copy link') copy(url);
-      else if (o === 'Share') shareText(url);
-      else if (l) toggle(l);
-    });
-  };
-  const item = (title: string, l: { url: string; clicks: number; registrations: number }, onPress: () => void, muted = false) => (
-    <Pressable key={l.url} accessibilityRole="button" accessibilityLabel={title + ', link actions'} onPress={onPress} style={(st) => [styles.line, ...cell(st)]}>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <T style={[styles.title, muted && { color: colors.muted }]} numberOfLines={1}>{title}</T>
-        <T v="small" muted numberOfLines={1}>{l.clicks.toLocaleString('en-AU')} {l.clicks === 1 ? 'click' : 'clicks'}</T>
+  const linkRow = (l: Link) => (
+    <Row key={l.id} title={l.label} subtitle={`${platformLabel(l.source)}. ${l.clicks} clicks, ${l.registrations} sign-ups in 30 days`}>
+      {!l.archived_at && <LinkRow url={l.url}/>}
+      <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.xs }}>
+        <Button small variant="ghost" label={l.archived_at ? 'Restore' : 'Archive'} disabled={!!l.archived_at && atCap} onPress={() => toggle(l)} />
       </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        <T style={styles.num}>{l.registrations.toLocaleString('en-AU')}</T>
-        <T v="caption" muted>{l.registrations === 1 ? 'sign-up' : 'sign-ups'}</T>
-      </View>
-      <Icon name="chevron.right" size={12} color={colors.faint} />
-    </Pressable>
+    </Row>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen transparent edges={[]} onRefresh={links.refresh} refreshing={links.refreshing}
-        footer={d ? <GradButton label="Share your link" onPress={() => shareText(d.main.url)} /> : undefined}>
-        <LoadError error={links.error} updatedAt={links.updatedAt} />
-        {!d ? (
-          <Skeleton lines={6} />
-        ) : (
-          <>
-            {item('Main link', d.main, () => actions(d.main.url))}
-            {live.map((l) => item(l.label, l, () => actions(l.url, l)))}
-            <Pressable accessibilityRole="button" disabled={atCap} onPress={() => setOpen(true)} style={({ pressed }) => [styles.line, { opacity: atCap ? 0.4 : pressed ? 0.5 : 1 }]}>
-              <T style={[styles.title, { flex: 1 }]}>Add link</T>
-              <Icon name="plus" size={14} color={colors.ink} />
-            </Pressable>
-            {atCap && <T v="small" muted>{d.limit} links max. Archive one to add another.</T>}
+    <Screen edges={[]} onRefresh={links.refresh} refreshing={links.refreshing}>
+      <LoadError error={links.error} updatedAt={links.updatedAt} />
+      {!d ? (
+        <Skeleton lines={6} />
+      ) : (
+        <>
+          <Section title={d.main.label} footer={d.main.clicks+' clicks, '+d.main.registrations+' sign-ups in 30 days'}><LinkRow url={d.main.url}/></Section>
 
-            {archived.length > 0 && (
-              <>
-                <T v="small" muted style={{ marginTop: 28, marginBottom: 4 }}>Archived</T>
-                {archived.map((l) => item(l.label, l, () => actions(l.url, l), true))}
-              </>
-            )}
+          <Section title="Tracking links" action={<Button small variant="ghost" label="New link" disabled={atCap} onPress={() => setOpen(true)} />}>
+            {atCap && <T v="small" muted>You can have {d.limit} active links. Archive a link before adding or restoring another.</T>}
+            {d.items.filter((l) => !l.archived_at).length === 0 && <T muted>Make a link for each platform you post on.</T>}
+            {d.items.filter((l) => !l.archived_at).map(linkRow)}
+          </Section>
 
-            <Sheet visible={open} title="New link" onClose={() => setOpen(false)}>
-              <Chips
-                label="Platform"
-                options={PLATFORMS.map((p) => ({ key: p, label: platformLabel(p) }))}
-                value={source}
-                onChange={(p) => {
-                  setSource(p);
-                  if (!label) setLabel(platformLabel(p));
-                }}
-              />
-              <Field label="Label" value={label} onChangeText={(v) => setLabel(v.slice(0, 60))} placeholder="Bio link" error={act.error?.message} />
-              <Button style={{ marginTop: space.lg }} variant="primary" label="Make link" disabled={!source || !label.trim()} busy={act.busy} onPress={create} />
-            </Sheet>
-          </>
-        )}
-      </Screen>
-    </View>
+          {d.items.some((l) => l.archived_at) && <Section title="Archived">{d.items.filter((l) => l.archived_at).map(linkRow)}</Section>}
+
+          <Sheet visible={open} title="New link" onClose={() => setOpen(false)}>
+            <Chips
+              label="Platform"
+              options={PLATFORMS.map((p) => ({ key: p, label: platformLabel(p) }))}
+              value={source}
+              onChange={(p) => {
+                setSource(p);
+                if (!label) setLabel(platformLabel(p));
+              }}
+            />
+            <Field label="Label" value={label} onChangeText={(v) => setLabel(v.slice(0, 60))} placeholder="Bio link" error={act.error?.message} />
+            <Button style={{ marginTop: space.lg }} variant="primary" label="Make link" disabled={!source || !label.trim()} busy={act.busy} onPress={create} />
+          </Sheet>
+        </>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10 },
-  title: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink },
-  num: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
-});

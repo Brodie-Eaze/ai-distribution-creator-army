@@ -85,7 +85,6 @@ export default function LinksScreen() {
           <Skeleton lines={6} />
         ) : (
           <>
-            <T v="small" muted style={{ marginBottom: 4 }}>Last 30 days</T>
             {item('Main link', d.main, () => actions(d.main.url))}
             {live.map((l) => item(l.label, l, () => actions(l.url, l)))}
             <Pressable accessibilityRole="button" disabled={atCap} onPress={() => setOpen(true)} style={({ pressed }) => [styles.line, { opacity: atCap ? 0.4 : pressed ? 0.5 : 1 }]}>

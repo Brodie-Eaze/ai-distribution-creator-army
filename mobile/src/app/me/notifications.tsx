@@ -4,7 +4,7 @@ import { useAction, useApi } from '../../lib/hooks';
 import { pushStatus, registerDevice, type PushStatus } from '../../lib/notifications';
 import { useSession } from '../../lib/session';
 import type { Prefs } from '../../lib/types';
-import { Banner, Button, LoadError, Screen, Section, Skeleton, space, SwitchRow, T, useToast } from '../../ui';
+import { Banner, Button, LoadError, Screen, Section, Skeleton, SwitchRow, useToast } from '../../ui';
 
 export default function NotificationPrefs() {
   const { api } = useSession();
@@ -58,7 +58,6 @@ export default function NotificationPrefs() {
                 label={t.label}
                 value={t.enabled}
                 disabled={t.locked}
-                note={t.locked ? 'Always on for your security' : undefined}
                 onChange={(v) => save({ topics: { [t.key]: v } })}
               />
             ))}
@@ -66,12 +65,10 @@ export default function NotificationPrefs() {
           <Section title="Privacy">
             <SwitchRow
               label="Show amounts in notifications"
-              note="Off keeps commission figures off your lock screen."
               value={d.show_amounts}
               onChange={(v) => save({ show_amounts: v })}
             />
           </Section>
-          <T v="small" muted style={{ marginTop: space.lg }}>Every notification is also kept in your inbox.</T>
         </>
       )}
     </Screen>

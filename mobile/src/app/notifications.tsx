@@ -1,17 +1,14 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, SectionList, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, SectionList } from 'react-native';
 import { ActivityRow, type Folded } from '../components/activity';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Text } from '@/components/ui/text';
-import { cn } from '../lib/utils';
 import { routeFromUrl } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
 import type { Notification } from '../lib/types';
-import { colors, LoadError, SIDE, Skeleton, space, useToast } from '../ui';
+import { colors, LoadError, Segmented, SIDE, Skeleton, space, useToast } from '../ui';
 
 type Inbox = { unread: number; items: Notification[]; next_cursor: string | null };
 
@@ -118,24 +115,15 @@ export default function InboxScreen() {
         onEndReachedThreshold={0.5}
         ListHeaderComponent={<>
           <LoadError error={inbox.error} updatedAt={inbox.updatedAt} onRetry={inbox.reload} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pt-1" className="-mx-4 px-4">
-            {FILTERS.map((f, i) => (
-              <Button key={f.label} size="sm" variant={i === filter ? 'default' : 'secondary'} className="rounded-full px-4" onPress={() => setFilter(i)} accessibilityState={{ selected: i === filter }}>
-                <Text>{f.label}</Text>
-              </Button>
-            ))}
-          </ScrollView>
+          <Segmented options={FILTERS.map((f, i) => ({ key: String(i), label: f.label }))} value={String(filter)} onChange={(k) => setFilter(+k)} />
         </>}
         ListEmptyComponent={!d ? <Skeleton lines={6} /> : <Text className="mt-16 text-center text-muted-foreground">Nothing here yet</Text>}
         ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.muted} style={{ marginTop: space.lg }} /> : undefined}
         renderSectionHeader={({ section }) => (
-          <Text role="heading" className="mb-2 mt-6 text-sm font-semibold text-muted-foreground">{section.title}</Text>
+          <Text role="heading" className="mb-1 mt-5 text-base font-bold">{section.title}</Text>
         )}
         renderItem={({ item: n, index, section }) => (
-          <View className={cn('overflow-hidden bg-card', index === 0 && 'rounded-t-2xl', index === section.data.length - 1 && 'rounded-b-2xl')}>
-            {index > 0 && <Separator className="ml-[68px]" />}
-            <ActivityRow n={n} unread={unread.has(n.id)} onPress={() => open(n)} />
-          </View>
+          <ActivityRow n={n} unread={unread.has(n.id)} onPress={() => open(n)} />
         )}
       />
     </>

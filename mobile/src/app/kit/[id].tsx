@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
-import { Eyebrow, GradButton, Press } from '../../components/glow';
+import { GradButton, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
@@ -35,7 +35,7 @@ export default function KitDetail() {
         </View>
       }
     >
-      <Eyebrow>{platformLabel(item.platform)}</Eyebrow>
+      <T v="sub" muted>{platformLabel(item.platform)}</T>
       <View style={{ marginTop: 12 }}>
         {image ? (
           <Image source={{ uri: image }} resizeMode="cover" accessibilityLabel={`Image for ${item.title}`}
@@ -55,7 +55,6 @@ export default function KitDetail() {
       </View>
       {item.results && (
         <View style={styles.insights}>
-          <T style={styles.insightsTitle}>Post insights</T>
           <View style={{ flexDirection: 'row', marginTop: 14 }}>
             {([['Clicks', item.results.clicks], ['Sign-ups', item.results.signups], ['Sales', item.results.sales]] as const).map(([label, n]) => (
               <View key={label} style={{ flex: 1, alignItems: 'center' }}>
@@ -81,7 +80,6 @@ const styles = StyleSheet.create({
   play: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
   save: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 12 },
   insights: { marginTop: 22, paddingVertical: 18, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  insightsTitle: { fontSize: 17, fontWeight: '600', color: colors.ink },
   insightValue: { fontSize: 26, lineHeight: 32, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
   body: { fontSize: 18, lineHeight: 27, color: colors.ink },
   link: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },

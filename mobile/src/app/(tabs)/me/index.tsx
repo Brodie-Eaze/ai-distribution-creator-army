@@ -136,4 +136,4 @@ export default function MeTab() {
   );
 }
 
-const styles = StyleSheet.create({ avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }, pill: { paddingHorizontal: 18, height: 36, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.32)' } });
+const styles = StyleSheet.create({ avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }, pill: { paddingHorizontal: 8, height: 44, alignItems: 'center', justifyContent: 'center' } });

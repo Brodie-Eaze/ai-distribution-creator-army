@@ -4,17 +4,18 @@ export const colors = {
   bg: '#000000',
   ink: '#ffffff',
   white: '#ffffff',
-  card: '#121212',
-  popover: '#1c1c1e',
-  secondary: '#222222',
-  raised: '#2c2c2e',
-  muted: 'rgba(235,235,245,0.6)',
-  faint: 'rgba(235,235,245,0.3)',
-  hairline: 'rgba(255,255,255,0.12)',
+  // Astryx (Meta) neutral dark ramp: 10, 15, 65, 35, border 1A.
+  card: '#1b1b1b',
+  popover: '#262626',
+  secondary: '#262626',
+  raised: '#262626',
+  muted: '#9e9e9e',
+  faint: '#525252',
+  hairline: 'rgba(255,255,255,0.1)',
   accent: '#ffffff',
   onAccent: '#000000',
-  // The one splash of colour. Rings, unread dots, chart lines. Nowhere else.
-  hot: '#ffffff',
+  // The one brand colour: unread dots, selected tab rule. Nowhere else.
+  hot: '#ff3d77',
   grad: ['#ff8a3d', '#ff3d77', '#a855f7'] as const,
   danger: '#ff453a',
 };

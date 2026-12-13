@@ -82,7 +82,6 @@ export default function Results() {
           <Skeleton lines={5} />
         ) : (
           <>
-            <Section title="Overview" />
             {overview.map((o) => (
               <Row key={o.label} label={o.label} value={o.value.toLocaleString('en-AU')} note={o.change !== null ? `${o.change > 0 ? '+' : ''}${o.change}%` : undefined} />
             ))}
@@ -120,7 +119,7 @@ export default function Results() {
               <Row key={l.label} label={l.label} value={l.registrations.toLocaleString('en-AU')} sub={`${plural(l.clicks, 'click', 'clicks')} · ${plural(l.partners, 'sale', 'sales')}`} />
             )) : <T v="sub" muted style={{ paddingVertical: 12 }}>No sign-ups yet</T>}
 
-            <Section title="More" />
+            <View style={{ height: 24 }} />
             {!!board.data?.me.rank && <Row label="Leaderboard" value={`#${board.data.me.rank} of ${board.data.me.of}`} onPress={() => router.push('/leaderboard' as never)} />}
             {workshop && <Row label="Next workshop" sub={workshop.display} onPress={() => router.push('/workshop')} />}
 
@@ -187,7 +186,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   h1: { fontSize: 32, lineHeight: 38, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
   filter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.raised },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 30, marginBottom: 4 },
   sectionText: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: colors.ink },

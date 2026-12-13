@@ -1,4 +1,3 @@
-import NativeSegments, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Link, router, Stack, type Href } from 'expo-router';
@@ -10,7 +9,6 @@ import {
   useId,
   useRef,
   useState,
-  type ComponentType,
   type ReactNode,
 } from 'react';
 import {
@@ -276,11 +274,9 @@ export function Section({
 }) {
   return (
     <View style={[{ marginTop: 10, marginBottom: 22 }, style]}>
-      {(title || action) && (
-        <View style={styles.sectionHead}>
-          <T v="caption" accessibilityRole="header" style={styles.eyebrow}>
-            {title?.toUpperCase()}
-          </T>
+      {!!action && (
+        <View style={styles.sectionHead} accessibilityLabel={title}>
+          <View style={{ flex: 1 }} />
           {action}
         </View>
       )}
@@ -438,8 +434,6 @@ export function LoadError({
   );
 }
 
-// The package's legacy NativeMethods constructor is absent in RN 0.88, its public props still match.
-const SegmentedControl = NativeSegments as unknown as ComponentType<SegmentedControlProps>;
 export function Segmented<K extends string>({
   options,
   value,
@@ -449,17 +443,20 @@ export function Segmented<K extends string>({
   value: K;
   onChange: (v: K) => void;
 }) {
+  // Underline tabs, like the grid/reels/tagged row on an Instagram profile.
   return (
-    <SegmentedControl
-      appearance="dark"
-      values={options.map((o) => o.label)}
-      selectedIndex={options.findIndex((o) => o.key === value)}
-      onChange={(e) => {
-        haptic.select();
-        onChange(options[e.nativeEvent.selectedSegmentIndex].key);
-      }}
-      style={{ marginBottom: 16 }}
-    />
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', marginBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline }}>
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Pressable key={o.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { if (!on) { haptic.select(); onChange(o.key); } }}
+            style={{ flex: 1, alignItems: 'center', paddingTop: 10, gap: 10 }}>
+            <T v="sub" style={{ fontWeight: '600', color: on ? colors.ink : colors.muted }}>{o.label}</T>
+            <View style={{ alignSelf: 'stretch', height: 2, marginBottom: -StyleSheet.hairlineWidth }}>{on && <GradRule />}</View>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 export function choose(title: string, labels: string[], select: (index: number) => void) {
@@ -581,8 +578,8 @@ export function SwitchRow({
           value={value}
           disabled={disabled}
           onValueChange={onChange}
-          trackColor={{ true: '#ffffff', false: colors.raised }}
-          thumbColor={value ? '#000000' : '#ffffff'}
+          trackColor={{ true: colors.hot, false: colors.raised }}
+          thumbColor="#ffffff"
         />
       }
     />

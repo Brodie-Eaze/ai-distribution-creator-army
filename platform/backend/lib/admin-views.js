@@ -132,7 +132,7 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
 <section class="lpanel"><div class="lhead"><h2>Creators</h2><a class="tlink" href="/admin/creators">All creators</a></div>${creatorsTable}</section>
 <section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, lbl]) => `<a href="/admin?activity=${k}&amp;range=${range}"${k === tab ? ' aria-current="page"' : ''}>${lbl}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
 ${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}
-${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a href="/admin?log=all#log">Change log</a></p>'}`, 'overview', csrf);
+${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a class="btn" href="/admin?log=all#log">Change log</a></p>'}`, 'overview', csrf);
 }
 function applications(list, csrf, questions = [], p = new URLSearchParams()) {
   const pending = list.filter(a => a.status === 'pending'), rest = list.filter(a => a.status !== 'pending');

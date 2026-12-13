@@ -500,6 +500,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   });
   await require('./portal.test')(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge });
   await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

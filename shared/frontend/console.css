@@ -930,3 +930,22 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
   #pSoon{overflow-x:auto}.v-ph1{flex-wrap:wrap}#pFig{min-width:0}#pFig p{white-space:normal}
   .v-cdl>div{grid-template-columns:112px minmax(0,1fr)}.meta{flex-wrap:wrap;white-space:normal}
 }
+
+/* Phone fixes for the live data: long names and sentences wrap instead of cutting off or pushing the page sideways. */
+@media (max-width:700px){
+  .v-fun{overflow-wrap:anywhere}
+  .v-stl{overflow-x:auto}
+  .v-hn{grid-template-columns:minmax(0,1fr) auto}.v-hn>.m{display:none}.v-hn .v-who b,.v-hn .v-who small{white-space:normal;overflow:visible}
+  .v-fe .tx{white-space:normal}.v-fe{grid-template-columns:minmax(0,1fr) auto 40px}.v-fe>.v-av,.v-fe>.v-avs{display:none}
+  .v-slim .v-pc{flex-direction:column;align-items:flex-start;gap:16px}.v-slim .v-cd{gap:14px}.v-slim .v-cd b{font-size:28px;line-height:32px}.v-slim .v-name{font-size:24px;line-height:30px}
+  .v-hct{grid-template-columns:repeat(2,minmax(0,1fr))}.v-tile .tb h3{overflow:visible;white-space:normal}
+  .v-po,.v-lk,.v-gu,.v-cr{overflow-x:auto}
+  .v-list,.v-pbig,.v-soon{max-width:100%;overflow-x:auto}
+  .v-hl{flex-wrap:wrap}
+}
+@media (max-width:700px){
+  .cx .app{overflow-x:clip}.v-cd{flex-wrap:wrap;gap:14px}.v-cd div{min-width:0}
+  .v-next p,.v-next{white-space:normal}.v-track{overflow-x:auto;max-width:100%}.v-next .kb{max-width:100%}
+}
+/* Tiles are real photos, so they carry no per-item gradient pair: neutral defaults keep the background declaration valid. */
+.kt,.kp-art,.khero,.kpanel{--a:#2a2a30;--b:#0a0a0c}

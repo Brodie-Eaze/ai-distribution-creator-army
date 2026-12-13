@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Home · AI Distribution · Creator Army</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=block">
+<style>
+:root{--bg:#0b0b0c;--side:#0b0b0c;--line:#1e1e21;--text:#ededee;--mute:#8e8e93;--faint:#5c5c61;--pink:#ff3d77;--amber:#f5a524}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 15px/22px Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+a{color:inherit;text-decoration:none}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+/* Sidebar: words only, quiet, grouped by job. */
+.side{position:sticky;top:0;height:100vh;padding:20px 12px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;font-weight:500}
+.brand i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#ff3d77,#c026d3)}
+.side h6{margin:18px 10px 6px;font:400 13px/18px Inter;color:var(--faint)}
+.side a{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;color:var(--mute)}
+.side a:hover{color:var(--text)}
+.side a.on{color:var(--text);background:#18181a}
+.side a b{font-weight:400;color:var(--pink)}
+/* Page */
+.main{padding:40px 56px 96px;max-width:1160px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:40px}
+.search{flex:0 1 420px;display:flex;justify-content:space-between;padding:9px 14px;border:1px solid var(--line);border-radius:10px;color:var(--faint);font-size:14px}
+/* Buttons: lifted silver primary, raised dark secondary. */
+.btn{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:10px;font:500 14px/1 Inter;cursor:pointer;border:0;transition:transform .12s,box-shadow .12s}
+.btn.primary{color:#111;background:linear-gradient(#fafafa,#d6d6d9);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(0,0,0,.6),0 4px 14px rgba(0,0,0,.45)}
+.btn.primary:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 18px rgba(0,0,0,.5),0 0 18px rgba(255,255,255,.08)}
+.btn.primary:active{transform:translateY(0);box-shadow:inset 0 1px 2px rgba(0,0,0,.25),0 1px 2px rgba(0,0,0,.5)}
+.btn.quiet{color:var(--text);background:#1a1a1c;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 1px 2px rgba(0,0,0,.5)}
+.btn.quiet:hover{background:#202023}
+/* Balance: one big calm figure. */
+.label{color:var(--mute);font-size:14px}
+.figure{margin:6px 0 4px;font-size:44px;line-height:52px;font-weight:400;letter-spacing:-.02em}
+.sub{color:var(--mute)}
+.range{display:flex;gap:4px}
+.range a{padding:6px 10px;border-radius:8px;font-size:13px;color:var(--mute)}.range a.on{color:var(--text);background:#18181a}
+.balance{display:flex;justify-content:space-between;align-items:flex-start}
+.chart{margin:28px 0 56px}
+.chart svg{display:block;width:100%;height:180px}
+.axis{display:flex;justify-content:space-between;margin-top:8px;font-size:13px;color:var(--faint)}
+/* Sections: a title and rows over hairlines. No boxes. */
+h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:17px;font-weight:500}
+h2 a{font-size:14px;font-weight:400;color:var(--mute)}
+.rows{margin:0 0 48px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;align-items:center;gap:16px;min-height:56px;border-bottom:1px solid var(--line)}
+a.row:hover{background:linear-gradient(90deg,transparent,#121214 8%,#121214 92%,transparent)}
+.row .what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .note{color:var(--mute);font-size:14px;white-space:nowrap}
+.row .when{color:var(--faint);font-size:13px;text-align:right}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--pink)}
+.dot.amber{background:var(--amber)}
+.tx{grid-template-columns:96px minmax(0,1fr) 160px 120px}
+.tx .amt{text-align:right}
+.tag{position:fixed;right:16px;bottom:16px;font-size:12px;color:var(--faint)}
+@media (max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}.main{padding:28px 20px 80px}.tx{grid-template-columns:72px minmax(0,1fr) 100px}.tx .who{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" aria-label="Main">
+  <div class="brand"><i aria-hidden="true"></i>AI Distribution</div>
+  <a class="on" href="#">Home</a>
+  <h6>People</h6><a href="#">Applications <b>4</b></a><a href="#">Creators</a>
+  <h6>Growth</h6><a href="#">Workshops</a><a href="#">Links</a><a href="#">Content</a>
+  <h6>Money</h6><a href="#">Payouts <b>2</b></a><a href="#">Sales</a>
+  <h6>Settings</h6><a href="#">Connections</a><a href="#">Settings</a>
+</nav>
+<main class="main">
+  <div class="top"><div class="search"><span>Search people, pages, actions</span><span>⌘K</span></div><a class="btn primary" href="#">Invite creator</a></div>
+
+  <section class="balance">
+    <div>
+      <div class="label">Seat sales through creators, last 30 days</div>
+      <div class="figure">$13,994.00</div>
+      <div class="sub">2 partner seats. 139 clicks, 23 workshop sign-ups.</div>
+    </div>
+    <nav class="range" aria-label="Period"><a href="#">7D</a><a class="on" href="#">30D</a><a href="#">90D</a><a href="#">1Y</a></nav>
+  </section>
+  <section class="chart" aria-label="Workshop sign-ups per day, last 30 days">
+    <svg viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".16"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient></defs>
+      <path d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46 L 1000 180 L 0 180 Z" fill="url(#f)"/>
+      <path d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46" fill="none" stroke="#ff3d77" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <line x1="0" y1="179.5" x2="1000" y2="179.5" stroke="#1e1e21"/>
+    </svg>
+    <div class="axis"><span>14 Nov</span><span>Workshop sign-ups per day</span><span>13 Dec</span></div>
+  </section>
+
+  <h2>Needs you <a href="#">See all 11</a></h2>
+  <div class="rows">
+    <a class="row" href="#"><span class="what">Ava Brooks was interviewed. Approve or decline.</span><span class="note"><span class="dot"></span>Decide</span><span class="when">3d</span></a>
+    <a class="row" href="#"><span class="what">$6,997.00 seat sale has no creator</span><span class="note"><span class="dot"></span>Assign</span><span class="when">20d</span></a>
+    <a class="row" href="#"><span class="what">Quinn QA asked to be paid $339.85</span><span class="note"><span class="dot"></span>Pay</span><span class="when">2d</span></a>
+    <a class="row" href="#"><span class="what">3 new applications</span><span class="note"><span class="dot"></span>Review</span><span class="when">6h</span></a>
+  </div>
+
+  <h2>Recent activity <a href="#">All activity</a></h2>
+  <div class="rows">
+    <div class="row tx"><span class="when" style="text-align:left">13 Dec</span><span class="what">Workshop sign-up</span><span class="note who">Maya Reid</span><span class="note amt"></span></div>
+    <div class="row tx"><span class="when" style="text-align:left">12 Dec</span><span class="what">Partner seat sold</span><span class="note who">Maya Reid</span><span class="amt">$6,997.00</span></div>
+    <div class="row tx"><span class="when" style="text-align:left">12 Dec</span><span class="what">Workshop sign-up</span><span class="note who">Jordan Cole</span><span class="note amt"></span></div>
+    <div class="row tx"><span class="when" style="text-align:left">10 Dec</span><span class="what">Payout marked paid</span><span class="note who">Sam Okafor</span><span class="amt">$120.40</span></div>
+    <div class="row tx"><span class="when" style="text-align:left">8 Dec</span><span class="what">Partner seat sold</span><span class="note who">Maya Reid</span><span class="amt">$6,997.00</span></div>
+  </div>
+</main>
+</div>
+<p class="tag">Design comp · sample data</p>
+</body>
+</html>

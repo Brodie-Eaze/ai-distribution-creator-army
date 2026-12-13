@@ -1,5 +1,4 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { Pulse } from '../../../components/flair';
 import { plural } from '../../../lib/format';
 import * as SecureStore from 'expo-secure-store';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -7,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, FlatList, type FlatListProps, Image, Pressable, RefreshControl, StyleSheet, View, } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { GradButton, Mark } from '../../../components/glow';
+import { GradButton } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
 import { useApi } from '../../../lib/hooks';
 import { shareCreative } from '../../../lib/share-media';
@@ -20,17 +19,6 @@ const poster = (k: KitItem) => (k.media_kind === 'image' ? k.media_url : null) ?
 function Cover() {
   return (
     <View style={styles.cover}>
-      <Svg style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#3a1d12" />
-            <Stop offset="0.45" stopColor="#2a0f24" />
-            <Stop offset="1" stopColor="#120a22" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#brand)" />
-      </Svg>
-      <Mark size={30} ink="#fff" />
     </View>
   );
 }
@@ -92,7 +80,7 @@ function Creative({ item, index, total, height, active, isNew, muted, onToggleSo
       </Svg>
       <View style={[styles.top, { top: insets.top + 10 }]} pointerEvents="none">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {item.hot && !isNew ? <Pulse /> : isNew ? <View style={styles.newDot} /> : null}
+          {isNew ? <View style={styles.newDot} /> : null}
           <T v="sub" style={styles.shadow}>{isNew ? 'New · ' : item.hot ? 'Working now · ' : ''}{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
         </View>
         <T v="sub" style={[styles.shadow, { color: 'rgba(255,255,255,0.7)' }]}>{index + 1} of {total}</T>
@@ -222,7 +210,7 @@ const styles = StyleSheet.create({
   newDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#ff3d77', shadowColor: '#ff3d77', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   sound: { position: 'absolute', right: 20, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 20, right: 20, bottom: 0, gap: 8 },
-  title: { fontSize: 28, lineHeight: 33, fontWeight: '300', letterSpacing: -0.6, color: '#fff' },
+  title: { fontSize: 20, lineHeight: 25, fontWeight: '700', color: '#fff' },
   body: { fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },

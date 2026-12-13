@@ -53,12 +53,12 @@ export default function MeTab() {
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 }}>
             <View style={styles.avatar}>
-              <T style={{ fontSize: 24, fontWeight: '300', color: colors.ink }}>
+              <T style={{ fontSize: 20, fontWeight: '600', color: colors.ink }}>
                 {m.display_name.trim().split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase()}
               </T>
             </View>
             <View style={{ flex: 1 }}>
-              <T style={{ fontSize: 24, lineHeight: 30, fontWeight: '300', letterSpacing: -0.5 }} numberOfLines={1}>{m.display_name}</T>
+              <T style={{ fontSize: 20, lineHeight: 25, fontWeight: '700' }} numberOfLines={1}>{m.display_name}</T>
               <T v="sub" muted>@{m.code}</T>
             </View>
             <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '600' }}>Edit</T></Press>

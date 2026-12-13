@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Eyebrow, GlowCard, GradButton } from '../components/glow';
+import { Eyebrow, GradButton } from '../components/glow';
 import { PLATFORMS, platformLabel } from '../components/kit';
-import { bareLink } from '../lib/format';
+import { bareLink, plural } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
@@ -57,7 +57,7 @@ export default function LinksScreen() {
       <View style={{ flex: 1, minWidth: 0 }}>
         <T v="callout" numberOfLines={1}>{l.label}</T>
         <T v="small" muted numberOfLines={1} ellipsizeMode="middle">{platformLabel(l.source)} · {bareLink(l.url)}</T>
-        <T v="caption" muted style={{ marginTop: 4 }}>{l.registrations} sign-ups</T>
+        <T v="caption" muted style={{ marginTop: 4 }}>{plural(l.registrations, 'sign-up', 'sign-ups')}</T>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <T style={styles.num}>{l.clicks}</T>
@@ -81,7 +81,7 @@ export default function LinksScreen() {
           <Skeleton hero lines={6} />
         ) : (
           <>
-            <GlowCard style={{ marginBottom: 26 }}>
+            <View style={{ marginBottom: 26 }}>
               <Eyebrow>{d.main.label}</Eyebrow>
               <T style={styles.url} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{bareLink(d.main.url)}</T>
               <View style={styles.stats}>
@@ -101,7 +101,7 @@ export default function LinksScreen() {
                   <T style={{ fontWeight: '600' }}>Share</T>
                 </Pressable>
               </View>
-            </GlowCard>
+            </View>
 
             <View style={styles.head}>
               <Eyebrow>Tracking links</Eyebrow>
@@ -148,12 +148,12 @@ export default function LinksScreen() {
 }
 
 const styles = StyleSheet.create({
-  url: { fontSize: 24, lineHeight: 30, fontWeight: '300', letterSpacing: -0.4, color: colors.ink, marginTop: 10 },
+  url: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink, marginTop: 10 },
   stats: { flexDirection: 'row', gap: 28, marginTop: 18, marginBottom: 20 },
-  big: { fontSize: 30, lineHeight: 34, fontWeight: '200', letterSpacing: -1, color: colors.ink, fontVariant: ['tabular-nums'] },
+  big: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
   ghost: { height: 52, paddingHorizontal: 22, borderRadius: 26, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
-  num: { fontSize: 24, lineHeight: 28, fontWeight: '200', color: colors.ink, fontVariant: ['tabular-nums'] },
+  num: { fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
 });

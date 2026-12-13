@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Eyebrow, GlowCard } from '../components/glow';
+import { Eyebrow } from '../components/glow';
 import { LinkRow } from '../components/link-row';
 import { useApi } from '../lib/hooks';
 import type { Home, Me } from '../lib/types';
@@ -20,18 +20,10 @@ export default function WorkshopScreen() {
       <LoadError error={me.error} updatedAt={me.updatedAt} />
       {!m || !home.data ? <Skeleton lines={5} hero /> : !w || !when ? <EmptyState title="No workshop booked yet" /> : (
         <>
-          <GlowCard>
-            <Eyebrow>{days === 0 ? 'Live today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</Eyebrow>
-            <View style={styles.date}>
-              <T style={styles.day}>{when.getDate()}</T>
-              <View style={{ paddingBottom: 14 }}>
-                <T style={styles.month}>{when.toLocaleDateString('en-AU', { month: 'long' })}</T>
-                <T v="sub" muted>{when.toLocaleDateString('en-AU', { weekday: 'long' })}</T>
-              </View>
-            </View>
-            <T style={styles.label}>{w.label}</T>
-            <T v="sub" muted style={{ marginTop: 4 }} numberOfLines={1}>{w.display.includes(',') ? w.display.replace(/^.*?,\s*/, '') : w.display}</T>
-          </GlowCard>
+          <T v="small" muted>{days === 0 ? 'Live today' : days === 1 ? 'Tomorrow' : `In ${days} days`}</T>
+          <T style={styles.when}>{w.display.split(' at ')[0]}</T>
+          {w.display.includes(' at ') && <T v="sub" muted numberOfLines={1}>{w.display.split(' at ').slice(1).join(' at ')}</T>}
+          <T style={styles.label}>{w.label}</T>
           {link && (
             <View style={{ marginTop: 28 }}>
               <Eyebrow>Your link</Eyebrow>
@@ -45,8 +37,6 @@ export default function WorkshopScreen() {
 }
 
 const styles = StyleSheet.create({
-  date: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, marginTop: 6 },
-  day: { fontSize: 96, lineHeight: 104, fontWeight: '200', letterSpacing: -4, color: colors.ink, fontVariant: ['tabular-nums'] },
-  month: { fontSize: 24, lineHeight: 28, fontWeight: '300', color: colors.ink },
-  label: { fontSize: 22, lineHeight: 28, fontWeight: '300', letterSpacing: -0.3, color: colors.ink, marginTop: 14 },
+  when: { marginTop: 4, fontSize: 22, lineHeight: 28, fontWeight: '700', color: colors.ink },
+  label: { marginTop: 18, fontSize: 17, lineHeight: 22, fontWeight: '600', color: colors.ink },
 });

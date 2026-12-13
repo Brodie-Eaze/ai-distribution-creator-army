@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
-import { Bar, Eyebrow, GradButton, Mark, Press } from '../../components/glow';
+import { Eyebrow, GradButton, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
 import { bareLink, plural } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
@@ -46,16 +46,7 @@ export default function KitDetail() {
           <Press accessibilityRole="button" accessibilityLabel="Open the reel to save it" onPress={() => Linking.openURL(item.media_url!)} style={[styles.cover, { alignItems: 'center', justifyContent: 'center' }]}>
             <View style={styles.play}><Icon name="play.fill" size={24} color="#0a0a0a" /></View>
           </Press>
-        ) : (
-          <View style={styles.cover}>
-            <Mark size={22} ink="#fff" />
-            <T style={styles.coverText}>{item.title}</T>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
-              <T v="caption" muted>#ad</T>
-            </View>
-          </View>
-        )}
+        ) : null}
         {item.media_kind === 'image' && !!item.media_url && (
           <Press accessibilityRole="button" accessibilityLabel="Open the image to save it" onPress={() => Linking.openURL(item.media_url!)} style={styles.save}>
             <Icon name="arrow.down.circle" size={17} color={colors.ink} />
@@ -107,7 +98,6 @@ export default function KitDetail() {
 const styles = StyleSheet.create({
   media: { width: '100%', borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.card },
   cover: { minHeight: 300, padding: 22, gap: 18, justifyContent: 'space-between', borderRadius: 20, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  coverText: { fontSize: 32, lineHeight: 38, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
   play: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
   save: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 12 },
   insights: { marginTop: 22, paddingVertical: 18, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },

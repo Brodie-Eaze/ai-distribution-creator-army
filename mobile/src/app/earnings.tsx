@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { GlowLine, GradButton, useCountUp } from '../components/glow';
+import { GradButton } from '../components/glow';
 import { readyLine, shortDate } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import type { EarningsFull, Me } from '../lib/types';
@@ -28,13 +28,11 @@ export default function Earnings() {
   // Open where the money is: Ready when anything is ready, else Pending.
   const segment = requested && segments.includes(requested) ? requested : d && !d.available.cents && d.pending.cents ? 'Pending' : 'Ready';
   const refresh = () => Promise.all([e.refresh(), me.refresh()]);
-  const curve = (d?.series ?? []).reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + x.earned], []);
-  const shown = useCountUp((d?.available.cents ?? 0) / 100);
   const lines = d
     ? [
         ...d.seat_sales.map((s) => ({
           date: s.date,
-          title: s.partner_ref ?? 'Partner commission',
+          title: 'Sale',
           amount: money(s.amount).amount,
           state: s.state,
           href: '/earnings-entry?kind=sale&id=' + encodeURIComponent(s.id ?? s.date),
@@ -55,9 +53,8 @@ export default function Earnings() {
         <>
           <View style={{ marginBottom: 22 }}>
             <T v="small" muted>Ready to pay out</T>
-            <T style={styles.figure}>{new Intl.NumberFormat('en-AU', { style: 'currency', currency: d.available.currency, currencyDisplay: 'narrowSymbol' }).format(shown)}</T>
+            <T style={styles.figure}>{money(d.available).amount}</T>
             <T v="sub" muted>{money(d.pending).amount} pending · {money(d.paid).amount} paid</T>
-            {curve.some((v) => v > 0) && <View style={{ marginTop: 14, marginHorizontal: -20 }}><GlowLine values={curve} height={120} /></View>}
             <View style={{ marginTop: 16 }}>
               {me.data?.payout_details.on_file === false ? (
                 <GradButton label="Add payout details" onPress={() => router.push('/me/payout')} />
@@ -124,5 +121,5 @@ export default function Earnings() {
 }
 
 const styles = StyleSheet.create({
-  figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  figure: { marginTop: 2, fontSize: 40, lineHeight: 46, fontWeight: '700', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

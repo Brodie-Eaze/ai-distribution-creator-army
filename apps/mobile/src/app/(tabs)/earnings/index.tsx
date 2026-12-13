@@ -54,9 +54,7 @@ export default function Earnings() {
           <Enter>
             <T v="small" muted>{phase === 'requested' ? 'Payout requested' : phase === 'ready' ? 'Ready to request' : 'On hold'}</T>
             <Text style={styles.fig} maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} accessibilityLabel={fmt(figure)}>{figureText}</Text>
-            <T v="sub" style={{ color: 'rgba(255,255,255,0.6)' }}>
-              {phase === 'requested' ? 'Bank transfer' : phase === 'ready' ? (ready.length ? `${plural(ready.length, 'commission is', 'commissions are')} ready.` : 'Ready to pay out.') : holdLine(hold)}
-            </T>
+            {phase !== 'ready' && <T v="sub" style={{ color: 'rgba(255,255,255,0.6)' }}>{phase === 'requested' ? 'Bank transfer' : holdLine(hold)}</T>}
           </Enter>
 
           {steps.length > 0 && (

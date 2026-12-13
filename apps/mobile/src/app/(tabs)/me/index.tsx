@@ -1,3 +1,4 @@
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -62,15 +63,27 @@ export default function MeTab() {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>
-                  <T style={{ fontWeight: '300', fontSize: 24, lineHeight: 30, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
+                  <T style={{ fontWeight: '700', fontSize: 20, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
                   <T v="caption" muted>{l}</T>
                 </View>
               ))}
             </View>
           </View>
           <T v="h2" style={{ fontWeight: '700' }}>{m.display_name}</T>
-          <T v="sub" muted>@{m.code} · Level {level}{goal ? ` · ${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}</T>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 24 }}>
+          <T v="sub" muted>@{m.code}</T>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}${goal ? `, ${goal.have} of ${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}. Leaderboard`} onPress={() => router.push('/leaderboard')} style={{ marginTop: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+              <T v="small" style={{ fontWeight: '600' }}>Level {level}</T>
+              {goal && <T v="small" muted>{`${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}`}</T>}
+            </View>
+            <View style={styles.track}>
+              <Svg width={`${Math.round(Math.min(1, goal ? goal.have / goal.target : 1) * 100)}%`} height={4}>
+                <Defs><LinearGradient id="lvl" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={colors.grad[0]} /><Stop offset="0.5" stopColor={colors.grad[1]} /><Stop offset="1" stopColor={colors.grad[2]} /></LinearGradient></Defs>
+                <Rect width="100%" height={4} rx={2} fill="url(#lvl)" />
+              </Svg>
+            </View>
+          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 20, marginBottom: 24 }}>
             <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Edit profile</T></Press>
             <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Leaderboard</T></Press>
           </View>
@@ -155,4 +168,6 @@ export default function MeTab() {
   );
 }
 
-const styles = StyleSheet.create({ pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' } });
+const styles = StyleSheet.create({
+  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' } });

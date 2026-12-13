@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AreaChart } from '../components/chart';
 import { Enter, useCountUp } from '../components/glow';
-import { dayLabel, resultsLine } from '../lib/format';
+import { dayLabel, plural, resultsLine } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import type { Home, Results as ResultsData } from '../lib/types';
 import { colors, EmptyState, Icon, LoadError, Screen, Segmented, Skeleton, T } from '../ui';
@@ -45,7 +45,7 @@ export default function Results() {
         <>
           <Enter>
             <Text style={styles.fig} accessibilityLabel={`${d.current.clicks} clicks`} maxFontSizeMultiplier={1.2}>{shown}</Text>
-            <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{resultsLine(d.current)}</T>
+            <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{`${plural(d.current.registrations, 'sign-up', 'sign-ups')} · ${plural(d.current.partners, 'new partner', 'new partners')}`}</T>
           </Enter>
           {days.length > 1 && (
             <Enter i={1} style={{ marginHorizontal: -20, marginTop: 14 }}>

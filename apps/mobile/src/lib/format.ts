@@ -35,10 +35,9 @@ export type Posting = { streak: number; week: number; last_posted_on: string | n
 export function streakLine(p: Posting | null | undefined) {
   if (!p) return null;
   const days = plural(p.streak, 'day', 'days');
-  if (p.posted_today && p.streak > 0) return `${days} in a row. Back tomorrow for the next pick.`;
-  if (p.streak > 0) return `${days} in a row. Post today to keep it going.`;
-  if (p.last_posted_on) return `Last posted ${dayLabel(p.last_posted_on + 'T12:00:00')}. Start a streak today.`;
-  return 'No posts yet. Start a streak today.';
+  if (p.streak > 0) return `${days} in a row`;
+  if (p.last_posted_on) return `Last posted ${dayLabel(p.last_posted_on + 'T12:00:00')}`;
+  return null;
 }
 
 type Counts = { clicks: number; registrations: number; partners: number };

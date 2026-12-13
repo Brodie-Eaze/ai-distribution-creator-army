@@ -67,7 +67,6 @@ export default function AgreementScreen() {
       error={act.error?.message}
     >
       <View style={{ gap: 8 }}>
-        {sum.intro.map((t, i) => <T key={i} maxFontSizeMultiplier={1.4} style={{ fontSize: 16, lineHeight: 23 }}>{t}</T>)}
         {sum.bullets.map((t, i) => (
           <View key={i} style={styles.point}>
             <T v="small" allowFontScaling={false} style={styles.num}>{i + 1}</T>
@@ -100,7 +99,7 @@ export default function AgreementScreen() {
               <View style={[styles.box, consent.link && styles.boxOn]}>{consent.link && <T style={styles.tick} allowFontScaling={false}>{'\u2713'}</T>}</View>
               <View style={{ flex: 1 }}>
                 <T maxFontSizeMultiplier={1.4} style={{ fontSize: 16, lineHeight: 22, fontWeight: '600' }}>Test my link</T>
-                <T v="small" muted maxFontSizeMultiplier={1.4}>{consent.link ? 'Checked. It opens.' : ''}</T>
+                {consent.link && <T v="small" muted maxFontSizeMultiplier={1.4}>Checked. It opens.</T>}
               </View>
               <Icon name="arrow.up.right" size={14} color={colors.faint} />
             </Press>

@@ -132,7 +132,7 @@ export default function SignIn() {
 
       <Sheet visible={emailOpen} title={sent ? 'Check your email' : 'Continue with email'} onClose={closeEmail}>
         <View style={{ gap: 12 }}>
-          <T muted>{sent ? `We sent a sign in link and a six digit code to ${email.trim()}. Tap the link, or enter the code.` : 'We will email you a sign in link and a code. No password needed.'}</T>
+          {sent && <T muted>Sent to {email.trim()}</T>}
           {!sent ? (
             <Input key="email" autoFocus placeholder="you@example.com" accessibilityLabel="Email" value={email} onChangeText={setEmail} editable={!action.busy}
               textContentType="emailAddress" keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} returnKeyType="send" onSubmitEditing={request} />

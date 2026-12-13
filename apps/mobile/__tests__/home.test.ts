@@ -3,15 +3,15 @@ import { streakRing, untilLine, countdown, countdownShort, dayLabel, greeting, r
 const p = (o: Partial<Posting> = {}): Posting => ({ streak: 0, week: 0, last_posted_on: null, posted_today: false, ...o });
 
 test('streak line: posted today', () => {
-  expect(streakLine(p({ streak: 1, posted_today: true }))).toBe('1 day in a row. Back tomorrow for the next pick.');
-  expect(streakLine(p({ streak: 4, posted_today: true }))).toBe('4 days in a row. Back tomorrow for the next pick.');
+  expect(streakLine(p({ streak: 1, posted_today: true }))).toBe('1 day in a row');
+  expect(streakLine(p({ streak: 4, posted_today: true }))).toBe('4 days in a row');
 });
 test('streak line: alive from yesterday, not posted yet today', () => {
-  expect(streakLine(p({ streak: 3, last_posted_on: '2026-12-12' }))).toBe('3 days in a row. Post today to keep it going.');
+  expect(streakLine(p({ streak: 3, last_posted_on: '2026-12-12' }))).toBe('3 days in a row');
 });
 test('streak line: broken or never started', () => {
-  expect(streakLine(p({ last_posted_on: '2026-12-10' }))).toBe('Last posted Thu 10 Dec. Start a streak today.');
-  expect(streakLine(p())).toBe('No posts yet. Start a streak today.');
+  expect(streakLine(p({ last_posted_on: '2026-12-10' }))).toBe('Last posted Thu 10 Dec');
+  expect(streakLine(p())).toBeNull();
   expect(streakLine(undefined)).toBeNull();
 });
 test('week and results sentences use the counts as given', () => {

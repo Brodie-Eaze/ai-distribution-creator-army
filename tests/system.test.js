@@ -502,6 +502,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./portal-redesign.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge });
+  await require('./journeys-portal.test')(t, { pool, env, request, cookies, csrf, applicant });
   await require('./team.test')(t, { pool, env, server, request, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

@@ -5,6 +5,7 @@ const portal = require('../../../backend/lib/portal');
 const views = require('../../../backend/lib/views');
 const data = require('./portal-data');
 const pages = require('./portal-pages');
+const { shell } = require('./portal-shell');
 
 const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'payouts'];
 // Home, Content kit (and one piece), Training, Leaderboard, Results and Earnings. opts.csrf is the session token for the forms.
@@ -27,4 +28,11 @@ async function render(system, name, cr, params, opts, extra = {}) {
   if (name === 'results') return pages.results(cr, await portal.report(pool, cr.id, params), x, opts);
   return pages.earnings(cr, x.earnings, x, csrf, opts, params.get('show'));
 }
-module.exports = { NAMES, render };
+// The older pages (settings, rules, links, workshops, campaigns...) build their own body and call page() in portal-views.
+// opts.px hands that body to the new shell, so they look and behave like the rest of the portal.
+const SHELF = { rules: 'training', links: 'results', drop: 'content', hooks: 'content', offer: 'content' };
+async function bridge(system, cr, opts) {
+  const x = await data.context(system, cr, await data.kit(system, cr, await hub.postStats(system.pool, cr.id)));
+  return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || '', crumb: title, body, x, opts, legacy: true }) };
+}
+module.exports = { NAMES, render, bridge };

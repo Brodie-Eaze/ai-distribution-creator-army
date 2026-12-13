@@ -7,7 +7,7 @@ const paths = require('../../../backend/paths');
 const { TZ } = require('./portal-data');
 
 const asset = f => `/${f}?v=` + crypto.createHash('sha1').update(fs.readFileSync(paths.frontendFile(f))).digest('hex').slice(0, 10);
-const CSS = asset('portal.css'), JS = asset('portal.js');
+const CSS = asset('portal.css'), JS = asset('portal.js'), LEGACY = asset('portal-legacy.css'), UI = asset('ui.js');
 
 const parts = (d, o) => Object.fromEntries(new Intl.DateTimeFormat('en-AU', { timeZone: TZ, ...o }).formatToParts(new Date(d)).map(x => [x.type, x.value]));
 const dm = d => { const p = parts(d, { day: 'numeric', month: 'short' }); return `${p.day} ${p.month}`; };
@@ -44,7 +44,7 @@ function updates(x) {
 }
 
 // active: a NAV key. crumb: the current page name. x: portal-data.context(). opts: { base, readonly, banner, csrf }.
-function shell({ title, active, crumb, body, x, opts, extra = '' }) {
+function shell({ title, active, crumb, body, x, opts, extra = '', legacy = false }) {
   const base = opts.base || '', csrf = opts.csrf || '';
   const badge = { content: '<i class="ndot" data-newest="' + e(x.newest) + '" hidden></i>', training: x.lessons.of ? `<em class="nb">${x.lessons.done} of ${x.lessons.of}</em>` : '', payouts: x.hold > 0 ? `<em class="nb">${e(dollars(x.hold))} on hold</em>` : '' };
   const nav = NAV.map(([group, list]) => `<div class="grp">${group}</div><nav class="nav" aria-label="${group}">${list.map(([k, h, t, ic]) => `<a href="${base}${h}"${k === active ? ' class="on" aria-current="page"' : ''}><span class="ng">${icon(ic, 16)}</span><span class="nl">${t}</span>${badge[k] || ''}</a>`).join('')}</nav>`).join('');
@@ -59,7 +59,7 @@ function shell({ title, active, crumb, body, x, opts, extra = '' }) {
   const out = !opts.readonly && csrf ? `<form action="/me/signout" method="post">${hidden('csrf', csrf)}<button type="submit">Sign out</button></form>` : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=block"><link rel="stylesheet" href="${CSS}"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=block"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}</head>
 <body class="px"><a class="skip" href="#content">Skip to content</a><div class="app"><aside class="side" id="side" aria-label="Main">
 <a class="brand" href="${base}/hub"><img src="/brand/mark-sm.svg" width="22" height="22" alt=""><b>Creator Army<small>AI Distribution</small></b></a>${me}${nav}${strip}</aside><div class="scrim" data-menu></div>
 <div class="main"><header class="top"><button class="tmb" type="button" data-menu aria-label="Menu" aria-controls="side">${icon('queue', 18)}</button><span class="tl"><nav class="crumb" aria-label="Breadcrumb">${trail}</nav></span>
@@ -67,10 +67,10 @@ function shell({ title, active, crumb, body, x, opts, extra = '' }) {
 <div class="tact"><button class="tbell" type="button" data-pop="tnote" aria-label="Updates" aria-expanded="false" data-newest="${e(hot)}">${icon('bell', 17)}<span class="pdot" hidden></span></button>
 <button class="tme" type="button" data-pop="tmenu" aria-label="Your account" aria-expanded="false">${av(x.who.photo)}</button>
 <div class="tdrop tnote" id="tnote" hidden><h4>Updates</h4>${upd.length ? upd.map((n, i) => `<div><span${i === 0 ? ' class="pdot"' : ''}></span><span><b>${e(n.t)}</b><small>${e(n.s)}</small></span></div>`).join('') : '<p class="none">Nothing new yet.</p>'}</div>
-<div class="tdrop tmenu" id="tmenu" hidden><p>${e(x.who.name)}<small>${e(x.link.replace(/^https?:\/\/[^/]+/, ''))}</small></p><a href="${base}/hub/settings#profile">Profile</a><a href="${base}/hub/settings">Settings</a>${out}</div></div></header>
-${opts.banner || ''}<main id="content" class="screen">${opts.readonly ? `<div class="readonly">${body}</div>` : body}</main>${require('../../../backend/lib/demo').foot()}</div></div>
+<div class="tdrop tmenu" id="tmenu" hidden><p>${e(x.who.name)}<small>${e(x.link.replace(/^https?:\/\/[^/]+/, ''))}</small></p>${MORE.map(([h, t]) => `<a href="${base}${h}">${t}</a>`).join('')}${out}</div></div></header>
+${opts.banner || ''}<main id="content" class="screen">${(content => opts.readonly ? `<div class="readonly">${content}</div>` : content)(legacy ? `<div class="lg">${body}</div>` : body)}</main>${require('../../../backend/lib/demo').foot()}</div></div>
 <dialog class="cmdk" id="pal" aria-label="Command palette"><div class="cp"><div class="ci">${icon('search', 18)}<input id="palIn" placeholder="Search the kit or jump to…" aria-label="Search the kit or jump to" autocomplete="off"></div><div class="cl" id="palList"></div></div></dialog>
-<div class="toaster" role="status" aria-live="polite"></div><script type="application/json" id="px-data">${json(data)}</script>${extra}<script src="${JS}" defer></script></body></html>`;
+<div class="toaster" role="status" aria-live="polite"></div><script type="application/json" id="px-data">${json(data)}</script>${extra}${legacy ? `<script src="${UI}" defer></script>` : ''}<script src="${JS}" defer></script></body></html>`;
 }
 
 module.exports = { shell, av, day, dm, clock, plural, countdown, invite, dollars, json, e, hidden, icon, money };

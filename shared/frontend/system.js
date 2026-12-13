@@ -19,14 +19,14 @@ if (form) form.addEventListener('submit', async event => {
   const body = Object.fromEntries(new FormData(form));
   body.consent = form.elements.consent.checked;
   body.utm = Object.fromEntries(new URLSearchParams(location.search));
-  button.disabled = true; button.textContent = 'Registering...'; status.textContent = '';
+  const label = button.innerHTML; button.disabled = true; button.textContent = 'Registering...'; status.textContent = '';
   try {
     const response = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) throw response.status;
-    form.hidden = true; const done = document.getElementById('registered'); done.hidden = false; done.focus();
+    form.hidden = true; form.closest('.reg')?.firstElementChild.setAttribute('hidden', ''); document.querySelector('.stick')?.remove(); const done = document.getElementById('registered'); done.hidden = false; done.focus();
   } catch (error) {
     status.textContent = error === 429 ? 'Too many tries. Please wait a few minutes and try again.' : 'We could not save your registration. Please try again.';
-    button.disabled = false; button.textContent = 'Save my place';
+    button.disabled = false; button.innerHTML = label;
   }
 });
 // dashboard bars and onboarding progress

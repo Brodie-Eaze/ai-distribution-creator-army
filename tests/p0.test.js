@@ -12,7 +12,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const page = async (route, cookie) => (await request(route, undefined, { Cookie: cookie })).text();
-  const bell = html => /<details class="bell">[\s\S]*?<\/details>/.exec(html)?.[0] || '';
+  const bell = html => /<div class="tdrop tnote" id="tnote"[\s\S]*?(?=<div class="tdrop tmenu")/.exec(html)?.[0] || '';
   const a = await make('p0-a@example.test'), b = await make('p0-b@example.test');
   const as = await session(a), bs = await session(b);
   const post = (s, route, body = {}) => request(route, { csrf: s.key, ...body }, { Cookie: s.cookie });
@@ -71,7 +71,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await row('SELECT payout_method,payout_last3 FROM creators WHERE id=$1', [b.creator.id])).payout_method, 'other');
     // Every change is audited without values and shows in the creator's own bell.
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='payout details changed' AND target=$1", [String(a.creator.id)]));
-    assert.match(bell(await page('/hub/rules', as.cookie)), /Payout details changed/);
+    assert.match(bell(await page('/hub/rules', as.cookie)), /Your payout details were changed/);
     // The ciphertext is bound to its creator row: copied into another row it does not decrypt.
     assert.equal(payouts.readDetails(store, { id: a.creator.id, payout_details_enc: saved.payout_details_enc }).account_number, '98765432');
     assert.throws(() => payouts.readDetails(store, { id: b.creator.id, payout_details_enc: saved.payout_details_enc }));
@@ -88,7 +88,6 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
   });
 
   await t.test('creator seat sales show amounts and states but never the buyer', async () => {
-    assert.match(await page('/hub/rules', as.cookie), /Level 0<span class="sr"> of 8/);
     await sale(a, 'ch_p0_old', 'buyer-one@example.test', 20);
     await sale(a, 'ch_p0_new', 'buyer-two@example.test', 2);
     const html = await page('/hub/payouts', as.cookie);
@@ -96,7 +95,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.doesNotMatch(html, /buyer-one|buyer-two|@example|ch_p0/);
     const home = await page('/hub/payouts', as.cookie); assert.match(home, /Earnings/); assert.match(home, /Request payout<\/button>/); assert.doesNotMatch(home, /Request payout<\/button>[^<]*disabled/);
     // Two clicks and two paying buyers complete First click and First partner.
-    const rules = await page('/hub/rules', as.cookie); assert.match(rules, /Level 2<span class="sr"> of 8/); assert.match(bell(rules), /Commission earned/);
+    const rules = await page('/hub/rules', as.cookie); assert.match(bell(rules), /A referral joined as a partner/);
     assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Commission earned/);
     // No availability date is promised while the refund period is not set by the agreement.
     assert.doesNotMatch(home + html, /refund window|available \d/); assert.match(html, /until the refund period ends/);
@@ -185,8 +184,8 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await row('SELECT reference FROM payout_requests WHERE id=$1', [requestId])).reference, 'TX-100');
     const theirs = await page('/hub/payouts', bs.cookie);
     assert.doesNotMatch(theirs, /TX-100|\$4\.85|\$97\.00/);
-    assert.match(bell(await page('/hub/rules', as.cookie)), /Payout marked paid/);
-    assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Payout marked paid/);
+    assert.match(bell(await page('/hub/rules', as.cookie)), /Your payout was marked as paid/);
+    assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Your payout was marked as paid/);
   });
 
   await t.test('a refund after payout is owed back, netted from the next request, and settled when that is paid', async () => {

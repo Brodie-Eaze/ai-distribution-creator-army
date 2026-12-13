@@ -58,7 +58,7 @@ const KIT = [
   ['reel', 'Three questions before you say yes to any program', 'vid/c4.mp4', 'youtube', 'Ask these three things first. Then watch the free workshop and judge it yourself. #ad'],
   ['reel', 'What a partner actually does in week one', 'vid/c5.mp4', 'tiktok', 'No inventory, no cold calls. Week one, start to finish. Free workshop link below. #ad'],
   ['reel', 'I almost scrolled past this', 'vid/c6.mp4', 'any', 'I nearly skipped it too. Glad I did not. Free live workshop, link in bio. #ad'],
-  ['image', 'Workshop night: save your seat', 'img/c2.jpg', 'instagram', 'Free live workshop this Friday, 7pm Brisbane time. Save your seat through my link. #ad'],
+  ['image', 'Workshop night: save your spot', 'img/c2.jpg', 'instagram', 'Free live workshop this Friday, 7pm Brisbane time. Save your spot through my link. #ad'],
   ['image', 'Behind the screen: my Friday routine', 'img/c5.jpg', 'facebook', 'Friday is workshop night. Here is how I get ready. Link in my bio. #ad'],
   ['image', 'The community channel', 'img/discord.jpg', 'any', 'Every partner gets the weekly creative drop. This is what the channel looks like. #ad'],
   ['story', 'Countdown to the workshop', '', 'instagram', 'Tap the sticker, add my link, and tell people the doors open at 7pm Brisbane time. #ad'],
@@ -68,7 +68,7 @@ const KIT = [
   ['hook', 'Hook: I stopped waiting for a promotion', '', 'any', 'I stopped waiting for a promotion the day I watched a free 60 minute workshop.'],
   ['hook', 'Hook: nobody told me this at school', '', 'any', 'Nobody told me you could do this with a phone and a link.'],
   ['hook', 'Hook: three things I wish I knew', '', 'any', 'Three things I wish I knew before I joined, and one I am glad I did not.'],
-  ['image', 'Join the next live workshop', 'img/editorial.jpg', 'any', 'Join the next free live workshop. Use my link to save your seat. #ad', true],
+  ['image', 'Join the next live workshop', 'img/editorial.jpg', 'any', 'Join the next free live workshop. Use my link to save your spot. #ad', true],
   ['image', 'Partner program, weekly creative drop', 'img/c6.jpg', 'any', 'New creative every week for partners. Ask about the program at the workshop. #ad', true]
 ];
 const ANNOUNCEMENTS = [['New in the kit: three reels for the 18 December workshop', 'Three fresh reels and a banner are in the content kit. Post one before Friday and add your link.', true],

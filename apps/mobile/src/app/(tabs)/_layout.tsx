@@ -9,7 +9,7 @@ const tabs = [
 ] as const;
 export default function TabsLayout() {
   return (
-    <NativeTabs tintColor={colors.accent} screenListeners={{ tabPress: haptic.select }}>
+    <NativeTabs tintColor={colors.pink} screenListeners={{ tabPress: haptic.select }}>
       {tabs.map(([name, label, sf, md]) => (
         <NativeTabs.Trigger key={name} name={name} contentStyle={{ backgroundColor: colors.bg }}>
           <NativeTabs.Trigger.Icon sf={sf} md={md} />

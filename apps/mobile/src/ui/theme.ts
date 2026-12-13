@@ -19,14 +19,19 @@ export const colors = {
   pink: '#ff3d77',
   grad: ['#ff8a3d', '#ff3d77', '#a855f7'] as const,
   danger: '#ff453a',
+  pinkSoft: 'rgba(255,61,119,0.16)',
+  // Disabled controls are neutral grey, never a dimmed accent.
+  offBg: '#232326',
+  offInk: 'rgba(255,255,255,0.32)',
 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
-export const SIDE = 16;
+export const SIDE = 20;
 // One type scale: 34/700 titles, 24/700 item titles, 17/600 sheet titles, 15 body, 13 grey labels, 12 captions.
 export const variants = {
   large: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.6 },
   title: { fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 },
   h2: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  section: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
   body: { fontSize: 15, lineHeight: 21 },
   row: { fontSize: 15, lineHeight: 20 },
   callout: { fontSize: 15, lineHeight: 20 },

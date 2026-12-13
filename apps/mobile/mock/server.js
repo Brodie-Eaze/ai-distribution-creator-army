@@ -528,7 +528,7 @@ on('GET', '/home', ({ c }) => {
 });
 
 // Onboarding
-const AGREEMENT = { version: 'a1b2c3', text: '# Creator agreement\n\nThis is a mock agreement for testing the app.\n\n- You promote a free live workshop with your own tracking link.\n- You are paid commission under this agreement when a partner seat sells.\n- You disclose every paid post.\n- You must be 18 or older.', disclosure: '## Disclosure rules\n\nPut **#ad** or **Paid partnership** where people see it before they read on.\n\n- First line of a caption, or said out loud in the first seconds of a video.\n- Never hidden in a pile of hashtags.' };
+const AGREEMENT = { version: 'a1b2c3', text: '# Creator agreement\n\nThis is how you work with AI Distribution as a creator.\n\n- You promote a free live workshop with your own tracking link.\n- You are paid commission under this agreement when someone you referred joins as a partner.\n- You disclose every paid post.\n- You must be 18 or older.', disclosure: '## Disclosure rules\n\nPut **#ad** or **Paid partnership** where people see it before they read on.\n\n- First line of a caption, or said out loud in the first seconds of a video.\n- Never hidden in a pile of hashtags.' };
 const agreementBody = (c) => ({ version: AGREEMENT.version, text_markdown: AGREEMENT.text, accepted_at: c.agreement_accepted_at, checklist: { link_copied: !!c.agreement_accepted_at, agreement: !!c.agreement_accepted_at, disclosure: !!c.agreement_accepted_at, post_voice: !!c.agreement_accepted_at, post_disclosure: !!c.agreement_accepted_at, first_post: !!c.agreement_accepted_at }, disclosure_markdown: AGREEMENT.disclosure });
 on('GET', '/auth/agreement', () => [200, { text_markdown: AGREEMENT.text }], { open: true });
 
@@ -611,7 +611,7 @@ on('GET', '/content/offer', () => [200, {
 }]);
 on('GET', '/content/disclosure', () => [200, { markdown: AGREEMENT.disclosure }]);
 const LESSONS = [['1', 'Start here', 'How the program works'], ['2', 'Start here', 'Your link and how it tracks'], ['3', 'Start here', 'Disclosure in practice'], ['4', 'Posting', 'Hooks that work'], ['5', 'Posting', 'Replying to comments']];
-const lessons = (c) => ({ done: LESSONS.filter(([i]) => c.lessonsDone.has(i)).length, of: LESSONS.length, items: LESSONS.map(([i, section, title]) => ({ id: i, section, title, body_markdown: `This is a mock lesson about **${title.toLowerCase()}**.\n\n- Watch the video.\n- Mark it as done when you finish.`, video: i === '1' ? { provider: 'youtube', embed_url: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' } : null, done: c.lessonsDone.has(i) })) });
+const lessons = (c) => ({ done: LESSONS.filter(([i]) => c.lessonsDone.has(i)).length, of: LESSONS.length, items: LESSONS.map(([i, section, title]) => ({ id: i, section, title, body_markdown: `A short lesson on **${title.toLowerCase()}**.\n\n- Watch the video.\n- Mark it as done when you finish.`, video: i === '1' ? { provider: 'youtube', embed_url: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' } : null, done: c.lessonsDone.has(i) })) });
 on('GET', '/lessons', ({ c }) => [200, lessons(c)]);
 on('POST', '/lessons/:id/complete', ({ c, p }) => (findOr404(LESSONS.find(([i]) => i === p.id)), c.lessonsDone.add(p.id), [200, { done: true }]));
 on('POST', '/lessons/:id/undo', ({ c, p }) => (findOr404(LESSONS.find(([i]) => i === p.id)), c.lessonsDone.delete(p.id), [200, { done: false }]));

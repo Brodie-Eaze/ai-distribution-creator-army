@@ -58,6 +58,7 @@ export function T({
 }: TextProps & { v?: Variant; muted?: boolean; color?: string; center?: boolean }) {
   return (
     <Text
+      maxFontSizeMultiplier={v === 'large' || v === 'title' ? 1.35 : undefined}
       {...props}
       style={[
         variants[v],
@@ -275,6 +276,7 @@ export function Screen({
   sheet,
   edges,
   transparent,
+  tab,
 }: {
   title?: string;
   children: ReactNode;
@@ -284,6 +286,8 @@ export function Screen({
   sheet?: boolean;
   edges?: ('top' | 'bottom')[];
   transparent?: boolean;
+  /** Root of a tab: leaves room under the floating tab bar. */
+  tab?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -298,7 +302,7 @@ export function Screen({
         contentContainerStyle={{
           paddingHorizontal: SIDE,
           paddingTop: sheet ? 28 : 8,
-          paddingBottom: edges?.includes('bottom') ? Math.max(16, insets.bottom) : 16,
+          paddingBottom: tab ? insets.bottom + 96 : edges?.includes('bottom') ? Math.max(16, insets.bottom) : 16,
         }}
         refreshControl={
           onRefresh ? (

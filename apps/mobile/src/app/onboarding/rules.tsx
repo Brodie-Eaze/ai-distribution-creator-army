@@ -5,7 +5,8 @@ import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
-import { Badge, Button, colors, LoadError, Row, Screen, Section, Skeleton, space, T } from '../../ui';
+import { OnboardShell, RuleCards } from '../../components/onboarding';
+import { Badge, Button, LoadError, Row, Screen, Section, Skeleton } from '../../ui';
 
 type Rules = { passed_at: string | null; rules: { title: string; why: string }[]; quiz: { i: number; q: string }[]; pass_mark: number; total: number };
 type Graded = { passed: boolean; score: number; total: number; results: { q: string; answer: string; right: boolean; why: string }[] };
@@ -23,13 +24,9 @@ export default function RulesCheck() {
 
   if (d.passed_at && !graded)
     return (
-      <Screen edges={[]}>
-        <T v="title">You passed the rules check.</T>
-        <Button style={{ marginTop: space.lg }} variant="primary" label="Continue" onPress={() => router.replace('/onboarding/notifications')} />
-        <Section title="The rules">
-          {d.rules.map((x) => <Row key={x.title} title={x.title} subtitle={x.why} />)}
-        </Section>
-      </Screen>
+      <OnboardShell step={2} title="You passed the rules check" lead="Your links are unlocked." cta="Continue" onCta={() => router.replace('/onboarding/notifications')}>
+        <RuleCards items={d.rules.map((x) => ({ title: x.title, body: x.why }))} />
+      </OnboardShell>
     );
 
   const answer = async (i: number, a: 'yes' | 'no') => {
@@ -45,57 +42,47 @@ export default function RulesCheck() {
     }
   };
 
+  const twoButtons = (
+    <View style={{ gap: 10 }}>
+      <Button label="Allowed" busy={act.busy} onPress={() => answer(stage as number, 'yes')} />
+      <Button label="Not allowed" busy={act.busy} onPress={() => answer(stage as number, 'no')} />
+    </View>
+  );
+
+  if (stage === 'rules')
+    return (
+      <OnboardShell step={2} title="The rules" lead={`Swipe through these. Then ${d.total} quick scenarios. ${d.pass_mark} right to pass.`} cta="Start the check" onCta={() => setStage(0)}>
+        <RuleCards items={d.rules.map((x) => ({ title: x.title, body: x.why }))} />
+      </OnboardShell>
+    );
+
+  if (typeof stage === 'number')
+    return (
+      <OnboardShell step={2} title={d.quiz[stage].q} lead={`Scenario ${stage + 1} of ${d.quiz.length}`} footer={twoButtons} error={act.error?.message}>
+        <Animated.View key={stage} entering={FadeIn.duration(200)} />
+      </OnboardShell>
+    );
+
+  const g = graded!;
   return (
-    <Screen edges={['bottom']}>
-      <T v="small" muted>Step 2 of 5</T>
-      {stage === 'rules' && (
-        <>
-          <T v="title" style={{ marginTop: space.xs }}>The rules</T>
-          <T muted style={{ marginTop: space.xs }}>Read these, then answer {d.total} quick scenarios. {d.pass_mark} right to pass.</T>
-          <Section style={{marginTop:12}}>{d.rules.map((x, i) => <Row key={x.title} first={!i} title={x.title} subtitle={x.why} />)}</Section>
-          <Button style={{ marginTop: space.xl }} variant="primary" label="Start the check" onPress={() => setStage(0)} />
-        </>
-      )}
-
-      {typeof stage === 'number' && (
-        <Animated.View key={stage} entering={FadeIn.duration(200)}>
-          <T v="label" style={{ marginTop: space.xs }}>Scenario {stage + 1} of {d.quiz.length}</T>
-          <T v="h2" style={{ marginTop: space.md }}>{d.quiz[stage].q}</T>
-          <View style={{ gap: space.sm, marginTop: space.xl }}>
-            <Button label="Allowed" busy={act.busy} onPress={() => answer(stage, 'yes')} />
-            <Button label="Not allowed" busy={act.busy} onPress={() => answer(stage, 'no')} />
-          </View>
-          {!!act.error && <T color={colors.danger} style={{ marginTop: space.md }}>{act.error.message}</T>}
-        </Animated.View>
-      )}
-
-      {stage === 'done' && graded && (
-        <>
-          <T v="title" style={{ marginTop: space.xs }}>
-            {graded.passed ? 'You passed.' : 'Not this time.'} {graded.score} of {graded.total} right.
-          </T>
-          <T muted style={{ marginTop: space.xs }}>
-            {graded.passed ? 'Your links are unlocked.' : `You need ${d.pass_mark} right to pass. Read the reasons below and try again.`}
-          </T>
-          <Button
-            style={{ marginTop: space.lg }}
-            variant="primary"
-            label={graded.passed ? 'Continue' : 'Try again'}
-            onPress={() => {
-              if (graded.passed) return router.replace('/onboarding/notifications');
-              setAnswers({});
-              setGraded(null);
-              setStage('rules');
-              r.reload();
-            }}
-          />
-          <Section title="Your answers">
-            {graded.results.map((x, i) => (
-              <Row key={i} title={x.q} subtitle={x.why} right={<Badge label={x.right ? 'Right' : 'Wrong'} tone={x.right ? 'accent' : 'danger'} />} />
-            ))}
-          </Section>
-        </>
-      )}
-    </Screen>
+    <OnboardShell
+      step={2}
+      title={`${g.passed ? 'You passed.' : 'Not this time.'} ${g.score} of ${g.total} right.`}
+      lead={g.passed ? 'Your links are unlocked.' : `You need ${d.pass_mark} right to pass. Read the reasons below and try again.`}
+      cta={g.passed ? 'Continue' : 'Try again'}
+      onCta={() => {
+        if (g.passed) return router.replace('/onboarding/notifications');
+        setAnswers({});
+        setGraded(null);
+        setStage('rules');
+        r.reload();
+      }}
+    >
+      <Section>
+        {g.results.map((x, i) => (
+          <Row key={i} first={!i} title={x.q} subtitle={x.why} right={<Badge label={x.right ? 'Right' : 'Wrong'} tone={x.right ? 'accent' : 'danger'} />} />
+        ))}
+      </Section>
+    </OnboardShell>
   );
 }

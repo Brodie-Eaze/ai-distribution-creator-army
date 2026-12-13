@@ -1,4 +1,4 @@
-import { countdown, countdownShort, dayLabel, greeting, resultsLine, streakLine, weekLine, type Posting } from '../src/lib/format';
+import { untilLine, countdown, countdownShort, dayLabel, greeting, resultsLine, streakLine, weekLine, type Posting } from '../src/lib/format';
 
 const p = (o: Partial<Posting> = {}): Posting => ({ streak: 0, week: 0, last_posted_on: null, posted_today: false, ...o });
 
@@ -16,7 +16,7 @@ test('streak line: broken or never started', () => {
 });
 test('week and results sentences use the counts as given', () => {
   const c = { clicks: 19, registrations: 2, partners: 1 };
-  expect(weekLine(c)).toBe('This week your link got 19 clicks, 2 workshop sign-ups and 1 new partner.');
+  expect(weekLine(c)).toBe('This week your link got 19 clicks, 2 workshop sign\u2011ups and 1 new partner.');
   expect(resultsLine({ clicks: 1, registrations: 1, partners: 0 })).toBe('1 click · 1 sign-up · 0 new partners');
   expect(weekLine(c)).not.toMatch(/sale|bought/i);
 });
@@ -36,3 +36,14 @@ test('greeting by hour', () => {
   expect(greeting('', 20)).toBe('Evening');
 });
 test('dayLabel has no comma', () => expect(dayLabel('2026-12-26T12:00:00')).toBe('Sat 26 Dec'));
+
+test('untilLine words the wait in whole units', () => {
+  const now = Date.UTC(2026, 11, 13, 0, 0, 0);
+  const at = (ms: number) => now + ms;
+  const H = 3600e3;
+  expect(untilLine(at(3 * 24 * H + 5 * H), now)).toBe('in 3 days');
+  expect(untilLine(at(30 * H), now)).toBe('tomorrow');
+  expect(untilLine(at(5 * H + 20 * 60e3), now)).toBe('in 5h 20m');
+  expect(untilLine(at(12 * 60e3), now)).toBe('in 12m');
+  expect(untilLine(at(-1), now)).toBe('Live now');
+});

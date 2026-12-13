@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Enter } from '../components/glow';
 import { PillButton, useCopyFlash } from '../components/pill';
-import { bareLink, countdown } from '../lib/format';
+import { countdown, shortLink } from '../lib/format';
 import { useApi, useNow } from '../lib/hooks';
 import type { Home, Me } from '../lib/types';
 import { colors, LoadError, shareText, Skeleton, T } from '../ui';
@@ -44,7 +44,7 @@ export default function WorkshopScreen() {
               <T style={{ marginTop: 16, color: 'rgba(255,255,255,0.7)' }}>Point people to your link before then. Sign-ups from it are credited to you.</T>
               {link && (
                 <View style={styles.link}>
-                  <T numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1 }}>{bareLink(link)}</T>
+                  <T numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1 }}>{shortLink(link)}</T>
                   <PillButton variant="glass" height={40} label="Copy" doneLabel="Copied" done={copied} onPress={() => void copy(link)} style={{ paddingHorizontal: 14 }} />
                 </View>
               )}

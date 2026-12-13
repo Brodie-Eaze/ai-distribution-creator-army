@@ -1,4 +1,4 @@
-import { ago, readyLine, bareLink } from '../src/lib/format';
+import { ago, readyLine, bareLink, shortLink } from '../src/lib/format';
 
 test('readyLine', () => {
   expect(readyLine('Available')).toBe('Ready now');
@@ -14,4 +14,10 @@ test('ago', () => {
   expect(ago('2026-12-12T11:48:00Z', now)).toBe('12m');
   expect(ago('2026-12-12T10:00:00Z', now)).toBe('2h');
   expect(ago('2026-12-10T12:00:00Z', now)).toBe('2d');
+});
+
+test('shortLink drops scheme, query and fragment and caps the length', () => {
+  expect(shortLink('https://www.creators.example.com/c/maya-6a9?utm_source=ig&utm_campaign=very-long#x')).toBe('creators.example.com/c/maya-6a9');
+  expect(shortLink('https://a.example.com/' + 'x'.repeat(60)).length).toBe(32);
+  expect(shortLink('https://a.example.com/c/')).toBe('a.example.com/c');
 });

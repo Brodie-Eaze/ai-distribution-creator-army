@@ -3,6 +3,8 @@ import * as Device from 'expo-device';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import GoogleSignIn from '../components/google-sign-in';
 import { config } from '../lib/config';
@@ -10,6 +12,37 @@ import { useAction } from '../lib/hooks';
 import { landAfterSignIn } from '../lib/land';
 import { useSession } from '../lib/session';
 import { Banner, Button, colors, Input, Markdown, Sheet, Skeleton, T } from '../ui';
+
+// Slow pink glow behind the logo. Holds still when Reduce Motion is on.
+function BrandGlow() {
+  const reduce = useReducedMotion();
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduce) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(t, { toValue: 1, duration: 3600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(t, { toValue: 0, duration: 3600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [reduce, t]);
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.15] });
+  const opacity = t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0.95] });
+  return (
+    <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.glow, !reduce && { opacity, transform: [{ scale }] }]}>
+      <Svg width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none">
+        <Defs>
+          <RadialGradient id="bg" cx="0.5" cy="0.5" rx="0.5" ry="0.5">
+            <Stop offset="0" stopColor={colors.pink} stopOpacity="0.85" />
+            <Stop offset="0.55" stopColor="#a855f7" stopOpacity="0.3" />
+            <Stop offset="1" stopColor="#000" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect width="1" height="1" fill="url(#bg)" />
+      </Svg>
+    </Animated.View>
+  );
+}
 
 // Same shape as the Instagram, Threads and ChatGPT sign in: brand centred, sign in options pinned to the bottom, email in its own sheet.
 export default function SignIn() {
@@ -66,10 +99,10 @@ export default function SignIn() {
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <Animated.View style={[styles.brand, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
-        <Image source={require('../../assets/icon.png')} accessibilityLabel="AI Distribution" style={styles.mark} />
-        <T v="caption" muted center style={{ marginTop: 28, letterSpacing: 2, fontWeight: '600' }}>AI DISTRIBUTION</T>
-        <T v="large" center accessibilityRole="header" style={{ marginTop: 4 }}>Creator Army</T>
-        <T v="callout" muted center style={{ marginTop: 6 }}>Post. Share your link. Get paid.</T>
+        <View style={styles.markWrap}><BrandGlow /><Image source={require('../../assets/icon.png')} accessibilityLabel="AI Distribution" style={styles.mark} /></View>
+        <T v="caption" muted center style={{ marginTop: 36, letterSpacing: 2.4, fontWeight: '600' }}>AI DISTRIBUTION</T>
+        <T v="large" center accessibilityRole="header" style={{ marginTop: 6 }}>Creator Army</T>
+        <T v="callout" muted center style={{ marginTop: 10, fontSize: 17, lineHeight: 24 }}>Post. Share your link. Get paid.</T>
       </Animated.View>
 
       <View style={styles.actions}>
@@ -118,8 +151,10 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   brand: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
-  mark: { width: 88, height: 88, borderRadius: 20, borderCurve: 'continuous' },
-  actions: { paddingHorizontal: 20, paddingBottom: 8, gap: 12 },
+  markWrap: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', left: -114, top: -114, width: 340, height: 340 },
+  mark: { width: 96, height: 96, borderRadius: 22, borderCurve: 'continuous' },
+  actions: { paddingHorizontal: 20, paddingBottom: 12, gap: 12 },
   apple: { width: '100%', height: 50 },
   legal: { marginTop: 8, lineHeight: 18 },
 });

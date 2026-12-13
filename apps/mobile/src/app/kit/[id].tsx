@@ -6,7 +6,7 @@ import { Enter } from '../../components/glow';
 import { GlassChip, Photo } from '../../components/kit-ui';
 import { kitChip, kitImage, platformLabel } from '../../components/kit';
 import { PillButton, useCopyFlash } from '../../components/pill';
-import { bareLink } from '../../lib/format';
+import { shortLink } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
 import { colors, EmptyState, Icon, LoadError, Screen, shareText, Skeleton, T } from '../../ui';
@@ -47,7 +47,7 @@ export default function KitDetail() {
           </Enter>
           <Enter i={1} style={styles.caption}>
             {paras.map((p, i) => <T key={i} selectable style={{ color: 'rgba(255,255,255,0.9)', marginTop: i ? 12 : 0 }}>{p}</T>)}
-            {/^https?:\/\/\S+$/.test(link) && <T selectable muted style={{ marginTop: 10 }}>{bareLink(link)}</T>}
+            {/^https?:\/\/\S+$/.test(link) && <T muted numberOfLines={1} accessibilityLabel={`Your link ${shortLink(link)}`} style={{ marginTop: 10 }}>{shortLink(link)}</T>}
           </Enter>
           {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: 10 }}>Too long for {platformLabel(item.platform)} with your link.</T>}
           <T v="small" muted style={{ marginTop: 10 }}>Copy caption copies the text and your link together.</T>

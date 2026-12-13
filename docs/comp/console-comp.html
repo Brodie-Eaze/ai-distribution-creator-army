@@ -281,15 +281,7 @@ h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8p
 .owner{font-size:12px;color:var(--t3);line-height:15px}.owner b{display:block;font-size:13px;font-weight:500;color:var(--t1)}
 
 /* Content kit, gallery pattern: featured piece, quiet filters, tiles that play on hover, inline preview under the row. */
-.kfeat{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px;align-items:center;margin:4px 0 40px;cursor:pointer}
-.kf-art{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b))}
-.kf-play,.kt-play{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.14);backdrop-filter:blur(6px)}
-.kf-play::after,.kt-play::after{content:"";position:absolute;left:21px;top:16px;border-left:14px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent}
-.kf-k{font-size:13px;color:var(--t3)}.kfeat h2{font-size:28px;line-height:34px;font-weight:500;letter-spacing:-.015em;margin:6px 0 8px}
-.kf-d{color:var(--t2);font-size:14px}.kf-a{margin-top:20px}
 .kbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
-.kfil{display:flex;gap:4px}.kfil button{border:0;background:none;padding:6px 12px;border-radius:8px;font-size:14px;color:var(--t2);cursor:pointer}
-.kfil button span{color:var(--t3);margin-left:4px}.kfil button.on{background:#18181b;color:#fff}.kfil button:hover{color:#fff}
 .kbar .inp{width:260px}
 .kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 .kt{position:relative;aspect-ratio:4/5;border-radius:12px;overflow:hidden;cursor:pointer;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b));transition:transform .2s ease,box-shadow .2s ease;outline:1px solid rgba(255,255,255,.06);outline-offset:-1px}
@@ -325,6 +317,40 @@ h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8p
 .kp-x{position:absolute;right:18px;top:18px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:18px;line-height:34px;cursor:pointer;backdrop-filter:blur(10px)}
 .kp-x:hover{background:rgba(255,255,255,.2)}
 @media (max-width:1100px){.kpanel{grid-template-columns:1fr;height:auto}.kp-art{height:360px}}
+
+.khero{position:relative;height:420px;border-radius:18px;overflow:hidden;margin:4px 0 36px;cursor:pointer;isolation:isolate;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b))}
+.khero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(6,6,8,.92) 0%,rgba(6,6,8,.55) 40%,transparent 75%),linear-gradient(90deg,rgba(6,6,8,.6),transparent 60%)}
+.khero .kf-play{opacity:.9}
+.kh-copy{position:absolute;left:40px;bottom:36px;right:40px;max-width:640px}
+.khero h2{font-size:44px;line-height:50px;font-weight:500;letter-spacing:-.025em;margin-top:8px}
+.kh-cap{margin-top:10px;font-size:17px;line-height:26px;color:rgba(255,255,255,.8)}
+.khero .kp-a{margin-top:22px}
+.kfil{display:flex;gap:6px}
+.kfil button{height:34px;padding:0 16px;border-radius:999px;border:1px solid transparent;background:none;font-size:14px;color:#a1a1a6;cursor:pointer;transition:background .15s,color .15s}
+.kfil button span{font-size:12px;color:#6b6b70;margin-left:6px;font-variant-numeric:tabular-nums}
+.kfil button:hover{color:#fff;background:rgba(255,255,255,.04)}
+.kfil button.on{color:#fff;background:linear-gradient(#232327,#19191c);border-color:#2e2e33;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 8px rgba(0,0,0,.4)}
+.kfil button.on span{color:#a1a1a6}
+.kbar .inp{border-radius:999px;padding:0 16px}
+.kp-said{margin:-16px 0 24px}
+.kp-ed{justify-content:space-between}
+.kp-ti{width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.18);font-size:36px;line-height:46px;font-weight:500;letter-spacing:-.02em;color:#fff;padding:0 0 6px;outline:none}
+.kp-ti:focus{border-color:#fff}
+.kp-fl{display:block;margin-top:18px;font-size:12px;color:rgba(255,255,255,.55)}
+.kp-fl textarea,.kp-fl select{display:block;width:100%;margin-top:6px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:10px 12px;font-size:15px;line-height:22px;color:#fff;resize:vertical;outline:none}
+.kp-fl select{height:40px;padding:0 10px}
+.kp-fl textarea:focus,.kp-fl select:focus{border-color:rgba(255,255,255,.5)}
+.kp-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kp-tg{display:flex;gap:24px;margin-top:18px;font-size:14px;color:rgba(255,255,255,.85)}
+.kp-tg label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.kp-tg input{position:absolute;opacity:0}
+.kp-tg span{position:relative;width:36px;height:20px;border-radius:10px;background:rgba(255,255,255,.18);transition:background .15s}
+.kp-tg span::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.kp-tg input:checked+span{background:#ff3d77}.kp-tg input:checked+span::after{transform:translateX(16px)}
+.kp-tg input:focus-visible+span{outline:2px solid #fff;outline-offset:2px}
+.kp-drop{position:absolute;inset:16px;display:grid;place-content:center;text-align:center;gap:6px;border:1px dashed rgba(255,255,255,.3);border-radius:10px;font-size:15px;color:#fff}
+.kp-drop small{font-size:12px;color:rgba(255,255,255,.55)}
+.kpanel{height:auto;min-height:480px}
 </style>
 </head>
 <body>
@@ -648,18 +674,10 @@ h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8p
 <!-- CONTENT -->
 <section class="screen" id="s-content" hidden><div class="wrap">
   <div class="ph"><div><h1>Content</h1><p>Posts creators download and share with their link.</p></div>
-    <div class="acts"><button class="btn btn-p" type="button">Add content</button></div></div>
+    <div class="acts"><button class="btn btn-p" type="button" id="kadd">Add content</button></div></div>
 
-  <div class="kfeat" data-open="4">
-    <div class="kf-art" style="--a:#5a1830;--b:#120a0e"><span class="kf-play" aria-hidden="true"></span></div>
-    <div class="kf-copy">
-      <p class="kf-k">Newest in the kit</p>
-      <h2>Free workshop this Sunday</h2>
-      <p class="kf-d">Short, 0:45, YouTube. Added Fri 11 Dec. No creator has posted it yet.</p>
-      <div class="kf-a"><button class="btn btn-p" type="button" data-open="4">Open</button></div>
-    </div>
-  </div>
-
+  <div id="kfeat"></div>
+  <p class="said kp-said" id="ksaid" hidden></p>
   <div class="kbar">
     <nav class="kfil" aria-label="Show">
       <button class="on" data-k="all">All <span>8</span></button><button data-k="reel">Reels <span>5</span></button><button data-k="image">Images <span>3</span></button><button data-k="hidden">Hidden <span>1</span></button>
@@ -913,11 +931,11 @@ const KIT=[
  {t:'3 money myths',k:'reel',lb:'Reel 0:31',pf:'TikTok',n:2,c:18,su:2,a:'#2a2117',b:'#0c0b09',cap:'Three things I believed about money until last year. Number 2 cost me the most.'},
  {t:'Workshop invite story',k:'image',lb:'Story image',pf:'Instagram',n:5,c:52,su:9,a:'#26182c',b:'#0b0a0d',cap:'Free live workshop this Sunday. Tap the link to save your spot.'},
  {t:'What a partner seat is',k:'image',lb:'Image',pf:'Instagram',n:1,c:7,su:1,a:'#1c1c20',b:'#09090b',cap:'People keep asking what I joined. Here is the short version.'},
- {t:'Free workshop this Sunday',k:'reel',lb:'Short 0:45',pf:'YouTube',n:0,c:0,su:0,a:'#5a1830',b:'#120a0e',cap:'Sunday, 6:30 pm Brisbane time. Free. Bring your questions.'},
+ {t:'Free workshop this Sunday',feat:1,k:'reel',lb:'Short 0:45',pf:'YouTube',n:0,c:0,su:0,a:'#5a1830',b:'#120a0e',cap:'Sunday, 6:30 pm Brisbane time. Free. Bring your questions.'},
  {t:'Side income, honestly',k:'image',lb:'Image',pf:'TikTok',n:4,c:21,su:3,a:'#2b1a12',b:'#0b0908',cap:'What side income actually looked like for me, month by month.'},
  {t:'Questions I get asked',k:'reel',lb:'Video 0:52',pf:'YouTube',n:1,c:0,su:0,a:'#211830',b:'#09080c',cap:'Answering the five questions I get every week.'},
  {t:'Old intro clip',k:'reel',lb:'Reel 0:18',pf:'Instagram',n:0,c:0,su:0,a:'#202024',b:'#09090b',cap:'Hi, I am new here.',hid:1}];
-let kf='all', kopen=-1;
+let kf='all', kopen=-1, kedit=false;
 function kshow(){
   const q=$('#kq').value.toLowerCase(), g=$('#kgrid');
   const vis=KIT.map((x,i)=>[x,i]).filter(([x])=>(kf==='all'?!0:kf==='hidden'?x.hid:x.k===kf&&!x.hid)&&x.t.toLowerCase().includes(q));
@@ -927,14 +945,27 @@ function kshow(){
   const cols=getComputedStyle(g).gridTemplateColumns.split(' ').length, end=Math.min(tiles.length-1,Math.floor(at/cols)*cols+cols-1);
   const x=KIT[kopen], p=document.createElement('div'); p.className='kpanel';
   p.style.setProperty('--a',x.a); p.style.setProperty('--b',x.b);
-  p.innerHTML=`<div class="kp-bg"></div>
+  const opt=(v,list)=>list.map(o=>`<option${o===v?' selected':''}>${o}</option>`).join('');
+  p.innerHTML=`<div class="kp-bg"></div>`+(kedit?`
+   <form class="kp-l kp-ed" id="kform">
+     <div>
+       <input class="kp-ti" name="t" value="${x.t}" placeholder="Title" aria-label="Title">
+       <label class="kp-fl">Caption creators copy<textarea name="cap" rows="3">${x.cap}</textarea></label>
+       <div class="kp-row">
+         <label class="kp-fl">Type<select name="lb">${opt(x.lb,['Reel 0:24','Reel 0:31','Reel 0:18','Short 0:45','Video 0:52','Story image','Image'])}</select></label>
+         <label class="kp-fl">Platform<select name="pf">${opt(x.pf,['Instagram','TikTok','YouTube','Facebook'])}</select></label>
+       </div>
+       <div class="kp-tg"><label><input type="checkbox" name="vis"${x.hid?'':' checked'}><span></span>Visible to creators</label><label><input type="checkbox" name="feat"${x.feat?' checked':''}><span></span>Feature at the top</label></div>
+     </div>
+     <div class="kp-a"><button class="btn btn-p" type="submit">Save and publish</button><button class="btn kp-q" type="button" id="kcancel">Cancel</button><button class="btn kp-q" type="button">Replace file</button></div>
+   </form>`:`
    <div class="kp-l">
      <div><p class="kp-k">${x.lb} · ${x.pf}${x.hid?' · Hidden from creators':''}</p><h3>${x.t}</h3>
        <p class="kp-cap">“${x.cap}”</p><p class="kp-capl">The caption creators copy with this post</p></div>
      <div><p class="kp-st"><b>${x.n}</b> creators posted it<i></i><b>${x.c}</b> clicks<i></i><b>${x.su}</b> workshop sign-ups</p>
-       <div class="kp-a"><button class="btn btn-p" type="button">Edit</button><button class="btn kp-q" type="button">Download</button><button class="btn kp-q" type="button">${x.hid?'Show to creators':'Hide from creators'}</button></div></div>
-   </div>
-   <div class="kp-art"><span class="kt-t">${x.t}</span><span class="kf-play"></span><span class="kp-lb">${x.lb}</span></div>
+       <div class="kp-a"><button class="btn btn-p" type="button" id="kedit">Edit</button><button class="btn kp-q" type="button">Download</button><button class="btn kp-q" type="button" id="khide">${x.hid?'Show to creators':'Hide from creators'}</button></div></div>
+   </div>`)+`
+   <div class="kp-art">${x.t?`<span class="kt-t">${x.t}</span>`:''}${x.new?'<span class="kp-drop">Drop a video or image here<small>or click to choose a file</small></span>':'<span class="kf-play"></span>'}<span class="kp-lb">${x.lb}</span></div>
    <button class="kp-x" aria-label="Close">×</button>`;
   tiles[end].after(p);
 }
@@ -945,6 +976,30 @@ document.addEventListener('click',e=>{
   const f=e.target.closest('.kfil button'); if(f){kf=f.dataset.k;$$('.kfil button').forEach(b=>b.classList.toggle('on',b===f));kshow()}
 });
 $('#kq').oninput=kshow; addEventListener('resize',kshow); kshow();
+
+function kfeat(){
+  const i=KIT.findIndex(x=>x.feat&&!x.hid), x=KIT[i], el=$('#kfeat'); if(!x){el.innerHTML='';return}
+  el.innerHTML=`<div class="khero" style="--a:${x.a};--b:${x.b}" data-open="${i}"><span class="kf-play"></span>
+    <div class="kh-copy"><p class="kp-k">Featured for creators · ${x.lb} · ${x.pf}</p><h2>${x.t}</h2><p class="kh-cap">${x.cap}</p>
+    <div class="kp-a"><button class="btn btn-p" type="button" data-open="${i}">Open</button><button class="btn kp-q" type="button" data-edit="${i}">Edit</button></div></div></div>`;
+}
+const _kshow=kshow; kshow=function(){_kshow();kfeat()};
+function ksay(t){const e=$('#ksaid');e.textContent=t;e.hidden=false;clearTimeout(ksay.t);ksay.t=setTimeout(()=>e.hidden=true,6000)}
+document.addEventListener('click',e=>{
+  const ed=e.target.closest('[data-edit],#kedit'); if(ed){e.stopPropagation();if(ed.dataset.edit)kopen=+ed.dataset.edit;kedit=true;kshow();setTimeout(()=>$('.kpanel')?.scrollIntoView({behavior:'smooth',block:'nearest'}),30);return}
+  if(e.target.closest('#kcancel')){if(KIT[kopen]?.new){KIT.splice(kopen,1);kopen=-1}kedit=false;kshow();return}
+  if(e.target.closest('#khide')){const x=KIT[kopen];x.hid=!x.hid;kshow();ksay(x.hid?`Hidden. Creators no longer see “${x.t}” in their hub or app.`:`Visible. Creators see “${x.t}” in their hub and app now.`);return}
+  if(e.target.closest('#kadd')){KIT.unshift({t:'',k:'reel',lb:'Reel 0:24',pf:'Instagram',n:0,c:0,su:0,a:'#2a2a30',b:'#0a0a0c',cap:'',new:1});kopen=0;kedit=true;kf='all';kshow();setTimeout(()=>$('.kpanel')?.scrollIntoView({behavior:'smooth',block:'center'}),30)}
+},true);
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='kform')return; e.preventDefault();
+  const f=new FormData(e.target), x=KIT[kopen];
+  x.t=f.get('t').trim()||'Untitled'; x.cap=f.get('cap'); x.lb=f.get('lb'); x.pf=f.get('pf'); x.k=/Image/.test(x.lb)?'image':'reel'; x.hid=!f.get('vis');
+  if(f.get('feat')){KIT.forEach(y=>y.feat=0);x.feat=1}else x.feat=0;
+  const added=x.new; delete x.new; kedit=false; kshow();
+  ksay(`${added?'Added':'Saved'}. “${x.t}” is ${x.hid?'hidden from creators':'live in every creator’s hub and app'}${x.feat?', featured at the top':''}.`);
+});
+kshow();
 </script>
 </body>
 </html>

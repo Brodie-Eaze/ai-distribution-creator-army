@@ -130,7 +130,7 @@ function profileChart(series, name) {
 }
 // Setup progress for one creator: the eight steps and which are done. Tax shows only the last three ABN digits.
 const setup = (o, c) => !o ? '' : `<section class="v-setup" aria-label="Setup"><p><b>Setup: ${o.done_count} of ${o.total}</b>${o.label === 'Done' || o.complete ? ' · Setup complete' : o.label.startsWith('Stuck') ? ' · ' + e(o.label) : ''}</p>
-<ul>${o.items.map(i => `<li>${i.done ? 'Done' : 'Open'}${i.required ? ', required' : ''}: ${e(i.title)}</li>`).join('')}</ul>${c.abn_last3 ? `<p>ABN on file, ending ${e(c.abn_last3)}.${c.gst_registered == null ? '' : c.gst_registered ? ' Registered for GST.' : ' Not registered for GST.'}</p>` : c.tax_details_at ? '<p>Tax details on file. No ABN.</p>' : ''}</section>`;
+<ul>${o.items.map(i => `<li>${i.done ? 'Done' : i.status === 'unavailable' ? 'Not available yet' : i.status === 'locked' ? 'Locked' : 'Open'}${i.required && i.available ? ', required' : ''}: ${e(i.title)}</li>`).join('')}</ul>${c.abn_last3 ? `<p>ABN on file, ending ${e(c.abn_last3)}.${c.gst_registered == null ? '' : c.gst_registered ? ' Registered for GST.' : ' Not registered for GST.'}</p>` : c.tax_details_at ? '<p>Tax details on file. No ABN.</p>' : ''}</section>`;
 function profilePage(d, csrf, env, flash, tab) {
   const c = d.creator, id = c.id, life = d.life, m = d.report.current, earn = d.earn, onboarded = c.agreement_accepted_at && c.password_hash;
   const at = 2 + (life.paid ? 5 : life.partners ? 4 : life.registrations ? 3 : d.posts ? 2 : onboarded ? 1 : 0);

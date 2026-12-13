@@ -244,7 +244,7 @@ async function findLink(db, creatorId, campaign, utmCampaign = null) {
 async function creatorLinks(pool, creator, env, { days = 30, now = new Date() } = {}) {
   const w = metrics.window(days, now), s = await settings(pool), slug = (await liveSlug(pool, creator.id)) || creator.code;
   const list = await rows(pool, `SELECT ${LINK_COLS.split(',').map(c => 'l.' + c).join(',')},
-      (SELECT count(*)::int FROM counted_clicks k WHERE k.link_id=l.id AND k.ts>=$2 AND k.ts<$3) AS clicks,
+      (SELECT count(*)::int FROM counted_clicks k WHERE (k.link_id=l.id OR (k.link_id IS NULL AND k.creator_id=l.creator_id AND l.is_default)) AND k.ts>=$2 AND k.ts<$3) AS clicks,
       (SELECT count(*)::int FROM clicks k WHERE k.link_id=l.id AND k.ts>=$2 AND k.ts<$3 AND NOT k.counted) AS filtered,
       (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.ts>=$2 AND r.ts<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS registrations,
       (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.attended_at>=$2 AND r.attended_at<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS attended

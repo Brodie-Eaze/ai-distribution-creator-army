@@ -54,6 +54,17 @@
   });
   document.addEventListener('keydown', e => { const r = e.target.closest?.('[data-open].go'); if (r && e.key === 'Enter') r.click(); });
 
+  // Links control: tick links, the sticky bar offers Pause, Resume and Set destination for the ticked ones. Selects in the filter row apply at once.
+  const lcRows = $('#lcRows'); if (lcRows) {
+    const bar = $('#lbar'), boxes = () => $$('input[data-lk]', lcRows), picked = () => boxes().filter(b => b.checked);
+    const sync = () => { const p = picked(); bar.classList.toggle('on', p.length > 0); $('#lbarN').textContent = p.length + ' selected'; $$('input[name=links]').forEach(i => { i.value = p.map(b => b.value).join(','); }); $('#lcAll').checked = p.length > 0 && p.length === boxes().length; };
+    lcRows.addEventListener('change', e => { if (e.target.id === 'lcAll') boxes().forEach(b => { b.checked = e.target.checked; }); if (e.target.matches('input')) sync(); });
+    $('#lbarX').addEventListener('click', () => { boxes().forEach(b => { b.checked = false; }); sync(); });
+  }
+  $$('.v-lcf select').forEach(s => s.addEventListener('change', () => s.form.requestSubmit()));
+  document.addEventListener('change', e => { if (e.target.matches('[data-autosubmit]')) e.target.form.requestSubmit(); });
+  if ($('#lcQ')) addEventListener('keydown', e => { if (e.key === '/' && !typing() && !e.metaKey) { e.preventDefault(); $('#lcQ').focus(); } });
+
   // Creators: pipeline filter, search, list or gallery, selection bar.
   const gal = $('#crGal'); if (gal) {
     let stg = '', q = '';

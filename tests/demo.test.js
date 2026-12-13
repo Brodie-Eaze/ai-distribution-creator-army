@@ -165,6 +165,21 @@ test('demo seed', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set 
     assert.equal(await hub.login(system.store, 'maya.reid@example.com', 'wrong-password-123'), null);
   });
 
+  await t.test('Links control: per-link clicks add up to the creator total, the number every other screen shows', async () => {
+    const cl = require('../backend/lib/console-links'), { groupedMetrics } = require('../backend/lib/store'), win = require('../backend/lib/metrics').window(30);
+    assert.equal((await one('SELECT count(*)::int n FROM clicks WHERE link_id IS NULL')).n, 0, 'the seed saves a link id with every click, as /c/ does');
+    // A click saved before links existed has no link id. It still belongs to the main link, so the sum cannot drift.
+    const maya = await one("SELECT id FROM creators WHERE status='active' ORDER BY id LIMIT 1");
+    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,counted) VALUES($1,'legacy-cookie-0000000000000000000000000000000','legacy-ip','demo','{}',true)", [maya.id]);
+    let seen = 0;
+    for (const c of await all("SELECT id FROM creators WHERE status='active'")) {
+      const total = (await groupedMetrics(pool, c.id, win.since, win.until))[c.id]?.clicks || 0, perLink = (await cl.list(pool, { creator: String(c.id) })).rows.reduce((n, r) => n + r.clicks_30d, 0);
+      assert.equal(perLink, total, `creator ${c.id}: per-link ${perLink} vs total ${total}`);
+      seen += total;
+    }
+    assert.ok(seen > 500, 'the demo really has clicks to count');
+  });
+
   await t.test('the owner Home figure is the sum of the new partners', async () => {
     const home = (await get('/admin', admin)).text, total = (await one("SELECT sum(gross)::bigint v FROM payments WHERE status='seat'")).v;
     const dollars = (Number(total) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });

@@ -21,7 +21,7 @@ async function get(s, u, csrf, page) {
   }
   const form = { ...local(w), timezone: w.timezone, ...Object.fromEntries(['date', 'time', 'timezone'].filter(k => q[k]).map(k => [k, q[k]])) };
   const preview = q.date && q.time ? await dates.preview(s, w.id, form) : null;
-  return at('Reschedule', V.reschedulePage(w, form, preview, csrf));
+  return at('Reschedule', V.reschedulePage(w, form, preview, csrf, q.msg === 'same'));
 }
 
 async function post(s, u, b, who) {

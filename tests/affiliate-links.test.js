@@ -501,6 +501,17 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const list = await page('/admin/links/control?search=console'); assert.equal(list.status, 200); const listHtml = await list.text(); assert.match(listHtml, /console/i); assert.doesNotMatch(listHtml, /v2:/, 'names are shown decrypted');
     assert.equal((await page(`/admin/links/control/${l.id}`)).status, 200); assert.equal((await page('/admin/links/control/999999999')).status, 404);
     assert.equal((await page('/admin/links/control/settings')).status, 200);
+    // Console styling: the control pages sit in the s-lc screen with pill selects and a selection bar, no underlined link names, and nothing inline (CSP).
+    assert.match(listHtml, /id="s-lc"/); assert.match(listHtml, /class="v-selw"/); assert.match(listHtml, /id="lbar"/); assert.match(listHtml, /class="v-lkn"/); assert.doesNotMatch(listHtml, /class="lnk"|<select class="st-in"/);
+    for (const route of ['/admin/links/control', `/admin/links/control/${l.id}`, '/admin/links/control/settings', '/admin/commissions']) assert.doesNotMatch(await (await page(route)).text(), /\sstyle="|onchange=|onclick=/, route + ' has no inline style or handler');
+    // Bulk change works on ticked links: preview names the count, apply needs it back, and another link is untouched.
+    const other = await row("SELECT id FROM creator_links WHERE creator_id=$1 AND is_default", [F.creator.id]);
+    assert.equal((await post('/admin/links/control/bulk/preview', { action: 'pause', reason: 'Bulk check', links: `${l.id},abc,0` })).status, 303);
+    assert.match(await (await page(`/admin/links/control/preview?action=pause&reason=Bulk+check&links=${l.id}`)).text(), /1 link\b/);
+    assert.equal((await post('/admin/links/control/bulk/apply', { action: 'pause', reason: 'Bulk check', links: String(l.id), expected: '2' })).status, 409, 'a count that does not match is refused');
+    assert.equal((await post('/admin/links/control/bulk/apply', { action: 'pause', reason: 'Bulk check', links: String(l.id), expected: '1' })).status, 303);
+    assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [l.id])).status, 'paused'); assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [other.id])).status, 'active');
+    assert.equal((await post('/admin/links/control/bulk/apply', { action: 'resume', links: String(l.id), expected: '1' })).status, 303);
     assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused', reason: 'Checking' }, false)).status, 403, 'no CSRF, no change');
     assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [l.id])).status, 'active');
     assert.equal((await post(`/admin/links/control/${l.id}/status`, { status: 'paused' })).status, 400, 'a reason is required');

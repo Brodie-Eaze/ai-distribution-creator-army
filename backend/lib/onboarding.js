@@ -26,6 +26,8 @@ const SHORT = { agreement: 'agreement', rules: 'rules check', links: 'link', pay
 const FLAGS = `WITH req AS (SELECT published_at FROM agreement_versions WHERE material AND effective_at <= now() ORDER BY published_at DESC, version DESC LIMIT 1)
 SELECT c.id,c.created_at,c.status,c.quiz_passed_at,c.photo_url,c.niche,c.bio,c.checklist,c.onboarding_completed_at,c.tax_details_at,c.tax_residency,c.abn_last3,c.gst_registered,
   c.password_hash IS NOT NULL AS has_password, c.payout_details_enc IS NOT NULL AS has_payout,
+  EXISTS(SELECT 1 FROM agreement_versions) AS agreement_published,
+  COALESCE((SELECT value FROM platform_settings WHERE key='links_require_onboarding'),'off')='on' AS links_gated,
   EXISTS(SELECT 1 FROM agreement_acceptances a JOIN agreement_versions v ON v.version=a.version, req WHERE a.creator_id=c.id AND v.published_at >= req.published_at) AS agreement_ok,
   EXISTS(SELECT 1 FROM content_accounts a WHERE a.creator_id=c.id AND a.removed_at IS NULL) AS has_social,
   EXISTS(SELECT 1 FROM creator_links l WHERE l.creator_id=c.id AND l.archived_at IS NULL AND COALESCE(to_jsonb(l)->>'created_by','creator') <> 'system') AS made_link,
@@ -34,26 +36,42 @@ SELECT c.id,c.created_at,c.status,c.quiz_passed_at,c.photo_url,c.niche,c.bio,c.c
   EXISTS(SELECT 1 FROM messages m WHERE m.idempotency_key='onb:'||c.id||':3' AND m.status IN ('queued','sending','sent')) AS reminder3_sent
 FROM creators c`;
 
-// Pure: the steps for one flags row. A required step that depends on another is locked until that one is done.
+// Pure: the steps for one flags row. A required step that depends on another is locked until that one is done, but only when the owner
+// switched "credit only onboarded creators" on: otherwise links work from day one and nothing is locked. Step 1 cannot be done before an
+// agreement is published, so it is "unavailable" (not "required") and is never offered as the next step.
+const BADGE = { done: 'Done', unavailable: 'Not available yet', locked: 'Locked', required: 'Required', recommended: '' };
 function evaluate(r) {
+  const gated = !!r.links_gated, published = r.agreement_published !== false;
   const done = {
     agreement: !!r.agreement_ok, rules: !!r.quiz_passed_at,
-    links: !!r.agreement_ok && !!r.quiz_passed_at && (r.checklist?.link_copied === true || !!r.made_link),
+    links: (!gated || (!!r.agreement_ok && !!r.quiz_passed_at)) && (r.checklist?.link_copied === true || !!r.made_link),
     payout: !!r.has_payout && !!r.tax_details_at,
     password: !!r.has_password || !!r.has_identity, profile: !!r.photo_url && !!r.niche, social: !!r.has_social, app: !!r.has_device
   };
-  const locked = { links: !done.agreement || !done.rules ? 'Finish steps 1 and 2 to switch on your links.' : '' };
-  const items = STEPS.map(([key, n, title, why, required]) => ({ key, n, title, why, required, done: done[key], locked: locked[key] || '' }));
+  const locked = { links: gated && (!done.agreement || !done.rules) ? 'Finish steps 1 and 2 to switch on your links.' : '' };
+  const items = STEPS.map(([key, n, title, why, required]) => {
+    const available = key !== 'agreement' || published || done.agreement, lock = locked[key] || '';
+    const status = done[key] ? 'done' : !available ? 'unavailable' : lock ? 'locked' : required ? 'required' : 'recommended';
+    return { key, n, title, why, required, done: done[key], available, locked: lock, status, badge: BADGE[status] };
+  });
   const open = items.filter(i => !i.done);
   const requiredOpen = open.filter(i => i.required).map(i => i.key);
   return { items, done_count: items.length - open.length, total: items.length, required_open: requiredOpen, open_keys: open.map(i => i.key),
-    next: open.find(i => !i.locked) || null, complete: requiredOpen.length === 0 };
+    actionable_required: open.filter(i => i.required && i.available).map(i => i.key),
+    next: open.find(i => !i.locked && i.available) || null, complete: requiredOpen.length === 0 };
 }
 // What the console shows in the Onboarding column.
 function label(r, e = evaluate(r)) {
   if (r.onboarding_completed_at || e.complete) return 'Done';
-  const gate = ['agreement', 'rules', 'links'].find(k => e.required_open.includes(k));
+  const gate = ['agreement', 'rules', 'links'].find(k => e.actionable_required.includes(k));
   return r.reminder3_sent && gate ? `Stuck: ${SHORT[gate]}` : `${e.done_count} of ${e.total}`;
+}
+
+// The one thing the strip above Home asks for, or null. Money waiting with no payout details comes first. Otherwise the next step the creator
+// can act on: never an agreement that is not published yet, never a step still locked. Earnings (home=false) only ever shows the payout line.
+function nudge(s, hasCommission, home = true) {
+  if (hasCommission && !s.items.find(i => i.key === 'payout').done) return { key: 'payout', text: 'You have a commission. Add your payout and tax details so we can pay you.', cta: 'Add details' };
+  return home && !s.complete && s.next ? { key: s.next.key, text: 'Next: ' + s.next.title, cta: 'Continue' } : null;
 }
 
 async function state(system, creatorId, db = system.pool) {
@@ -141,10 +159,10 @@ async function saveProfile(system, creator, b, photoUrl = null) {
 // Creators approved more than 10 days ago with step 1 or 2 open, and creators with a commission past its hold and no payout details.
 async function needsAttention(db) {
   const list = await board(db), now = Date.now();
-  const stuck = list.filter(c => !c.onboarding_completed_at && now - new Date(c.created_at) > 10 * 86400000 && (c.required_open.includes('agreement') || c.required_open.includes('rules')));
+  const stuck = list.filter(c => !c.onboarding_completed_at && now - new Date(c.created_at) > 10 * 86400000 && (c.actionable_required.includes('agreement') || c.actionable_required.includes('rules')));
   const noPayout = await rows(db, `SELECT DISTINCT c.id::text AS id FROM commissions m JOIN creators c ON c.id=m.creator_id WHERE c.status='active' AND c.payout_details_enc IS NULL
     AND m.status='pending' AND m.ts <= now() - interval '14 days'`);
   return { stuck, no_payout: noPayout.map(r => r.id) };
 }
 
-module.exports = { STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, readAbn, needsAttention };
+module.exports = { BADGE, nudge, STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, readAbn, needsAttention };

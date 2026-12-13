@@ -22,9 +22,10 @@ const env = { DATABASE_URL: 'postgresql://localhost/hubdemo', DATA_KEY: 'cd'.rep
     const app = await store.apply(cleanApplication({ first_name: first, last_name: last, email: `${first.toLowerCase()}@demo.test`, phone: '0400000000', consent: true,
       platforms: [{ name: 'Instagram', link: `https://instagram.com/${first.toLowerCase()}`, audience: '10k to 100k' }], niche: 'Business', why: 'I talk about AI tools with my audience.' }), 'ip');
     const c = await store.approve(app.id); out.push(c);
+    const linkId = (await pool.query('SELECT id FROM creator_links WHERE creator_id=$1 AND is_default', [c.creator.id])).rows[0].id;
     for (let k = 0; k < [42, 18, 9, 3][i]; k++) {
       const cid = crypto.randomBytes(32).toString('base64url').slice(0, 43);
-      await store.click(c.creator, cid, 'ip' + k, 'demo', { utm_source: ['instagram', 'tiktok', 'youtube'][k % 3] });
+      await store.click(c.creator, cid, 'ip' + k, 'demo', { utm_source: ['instagram', 'tiktok', 'youtube'][k % 3] }, null, { linkId });
       if (k % 3 === 0) await store.register(cleanRegistration({ first_name: 'Guest', last_name: String(k), email: `g${i}-${k}@demo.test`, phone: '0400000001', consent: true }), { ca_cid: cid, ca_ref: c.creator.code }, 'ip' + k);
     }
   }

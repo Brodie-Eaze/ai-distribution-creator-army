@@ -149,7 +149,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     // Setup progress above Home, and the payout reminder above Home and Earnings (spec 3.2).
     if (['home', 'payouts'].includes(name) && !opts.readonly) {
       const st = await onboarding.refresh(system, cr.id), hasCommission = (await pool.query('SELECT 1 FROM commissions WHERE creator_id=$1 LIMIT 1', [cr.id])).rows.length > 0;
-      opts = { ...opts, banner: (opts.banner || '') + require('../apps/creator-portal/backend/start-views').banner(name === 'home' ? st : { ...st, next: null }, hasCommission, opts.base || '') };
+      opts = { ...opts, banner: (opts.banner || '') + require('../apps/creator-portal/backend/start-views').banner(st, hasCommission, opts.base || '', name === 'home') };
     }
     const out = (html, extra = {}) => send(res, 200, html, 'text/html; charset=utf-8', nonce, extra);
     if (portalRender.NAMES.includes(name)) return out(await portalRender.render(system, name, cr, params, opts, extra), name === 'content' ? { images: true } : name === 'training' ? { frames: true } : {});

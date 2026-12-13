@@ -43,12 +43,19 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     session = cookies(res);
     const html = await res.text(); key = csrf(html);
     assert.match(html, /class="px"/); assert.match(html, /Setup: 0 of 8/); assert.match(html, /start\.css|portal\.css/);
-    assert.match(html, /The creator agreement is not available yet/);
+    // The page opens on the next step the creator can act on, so step 1 shows only when they choose it.
+    assert.match(await (await request('/hub/start?step=agreement', undefined, { Cookie: session })).text(), /The creator agreement is not available yet/);
     assert.doesNotMatch(html, /lawyer|DRAFT|legal review/i, 'the review note is for the owner only');
     assert.doesNotMatch(html, /class="av[^"]*"[^>]*>[A-Z]</, 'no initials avatar');
     assert.doesNotMatch(visible(html), PRICE);
     const ag = await (await request('/hub/agreement', undefined, { Cookie: session })).text();
     assert.match(ag, /not available yet/);
+    // Nothing is published and links are not gated: step 1 is muted "Not available yet", Copy your link is not Locked, and Home asks for the rules check instead.
+    assert.match(html, /<em class="st-na">Not available yet<\/em>/); assert.doesNotMatch(html, /Locked/);
+    assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><em>Required<\/em>/);
+    assert.match(html, /<div class="wrap"><div class="st">/, 'the page has the portal side padding');
+    const home = await (await request('/hub', undefined, { Cookie: session })).text();
+    assert.match(home, /class="st-strip"/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
     const accept = await request('/hub/agreement', { csrf: key, version: '2026-01-01', typed_name: 'Pat Creator', read: 'on', age: 'on', disclosure: 'on', claims: 'on' }, { Cookie: session });
     assert.equal(accept.status, 303); assert.match(accept.headers.get('location'), /err=/, 'nothing to accept yet');
   });
@@ -98,7 +105,11 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
   });
 
   await t.test('journey: steps tick from real records, links stay locked until steps 1 and 2, and finishing fires onboarded once', async () => {
+    // With "credit only onboarded creators" off (the default) nothing is locked. This journey turns it on, since that is when links wait for steps 1 and 2.
     let html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
+    assert.doesNotMatch(html, /Finish steps 1 and 2|Locked/);
+    await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'");
+    html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
     assert.match(html, /Finish steps 1 and 2 to switch on your links/); assert.match(html, /Setup: 1 of 8/);
     // Order: required steps first.
     const titles = [...html.matchAll(/<span class="st-t">([^<]+)/g)].map(m => m[1]);
@@ -125,6 +136,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     html = await (await request('/hub/start', undefined, { Cookie: session })).text();
     assert.match(html, /Setup complete/);
+    await pool.query("DELETE FROM platform_settings WHERE key='links_require_onboarding'");
   });
 
   await t.test('profile, password and tenancy: forms save only for the signed in creator', async () => {
@@ -183,6 +195,10 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.match(list, /creator\.approved/); assert.match(list, /registrant\.confirmed/); assert.match(list, /owner\.zoom_registration_failed/);
     const page = await (await request('/admin/emails/creator.approved', undefined, { Cookie: admin.cookie })).text();
     assert.match(page, /Send test to me/); assert.match(page, /preview\.html/);
+    // The whole row opens the preview, the key is secondary text, and nothing is inline (CSP style-src 'self').
+    assert.match(list, /<a class="v-row v-em go" href="\/admin\/emails\/creator\.approved">/); assert.doesNotMatch(list, /<table/);
+    for (const html of [list, page, await (await request('/admin/agreement', undefined, { Cookie: admin.cookie })).text()]) assert.doesNotMatch(html, /\sstyle="/);
+    assert.match(await (await request('/admin/agreement', undefined, { Cookie: admin.cookie })).text(), /id="s-ag"/);
     const frame = await request('/admin/emails/creator.approved/preview.html', undefined, { Cookie: admin.cookie });
     assert.equal(frame.status, 200); assert.match(frame.headers.get('content-security-policy'), /'unsafe-inline'/); assert.match(await frame.text(), /<table/);
     assert.equal((await request('/admin/emails/creator.approved/preview.html')).status, 302, 'admin only');

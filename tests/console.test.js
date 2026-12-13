@@ -1,0 +1,78 @@
+const assert = require('node:assert/strict');
+const { Store } = require('../backend/lib/store');
+const { privacy } = require('../backend/lib/security');
+const { cleanApplication } = require('../backend/lib/input');
+const hub = require('../backend/lib/hub');
+const mobileData = require('../backend/lib/mobile-data');
+
+// Redesigned owner console: kit ordering, banner and visibility persistence, and the new routes' auth and CSRF.
+module.exports = async function consoleTests(t, { pool, env, request, cookies, csrf, applicant, adminLogin }) {
+  const store = new Store(pool, privacy(env));
+  const creator = (await store.approve((await store.apply(cleanApplication({ ...applicant, email: 'console-a@example.test' }), 'test-ip')).id));
+  const cCookie = cookies(await request(`/me/${creator.dashboard}`));
+  const { cookie, key } = await adminLogin();
+  const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
+  const post = (route, body = {}, as = cookie) => request(route, { csrf: key, ...body }, { Cookie: as, Accept: 'application/json' });
+  const mk = async title => hub.saveItem(pool, 'content', { title, body: 'Caption ' + title, platform: 'any', published: 'on' });
+
+  await t.test('kit order persists and creators, the feed and mobile see it', async () => {
+    const [a, b, c] = [await mk('Console A'), await mk('Console B'), await mk('Console C')];
+    assert.equal((await post('/admin/kit/reorder', { ids: [c, a, b].join(',') })).status, 200);
+    assert.equal((await post('/admin/kit/reorder', { ids: [c, a, b].join(',') })).status, 200, 'retry lands on the same order');
+    const order = (await hub.items(pool, 'content', true)).map(i => i.id).filter(i => [a, b, c].includes(i));
+    assert.deepEqual(order, [c, a, b]);
+    assert.deepEqual(hub.forAudience(await hub.items(pool, 'content'), creator.creator.audience || '').map(i => i.id).filter(i => [a, b, c].includes(i)), [c, a, b]);
+    const hubHtml = await (await request('/hub/content', undefined, { Cookie: cCookie })).text();
+    assert.ok(hubHtml.indexOf('Console C') < hubHtml.indexOf('Console A') && hubHtml.indexOf('Console A') < hubHtml.indexOf('Console B'));
+  });
+
+  await t.test('banner and visibility save, hidden items leave the creator hub, and Undo restores', async () => {
+    const id = await mk('Console banner');
+    let r = await post(`/admin/kit/${id}/save`, { banner: '1' });
+    assert.equal(r.status, 200); assert.equal((await row('SELECT banner,published FROM hub_items WHERE id=$1', [id])).banner, true);
+    assert.match(await (await request('/hub/content', undefined, { Cookie: cCookie })).text(), /post banner/);
+    r = await post(`/admin/kit/${id}/save`, { published: '0' });
+    assert.deepEqual(await row('SELECT banner,published FROM hub_items WHERE id=$1', [id]), { banner: false, published: false }, 'hiding a banner turns it back into a tile');
+    assert.doesNotMatch(await (await request('/hub/content', undefined, { Cookie: cCookie })).text(), /Console banner/);
+    await post(`/admin/kit/${id}/save`, { title: 'Console renamed', body: 'New caption', item_type: 'reel', platform: 'tiktok', published: '1' });
+    assert.deepEqual(await row('SELECT title,body,item_type,platform,published FROM hub_items WHERE id=$1', [id]), { title: 'Console renamed', body: 'New caption', item_type: 'reel', platform: 'tiktok', published: true });
+    assert.equal((await post(`/admin/kit/${id}/delete`)).status, 200);
+    assert.equal((await post(`/admin/kit/${id}/restore`)).status, 200);
+    assert.equal((await row('SELECT deleted_at FROM hub_items WHERE id=$1', [id])).deleted_at, null);
+    assert.equal((await post(`/admin/kit/${id}/restore`)).status, 404, 'restoring a live item is not a silent no-op');
+  });
+
+  await t.test('kit routes reject bad input, missing CSRF and non-owners', async () => {
+    const id = await mk('Console guard');
+    assert.equal((await request(`/admin/kit/${id}/save`, { title: 'x' }, { Cookie: cookie })).status, 403, 'no csrf');
+    assert.equal((await request(`/admin/kit/${id}/save`, { csrf: key, title: 'x' }, { Cookie: cCookie })).status, 401, 'creator session');
+    assert.equal((await request(`/admin/kit/${id}/save`, { csrf: key, title: 'x' })).status, 401, 'anonymous');
+    for (const bad of [{ title: '' }, { title: 'x'.repeat(141) }, { body: 'x'.repeat(2201) }, { item_type: 'video' }, { platform: 'myspace' }]) assert.equal((await post(`/admin/kit/${id}/save`, bad)).status, 400, JSON.stringify(bad).slice(0, 30));
+    assert.equal((await post('/admin/kit/999999999/save', { title: 'x' })).status, 404);
+    assert.equal((await post('/admin/kit/reorder', { ids: '' })).status, 400);
+    assert.equal((await post('/admin/kit/reorder', { ids: '1,abc' })).status, 400);
+    assert.equal((await post('/admin/kit/reorder', { ids: `${id},999999999` })).status, 404);
+    const e = await (await post(`/admin/kit/${id}/save`, { item_type: 'video' })).json(); assert.equal(e.ok, false);
+    assert.equal((await post('/admin/kit/new', { type: 'banner', title: 'No file' })).status, 400);
+    assert.equal((await post(`/admin/creators/${creator.creator.id}/photo`)).status, 400, 'photo needs a file');
+    assert.equal((await post('/admin/creators/999999999/photo')).status, 400);
+  });
+
+  await t.test('mobile kit carries banner and the owner order', async () => {
+    const [x, y] = [await mk('Mobile X'), await mk('Mobile Y')];
+    await pool.query("UPDATE hub_items SET media_url='/media/'||repeat('a',40)||'.jpg',media_kind='image' WHERE id=ANY($1::bigint[])", [[x, y]]);
+    await hub.kitReorder(pool, [y, x]); await hub.kitPatch(pool, y, { banner: 'on' });
+    const items = (await mobileData.kit({ pool, env, store }, creator.creator, new URLSearchParams())).items.filter(i => [x, y].map(String).includes(String(i.id)));
+    assert.deepEqual(items.map(i => String(i.id)), [String(y), String(x)]); assert.equal(items[0].banner, true); assert.equal(items[1].banner, false);
+  });
+
+  await t.test('redesigned pages render for the owner, need a session, and keep the classic view', async () => {
+    for (const route of ['/admin', '/admin/creators', `/admin/creators/${creator.creator.id}`, '/admin/workshops', '/admin/links', '/admin/payouts', '/admin/tasks', '/admin/content']) {
+      const r = await request(route, undefined, { Cookie: cookie }), html = await r.text();
+      assert.equal(r.status, 200, route); assert.match(html, /console\.css/, route); assert.doesNotMatch(html, /<[^>]+ style=/, route + ' has an inline style, which the CSP blocks');
+      assert.equal((await request(route, undefined, { Cookie: cCookie })).status, route === '/admin' ? 200 : 302, route);
+      assert.doesNotMatch(await (await request(route + '?view=classic', undefined, { Cookie: cookie })).text(), /console\.css/, route);
+    }
+    assert.equal((await request('/admin/creators/999999999', undefined, { Cookie: cookie })).status, 404);
+  });
+};

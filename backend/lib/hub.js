@@ -89,15 +89,62 @@ async function deleteItem(pool, kind, id) {
   const r = await first(pool, 'UPDATE hub_items SET deleted_at=now() WHERE id=$1 AND kind=$2 AND deleted_at IS NULL RETURNING id', [id, kind]);
   if (!r) fail(404);
 }
+// Content the owner has placed in the console (kit_position set) comes first, in that order; the rest keeps the old section order.
+const ORDER = { announcement: 'pinned DESC,created_at DESC', drop: 'pinned DESC,created_at DESC', content: 'kit_position NULLS LAST,min(id) OVER (PARTITION BY section),position,id' };
 const items = (pool, kind, all = false) => rows(pool, `SELECT * FROM hub_items WHERE kind=$1 AND deleted_at IS NULL ${all ? '' : 'AND published'}
-  ORDER BY ${kind === 'announcement' || kind === 'drop' ? 'pinned DESC,created_at DESC' : 'min(id) OVER (PARTITION BY section),position,id'}`, [kind]);
+  ORDER BY ${ORDER[kind] || 'min(id) OVER (PARTITION BY section),position,id'}`, [kind]);
 // A creator sees items for their niche plus the ones for everyone. No niche picked: everything.
-const forAudience = (list, audience) => list.filter(i => !audience || !i.section || i.section === 'Anyone' || i.section === audience).sort((a, b) => !!b.media_url - !!a.media_url);
+// Media first is the old default; once the owner has placed anything, their order is the order creators see.
+const forAudience = (list, audience) => {
+  const mine = list.filter(i => !audience || !i.section || i.section === 'Anyone' || i.section === audience);
+  return list.some(i => i.kit_position != null) ? mine : mine.sort((a, b) => !!b.media_url - !!a.media_url);
+};
 const audiences = async pool => ['Anyone', ...(await rows(pool, "SELECT DISTINCT section FROM hub_items WHERE kind IN ('content','drop') AND section NOT IN ('','Anyone') AND deleted_at IS NULL ORDER BY section")).map(r => r.section)];
 async function setAudience(pool, creatorId, value) {
   const list = await audiences(pool), v = String(value || '');
   if (v && !list.includes(v)) fail(400, 'Pick a niche from the list.');
   await pool.query('UPDATE creators SET audience=$1 WHERE id=$2', [v === 'Anyone' ? '' : v, creatorId]);
+}
+// Content kit editing from the console gallery. Each call is one idempotent write: the same patch twice leaves the same row.
+const KIT_TYPES = ['reel', 'image', 'story', 'caption', 'hook'];
+const KIT_PLATFORMS = ['instagram', 'tiktok', 'youtube', 'facebook', 'any'];
+async function kitPatch(pool, id, b) {
+  if (!/^\d{1,18}$/.test(String(id))) fail(404);
+  const cur = await first(pool, "SELECT * FROM hub_items WHERE id=$1 AND kind='content' AND deleted_at IS NULL", [id]);
+  if (!cur) fail(404);
+  const has = k => Object.prototype.hasOwnProperty.call(b, k), flag = v => v === true || v === 'on' || v === 'true' || v === '1';
+  const next = { title: cur.title, body: cur.body, item_type: cur.item_type, platform: cur.platform, published: cur.published, banner: cur.banner };
+  if (has('title')) next.title = text(b.title, 140, 'Give it a title of up to 140 characters.');
+  if (has('body')) { const v = typeof b.body === 'string' ? b.body.trim() : ''; if (v.length > 2200) fail(400, 'Captions can be up to 2200 characters.'); next.body = v; }
+  if (has('item_type')) { if (!KIT_TYPES.includes(b.item_type)) fail(400, 'Pick a type from the list.'); next.item_type = b.item_type; }
+  if (has('platform')) { if (!KIT_PLATFORMS.includes(b.platform)) fail(400, 'Pick a platform from the list.'); next.platform = b.platform; }
+  if (has('published')) next.published = flag(b.published);
+  if (has('banner')) next.banner = flag(b.banner);
+  // Making something a banner shows it. Hiding a piece turns a banner back into a tile.
+  if (has('banner') && next.banner && !has('published')) next.published = true;
+  if (!next.published) next.banner = false;
+  await rows(pool, 'UPDATE hub_items SET title=$1,body=$2,item_type=$3,platform=$4,published=$5,banner=$6,updated_at=now() WHERE id=$7', [next.title, next.body, next.item_type, next.platform, next.published, next.banner, id]);
+  return { ...cur, ...next };
+}
+// ids: the whole gallery in its new order. Anything the list leaves out keeps its relative place after the listed ones.
+async function kitReorder(pool, ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+  if (!list.length || list.length > 2000 || !list.every(i => /^\d{1,18}$/.test(i))) fail(400, 'Send the items in their new order.');
+  await transaction(pool, async db => {
+    const live = (await db.query("SELECT id FROM hub_items WHERE kind='content' AND deleted_at IS NULL AND id=ANY($1::bigint[])", [list])).rows.length;
+    if (live !== list.length) fail(404);
+    await db.query("UPDATE hub_items h SET kit_position=o.pos FROM (SELECT x.id,x.pos-1 AS pos FROM unnest($1::bigint[]) WITH ORDINALITY AS x(id,pos)) o WHERE h.id=o.id", [list]);
+    // Idempotent: unlisted placed items are renumbered after the listed ones, so a retried request lands on the same rows.
+    await db.query("UPDATE hub_items h SET kit_position=$1+r.n FROM (SELECT id,row_number() OVER (ORDER BY kit_position,id)-1 AS n FROM hub_items WHERE kind='content' AND deleted_at IS NULL AND kit_position IS NOT NULL AND id<>ALL($2::bigint[])) r WHERE h.id=r.id", [list.length, list]);
+  });
+}
+// New pieces land at the top of the gallery.
+async function kitPlaceFirst(pool, id) {
+  await rows(pool, "UPDATE hub_items SET kit_position=(SELECT COALESCE(min(kit_position),0)-1 FROM hub_items WHERE kind='content' AND deleted_at IS NULL) WHERE id=$1 AND kind='content'", [id]);
+}
+async function kitRestore(pool, id) {
+  const r = await first(pool, "UPDATE hub_items SET deleted_at=NULL,updated_at=now() WHERE id=$1 AND kind='content' AND deleted_at IS NOT NULL RETURNING id", [id]);
+  if (!r) fail(404);
 }
 const item = (pool, kind, id) => first(pool, 'SELECT * FROM hub_items WHERE id=$1 AND kind=$2 AND deleted_at IS NULL', [id, kind]);
 async function lessons(pool, creatorId) {
@@ -417,4 +464,4 @@ async function seed2(pool) {
 }
 
 module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };

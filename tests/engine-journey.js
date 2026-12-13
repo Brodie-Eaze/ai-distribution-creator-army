@@ -14,7 +14,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     assert.equal(res.status,status,where+' '+text.replace(/<[^>]*>/g,' ').slice(-500)+' '+logs.at(-1));
     return text;
   };
-  const page = async p => expect(await request('/admin/'+p,undefined,owner),200,p);
+  const page = async p => expect(await request('/admin/'+p+(p.includes('?')?'&':'?')+'view=classic',undefined,owner),200,p);
   const post = async (p,b) => {
     const res = await adminPost('/admin/'+p,b);
     await expect(res,303,p);

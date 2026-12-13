@@ -422,8 +422,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const claw = await row("SELECT * FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id]); assert.equal(Number(claw.amount), -235);
     await stripe('evt_paid_refund_full', 'charge.refunded', { ...charge, id: 'ch_job', amount_refunded: 10000 });
     assert.equal(Number((await row("SELECT amount FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id])).amount), -470);
-    assert.match(await (await request('/admin?activity=sales', undefined, { Cookie: adminCookie })).text(), /Owed back/);
-    assert.match(await (await request('/admin/creators', undefined, { Cookie: adminCookie })).text(), /owed back/i);
+    assert.match(await (await request('/admin?view=classic&activity=sales', undefined, { Cookie: adminCookie })).text(), /Owed back/);
+    assert.match(await (await request('/admin/creators?view=classic', undefined, { Cookie: adminCookie })).text(), /owed back/i);
   });
   await t.test('refunds of historical paid payments create clawbacks even while product review is pending', async () => {
     await stripe('evt_paid_review', 'charge.succeeded', { ...charge, id: 'ch_paid_review' });
@@ -500,6 +500,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   });
   await require('./portal.test')(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge });
   await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

@@ -60,7 +60,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const own = await page('/hub/settings', as.cookie); assert.match(own, /ending 432/); assert.doesNotMatch(own, /98765432|062000/);
     assert.doesNotMatch(await page('/hub/settings', bs.cookie), /ending 432|98765432/);
     const { cookie, key } = await adminLogin();
-    assert.doesNotMatch(await page(`/admin/creators/${a.creator.id}`, cookie), /98765432/);
+    assert.doesNotMatch(await page(`/admin/creators/${a.creator.id}?view=classic`, cookie), /98765432/);
     assert.equal((await request(`/admin/creators/${a.creator.id}/payout-details`, {}, { Cookie: cookie })).status, 403);
     assert.equal((await request(`/admin/creators/${a.creator.id}/payout-details`, {}, { Cookie: as.cookie })).status, 401);
     const shown = await request(`/admin/creators/${a.creator.id}/payout-details`, { csrf: key }, { Cookie: cookie });
@@ -102,7 +102,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.doesNotMatch(home + html, /refund window|available \d/); assert.match(html, /until the refund period ends/);
     assert.match(html, /href="\/me\/ledger\.csv"/);
     const results = await page('/hub/results?range=30&type=commission', as.cookie); assert.match(results, /Commission earned/); assert.doesNotMatch(results, /Click from/);
-    const { cookie } = await adminLogin(); const consoleHtml = await page(`/admin/creators/${a.creator.id}?tab=payouts`, cookie);
+    const { cookie } = await adminLogin(); const consoleHtml = await page(`/admin/creators/${a.creator.id}?tab=payouts&view=classic`, cookie);
     assert.match(consoleHtml, /Seat sales/); assert.doesNotMatch(consoleHtml, /buyer-one|buyer-two/);
     // The admin's read-only view has no link to a ledger that would use the browser's own creator session.
     const view = await page(`/admin/creators/${a.creator.id}/view/hub/payouts`, cookie);
@@ -137,12 +137,12 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const swap = await post(as, '/hub/payout-details', { account_name: 'Mallory', bsb: '062000', account_number: '55556666' });
     assert.equal(swap.status, 409); assert.equal((await row('SELECT payout_last3 FROM creators WHERE id=$1', [a.creator.id])).payout_last3, '432');
     assert.equal(open[0].payout_last3, '432'); assert.ok(open[0].details_hash);
-    const { cookie } = await adminLogin(); assert.match(await page('/admin/payouts', cookie), /To Bank account ending 432/);
+    const { cookie } = await adminLogin(); assert.match(await page('/admin/payouts?view=classic', cookie), /To Bank account ending 432/);
   });
 
   await t.test('mark paid needs CSRF and a reference, then closes the request and its commissions together', async () => {
     const { cookie, key } = await adminLogin();
-    assert.match(await page('/admin/payouts', cookie), /Requests waiting<span class="count">1<\/span>/);
+    assert.match(await page('/admin/payouts?view=classic', cookie), /Requests waiting<span class="count">1<\/span>/);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { reference: 'TX-100' }, { Cookie: cookie })).status, 403);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { csrf: key }, { Cookie: cookie })).status, 400);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { csrf: key, reference: '   ' }, { Cookie: cookie })).status, 400);
@@ -250,7 +250,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await dispute('evt_p0_dp3', 'funds_withdrawn', 'lost')).status, 200);
     const claw = await row("SELECT * FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [com.payment_id]);
     assert.equal(Number(claw.amount), -485);
-    assert.match(await page('/admin/payouts?tab=pending', cookie), /Mark owed back recovered/);
+    assert.match(await page('/admin/payouts?tab=pending&view=classic', cookie), /Mark owed back recovered/);
     assert.equal((await request(`/admin/creators/${f.creator.id}/clawbacks`, { csrf: key, confirm: 'on' }, { Cookie: cookie })).status, 303);
     assert.ok((await row('SELECT settled_at FROM commissions WHERE id=$1', [claw.id])).settled_at);
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='clawbacks marked recovered' AND target=$1", [String(f.creator.id)]));
@@ -264,7 +264,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const list = (await hub.pendingPayouts(store)).filter(r => r.creator_id === c.creator.id);
     const aud = list.find(r => r.currency === 'aud');
     assert.deepEqual([aud.payable, aud.waiting, aud.owed], [485, 500, 0]);
-    assert.match(await page('/admin/payouts?tab=pending', cookie), /plus \$5\.00 waiting on fees/);
+    assert.match(await page('/admin/payouts?tab=pending&view=classic', cookie), /plus \$5\.00 waiting on fees/);
     assert.match(await page('/admin/payouts.csv', cookie), /"Payable now","Waiting on fees","Owed back"/);
     assert.equal((await request(`/admin/creators/${c.creator.id}/pay`, { csrf: key, reference: 'TX-C1', confirm: 'on' }, { Cookie: cookie })).status, 303);
     const paid = await row("SELECT amount_cents,payout_last3 FROM payout_requests WHERE creator_id=$1 AND currency='aud' AND status='paid'", [c.creator.id]);

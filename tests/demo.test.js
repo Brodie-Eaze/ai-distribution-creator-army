@@ -146,8 +146,9 @@ test('demo seed', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set 
     process.env.DEMO_MODE = '1';
     assert.match((await get('/admin', admin)).text, /demo-tag">Sample data/);
     assert.match((await get('/hub', cookie)).text, /demo-foot"><span class="demo-tag">Sample data/);
+    for (const p of ['/hub/workshops', '/hub/links', '/hub/settings']) assert.match((await get(p, cookie)).text, /demo-foot/, p + ' carries the marker too');
     delete process.env.DEMO_MODE;
-    for (const [p, c] of [['/admin', admin], ['/hub', cookie]]) {
+    for (const [p, c] of [['/admin', admin], ['/hub', cookie], ['/hub/links', cookie], ['/hub/workshops', cookie]]) {
       const page = await get(p, c);
       assert.equal(page.status, 200); assert.doesNotMatch(page.text, /Sample data|demo-tag|demo-foot/);
     }

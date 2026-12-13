@@ -1246,3 +1246,4 @@ html{background:#000;color-scheme:dark}
 /* Content kit banners (set in the console): one piece across the whole row, wherever the owner placed it. */
 .posts .post.banner{grid-column:1/-1}
 .posts .post.banner .thumb{aspect-ratio:21/9}
+.demo-tag{font-size:11px;letter-spacing:.02em;color:#71717a;white-space:nowrap}.demo-foot{padding:20px 32px 28px;text-align:center}

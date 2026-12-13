@@ -43,11 +43,15 @@ The rules, all in `backend/lib/rules.js`:
 
 Creators can also earn from content campaigns (flat per post or per 1,000 views). Those rules are also in `rules.js` and are separate from referral commission.
 
+Screenshots below are from the demo instance (`DEMO_MODE=1`, `scripts/demo-seed.js`), which runs on sample data only and never calls GHL, Stripe, Zoom, email or SMS.
+
 ## The three products
 
 ### 1. Admin portal
 
-![Admin console home](docs/screenshots/web/console-home.png)
+![Admin console home](docs/screenshots/demo/admin-home-1440.png)
+
+![Creators](docs/screenshots/demo/admin-creators-1440.png)
 
 The owner console. The owner approves creators, runs workshops, builds links and funnels, reviews posts, watches attribution and pays commission.
 
@@ -72,7 +76,9 @@ Code:
 
 ### 2. Creator portal
 
-![Creator hub home](docs/screenshots/web/hub-home.png)
+![Creator hub home](docs/screenshots/demo/portal-home-1440.png)
+
+![Leaderboard](docs/screenshots/demo/portal-leaderboard-1440.png)
 
 The web hub for approved creators. It walks a new creator through the agreement, the rules check and their first posts, then becomes their dashboard.
 

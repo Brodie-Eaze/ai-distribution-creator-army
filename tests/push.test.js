@@ -115,9 +115,10 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + fit.code)), 'copied captions open with #ad');
   assert.ok(kit.items.every(i => !/#ad #ad/.test(i.copy_text)), 'never disclosed twice');
 
-  // The app's banner is the admin pin, and its Home line reads the creator's own streak.
+  // The app's banner is the console's banner flag, and its Home line reads the creator's own streak.
   assert.ok(kit.items.every(i => i.banner === false), 'nothing pinned yet, so no banner');
-  await hub.saveItem(pool, 'content', { title: 'Pinned', body: 'Pinned piece', pinned: true, published: true }, { url: '/media/c.jpg', kind: 'image' });
+  const made = await hub.saveItem(pool, 'content', { title: 'Pinned', body: 'Pinned piece', published: true }, { url: '/media/c.jpg', kind: 'image' });
+  await hub.kitPatch(pool, made.id ?? made, { banner: true });
   const pinned = (await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams())).items.filter(i => i.banner);
   assert.deepEqual(pinned.map(i => i.title), ['Pinned'], 'a pinned piece is flagged as the banner');
   assert.deepEqual(await require('../backend/lib/mobile-data').posting(system, fit), { streak: 0, week: 0, last_posted_on: null, posted_today: false }, 'no posts yet');

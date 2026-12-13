@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 type Extra = {
   apiBaseUrl?: string;
@@ -19,10 +20,10 @@ function devBaseUrl(): string {
 
 const apiOverride = process.env.EXPO_PUBLIC_API_BASE_URL;
 export const config = {
-  mockMode: __DEV__ && (!apiOverride || apiOverride === devBaseUrl() || /^http:\/\/(localhost|127\.0\.0\.1):4010\/api\/m\/v1$/.test(apiOverride) || process.env.EXPO_PUBLIC_MOCK_MODE === '1'),
+  mockMode: Platform.OS !== 'web' && __DEV__ && (!apiOverride || apiOverride === devBaseUrl() || /^http:\/\/(localhost|127\.0\.0\.1):4010\/api\/m\/v1$/.test(apiOverride) || process.env.EXPO_PUBLIC_MOCK_MODE === '1'),
   applyUrl: process.env.EXPO_PUBLIC_CREATOR_APPLY_URL || 'https://creator-army-production.up.railway.app/apply#apply',
   agreementUrl: process.env.EXPO_PUBLIC_CREATOR_AGREEMENT_URL,
-  apiBaseUrl: apiOverride || (__DEV__ ? devBaseUrl() : extra.apiBaseUrl ?? ''),
+  apiBaseUrl: Platform.OS === 'web' ? '/api/m/v1' : apiOverride || (__DEV__ ? devBaseUrl() : extra.apiBaseUrl ?? ''),
   appVersion: `${Constants.expoConfig?.version ?? '0.0.0'} (${Constants.expoConfig?.ios?.buildNumber ?? '0'})`,
   supportEmail: extra.supportEmail ?? '',
   privacyUrl: extra.privacyUrl ?? '',

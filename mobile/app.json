@@ -160,6 +160,7 @@
     "experiments": {
       "typedRoutes": false
     },
+    "web": { "output": "single" },
     "extra": {
       "apiBaseUrl": "https://creator-army-production.up.railway.app/api/m/v1",
       "devApiPort": 4010,

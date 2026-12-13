@@ -24,6 +24,7 @@ async function prefs(s,c,b) {
   return {show_amounts:!!p?.show_amounts,topics:Object.entries(topics).map(([key,label]) => ({key,label,enabled:p?.topics[key] !== false,locked:key === 'security'}))};
 }
 async function syncInbox(s,c) {
+  if (c.preview) return;
   await s.pool.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link,created_at)
     SELECT $1,n.* FROM (
       SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM registrations WHERE creator_id=$1

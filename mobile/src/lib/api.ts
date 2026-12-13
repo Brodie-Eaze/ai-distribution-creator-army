@@ -28,6 +28,7 @@ export type ApiDeps = {
   baseUrl: string;
   appVersion: string;
   getToken: () => Promise<string | null>;
+  getPreviewToken?: () => string | null;
   onUnauthorized?: () => void;
   onUpdateRequired?: () => void;
   fetchImpl?: typeof fetch;
@@ -69,8 +70,10 @@ export function createApi(deps: ApiDeps) {
       Accept: opts.text ? 'text/csv' : 'application/json',
       'X-App-Version': deps.appVersion,
     };
-    const token = await deps.getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const preview = deps.getPreviewToken?.();
+    const token = preview ? null : await deps.getToken();
+    if (preview) headers.Authorization = `Preview ${preview}`;
+    else if (token) headers.Authorization = `Bearer ${token}`;
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
     let body: BodyInit | undefined;
     if (opts.form) body = opts.form;

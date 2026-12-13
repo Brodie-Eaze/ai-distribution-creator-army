@@ -5,6 +5,7 @@ const { rateLimiter,readBody,parseBody } = require('./input');
 const auth = require('./mobile-auth'), data = require('./mobile-data');
 const portal = require('./portal'), hub = require('./hub'), content = require('./content'), payouts = require('./payouts');
 const path = require('./path-views'), views = require('./views'), uploads = require('./uploads');
+const preview = require('./creator-preview');
 
 const errors = {400:'invalid_request',401:'unauthorized',403:'forbidden',404:'not_found',409:'conflict',413:'too_large',422:'locked',429:'rate_limited',503:'unavailable'};
 const needIdem = /^\/(?:payouts\/request|campaigns\/\d+\/submit|account\/delete)$/;
@@ -155,7 +156,7 @@ async function write(s,c,p,method,b,ip,file,limited) {
 }
 function handler(s,limited) {
   const perSession = rateLimiter({max:120,window:60000});
-  return async (req,res,u,ip) => {
+  return async (req,res,u,ip,previewCookie) => {
     const p = u.pathname.slice('/api/m/v1'.length), method = req.method;
     const send = ([status,obj]) => {
       const csv = typeof obj === 'string' && p === '/ledger.csv';
@@ -165,10 +166,13 @@ function handler(s,limited) {
     try {
       if (!s.ready) fail(503);
       if (req.headers.origin && req.headers.origin !== s.env.PUBLIC_URL) fail(403);
+      const header = req.headers.authorization || '', isPreview = /^Preview(?:\s|$)/i.test(header) || previewCookie !== undefined;
+      const cPreview = isPreview ? await preview.creator(s.store, /^Preview /i.test(header) ? header.slice(8) : previewCookie, s.env.HMAC_KEY) : null;
+      if (isPreview && method !== 'GET') fail(403,preview.MESSAGE);
       if (method === 'GET' && p === '/auth/agreement') return send([200,{text_markdown:views.agreement().text}]);
       const login = method === 'POST' && ['/auth/magic-link','/auth/exchange','/auth/apple','/auth/google'].includes(p);
-      const c = login ? null : await auth.authenticate(s,req.headers.authorization);
-      if (c && perSession(`m:${c.session_id}`)) throw Object.assign(new Error(),{status:429,retryAfter:60});
+      const c = cPreview || (login ? null : await auth.authenticate(s,header));
+      if (c && perSession(`m:${c.preview ? 'preview:'+c.id : c.session_id}`)) throw Object.assign(new Error(),{status:429,retryAfter:60});
       if (method === 'GET') return send([200,await get(s,c,p,u.searchParams)]);
       const multi = method === 'POST' && /^\/posts\/campaign\/\d+\/views$/.test(p) && req.headers['content-type']?.startsWith('multipart/form-data');
       const raw = await readBody(req,multi ? uploads.MAX+20000 : 20000);

@@ -69,6 +69,7 @@ export function T({
 }
 
 export function Icon({ name, size = 20, color = colors.ink }: { name: IconName; size?: number; color?: string }) {
+  if (Platform.OS === 'web') return <Text aria-hidden style={{ width: size, height: size, fontSize: size, lineHeight: size, color, textAlign: 'center' }}>○</Text>;
   return (
     <SymbolView
       name={name}

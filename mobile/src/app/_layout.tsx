@@ -3,7 +3,7 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState, Linking, View } from 'react-native';
+import { AppState, Linking, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ReminderProvider } from '../components/reminders';
@@ -20,7 +20,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const sheet = { headerShown: false, presentation: 'formSheet' as const, sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.bg } };
 
 function Gate() {
-  const { signedIn, updateRequired, api } = useSession();
+  const { signedIn, updateRequired, api, previewName, notice } = useSession();
   useNotificationRouting(signedIn === true);
 
   useEffect(() => {
@@ -39,6 +39,7 @@ function Gate() {
   }, [signedIn, api]);
 
   if (signedIn === undefined) return null;
+  if (Platform.OS === 'web' && !signedIn) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 16 }}><T>Open this from the console Preview page</T>{notice && <T muted>{notice}</T>}</View>;
   if (updateRequired)
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 16 }}>
@@ -49,7 +50,7 @@ function Gate() {
       </View>
     );
 
-  return (
+  const navigation = (
     <Stack screenOptions={stackOptions}>
       <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
@@ -87,6 +88,7 @@ function Gate() {
       <Stack.Screen name="+not-found" options={{ headerShown: false }} />
     </Stack>
   );
+  return Platform.OS === 'web' ? <View style={{ flex: 1 }}><View style={{ backgroundColor: colors.card, padding: 8 }}><T v="caption">Preview of {previewName}. Read only.</T>{notice && <T v="caption" accessibilityRole="alert">{notice}</T>}</View>{navigation}</View> : navigation;
 }
 
 export default function Root() {

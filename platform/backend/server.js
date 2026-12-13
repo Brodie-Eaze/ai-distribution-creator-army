@@ -24,8 +24,10 @@ const accountsViews = require('./lib/accounts-views');
 const uploads = require('./lib/uploads');
 const engines = require('./lib/engine-routes');
 const mobileApi = require('./lib/mobile-api');
+const preview = require('./lib/creator-preview');
 const ROOT = path.join(__dirname, '..', 'frontend');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
+const APP_ROOT = path.join(__dirname, '..', 'public-app');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
@@ -37,10 +39,27 @@ function cookies(req) {
 }
 function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '', extra = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:${extra.images ? ' https:' : ''}; media-src 'self';${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : ''} form-action 'self'; frame-ancestors 'none'; base-uri 'none'` });
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:${extra.images ? ' https:' : ''}; media-src 'self';${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
 const redirect = (res, location, status = 303) => { res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end(); };
+async function appFile(req, res, u) {
+  if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method not allowed');
+  if (u.pathname === '/app') return redirect(res, '/app/' + u.search, 302);
+  let relative; try { relative = decodeURIComponent(u.pathname.slice(5)); } catch { return send(res, 400, 'Invalid path'); }
+  if (relative.split('/').some(p => p === '..' || p.startsWith('.')) || relative.includes('\\') || relative.includes('\0')) return send(res, 404, 'Not found');
+  let file = path.join(APP_ROOT, relative || 'index.html'), body;
+  try { body = await fs.promises.readFile(file); }
+  catch {
+    if (path.extname(relative)) return send(res, 404, 'Not found');
+    file = path.join(APP_ROOT, 'index.html'); body = await fs.promises.readFile(file);
+  }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': body.length,
+    'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
+    // React Native Web generates style elements and attributes at runtime.
+    'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; img-src 'self' data: https:; media-src 'self' https: blob:; frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com; frame-ancestors 'self'; base-uri 'self'; form-action 'none'" });
+  res.end(req.method === 'HEAD' ? undefined : body);
+}
 async function staticFile(req, res, u) {
   if (!PUBLIC.test(u.pathname) || u.pathname.includes('..')) return redirect(res, '/', 302);
   const file = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname);
@@ -80,6 +99,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const session = readSession(c.ca_admin, env.HMAC_KEY);
     return session?.role === 'admin' && secretEqual(session.binding, adminBinding(env)) ? session : null;
   };
+  const creatorSession = c => c.ca_preview !== undefined ? preview.creator(system.store, c.ca_preview, env.HMAC_KEY) : system.store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
   const mobile = mobileApi.handler(system, limited);
   const csrf = value => system.privacy.csrf(value);
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
@@ -163,8 +183,22 @@ async function createServer({ pool, env = process.env, log = line => console.err
       u = new URL(req.url, 'http://internal'); const c = cookies(req);
       const { store, privacy: p, pool } = system;
       const ip = p ? p.ip(clientIp(req)) : createHmac('sha256', fallbackIpKey).update(clientIp(req)).digest('hex');
+      if (/^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && preview.read(c.ca_preview, env.HMAC_KEY)) res.creatorPreview = true;
+      // Fail closed even for an expired preview cookie, before parsing uploads or using a real session.
+      if (c.ca_preview !== undefined && /^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && !['GET', 'HEAD'].includes(req.method)) {
+        req.resume(); return send(res, 403, preview.MESSAGE, 'text/plain; charset=utf-8');
+      }
+      if (u.pathname === '/app' || u.pathname.startsWith('/app/')) {
+        if (['GET', 'HEAD'].includes(req.method) && u.searchParams.has('preview')) {
+          const signed = u.searchParams.get('preview');
+          await preview.creator(store, signed, env.HMAC_KEY);
+          const s = preview.read(signed, env.HMAC_KEY);
+          res.setHeader('Set-Cookie', cookie('ca_preview', signed, Math.max(0, Math.floor((s.exp - Date.now()) / 1000))));
+        }
+        return await appFile(req, res, u);
+      }
       if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
-      if (u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip);
+      if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview);
       if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {
         if (/^\/c\/[^/]+$/.test(u.pathname)) return redirect(res, '/', 302);
         fail(503);
@@ -430,8 +464,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (req.method === 'HEAD') return redirect(res, `/w/${creator.code}`, 302);
         const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
         const params = utm(Object.fromEntries(u.searchParams));
-        try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
-        res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
+        if (c.ca_preview === undefined) {
+          try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
+          res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
+        }
         const query = new URLSearchParams(params).toString();
         const dest = await engines.funnels.destination(pool,creator.id,params.utm_campaign);
         if (dest) return redirect(res,dest + (query ? '?' + query : ''),302);
@@ -464,6 +500,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!adminSession(c)) return redirect(res, '/admin', 302);
         adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
         const t = csrf(c.ca_admin);
+        if (u.pathname === '/admin/preview') {
+          const list = (await store.creators()).filter(c => c.status === 'active').sort((a, b) => a.display_name.localeCompare(b.display_name));
+          const id = u.searchParams.get('creator'), selected = id === null ? list[0] : list.find(c => c.id === id);
+          if (id !== null && !selected) fail(404);
+          const signed = selected ? preview.mint(selected.id, env.HMAC_KEY) : '';
+          const url = selected ? new URL('/app/?preview=' + signed, env.PUBLIC_URL).href : '';
+          if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
+          return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
+        }
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.
@@ -531,7 +576,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Only the owner and the creator whose snapshot uses it can open a screenshot.
         let ok = !!adminSession(c);
         if (!ok) {
-          const cr = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+          const cr = await creatorSession(c);
           ok = !!cr && (await pool.query('SELECT 1 FROM content_view_snapshots v JOIN content_submissions s ON s.id=v.submission_id WHERE v.proof_url=$1 AND s.creator_id=$2 LIMIT 1', [u.pathname, cr.id])).rows.length > 0;
         }
         const file = ok ? await uploads.read(env, m[1]) : null;
@@ -541,30 +586,40 @@ async function createServer({ pool, env = process.env, log = line => console.err
       }
       if (u.pathname === '/api/questions') return send(res, 200, JSON.stringify(system.ready ? await hub.questions(pool) : []), 'application/json');
       if (u.pathname === '/login') {
+        if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
         const signed = signSession({ role: 'clogin', nonce: token() }, env.HMAC_KEY);
         res.setHeader('Set-Cookie', cookie('ca_clogin', signed, 43200));
         return send(res, 200, hubViews.login(csrf(signed)));
       }
+      if (u.pathname === '/hub/_preview') {
+        await preview.creator(store, u.searchParams.get('t'), env.HMAC_KEY);
+        const signed = u.searchParams.get('t'), s = preview.read(signed, env.HMAC_KEY);
+        res.creatorPreview = true;
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+        res.setHeader('Set-Cookie', cookie('ca_preview', signed, Math.max(0, Math.floor((s.exp - Date.now()) / 1000))));
+        return redirect(res, '/hub');
+      }
       if (u.pathname === '/hub/search.json') {
-        const cr = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        const cr = await creatorSession(c);
         if (!cr) fail(404);
         const [ks, ac] = await Promise.all([content.board(store, cr), content.accounts(store, cr.id)]);
         return send(res, 200, JSON.stringify([...ks.map(k => ['Campaigns', k.title, `/hub/campaigns/${k.id}`, k.status]), ...ac.map(a => ['Accounts', '@' + a.handle, '/hub/settings#accounts', a.platform])]), 'application/json');
       }
       let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
       if (hm && (!hm[2] || ['campaigns', 'campaign-posts'].includes(hm[1]))) {
-        const cr = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        const cr = await creatorSession(c);
         if (!cr) return redirect(res, '/login', 302);
-        return await renderHub(res, hm[1] || 'home', cr, csrf(c.ca_creator), u.searchParams, {}, { id: hm[2] });
+        return await renderHub(res, hm[1] || 'home', cr, csrf(cr.preview ? c.ca_preview : c.ca_creator), u.searchParams, cr.preview ? { banner: `<p class="viewbanner">Preview of ${views.escape(cr.display_name)}. Read only.</p>` } : {}, { id: hm[2] });
       }
       if (u.pathname === '/me/ledger.csv') {
-        const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        const creator = await creatorSession(c);
         if (!creator) fail(404);
         res.setHeader('Content-Disposition', 'attachment; filename="commission-ledger.csv"');
         return send(res, 200, portal.csv(await portal.ledger(pool, creator.id, portal.period(u.searchParams.get('range')), u.searchParams.get('status'))), 'text/csv; charset=utf-8');
       }
       m = /^\/(start|me)(?:\/([\w-]+))?\/?$/.exec(u.pathname);
       if (m) {
+        if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
         const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);

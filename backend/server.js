@@ -27,11 +27,12 @@ const social = require('./lib/social');
 const uploads = require('./lib/uploads');
 const engines = require('./lib/engine-routes');
 const workshopSettings = require('./lib/workshop-settings');
+const consoleRoutes = require('./lib/console-routes');
 const mobileApi = require('./lib/mobile-api');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|hub\.css|system\.js|ui\.js|console\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -244,7 +245,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && adminSession(c) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const mediaUpload = (u.pathname === '/admin/items/content/save' && adminSession(c) || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|creators\/\d{1,18}\/photo)$/.test(u.pathname) && adminSession(c) || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
@@ -305,6 +306,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
+          const consolePost = await consoleRoutes.post(system, u, b, form);
+          if (consolePost) return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location);
           // Workshop link and dates, shown at the top of the Workshops page.
           if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
           if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }
@@ -572,6 +575,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           return send(res, 200, hubViews.adminLogin('', csrf(signed)));
         }
         adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
+        const home = await consoleRoutes.get(system, u, csrf(c.ca_admin), adminViews.attention.getStore().said, adminViews.attention.getStore().count);
+        if (home) return send(res, 200, home.html);
         const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
         const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
@@ -610,6 +615,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
           return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
         }
+        const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count);
+        if (redesigned) return send(res, 200, redesigned.html);
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.
@@ -758,7 +765,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
       const heading = status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.';
       const message = error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.');
       const inApp = /^\/(admin|hub|me|start|login)(\/|$)/.test(u?.pathname || '');
-      if (!res.headersSent) send(res, status, inApp ? appError(heading, message, u.pathname.startsWith('/admin') ? '/admin' : '/hub') : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
+      if (!res.headersSent && /^\/admin\//.test(u?.pathname || '') && /application\/json/.test(req.headers.accept || '')) send(res, status, JSON.stringify({ ok: false, error: error.publicMessage || message }), 'application/json');
+      else if (!res.headersSent) send(res, status, inApp ? appError(heading, message, u.pathname.startsWith('/admin') ? '/admin' : '/hub') : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
       else res.destroy();
     }
   }));

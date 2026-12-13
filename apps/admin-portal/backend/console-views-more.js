@@ -1,0 +1,128 @@
+// Workshops, Links, Payouts and the Content kit gallery for the redesigned console.
+const { st, av, url, day, dm, clock, ago, plural, n0, countdown, e, money, hidden, json } = require('./console-shell');
+const { mono, pts, f1, said, sentence } = require('./console-views');
+const preview = require('../../creator-portal/backend/creator-preview');
+
+const photoOf = p => ({ photo: p?.photo_url || p?.photo || '' });
+const who = (p, cls = '') => `<span class="v-who">${av(photoOf(p), cls) || '<span class="v-avs"></span>'}<span>${e(p?.display_name || p?.name || 'Direct, no creator link')}</span></span>`;
+
+// ---- WORKSHOPS
+function workshopsPage(d, csrf, env, flash, tab, q) {
+  const ws = d.next, S = d.pick;
+  const hero = ws ? `<section class="v-hero v-photo" aria-label="Next session"><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session · Free live workshop on Zoom</p><h1 class="v-name">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</h1>
+    <p class="v-ln">Brisbane time${ws.zoom ? '<i></i><span>Zoom ready</span>' : ''}<i></i><a href="#guests"><b>${n0(d.guests.length)}</b> ${d.guests.length === 1 ? 'sign-up' : 'sign-ups'}</a></p>
+    <div class="v-cd" data-at="${e(new Date(ws.startsAt).toISOString())}" aria-label="Time until the session">${countdown(ws.startsAt)}</div>
+    <div class="v-acts">${env.WORKSHOP_URL ? `<button class="kb kb-p" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<button class="kb kb-g" type="button" data-open="wSheet">Schedule a session</button></div></div></section>`
+    : `<section class="v-hero v-photo" aria-label="Next session"><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><p class="v-ln">Add a date and every creator link and the workshop page show it.</p><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Schedule a session</button></div></div></section>`;
+  const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'Joined', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
+  const cur = tabs.find(t => t[0] === tab) || tabs[0];
+  const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';
+  const row = g => { const c = d.people.get(g.creatorId); return `<div class="v-row v-gu" data-q="${e((g.name + ' ' + (c?.display_name || '')).toLowerCase())}"><span class="v-who"><span><b class="fw5">${e(g.name)}</b></span></span><span class="v-who">${c ? `${av(photoOf(c), 'sm')}${e(c.display_name)}` : '<span class="f">Direct</span>'}</span><span class="m">${e(day(g.at))}</span><span>${status(g)}</span></div>`; };
+  const head = S ? `Guests, ${e(day(S.startsAt))}` : 'Guests';
+  const guests = `<div class="v-row v-gu v-hd"><span>Guest</span><span>Came through</span><span>Signed up</span><span>Status</span></div>${cur[2].map(row).join('') || '<p class="v-more crs-empty">No guests yet. Sign-ups show here as people register through a creator link.</p>'}`;
+  const tot = d.guests.length, rank = d.by.map(([cid, n], k) => { const c = d.people.get(cid); return `<div class="v-rk v-rk2"><span class="k">${k + 1}</span>${who(c)}<span class="v-bar"><i${st({ width: (n / tot * 100).toFixed(1) + '%' })}></i></span><span class="r">${n}</span></div>`; }).join('');
+  const mx = Math.max(1, ...d.sessions.map(() => 1));
+  const pills = d.sessions.length ? `<a class="v-spill${S ? '' : ' on'}" href="/admin/workshops"><b>${ws ? 'Next · ' + e(day(ws.startsAt)) : 'All sign-ups'}</b><span>${n0(S ? 0 : tot)} signed up</span></a>` + d.sessions.map(s => `<a class="v-spill${S && S.id === s.id ? ' on' : ''}" href="/admin/workshops?session=${s.id}"><b>${e(day(s.startsAt))}</b><span>${e(s.title)}</span></a>`).join('') : '';
+  const sheet = `<dialog id="wSheet" class="v-sheet" aria-labelledby="wShT"><form class="v-sh" method="post" action="/admin/workshops/dates"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Schedule a session</p><h2 id="wShT" class="v-sh-h">Free live workshop on Zoom</h2><p class="v-shsub">Brisbane time.</p>${hidden('csrf', csrf)}
+    <label class="v-fld">Date<input type="date" name="date" required></label><label class="v-fld">Time, Brisbane<input type="time" name="time" required></label><label class="v-fld">Title<input name="title" maxlength="120" placeholder="Free live workshop"></label>
+    <p class="v-shnote">Every creator link and the workshop page show the new date straight away.</p><div class="v-acts"><button class="kb kb-p" type="submit">Save session</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
+  return `<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1><p>The free live sessions creator links send people to.</p></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
+<button class="mi" type="button" data-open="wSheet">Schedule a session</button>${env.WORKSHOP_URL ? `<button class="mi" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<a class="mi" href="/admin/workshops?view=classic">Classic view and Zoom sessions</a></div></details></div></div>
+${said(flash)}${hero}<h2 class="v-h2" id="guests"><span class="v-t">${head}</span>${S ? '<a class="v-link" href="/admin/workshops">Back to next session</a>' : ''}</h2>
+<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" href="/admin/workshops?${S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
+<div class="v-tr2"><label class="v-srch"><input id="gQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off" value="${e(q || '')}"><kbd>/</kbd></label></div></div><div class="v-list" id="wGuests">${guests}</div>
+<h2 class="v-h2"><span class="v-t">Sign-ups by creator link</span></h2><div class="v-rks">${rank || '<p class="v-more crs-empty">No sign-ups yet.</p>'}</div>
+${pills ? `<h2 class="v-h2"><span class="v-t">Sessions</span></h2><div class="v-spills">${pills}</div>` : ''}${sheet}</div></section>`;
+}
+
+// ---- LINKS
+function spark(v, W = 160, H = 32) { const m = Math.max(...v, 1), P = pts(v, m * 1.15, W, H, 2); return `<svg class="v-spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${mono(P)}" fill="none" stroke="#ededee" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`; }
+const RANGE_LABEL = { 1: 'Last 24 hours', 7: 'Last 7 days', 30: 'Last 30 days', all: 'Last 90 days' };
+function linksPage(d, csrf, env, flash, filter) {
+  const rows = d.links.filter(l => (!filter.cr || l.creatorId === filter.cr)), C = rows.reduce((a, x) => a + x.clicks, 0), S = rows.reduce((a, x) => a + x.signups, 0);
+  const ser = d.keys.map((_, i) => rows.reduce((a, x) => a + x.series[i], 0)), n = ser.length;
+  const W = 1000, H = 240, smooth = ser.map((_, i) => { let a = 0, c = 0; for (let j = i - 1; j <= i + 1; j++) if (j >= 0 && j < n) { a += ser[j]; c++; } return a / c; });
+  const P = pts(smooth, Math.max(...smooth, 1) * 1.6, W, H, 10), line = mono(P);
+  const lab = k => d.hourly ? `${d.keys[k]}:00` : dm(d.keys[k] + 'T12:00:00+10:00');
+  const chart = n > 1 ? `<div class="v-chart" id="lChart" data-series="${e(json({ l: d.keys.map((_, i) => lab(i)), v: ser }))}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Clicks over time"><defs><linearGradient id="lG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    ${[0.33, 0.66].map(f => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stroke="#17171a" vector-effect="non-scaling-stroke"/>`).join('')}<path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#lG)"/><path id="lLine" d="${line}" fill="none" stroke="#ededee" stroke-width="1.6" vector-effect="non-scaling-stroke" pathLength="1"/><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="#1f1f23" vector-effect="non-scaling-stroke"/></svg>
+    <div class="v-xh"></div><div class="v-pd"></div><div class="v-tip"></div><div class="v-axis"><span>${e(lab(0))}</span><span>${e(lab(Math.floor(n / 2)))}</span><span>${d.hourly ? 'Now' : 'Today'}</span></div></div>` : '';
+  const seg = ['1:24h', '7:7d', '30:30d', 'all:All'].map(x => { const [k, t] = x.split(':'); return `<a class="seg${d.range === k ? ' on' : ''}" href="/admin/links?range=${k}${filter.cr ? '&creator=' + filter.cr : ''}">${t}</a>`; }).join('');
+  const creators = [...new Map(d.links.map(l => [l.creatorId, d.people.get(l.creatorId)])).values()].filter(Boolean);
+  const fpop = `<div class="pg-h">Creator</div>${creators.map(c => `<a class="mi${filter.cr === String(c.id) ? ' on' : ''}" href="/admin/links?range=${d.range}&amp;creator=${filter.cr === String(c.id) ? '' : c.id}">${e(c.display_name)}</a>`).join('') || '<p class="v-more">No creators with clicks.</p>'}`;
+  const sheets = [];
+  const list = rows.map((l, i) => { const c = d.people.get(l.creatorId), full = `${env.PUBLIC_URL}${l.path}`, conv = l.clicks ? Math.round(l.signups / l.clicks * 100) : 0;
+    const split = (m, tot) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="v-rk"><span>${e(k)}</span><span class="v-bar"><i${st({ width: (tot ? v / tot * 100 : 0).toFixed(1) + '%' })}></i></span><span class="r">${v}</span></div>`).join('') || '<p class="v-more">No clicks in this range.</p>';
+    const sm = l.series.map((_, k) => (l.series[Math.max(0, k - 1)] + l.series[k] + l.series[Math.min(l.series.length - 1, k + 1)]) / 3), SW = 400, SH = 120, SP = pts(sm, Math.max(...sm, 1) * 1.3, SW, SH, 6), sl = mono(SP);
+    sheets.push(`<dialog id="ls-${i}" class="v-sheet" aria-label="Link"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Link</p><div class="v-stack v-shav">${av(photoOf(c), 'xl')}</div><h2>${e(l.path)}</h2><p class="v-shsub">${c ? e(c.display_name) : 'No creator'}${l.platform ? ' · ' + e(l.platform) : ''}</p>
+      <p class="v-shtot">${n0(l.clicks)}<span>clicks</span></p><p class="v-shsub">${plural(l.signups, 'sign-up')}, ${conv}% of clicks. ${RANGE_LABEL[d.range]}.</p>
+      ${l.series.length > 1 ? `<svg class="v-shc" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none" aria-label="Clicks over time"><path d="${sl} L${SW} ${SH} L0 ${SH} Z" fill="rgba(255,255,255,.06)"/><path d="${sl}" fill="none" stroke="#ededee" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>` : ''}
+      <p class="v-k v-shk">Where clicks came from</p>${split(l.sources, l.clicks)}<p class="v-k v-shk">Devices</p>${split(l.devices, l.clicks)}
+      <div class="v-acts"><button class="kb kb-p" type="button" data-copy="${e(full)}">Copy link</button><button class="kb kb-g" type="button" data-toggle="qr-${i}" aria-expanded="false">QR code</button></div><div class="v-qr" id="qr-${i}" hidden>${preview.qrSvg(full)}<p>Scan to open this link.</p></div></div></dialog>`);
+    return `<div class="v-row v-lk go" data-open="ls-${i}" tabindex="0"><span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(l.path)}</b><small>${c ? e(c.display_name) : 'No creator'} · ${e(l.title)}</small></span></span><span>${spark(l.series)}</span><span class="r">${n0(l.clicks)}</span><span class="r">${n0(l.signups)}</span><span class="r m">${conv}%</span></div>`; }).join('');
+  const rowsHtml = rows.length ? `<div class="v-row v-lk v-hd"><span>Link</span><span>Clicks over time</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span class="r">Conversion</span></div>${list}<div class="v-row v-lk v-tot"><span>Total, ${plural(rows.length, 'link')}</span><span></span><span class="r">${n0(C)}</span><span class="r">${n0(S)}</span><span class="r">${C ? Math.round(S / C * 100) : 0}%</span></div>` : '<p class="v-more crs-empty">No clicks in this range. Links show here as soon as someone clicks one.</p>';
+  const ch = d.chain;
+  const chain = !ch.found ? `<p class="v-more crs-empty">${ch.q ? `No new partner matches "${e(ch.q)}".` : 'No new partners yet.'}${ch.recent?.length ? ' Try ' + ch.recent.map(e).join(', ') + '.' : ''}</p>`
+    : `<div class="v-cine"><div class="st"><div class="v-cph"><span class="lk">New sale</span></div><p class="v-k">New partner</p><b>${e(ch.buyer)}</b><span class="s">Joined ${e(day(ch.at))} · ${e(money(ch.gross, ch.currency))}</span></div>
+      <div class="st"><div class="v-cph"><span class="lk">${ch.url ? e(ch.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 40)) : 'No link'}</span></div><p class="v-k">Last creator link clicked</p><b>${ch.touchAt ? e(day(ch.touchAt)) : 'No click found'}</b><span class="s">${ch.days == null ? 'No link was clicked before buying' : ch.days ? plural(ch.days, 'day') + ' before buying' : 'Same day'}</span></div>
+      <div class="st${ch.creator ? ' win' : ''}"><div class="v-cph">${ch.creator ? av(ch.creator, '') || `<span class="lk">${e(ch.creator.name)}</span>` : '<span class="lk">No creator</span>'}</div><p class="v-k">${ch.creator ? 'Gets the credit' : 'Nobody is credited yet'}</p><b>${ch.creator ? e(ch.creator.name) : 'Assign one in Tasks'}</b>
+      ${ch.creator ? `<span class="com">${e(money(ch.commission, ch.currency))}</span><span class="s">${ch.status === 'paid' ? 'Paid' : ch.requested ? 'Requested' : 'On hold until ' + e(day(ch.available))}</span>` : '<a class="s" href="/admin/unattributed">Assign a creator</a>'}</div></div>
+      <dl class="v-cdl"><div><dt>Referring creator</dt><dd>${ch.creator ? e(ch.creator.name) : 'None yet'}</dd></div><div><dt>Rule</dt><dd>Last creator link clicked within 90 days gets the credit${ch.days != null ? `. Clicked ${plural(ch.days, 'day')} before buying.` : '.'}</dd></div></dl>`;
+  return `<section class="screen" id="s-links"><div class="wrap"><div class="ph"><div><h1>Links</h1><p>Tracked links creators share. The last one clicked before a purchase gets the credit.</p></div><div class="acts"><a class="kb kb-g" href="/admin/link-templates">Link templates</a></div></div>${said(flash)}
+<div class="v-lbar"><div class="v-fl"><details class="dd"><summary class="kb kb-g kb-s">Filter <kbd>F</kbd></summary><div class="pop v-fpop">${fpop}</div></details>${filter.cr && d.people.get(filter.cr) ? `<span class="v-chip">Creator is ${e(d.people.get(filter.cr).display_name)}<a href="/admin/links?range=${d.range}" aria-label="Remove filter">×</a></span>` : ''}</div>
+<nav class="v-seg" aria-label="Date range">${seg}</nav></div>
+<div class="v-sum"><div class="v-big">${n0(C)}<small>${C === 1 ? 'click' : 'clicks'}</small></div><p>${plural(S, 'workshop sign-up')}, ${C ? Math.round(S / C * 100) : 0}% of clicks. ${RANGE_LABEL[d.range]}.</p></div>${chart}
+<div class="v-list v-lrows" id="lRows">${rowsHtml}</div>
+<h2 class="v-h2"><span class="v-t">Who gets credit</span><span>Last creator link clicked within 90 days wins</span></h2>
+<form method="get" action="/admin/links"><input type="hidden" name="range" value="${e(d.range)}"><label class="v-srch v-qw"><input name="who" value="${e(ch.q || '')}" placeholder="Type a new partner's name or email" aria-label="Partner name or email" autocomplete="off"><kbd>/</kbd></label></form>${chain}
+<p class="v-keys"><span><kbd>F</kbd>Filters</span><span><kbd>D</kbd>24h</span><span><kbd>W</kbd>7d</span><span><kbd>T</kbd>30d</span><span><kbd>A</kbd>All</span></p>${sheets.join('')}</div></section>`;
+}
+
+// ---- PAYOUTS
+function payoutsPage(d, csrf, flash, tab) {
+  const total = a => a.reduce((n, x) => n + x.amount, 0), cur = ['pay', 'hold', 'paid'].includes(tab) ? tab : 'pay';
+  const payees = [...new Map(d.pay.map(p => [p.creatorId, d.people.get(p.creatorId)])).values()];
+  const names = a => a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
+  const fig = `<div class="v-pbig" id="pFig"><p class="v-k">To pay</p><div class="v-ph1"><span class="v-big">${e(money(total(d.pay), 'aud'))}</span>${payees.length ? `<span class="v-stack">${payees.map(c => av(photoOf(c), 'lg')).join('')}</span>` : ''}</div>
+    <p>${d.pay.length ? `${plural(d.pay.length, 'item')} for ${e(names(payees.map(c => c?.display_name || 'a creator')))}, ready to send from your bank.` : 'Nothing to pay right now.'}</p></div>`;
+  const keys = Array.from({ length: 15 }, (_, k) => Date.now() + k * 864e5);
+  const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+  const soon = `<section class="v-soon" aria-label="Coming up"><h2 class="v-h2">Coming up<span class="v-k">Next 14 days</span></h2><div class="v-tl14">${keys.map((t, k) => { const due = d.hold.filter(h => dayOf(h.on) === dayOf(t)), dd = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric' }), dn = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short' });
+    return `<div class="v-day${k ? '' : ' today'}${due.length ? ' has' : ''}" title="${e(day(t))}">${due.map(h => `<div class="v-mk">${av(photoOf(d.people.get(h.creatorId)), 'sm')}<b>${e(money(h.amount, 'aud'))}</b></div>`).join('')}<i></i><span class="dn">${k ? dn : 'Today'}</span><span class="dd">${dd}</span></div>`; }).join('')}</div>
+    <p class="v-soonl">${d.hold.length ? `${e(money(total(d.hold), 'aud'))} on hold for ${e(names([...new Set(d.hold.map(h => h.name))]))}. Each commission becomes payable 14 days after its sale.` : 'Nothing on hold. New commissions show here on the day they become payable.'}</p></section>`;
+  const tb = (k, t, n) => `<a class="tab${cur === k ? ' on' : ''}" href="/admin/payouts?tab=${k}" role="tab" aria-selected="${cur === k}">${t}<span class="n">${n}</span></a>`;
+  const post = p => p.type === 'request' ? `/admin/payouts/${p.id}/paid` : `/admin/creators/${p.creatorId}/pay`;
+  const payRow = p => { const c = d.people.get(p.creatorId); return `<label class="v-row v-po go" id="pay-${p.id}"><span><input type="checkbox" data-po="${p.type}-${p.id}" data-post="${post(p)}" data-amt="${p.amount}" data-name="${e(p.name)}" data-confirm="${p.type === 'payable' ? '1' : ''}" aria-label="Select ${e(p.name)} ${e(money(p.amount, p.currency))}"></span>
+    <span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(p.name)}</b><small><span class="v-dot"></span>Ready to pay</small></span></span><span class="m">${p.sale ? e((p.sale.buyer || 'New partner') + ', ' + day(p.sale.on)) : p.type === 'payable' ? 'Payable commission' : 'Requested payout'}</span><span class="m">${p.at ? e(day(p.at)) : 'Payable now'}</span><span class="m">${p.bank ? 'On file' : 'None on file'}</span><span class="r">${e(money(p.amount, p.currency))}</span></label>`; };
+  const holdRow = h => { const c = d.people.get(h.creatorId); return `<div class="v-row v-po"><span></span><span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(h.name)}</b><small><span class="v-dot am"></span>On hold</small></span></span><span class="m">${e((h.buyer || 'New partner') + ', ' + day(h.soldAt))}</span><span class="m">${e(day(h.on))}</span><span class="m">Held 14 days</span><span class="r">${e(money(h.amount, 'aud'))}</span></div>`; };
+  const paidRow = p => { const c = d.people.get(p.creatorId); return `<div class="v-row v-po"><span></span><span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(p.name)}</b><small>Paid</small></span></span><span class="m">${p.sale ? e((p.sale.buyer || 'New partner') + ', ' + day(p.sale.on)) : ''}</span><span class="m">${e(day(p.paidAt))}</span><span class="m">${e(p.reference || 'None')}</span><span class="r">${e(money(p.amount, p.currency))}</span></div>`; };
+  const col = cur === 'pay' ? ['Requested', 'Bank details'] : cur === 'hold' ? ['Payable from', 'Bank details'] : ['Paid on', 'Reference'];
+  const rows = cur === 'pay' ? d.pay : cur === 'hold' ? d.hold : d.paid;
+  const lst = `<div class="v-row v-po v-hd"><span>${cur === 'pay' && rows.length ? '<input type="checkbox" id="pAll" aria-label="Select all">' : ''}</span><span>Creator</span><span>For sale</span><span>${col[0]}</span><span>${col[1]}</span><span class="r">Amount</span></div>`
+    + (rows.map(cur === 'pay' ? payRow : cur === 'hold' ? holdRow : paidRow).join('') || `<p class="v-more crs-empty">${cur === 'paid' ? 'Nothing recorded yet. Payouts you record show here with their reference.' : cur === 'pay' ? 'Nothing to pay. New requests show here.' : 'Nothing on hold.'}</p>`)
+    + (rows.length ? `<div class="v-row v-po v-tot"><span></span><span>Total</span><span></span><span></span><span></span><span class="r">${e(money(total(rows), 'aud'))}</span></div>` : '');
+  const sheet = `<dialog id="dlg" class="v-sheet" aria-labelledby="dlgT"><form class="v-sh" id="payForm" method="dialog"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Record as paid</p><div class="v-stack v-shav" id="dlgAv"></div><h2 id="dlgT"></h2><p class="v-shtot" id="dlgTot"></p><p class="v-shsub" id="dlgS"></p>
+    <p class="v-shnote">Send the transfer from your bank first. This app never moves money. It only records what you sent.</p><label class="v-fld">Transfer reference<input id="ref" name="reference" maxlength="120" placeholder="As it appears on your bank statement" autocomplete="off" required></label>
+    <label class="chkrow v-shchk"><input type="checkbox" id="sent"> <span id="dlgC"></span></label><p class="v-said" id="payErr" role="alert" hidden></p><div class="v-acts"><button class="kb kb-p" type="button" id="confirm" disabled>Record as paid</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
+  return `<section class="screen" id="s-payouts"><div class="wrap"><div class="ph"><div><h1>Payouts</h1><p>Commission creators asked for. You send the transfer from your bank, then record it here.</p></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop"><a class="mi" href="/admin/payouts.csv">Export CSV</a><a class="mi" href="/admin/unattributed">Sales with no creator</a><a class="mi" href="/admin/payouts?view=classic">Classic view</a></div></details></div></div>
+${said(flash)}${fig}${soon}<div class="tabs v-track" role="tablist">${tb('pay', 'To pay', d.pay.length)}${tb('hold', 'On hold', d.hold.length)}${tb('paid', 'Paid', d.paid.length)}</div><div class="v-list" id="pRows">${lst}</div>
+<div class="v-fbar" id="pbar" role="toolbar" aria-label="Selection"><span><b id="pbarN"></b><span class="m" id="pbarT"></span></span><button class="kb kb-p" type="button" id="pbarGo">Record as paid</button><button class="v-fx" type="button" id="pbarX" aria-label="Clear selection">×</button></div>${sheet}</div></section>`;
+}
+
+// ---- CONTENT: the malleable gallery. Items arrive as JSON in a data block; console.js draws, drags and edits them through /admin/kit/*.
+const TYPE_NAMES = { reel: 'Reel', image: 'Image', story: 'Story', caption: 'Caption', hook: 'Hook' };
+const PLATFORM_NAMES = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', any: 'Any' };
+function contentPage(items, csrf, flash) {
+  const data = { items, types: TYPE_NAMES, platforms: PLATFORM_NAMES };
+  const counts = { all: items.length, reel: items.filter(i => i.visible && i.type === 'reel').length, image: items.filter(i => i.visible && i.type !== 'reel').length, hidden: items.filter(i => !i.visible).length };
+  return `<section class="screen" id="s-content"><div class="wrap"><div class="ph"><div><h1>Content</h1><p>Posts creators download and share with their link.</p></div><div class="acts"><details class="kaddm"><summary class="kb kb-p">Add content</summary><div class="kam">
+<button type="button" data-add="banner"><b>Banner</b><span>A full-width piece you can place anywhere in the kit</span></button><button type="button" data-add="reel"><b>Reel or video</b><span>A tile creators download and post</span></button><button type="button" data-add="image"><b>Static image</b><span>A post or story image</span></button></div></details></div></div>
+${said(flash)}<p class="said kp-said" id="ksaid" role="status" hidden></p>
+<div class="kbar"><nav class="kfil" aria-label="Show"><button class="on" data-k="all">All <span>${counts.all}</span></button><button data-k="reel">Reels <span>${counts.reel}</span></button><button data-k="image">Images <span>${counts.image}</span></button><button data-k="hidden">Hidden <span>${counts.hidden}</span></button></nav>
+<label class="ksrch"><input id="kq" placeholder="Search content" aria-label="Search content" autocomplete="off"><kbd>/</kbd></label></div>
+<p class="khint">Drag anything to move it, including banners. Click a piece to edit it, make it a banner, or delete it.</p><div class="kgrid" id="kgrid"></div>
+<p class="v-more crs-empty" id="kEmpty" hidden>Nothing here yet. Add a banner, a reel or an image and creators see it in their hub and app.</p>
+<script type="application/json" id="cx-kit">${json(data)}</script></div></section>`;
+}
+
+module.exports = { workshopsPage, linksPage, payoutsPage, contentPage, spark };

@@ -348,10 +348,10 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
       const task = (await wf.taskList(system)).find(t=>t.run_id===r.id);
       assert.equal((await fetch(base+'/admin/tasks',{redirect:'manual'})).status,302);
       assert.equal((await fetch(base+`/admin/tasks/${task.id}/done`,{method:'POST',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:'csrf=wrong'})).status,403);
-      const get = await fetch(base+'/admin/tasks',{headers:{cookie}}); assert.equal(get.status,200); assert.match(await get.text(),/Call Ana/);
+      const get = await fetch(base+'/admin/tasks?view=classic',{headers:{cookie}}); assert.equal(get.status,200); assert.match(await get.text(),/Call Ana/);
       const done = await fetch(base+`/admin/tasks/${task.id}/done`,{method:'POST',redirect:'manual',headers:{cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:p.csrf(session)})});
       assert.equal(done.status,303); assert.equal(done.headers.get('location'),'/admin/tasks');
-      const home = await fetch(base+'/admin',{headers:{cookie}}); assert.equal(home.status,200); assert.match(await home.text(),/Hello Ana/);
+      const home = await fetch(base+'/admin?view=classic',{headers:{cookie}}); assert.equal(home.status,200); assert.match(await home.text(),/Hello Ana/);
     } finally { await new Promise(resolve=>server.close(resolve)); }
     await platform.contacts.forget(system,r.contact_id);
     assert.equal(Number((await row('SELECT count(*) AS n FROM contact_notes WHERE contact_id=$1',[r.contact_id])).n),0);

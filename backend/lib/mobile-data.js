@@ -95,12 +95,12 @@ const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,
 async function kit(s,c,q) {
   const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
-  // The feed follows the admin Order number, oldest first on a tie.
-  const items = hub.forAudience(list.filter(i => i.media_url),c.audience).sort((a,b) => a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
+  // The feed follows the owner's gallery order in the console, then the old Order number, oldest first on a tie.
+  const items = hub.forAudience(list.filter(i => i.media_url),c.audience).sort((a,b) => (a.kit_position ?? 1e9)-(b.kit_position ?? 1e9) || a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
     const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
     // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
     const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
-    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
+    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',banner:!!i.banner,copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
 }

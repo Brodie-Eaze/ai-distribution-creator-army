@@ -1,0 +1,141 @@
+// Read side of the owner console pages (Home, Creators, Workshops, Links, Payouts, Tasks, Content).
+// Everything here is a SELECT over data that already exists, behind the admin session. Nothing moves money and nothing is invented:
+// when a figure has no source it is simply not returned, and the view shows an honest empty state.
+const { rows, first, groupedMetrics, emptyMetrics } = require('./store');
+const hub = require('./hub');
+const payouts = require('./payouts');
+const { HOLD } = require('./rules');
+
+const DAY = 86400000, TZ = 'Australia/Brisbane';
+const dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
+// Brisbane has no daylight saving, so whole 24 hour steps stay on calendar days. Newest day last.
+const dayKeys = n => Array.from({ length: n }, (_, i) => dayKey(Date.now() - (n - 1 - i) * DAY));
+const BUCKET = "(%s AT TIME ZONE 'Australia/Brisbane')::date::text";
+const bucket = col => BUCKET.replace('%s', col);
+const num = v => Number(v) || 0;
+
+// Everyone who is or was a creator, with the lifetime figures store.creators already works out.
+async function creatorsById(s) {
+  const list = await s.store.creators();
+  return { list, by: new Map(list.map(c => [String(c.id), c])) };
+}
+const photoOf = c => c?.photo_url || '';
+
+// A buyer or guest name for the owner only. Never logged; a forgotten contact has no name.
+function contactName(s, enc, forgotten) {
+  if (!enc || forgotten) return '';
+  try { const p = JSON.parse(s.privacy.decrypt(enc, 'contacts.profile_enc')); return [p.first_name, p.last_name].filter(Boolean).join(' ').trim(); } catch { return ''; }
+}
+function registrationName(s, enc) {
+  try { const p = JSON.parse(s.privacy.decrypt(enc, 'registrations.payload_enc')); return [p.first_name, p.last_name].filter(Boolean).join(' ').trim(); } catch { return ''; }
+}
+
+// New partner sales credited to a creator, oldest first. One row per payment still standing after refunds.
+async function sales(s, since, until = null) {
+  const list = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.net,p.currency,p.contact_id,p.fee_pending,p.status AS payment_status,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,k.profile_enc,k.forgotten_at
+    FROM payments p JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN contacts k ON k.id=p.contact_id
+    WHERE p.status='seat' AND p.gross>p.refunded_amount AND p.ts>=$1 AND ($2::timestamptz IS NULL OR p.ts<$2) ORDER BY p.ts,p.id`, [since, until]);
+  return list.map(r => ({ id: String(r.id), ts: r.ts, day: dayKey(r.ts), gross: num(r.gross), currency: r.currency, creatorId: String(r.creator_id), commission: num(r.commission), status: r.status,
+    paymentTs: r.ts, feePending: r.fee_pending, requestId: r.payout_request_id, buyer: contactName(s, r.profile_enc, r.forgotten_at) }));
+}
+// Payments with no creator on them, for the Tasks "assign" item and the Sales line. No buyer identity beyond a name for the owner.
+async function unassigned(s) { return require('./unattributed').queue(s.store); }
+
+// Latest things that happened, newest first. Used by Home, the bell and the creator Activity tab.
+async function activity(s, limit = 7, creatorId = null) {
+  const cid = creatorId ? String(creatorId) : null;
+  const list = await rows(s.pool, `SELECT * FROM (
+      SELECT 'sale' AS kind,p.ts,c.creator_id,p.gross AS amount,p.currency,p.contact_id,NULL::text AS payload FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND p.status='seat'
+      UNION ALL SELECT 'signup',r.ts,r.creator_id,NULL,NULL,NULL,r.payload_enc FROM registrations r WHERE r.creator_id IS NOT NULL
+      UNION ALL SELECT 'request',q.requested_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q
+      UNION ALL SELECT 'paid',q.paid_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q WHERE q.status='paid' AND q.paid_at IS NOT NULL) x
+    WHERE ($1::bigint IS NULL OR creator_id=$1) ORDER BY ts DESC LIMIT $2`, [cid, limit]);
+  const contacts = new Map((await rows(s.pool, 'SELECT id,profile_enc,forgotten_at FROM contacts WHERE id=ANY($1::bigint[])', [list.filter(r => r.contact_id).map(r => String(r.contact_id))])).map(r => [String(r.id), r]));
+  return list.map(r => ({ kind: r.kind, ts: r.ts, creatorId: r.creator_id ? String(r.creator_id) : '', amount: r.amount == null ? null : num(r.amount), currency: r.currency || 'aud',
+    guest: r.kind === 'signup' ? registrationName(s, r.payload) : r.kind === 'sale' ? contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at) : '' }));
+}
+
+// Next workshop: a Zoom session when there is one, otherwise the date the owner set in Workshops.
+async function nextWorkshop(s) {
+  const open = await require('./workshops').open(s);
+  const z = open.find(w => +new Date(w.starts_at) > Date.now());
+  if (z) return { id: String(z.id), title: z.title, startsAt: new Date(z.starts_at), zoom: true };
+  const [iso, ...label] = String(s.env.NEXT_WORKSHOP || '').split('|'), at = new Date((iso || '').trim());
+  return Number.isNaN(+at) || +at <= Date.now() ? null : { id: '', title: label.join('|').trim() || 'Free live workshop', startsAt: at, zoom: false };
+}
+
+// ---- Tasks: one list for the Tasks page, the Home "Needs you" block and the sidebar badge.
+// Each task carries the real action that finishes it: a link, or a POST the page renders as a form with the CSRF token.
+async function tasks(s) {
+  const out = [];
+  const { by } = await creatorsById(s);
+  const who = id => { const c = by.get(String(id)); return c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null; };
+  const apps = (await s.store.applications()).filter(a => a.status === 'pending');
+  for (const a of apps) {
+    const name = [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant', iv = a.interview_status, href = `/admin/applications/${a.id}`;
+    const sub = [a.data.niche, (a.data.platforms || []).map(p => p.name).filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+    if (iv === 'done') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} was interviewed. Approve or decline.`, state: 'Decide', dot: 'pk', ts: a.interview_updated_at || a.created_at, name, body: `${name} had an interview. ${sub ? sub + '. ' : ''}${a.interview_notes ? 'Your notes are on the application.' : 'Add notes on the application if you have them.'}`, href,
+      act: { label: `Approve ${a.data.first_name || ''}`.trim(), post: `/admin/applications/${a.id}/approve` }, alt: { label: 'Decline', href } });
+    else if (iv === 'booked') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} has an interview booked`, state: 'Booked', dot: 'am', ts: a.interview_updated_at || a.created_at, name, body: `${name} is booked in for an interview. Approve or decline after the call.`, href, act: { label: 'Open application', href } });
+    else if (iv === 'link_sent') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} was sent the interview link`, state: 'Link sent', dot: 'am', ts: a.interview_updated_at || a.created_at, name, body: 'Mark it booked once they pick a time.', href, act: { label: 'Open application', href } });
+    else out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} applied`, state: iv === 'no_show' ? 'No show' : 'Review', dot: 'pk', ts: a.created_at, name, body: iv === 'no_show' ? `${name} missed the interview. Send the link again or decline.` : `New application${sub ? ': ' + sub : ''}. Read it and book an interview.`, href, act: { label: 'Review application', href } });
+  }
+  const un = await unassigned(s);
+  for (const p of un.filter(x => !x.fee_pending).slice(0, 20)) out.push({ id: 'sale-' + p.id, group: 'Decide', title: `${require('./portal-views').money(p.gross, p.currency)} new sale has no creator`, state: 'Assign', dot: 'pk', ts: p.ts, name: '',
+    body: 'No creator link was clicked inside the window before this sale. Assign a creator or leave it as a direct sale.', href: '/admin/unattributed', act: { label: 'Assign creator', href: '/admin/unattributed' } });
+  const reqs = (await payouts.requests(s.store)).filter(r => r.status === 'requested');
+  for (const r of reqs) { const c = who(r.creator_id); out.push({ id: 'pay-' + r.id, group: 'Pay', title: `${r.display_name} asked to be paid ${require('./portal-views').money(Number(r.amount_cents), r.currency)}`, state: 'Pay', dot: 'pk', ts: r.requested_at, name: r.display_name, creator: c,
+    body: 'Send the transfer from your bank, then record it here. This app never moves money.', href: '/admin/payouts', act: { label: 'Record as paid', href: '/admin/payouts#pay-' + r.id } }); }
+  const stuck = await hub.attention(s.store);
+  for (const c of stuck) {
+    const why = c.why.includes('agreement not accepted') ? 'has not signed the agreement' : c.why.includes('no password set') ? 'has no password' : null;
+    if (!why) continue;
+    out.push({ id: 'fix-' + c.id, group: 'Fix', title: `${c.display_name} ${why}`, state: 'Waiting on creator', dot: 'am', ts: c.created_at, name: c.display_name, creator: who(c.id),
+      body: `${c.display_name} cannot see their earnings until this is done. A fresh invite goes out with new links, and the old ones stop working.`, href: `/admin/creators/${c.id}`,
+      act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/tasks' } } });
+  }
+  for (const t of await require('./workflows').taskList(s)) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
+    body: `From the workflow ${t.workflow_name}.`, href: `/admin/workflows/${t.workflow_id}`,
+    act: t.kind === 'approval' ? { label: 'Approve', post: `/admin/tasks/${t.id}/approve` } : { label: 'Done', post: `/admin/tasks/${t.id}/done` }, alt: t.kind === 'approval' ? { label: 'Reject', post: `/admin/tasks/${t.id}/reject` } : null });
+  for (const al of (await require('./workflows').ownerAttention(s)).alerts) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
+    body: String(al.text).slice(0, 600), href: al.run_id ? `/admin/workflows` : '', act: { label: 'Mark read', post: `/admin/tasks/${al.id}/read-alert` } });
+  const order = { Decide: 0, Pay: 1, Fix: 2 };
+  return out.sort((a, b) => order[a.group] - order[b.group] || +new Date(a.ts || 0) - +new Date(b.ts || 0));
+}
+
+// Money owed to creators, split into ready and on hold, with the next commissions to become payable.
+async function owed(s) {
+  const groups = await hub.pendingPayouts(s.store), aud = groups.filter(g => g.currency === 'aud');
+  const ready = aud.reduce((n, g) => n + Math.max(0, g.payable), 0), hold = aud.reduce((n, g) => n + g.held + g.waiting, 0);
+  const lines = await rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,p.ts AS payment_ts,p.fee_pending FROM commissions c JOIN payments p ON p.id=c.payment_id
+    WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' ORDER BY p.ts,c.id`);
+  const next = lines.filter(l => +new Date(l.payment_ts) + HOLD > Date.now()).slice(0, 3).map(l => ({ creatorId: String(l.creator_id), amount: num(l.amount), on: new Date(+new Date(l.payment_ts) + HOLD) }));
+  const open = (await rows(s.pool, "SELECT count(*)::int n FROM payout_requests WHERE status='requested'"))[0].n;
+  return { ready, hold, total: ready + hold, next, openRequests: open, groups };
+}
+
+// ---- Home
+async function home(s, days) {
+  const since = new Date(Date.now() - days * DAY), keys = dayKeys(days);
+  const [cr, list, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, new Date(Date.now() - (days + 1) * DAY)), groupedMetrics(s.pool, null, since), owed(s), activity(s, 7), nextWorkshop(s)]);
+  const inRange = list.filter(x => keys.includes(x.day));
+  const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended }), { clicks: 0, signups: 0, attended: 0 });
+  const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
+  const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
+  return { days, keys, figure, funnel: { ...total, partners: inRange.length }, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s), guests: ws ? await guestCount(s, ws) : 0 };
+}
+async function guestCount(s, ws) {
+  if (ws.zoom) return num((await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n);
+  return 0;
+}
+
+// ---- Sidebar and bell: counts and the latest five items. Cheap enough to run on every console page.
+// count: the workflow attention count server.js already has for this request, used when the full task list was not built (taskList writes an audit row).
+async function shell(s, taskList = null, count = 0) {
+  const [apps, reqs, ws, feed] = await Promise.all([first(s.pool, "SELECT count(*)::int n FROM applications WHERE status='pending'"), first(s.pool, "SELECT count(*)::int n FROM payout_requests WHERE status='requested'"),
+    nextWorkshop(s), activity(s, 5)]);
+  const names = new Map((await rows(s.pool, 'SELECT id,display_name FROM creators WHERE id=ANY($1::bigint[])', [feed.filter(f => f.creatorId).map(f => f.creatorId)])).map(r => [String(r.id), s.privacy.decrypt(r.display_name, 'creators.display_name')]));
+  return { creators: apps.n, payouts: reqs.n, tasks: taskList ? taskList.length : count, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
+}
+
+module.exports = { DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, owed, home, shell, emptyMetrics };

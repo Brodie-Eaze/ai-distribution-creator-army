@@ -57,15 +57,16 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     assert.equal((await request('/me/signout', { csrf: mine.key }, { Cookie: mine.cookie })).status, 303);
   });
 
-  await t.test('journey onboarding: the steps save, and the way out is the portal, not a console', async () => {
+  await t.test('journey onboarding: the setup page is on the portal shell, the checklist saves, and agreement acceptance needs its own page', async () => {
     const page = await (await request(`/start/${fresh.onboarding}`, undefined, { Cookie: fs.cookie })).text();
-    assert.match(page, /Go to your portal/); assert.doesNotMatch(page, /Open console/);
+    assert.match(page, /class="px"/); assert.match(page, /Setup: \d of 8/); assert.doesNotMatch(page, /Open console/);
     const key = csrf(page);
-    assert.equal((await request('/start/', { agreement: 'on', agreement_version: 'x' }, { Cookie: fs.cookie })).status, 403, 'CSRF is required');
-    const res = await request('/start/', { csrf: key, link_copied: 'on', disclosure: 'on', agreement: 'on', agreement_version: /name="agreement_version" value="([^"]+)"/.exec(page)[1] }, { Cookie: fs.cookie });
-    assert.equal(res.status, 303);
+    assert.equal((await request('/start/', { link_copied: 'on' }, { Cookie: fs.cookie })).status, 403, 'CSRF is required');
+    assert.equal((await request('/start/', { csrf: key, agreement: 'on', agreement_version: 'x' }, { Cookie: fs.cookie })).status, 400);
+    const res = await request('/start/', { csrf: key, link_copied: 'on', disclosure: 'on' }, { Cookie: fs.cookie });
+    assert.equal(res.status, 303); assert.equal(res.headers.get('location'), '/hub/start');
     const row = (await pool.query('SELECT checklist,agreement_accepted_at FROM creators WHERE id=$1', [fresh.creator.id])).rows[0];
-    assert.equal(row.checklist.link_copied, true); assert.ok(row.agreement_accepted_at);
+    assert.equal(row.checklist.link_copied, true); assert.equal(row.agreement_accepted_at, null, 'ticking boxes never signs the agreement');
     assert.equal((await pool.query('SELECT agreement_accepted_at FROM creators WHERE id=$1', [other.creator.id])).rows[0].agreement_accepted_at, null, 'nobody else is signed');
     assert.equal((await request('/start/' + 'x'.repeat(43), undefined, {})).status, 404, 'a bad onboarding link is a 404');
   });

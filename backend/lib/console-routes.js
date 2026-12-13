@@ -168,7 +168,9 @@ async function teamPost(s, u, b, form, who) {
   return { json: { ok: true, ...(await rowOf(s, who, id)) } };
 }
 
+// A page from another module in the console frame (used by the emails and agreement pages).
+const framed = (s, csrf, count, who, opts) => page0(s, csrf, count, { ...opts, who });
 // The page shown once after Approve, Add creator or Reissue.
 const issued = async (s, csrf, p, who = null, again = false) => (await page0(s, csrf, 0, { title: again ? 'New private links' : 'Creator approved', active: 'creators', crumbs: [['Creators', '/admin/creators'], [again ? 'New private links' : 'Approved']], body: A.issuedPage(p, again), who })).html;
 
-module.exports = { get, post, issued };
+module.exports = { get, post, issued, framed };

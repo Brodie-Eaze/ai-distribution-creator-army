@@ -191,15 +191,16 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     await stripe('evt_success_later', 'charge.succeeded', { ...charge, id: 'ch_refund_first' });
     assert.equal(Number((await row("SELECT refunded_amount FROM payments WHERE stripe_charge_id='ch_refund_first'")).refunded_amount), 10000);
   });
-  await t.test('onboarding saves agreement evidence and checklist without needing plaintext dashboard tokens', async () => {
+  await t.test('onboarding opens on the portal shell, saves the checklist, and refuses a bare agreement tick', async () => {
     const start = await request(new URL(links.onboarding).pathname); startCookie = cookies(start); let html = await start.text(); startCsrf = csrf(html);
     const dashboardTab = await request('/me/', undefined, { Cookie: startCookie });
     assert.equal(dashboardTab.headers.get('set-cookie'), null);
-    assert.match(html, /DRAFT, needs legal review/); assert.doesNotMatch(html, /Join the Discord/);
-    const version = /name="agreement_version" value="([a-f0-9]+)"/.exec(html)[1];
-    assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: 'old' }, { Cookie: startCookie })).status, 409);
-    assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: version, link_copied: true, disclosure: true, first_post: true }, { Cookie: startCookie })).status, 303);
-    const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.agreement_version, version); assert.equal(c.agreement_ip_hmac.length, 64); assert.equal(c.checklist.first_post, true);
+    assert.match(html, /Setup: 0 of 8/); assert.match(html, /not available yet/); assert.doesNotMatch(html, /Join the Discord/);
+    assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: 'old' }, { Cookie: startCookie })).status, 400, 'acceptance has its own page and typed name');
+    assert.equal((await request('/start/', { csrf: startCsrf, link_copied: true, disclosure: true, first_post: true }, { Cookie: startCookie })).status, 303);
+    // The accept flow itself is covered in onboarding-b.test.js. Later tests here need a signed creator, so record the older mirror columns.
+    await pool.query("UPDATE creators SET agreement_accepted_at=now(),agreement_version='test',agreement_ip_hmac=$1", ['0'.repeat(64)]);
+    const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.checklist.first_post, true);
     html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /Welcome in/);
   });
   await t.test('late expanded fees correct provisional commissions without duplicate payments', async () => {
@@ -503,6 +504,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./portal-redesign.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge });
   await require('./journeys-portal.test')(t, { pool, env, request, cookies, csrf, applicant });
+  await require('./onboarding-b.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./team.test')(t, { pool, env, server, request, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

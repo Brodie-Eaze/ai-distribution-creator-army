@@ -90,7 +90,7 @@ function creatorsPage(d, csrf, flash, view) {
   const stack = g => g.filter(p => p.photo).slice(0, 2).map(p => av(p, 'sm')).join('');
   const pipe = d.stages.map(s => { const g = by[s] || []; return `<button class="v-stg" type="button" data-stg="${s}" aria-pressed="false">${stack(g) ? `<span class="v-stack">${stack(g)}</span>` : ''}<span class="lb">${s}<b>${g.length}</b></span></button>`; }).join('<span class="v-sep">›</span>');
   const order = [...d.people].sort((a, b) => d.stages.indexOf(b.stage) - d.stages.indexOf(a.stage));
-  const stOf = p => p.paused ? 'Paused' : p.stage;
+  const stOf = p => p.paused ? 'Paused' : p.stage + (p.onb ? ' · ' + p.onb : '');
   const tile = p => `<div class="v-tile" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}" tabindex="0"${st({ '--img': require('./console-shell').url(p.photo) || 'none' })}>
     ${p.kind === 'creator' ? `<button class="v-tsel" type="button" data-cs="${p.id}" aria-pressed="false" aria-label="Select ${e(p.name)}">✓</button>` : ''}${p.dot ? `<span class="v-tdot ${dotCls(p.dot)}"></span>` : ''}
     <a class="v-cover" href="${e(p.href)}" aria-label="Open ${e(p.name)}"></a><div class="tb"><h3>${e(p.name)}</h3><p class="ts">${e(stOf(p))}${p.sub ? ' · ' + e(p.sub) : ''}</p>
@@ -128,6 +128,9 @@ function profileChart(series, name) {
   return `<div class="v-mc" id="profChart" data-series="${e(JSON.stringify({ k: series.keys, c: series.clicks, s: series.signups }))}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${e(name)}: ${series.clicks.reduce((a, b) => a + b, 0)} clicks and ${series.signups.reduce((a, b) => a + b, 0)} sign-ups, last 30 days"><defs><linearGradient id="mcG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".32"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient></defs>
 <line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="#1f1f23"/><path class="ar" d="${line} L${W} ${H} L0 ${H} Z" fill="url(#mcG)"/><path class="ln" d="${line}" fill="none" stroke="#ff7aa0" stroke-width="1.6" pathLength="1"/>${dots}</svg><div class="v-xl">${labels}</div><div class="xh"></div><div class="pt"></div><div class="tp"></div></div>`;
 }
+// Setup progress for one creator: the eight steps and which are done. Tax shows only the last three ABN digits.
+const setup = (o, c) => !o ? '' : `<section class="v-setup" aria-label="Setup"><p><b>Setup: ${o.done_count} of ${o.total}</b>${o.label === 'Done' || o.complete ? ' · Setup complete' : o.label.startsWith('Stuck') ? ' · ' + e(o.label) : ''}</p>
+<ul>${o.items.map(i => `<li>${i.done ? 'Done' : 'Open'}${i.required ? ', required' : ''}: ${e(i.title)}</li>`).join('')}</ul>${c.abn_last3 ? `<p>ABN on file, ending ${e(c.abn_last3)}.${c.gst_registered == null ? '' : c.gst_registered ? ' Registered for GST.' : ' Not registered for GST.'}</p>` : c.tax_details_at ? '<p>Tax details on file. No ABN.</p>' : ''}</section>`;
 function profilePage(d, csrf, env, flash, tab) {
   const c = d.creator, id = c.id, life = d.life, m = d.report.current, earn = d.earn, onboarded = c.agreement_accepted_at && c.password_hash;
   const at = 2 + (life.paid ? 5 : life.partners ? 4 : life.registrations ? 3 : d.posts ? 2 : onboarded ? 1 : 0);
@@ -172,7 +175,7 @@ function profilePage(d, csrf, env, flash, tab) {
   return `<section class="screen" id="s-creator"><div class="wrap"><div class="crumb"><a href="/admin/creators">Creators ›</a></div>
 <section class="v-photo" id="mHero" aria-label="${e(c.display_name)}"${st({ '--img': require('./console-shell').url(c.photo_url) || 'none' })}><span class="v-pimg"></span>${menu}
 <div class="v-pc"><p class="v-k">Creator</p><h1 class="v-name">${e(c.display_name)}</h1><p class="v-stage">${e(stage)}${d.niche ? `<span> · ${e(d.niche)}</span>` : ''}</p>
-<div class="v-next" id="mNext">${next}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They set a new one from their invite.', `/admin/creators/${id}/reset-password`, 'Reset')}</div></section>
+<div class="v-next" id="mNext">${next}</div>${setup(d.onboarding, d.creator)}${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They set a new one from their invite.', `/admin/creators/${id}/reset-password`, 'Reset')}</div></section>
 <div class="v-journey"><div class="prog" aria-label="Stage ${at + 1} of 8, ${e(JOURNEY[Math.min(at, 7)])}">${JOURNEY.map((_, i) => `<i${i < at ? ' class="d"' : i === at ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${at + 1} of 8</span></div>
 <div class="v-hl"><div><span>Stage</span><b>${e(stage)}</b></div><a href="/admin/links"><span>Clicks</span><b>${n0(m.clicks)}</b></a><a href="/admin/workshops"><span>Sign-ups</span><b>${n0(m.registrations)}</b></a><a href="/admin/payouts"><span>Partners</span><b>${n0(m.partners)}</b></a>
 <a href="/admin/payouts"><span>Earned</span><b>${e(money(Number(m.money.aud?.earned) || 0, 'aud'))}</b></a><div><span>Last active</span><b>${d.lastSeen ? ago(d.lastSeen) : 'Never'}</b></div></div>

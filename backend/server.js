@@ -630,7 +630,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const signed = selected ? preview.mint(selected.id, env.HMAC_KEY) : '';
           const url = selected ? new URL('/app/?preview=' + signed, env.PUBLIC_URL).href : '';
           if (selected) await hub.audit(pool, `Owner previewed creator ${selected.id}`, selected.id);
-          return send(res, 200, adminViews.preview(list, selected, signed, url, selected ? preview.qrSvg(url) : '', t), 'text/html; charset=utf-8', '', { consolePreview: true });
+          return send(res, 200, (await consoleRoutes.framed(system, t, adminViews.attention.getStore().count, who, { title: 'Preview', active: 'preview', crumbs: [['Preview']],
+            body: require('../apps/admin-portal/backend/console-views-more').previewPage(list, selected, signed, url, selected ? preview.qrSvg(url) : '') })).html, 'text/html; charset=utf-8', '', { consolePreview: true });
         }
         const abGet = await affB.adminGet(system, u, t, adminViews.attention.getStore().said);
         if (abGet?.raw !== undefined) return send(res, 200, abGet.raw, 'text/html; charset=utf-8', '', { emailPreview: true });

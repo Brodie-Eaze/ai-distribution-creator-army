@@ -18,9 +18,11 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
   const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'Joined', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
   const cur = tabs.find(t => t[0] === tab) || tabs[0];
   const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';
-  const row = g => { const c = d.people.get(g.creatorId); return `<div class="v-row v-gu" data-q="${e((g.name + ' ' + (c?.display_name || '')).toLowerCase())}"><span class="v-who"><span><b class="fw5">${e(g.name)}</b></span></span><span class="v-who">${c ? `${av(photoOf(c), 'sm')}${e(c.display_name)}` : '<span class="f">Direct</span>'}</span><span class="m">${e(day(g.at))}</span><span>${status(g)}</span></div>`; };
+  // Every guest is in the page once; the status tabs filter in place (data-g lists the tabs a guest belongs to).
+  const tags = g => ['reg', g.attended && 'att', g.noShow && 'ns', g.joined && 'bought'].filter(Boolean).join(' ');
+  const row = g => { const c = d.people.get(g.creatorId); return `<div class="v-row v-gu" data-g="${tags(g)}" data-q="${e((g.name + ' ' + (c?.display_name || '')).toLowerCase())}"${cur[2].includes(g) ? '' : ' hidden'}><span class="v-who"><span><b class="fw5">${e(g.name)}</b></span></span><span class="v-who">${c ? `${av(photoOf(c), 'sm')}${e(c.display_name)}` : '<span class="f">Direct</span>'}</span><span class="m">${e(day(g.at))}</span><span>${status(g)}</span></div>`; };
   const head = S ? `Guests, ${e(day(S.startsAt))}` : 'Guests';
-  const guests = `<div class="v-row v-gu v-hd"><span>Guest</span><span>Came through</span><span>Signed up</span><span>Status</span></div>${cur[2].map(row).join('') || '<p class="v-more crs-empty">No guests yet. Sign-ups show here as people register through a creator link.</p>'}`;
+  const guests = `<div class="v-row v-gu v-hd"><span>Guest</span><span>Came through</span><span>Signed up</span><span>Status</span></div>${d.guests.map(row).join('')}<p class="v-more crs-empty" id="gNone"${cur[2].length ? ' hidden' : ''}>No guests yet.</p>`;
   const tot = d.guests.length, rank = d.by.map(([cid, n], k) => { const c = d.people.get(cid); return `<div class="v-rk v-rk2"><span class="k">${k + 1}</span>${who(c)}<span class="v-bar"><i${st({ width: (n / tot * 100).toFixed(1) + '%' })}></i></span><span class="r">${n}</span></div>`; }).join('');
   const mx = Math.max(1, ...d.sessions.map(() => 1));
   const pills = d.sessions.length ? `<a class="v-spill${S ? '' : ' on'}" href="/admin/workshops"><b>${ws ? 'Next · ' + e(day(ws.startsAt)) : 'All sign-ups'}</b><span>${n0(S ? 0 : tot)} signed up</span></a>` + d.sessions.map(s => `<a class="v-spill${S && S.id === s.id ? ' on' : ''}" href="/admin/workshops?session=${s.id}"><b>${e(day(s.startsAt))}</b><span>${e(s.title)}</span></a>`).join('') : '';
@@ -31,7 +33,7 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
   return `<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
 <button class="mi" type="button" data-open="wSheet">Schedule a session</button>${env.WORKSHOP_URL ? `<button class="mi" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<a class="mi" href="/admin/workshops?view=classic">Classic view and Zoom sessions</a></div></details></div></div>
 ${said(flash)}${hero}${dates}<h2 class="v-h2" id="guests"><span class="v-t">${head}</span>${S ? '<a class="v-link" href="/admin/workshops">Back to next session</a>' : ''}</h2>
-<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" href="/admin/workshops?${S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
+<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" data-gf="${k}" href="/admin/workshops?${S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
 <div class="v-tr2"><label class="v-srch"><input id="gQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off" value="${e(q || '')}"><kbd>/</kbd></label></div></div><div class="v-list" id="wGuests">${guests}</div>
 <h2 class="v-h2"><span class="v-t">Sign-ups by creator link</span></h2><div class="v-rks">${rank || '<p class="v-more crs-empty">No sign-ups yet.</p>'}</div>
 ${pills ? `<h2 class="v-h2"><span class="v-t">Sessions</span></h2><div class="v-spills">${pills}</div>` : ''}${sheet}</div></section>`;
@@ -143,4 +145,14 @@ function salesPage(d, flash) {
 ${said(flash)}<p class="v-slsum"><b>${plural(d.sales.length, 'new partner')}, ${e(money(total, 'aud'))} in sales.</b>${none.length ? ` ${plural(none.length, 'sale')} with no creator.` : ''}</p><div class="v-list">${lst}</div></div></section>`;
 }
 
-module.exports = { workshopsPage, linksPage, payoutsPage, salesPage, contentPage, spark };
+// ---- PREVIEW: the creator app and the desktop portal as one creator sees them, read only.
+function previewPage(list, selected, token, url, qr) {
+  const pick = list.length ? `<form class="pv-pick" action="/admin/preview" method="get"><label class="v-fld">Creator<select name="creator">${list.map(c => `<option value="${e(c.id)}"${c.id === selected?.id ? ' selected' : ''}>${e(c.display_name)}</option>`).join('')}</select></label><button class="kb kb-p" type="submit">Preview</button></form>` : '';
+  const body = selected ? `<p class="pv-k">Read only · 30 minutes</p><div class="pv-grid"><section><h2 class="v-h2">Creator app</h2><div class="pv-phone"><iframe title="Creator app preview" src="/app/?preview=${e(token)}"></iframe></div>
+<div class="pv-share"><h2 class="v-h2">Open on your phone</h2>${qr}<button class="kb kb-g" type="button" data-copy="${e(url)}">Copy phone link</button></div></section>
+<section><h2 class="v-h2">Desktop portal</h2><iframe class="pv-desk" title="Desktop portal preview" src="/hub/_preview?t=${e(token)}"></iframe></section></div>`
+    : '<p class="v-more crs-empty">No approved creators yet.</p>';
+  return `<section class="screen" id="s-preview"><div class="wrap"><div class="ph"><div><h1>Preview</h1></div></div>${pick}${body}</div></section>`;
+}
+
+module.exports = { workshopsPage, linksPage, payoutsPage, salesPage, previewPage, contentPage, spark };

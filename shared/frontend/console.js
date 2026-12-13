@@ -97,7 +97,13 @@
   document.addEventListener('click', e => { const m = e.target.closest('a[data-after]'); if (m) setTimeout(() => document.getElementById(m.dataset.after)?.submit(), 400); });
 
   // Workshops guest search.
-  $('#gQ')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); $$('#wGuests .v-gu[data-q]').forEach(r => { r.hidden = !!q && !r.dataset.q.includes(q); }); });
+  // Guest status tabs and search filter the rows already on the page, so switching tabs never reloads.
+  const gFilter = () => { const on = $('.v-fil a.on[data-gf]')?.dataset.gf || 'reg', q = ($('#gQ')?.value || '').trim().toLowerCase(); let n = 0;
+    $$('#wGuests .v-gu[data-g]').forEach(r => { r.hidden = !r.dataset.g.split(' ').includes(on) || (!!q && !r.dataset.q.includes(q)); if (!r.hidden) n++; });
+    const none = $('#gNone'); if (none) none.hidden = n > 0; };
+  $('#gQ')?.addEventListener('input', gFilter); if ($('#gQ')?.value) gFilter();
+  document.addEventListener('click', e => { const a = e.target.closest('.v-fil a[data-gf]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault();
+    $$('.v-fil a[data-gf]').forEach(x => x.classList.toggle('on', x === a)); history.replaceState(null, '', a.href); gFilter(); });
   addEventListener('keydown', e => { if (e.key === '/' && !typing() && $('#gQ')) { e.preventDefault(); $('#gQ').focus(); } });
 
   // Links keyboard ranges and chart hover. Profile chart hover.
@@ -149,13 +155,14 @@
     };
     const panel = (x, i) => {
       const p = document.createElement('div'); p.className = 'kpanel'; css(p, x); const sel = (name, map, cur) => `<div class="kseg" role="radiogroup" aria-label="${name}">${Object.entries(map).map(([k, v]) => `<label><input type="radio" name="${name}" value="${k}"${k === cur ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>`;
-      const art = `<div class="kp-art">${x.title ? `<span class="kt-t">${esc(x.title)}</span>` : ''}${x.isNew ? '<label class="kp-drop"><i>+</i>Drop a video or image<small>or click to choose a file</small><input type="file" name="media" form="kform" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" hidden></label>' : '<span class="kf-play"></span>'}<span class="kp-lb">${esc(label(x))}</span></div>`;
-      p.innerHTML = '<div class="kp-bg"></div>' + (editing ? `<form class="kp-l kp-ed" id="kform"><div><input class="kp-ti" name="title" value="${esc(x.title)}" maxlength="140" placeholder="Give it a title" aria-label="Title" autocomplete="off">
+      const vid = x.kind === 'video' && !x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? x.media : '';
+      const art = `<div class="kp-art">${vid && !x.isNew ? `<video class="kp-v" src="${vid}" autoplay muted loop playsinline aria-hidden="true"></video>` : ''}${x.title ? `<span class="kt-t">${esc(x.title)}</span>` : ''}${x.isNew ? '<label class="kp-drop"><i>+</i>Drop a video or image<small>or click to choose a file</small><input type="file" name="media" form="kform" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" hidden></label>' : '<span class="kf-play"></span>'}<span class="kp-lb">${esc(label(x))}</span></div>`;
+      p.innerHTML = `<div class="kp-bg">${vid ? `<video src="${vid}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}</div>` + (editing ? `<form class="kp-l kp-ed" id="kform"><div><input class="kp-ti" name="title" value="${esc(x.title)}" maxlength="140" placeholder="Give it a title" aria-label="Title" autocomplete="off">
         <div class="kf2"><span class="kf2-l">Caption creators copy</span><textarea class="kp-cp" name="body" rows="2" maxlength="2200" placeholder="Write the caption creators paste with their link">${esc(x.caption)}</textarea><span class="kp-cc">${x.caption.length} of 2200</span></div>
         <div class="kf2"><span class="kf2-l">Type</span>${sel('item_type', data.types, x.type)}</div><div class="kf2"><span class="kf2-l">Platform</span>${sel('platform', data.platforms, x.platform)}</div>
         <div class="kp-tg"><label><input type="checkbox" name="published"${x.visible ? ' checked' : ''}><span></span>Visible to creators</label><label><input type="checkbox" name="banner"${x.banner ? ' checked' : ''}><span></span>Show as a banner</label></div></div>
         <div class="kp-a"><button class="kb kb-p" type="submit">${x.isNew ? 'Add to the kit' : 'Save and publish'}</button><button class="kb kb-t" type="button" id="kcancel">Cancel</button></div></form>` :
-        `<div class="kp-l"><div><p class="kp-k">${esc(label(x))}${x.visible ? '' : ' · Hidden from creators'}</p><h3>${esc(x.title)}</h3><p class="kp-cap">${esc(x.caption)}</p><p class="kp-capl">The caption creators copy with this post</p></div>
+        `<div class="kp-l"><div><p class="kp-k">${esc(label(x))}${x.visible ? '' : ' · Hidden from creators'}</p><h3>${esc(x.title)}</h3><p class="kp-cap">${esc(x.caption)}</p></div>
         <div><p class="kp-st"><b>${x.creators}</b> ${x.creators === 1 ? 'creator' : 'creators'} posted it<i></i><b>${x.clicks}</b> clicks</p><div class="kp-a" id="kacts"><button class="kb kb-p" type="button" id="kedit">Edit</button>${x.media ? `<a class="kb kb-g" href="${esc(x.media)}" download>Download</a>` : ''}<button class="kb kb-g" type="button" id="kban">${x.banner ? 'Make it a tile' : 'Make it a banner'}</button><button class="kb kb-g" type="button" id="khide">${x.visible ? 'Hide from creators' : 'Show to creators'}</button><button class="kb kb-d" type="button" id="kdel">Delete</button></div>
         <div class="kp-conf" id="kconf" hidden><span>Delete “${esc(x.title)}”? Creators lose it from their hub and app.</span><button class="kb kb-red" type="button" id="kdelyes">Delete</button><button class="kb kb-g" type="button" id="kdelno">Keep it</button></div></div></div>`) + art + '<button class="kp-x" type="button" aria-label="Close">×</button>';
       return p;

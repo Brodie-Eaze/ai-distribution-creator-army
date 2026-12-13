@@ -27,7 +27,7 @@ module.exports = async function previewTests(t, { pool, env, base, request, cook
     assert.equal(r.status, 200);
     assert.match(html, /name="creator"/); assert.match(html, /PreviewAlpha/); assert.match(html, /PreviewBeta/);
     assert.match(html, /title="Creator app preview"/); assert.match(html, /title="Desktop portal preview"/);
-    assert.match(html, /<svg[^>]+aria-label="Open this preview on your phone"/); assert.match(html, /data-copy="preview-link"/);
+    assert.match(html, /<svg[^>]+aria-label="Open this preview on your phone"/); assert.match(html, /data-copy="https?:\/\/[^"]+\/app\/\?preview=[^"]+">Copy phone link</); assert.match(html, /<body class="cx"/);
     assert.doesNotMatch(html, /style=|[\u2013\u2014]/);
     const value = /src="\/app\/\?preview=([^"]+)"/.exec(html)[1], session = readSession(value, env.HMAC_KEY);
     assert.equal(session.role, 'creator_preview'); assert.equal(session.creator, id);

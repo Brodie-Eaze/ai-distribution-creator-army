@@ -94,10 +94,10 @@ async function seed(system, options = {}) {
   try {
     // One seeder at a time; a second boot while the first still runs waits here and then finds the data.
     await c.query('SELECT pg_advisory_lock(hashtextextended($1,0))', ['demo-seed']);
-    if (await seeded(pool)) { await syncMayaPassword(pool, privacy, env); await kitPhotos(pool, env, log); log('demo-seed: already seeded'); return false; }
+    if (await seeded(pool)) { await syncMayaPassword(pool, privacy, env); await kitPhotos(pool, env, log); await demoSettings(pool); log('demo-seed: already seeded'); return false; }
     const ctx = { system, store, env, log, pool, privacy, people: new Map(), workshopIds: [], regs: [], clickIds: [] };
     await people(ctx); await staff(ctx); await kit(ctx); await workshopRows(ctx); await traffic(ctx); await sales(ctx);
-    await payoutRows(ctx); await engagement(ctx); await tasks(ctx); await kitPhotos(pool, env, log);
+    await payoutRows(ctx); await engagement(ctx); await tasks(ctx); await kitPhotos(pool, env, log); await demoSettings(pool);
     log('demo-seed: done');
     return true;
   } finally { await c.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', ['demo-seed']).catch(() => {}); c.release(); }
@@ -154,6 +154,12 @@ async function staff(ctx) {
       await pool.query('UPDATE staff SET last_active_at=$2 WHERE id=$1', [row.id, ago(rand() * 3)]);
     }
   }
+}
+
+// Business and program names for Settings, only where the owner has not set them.
+async function demoSettings(pool) {
+  for (const [k, v] of [['business_name', 'AI Distribution'], ['program_name', 'Creator Army']])
+    await pool.query('INSERT INTO platform_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [k, v]);
 }
 
 // ---------- Content kit ----------

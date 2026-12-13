@@ -77,6 +77,11 @@ async function write(s,c,p,method,b,ip,file,limited) {
       await pool.query('UPDATE mobile_notifications SET read_at=now() WHERE creator_id=$1 AND read_at IS NULL AND ($2 OR id=ANY($3::bigint[]))',[c.id,b.all === true,b.ids || []]);
       return [200,{unread:await data.unread(s,c)}];
     case 'PUT /notification-preferences': return [200,await data.prefs(s,c,b)];
+    case 'PATCH /me/slug': {
+      if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');
+      const r = await require('./links').changeSlug(pool,{creatorId:c.id,slug:b.slug,by:'creator',actor:'creator'});
+      return [200,{slug:r.slug,previous:r.previous,can_change_slug:false}];
+    }
     case 'PATCH /me':
       if (b.leaderboard_visible !== undefined && typeof b.leaderboard_visible !== 'boolean') fail(400);
       await hub.settings(store,c,{display_name:b.display_name ?? c.display_name,leaderboard_visible:(b.leaderboard_visible ?? c.leaderboard_visible) ? 'on' : ''});
@@ -129,6 +134,8 @@ async function write(s,c,p,method,b,ip,file,limited) {
     else if (!(await pool.query('DELETE FROM mobile_devices WHERE id=$1 AND session_id=$2',[m[2],c.session_id])).rowCount) fail(404);
     return [204];
   }
+  // Where a link goes is the team's to set. A creator may name, archive and restore their links, nothing more (spec 9.3).
+  if (method === 'PATCH' && /^\/links\/\d{1,18}$/.test(p)) fail(403,'Only the team can change where a link goes.');
   if (method !== 'POST') fail(404);
   if ((m = /^\/links\/(\d{1,18})\/(archive|restore)$/.exec(p))) {
     if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');

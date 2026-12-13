@@ -481,7 +481,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
           if (u.pathname === '/me/signout') { res.setHeader('Set-Cookie', cookie('ca_creator', '', 0)); return redirect(res, '/'); }
           if (u.pathname === '/me/settings') { await portal.settings(store, creator.id, b); return redirect(res, '/hub/settings'); }
-          if (u.pathname === '/me/links') await portal.createLink(pool, creator.id, b);
+          if (u.pathname === '/me/slug') await links.changeSlug(pool, { creatorId: creator.id, slug: b.slug, by: 'creator', actor: 'creator' });
+          else if (u.pathname === '/me/links') await portal.createLink(pool, creator.id, b);
           else {
             const link = /^\/me\/links\/(\d+)\/(archive|restore)$/.exec(u.pathname);
             if (!link) fail(404);

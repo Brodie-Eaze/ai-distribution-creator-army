@@ -94,7 +94,7 @@ async function report(pool, creatorId, params) {
   const type = eventTypes.includes(params.get('type')) || params.get('type') === 'outcomes' ? params.get('type') : '';
   const current = (await groupedMetrics(pool, creatorId, range.since, range.until))[creatorId] || emptyMetrics();
   const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
-  const links = (await rows(pool, 'SELECT id,label,source,campaign,archived_at FROM creator_links WHERE creator_id=$1 AND NOT is_default ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
+  const links = (await rows(pool, 'SELECT id,label,source,campaign,sub_id,status,status_reason,archived_at FROM creator_links WHERE creator_id=$1 AND NOT is_default ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
   const main = { ...blank(), label: 'Main link', campaign: '', source: '', archived_at: null };
   const byCampaign = new Map([['', main], ...links.map(l => [l.campaign, l])]), bySource = new Map();
   const performance = await rows(pool, `${attribution}, activity AS (
@@ -134,6 +134,8 @@ async function report(pool, creatorId, params) {
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
     UNION ALL SELECT c.id,c.paid_at,'paid','','',c.amount-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status='paid' AND c.paid_at IS NOT NULL
   ) SELECT ts,kind,platform,label,amount,currency FROM events WHERE ts>=$2 AND ts<$3 AND ($4='' OR kind=$4 OR ($4='outcomes' AND kind<>'click')) ORDER BY ts DESC,id DESC,kind LIMIT 30`, [creatorId, range.since, range.until, type]);
-  return { range, sort, dir, status, type, current, previous, links: [main, ...sorted(links, sort, dir)], platforms: sorted([...bySource.values()], sort, dir), daily, events, ledger: await ledger(pool, creatorId, range, status) };
+  const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
+    share = { slug, host: set.link_host, max: set.max_active_links, canChangeSlug: await L.slugChangesLeft(pool, creatorId, set) > 0 };
+  return { range, sort, dir, status, type, current, previous, share, links: [main, ...sorted(links, sort, dir)], platforms: sorted([...bySource.values()], sort, dir), daily, events, ledger: await ledger(pool, creatorId, range, status) };
 }
 module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

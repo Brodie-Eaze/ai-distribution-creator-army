@@ -72,9 +72,12 @@ async function earnings(s,c,q) {
 }
 async function links(s,c,q) {
   if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');
-  const report = await portal.report(s.pool,c.id,q), [main,...rest] = report.links;
-  const url = mainLink(s,c), items = rest.map(r => ({id:r.id,...linkStats(r),source:r.source,campaign:r.campaign,archived_at:r.archived_at,url:url+'?'+new URLSearchParams({utm_source:r.source,utm_campaign:r.campaign})}));
-  return {main:{url,label:main.label,clicks:main.clicks,registrations:main.registrations},items,active:items.filter(r => !r.archived_at).length,limit:50};
+  const days = ['7','90'].includes(q.get('range')) ? +q.get('range') : 30, d = await require('./links').creatorLinks(s.pool,c,s.env,{days});
+  const stat = l => ({label:l.label,clicks:l.clicks,registrations:l.registrations,attended:l.attended,filtered_clicks:l.filtered});
+  const [main] = d.links.filter(l => l.is_default), items = d.links.filter(l => !l.is_default).map(l => ({id:l.id,...stat(l),source:l.source,campaign:l.campaign,sub_id:l.sub_id,status:l.status,
+    status_reason:l.status_reason,archived_at:l.archived_at,url:l.url,qr_url:l.qr_url}));
+  return {slug:d.slug,code:d.code,paused:d.paused,can_change_slug:d.can_change_slug,main:{url:main.url,qr_url:main.qr_url,label:'Main link',clicks:main.clicks,registrations:main.registrations,attended:main.attended},
+    items,active:d.active,limit:d.max_active};
 }
 // Each creative's link carries utm_content=k<id>. A sign-up belongs to the creator's latest tagged click on that browser before it; a sale to that sign-up.
 async function creativeStats(pool,creatorId) {

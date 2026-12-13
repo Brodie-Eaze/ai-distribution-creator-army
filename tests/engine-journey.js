@@ -237,7 +237,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       assert.doesNotMatch(body,/"(?:gross(?:_cents)?|net(?:_cents)?|fee(?:_pending|_cents)?|(?:commission_)?rate_bp|commission_percentage)"\s*:/i,p);
       if (p === '/me') assert.equal(JSON.parse(body).id,c.id);
       if (p === '/home') assert.equal(JSON.parse(body).earnings.available.currency,'aud');
-      if (p === '/links') assert.ok(JSON.parse(body).main.url.endsWith(c.code));
+      if (p === '/links') { const l = JSON.parse(body); assert.match(l.main.url, /\/c\/[a-z0-9-]+$/); assert.ok(l.main.qr_url.endsWith('/qr.svg')); assert.ok(l.slug && l.limit === 20); }
       if (p === '/notifications') assert.ok(JSON.parse(body).items.some(n => n.key === 'new_device'));
     }
     for (const p of ['','/workshops','/settings','/rules','/links','/results','/payouts','/leaderboard','/training','/content','/drop','/hooks','/offer','/campaigns','/accounts','/campaign-posts','/search.json','/campaigns/'+sample.campaign,'/campaign-posts/'+sample.post]) {

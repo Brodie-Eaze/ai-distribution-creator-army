@@ -75,4 +75,10 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.match(html, /data-copy="https?:\/\/[^"\/]+\/c\/[\w-]+">Copy my link/, 'Copy my link still holds the full URL with its host');
     assert.match(html, /data-copy="[^"]*https?:\/\/[^"\s]*\/c\/[\w-]+\?[^"]*utm_content=k\d+[^"]*">Copy caption/, 'the caption copies with the full tracked URL');
   });
+  await t.test("today's pick is never a banner", async () => {
+    const ban = await hub.saveItem(pool, 'content', { title: 'Pick test banner', body: 'Banner body', platform: 'any', published: 'on' }, { url: '/media/' + 'a'.repeat(40) + '.jpg', kind: 'image' });
+    await hub.kitPatch(pool, ban, { banner: 'on' });
+    const html = await get('/hub', ws), pick = /<p class="kp-k">Today's pick[^<]*<\/p><h2>([^<]*)<\/h2>/.exec(html)?.[1];
+    assert.ok(pick); assert.notEqual(pick, 'Pick test banner');
+  });
 };

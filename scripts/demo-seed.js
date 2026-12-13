@@ -68,8 +68,8 @@ const KIT = [
   ['hook', 'Hook: I stopped waiting for a promotion', '', 'any', 'I stopped waiting for a promotion the day I watched a free 60 minute workshop.'],
   ['hook', 'Hook: nobody told me this at school', '', 'any', 'Nobody told me you could do this with a phone and a link.'],
   ['hook', 'Hook: three things I wish I knew', '', 'any', 'Three things I wish I knew before I joined, and one I am glad I did not.'],
-  ['image', 'Banner: Join the next live workshop', 'img/editorial.jpg', 'any', 'Join the next free live workshop. Use my link to save your seat. #ad', true],
-  ['image', 'Banner: Partner program, weekly creative drop', 'img/c6.jpg', 'any', 'New creative every week for partners. Ask about the program at the workshop. #ad', true]
+  ['image', 'Join the next live workshop', 'img/editorial.jpg', 'any', 'Join the next free live workshop. Use my link to save your seat. #ad', true],
+  ['image', 'Partner program, weekly creative drop', 'img/c6.jpg', 'any', 'New creative every week for partners. Ask about the program at the workshop. #ad', true]
 ];
 const ANNOUNCEMENTS = [['New in the kit: three reels for the 18 December workshop', 'Three fresh reels and a banner are in the content kit. Post one before Friday and add your link.', true],
   ['Payouts: how the 14 day hold works', 'A commission becomes ready 14 days after the sale. Request a payout from Earnings once it is ready.', false]];

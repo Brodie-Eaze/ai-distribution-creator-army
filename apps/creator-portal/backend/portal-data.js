@@ -55,8 +55,9 @@ async function context(system, c, items) {
 
 // Home: today's pick, when the creator last posted, and the week sentence.
 async function today(pool, c, items) {
-  const withArt = items.filter(i => i.art || i.video);
-  const pick = hub.postOfDay(withArt.length ? withArt : items);
+  // Banners are for the top of the gallery, not a post to copy, so the daily pick skips them.
+  const posts = items.filter(i => !i.banner), withArt = posts.filter(i => i.art || i.video);
+  const pick = hub.postOfDay(withArt.length ? withArt : posts.length ? posts : items);
   const week = (await groupedMetrics(pool, c.id, new Date(Date.now() - 7 * 86400000)))[c.id] || emptyMetrics();
   const seen = await first(pool, `SELECT to_char(max((posted_at AT TIME ZONE '${TZ}')::date),'YYYY-MM-DD') AS last,
     COALESCE(bool_or(item_id=$2 AND (posted_at AT TIME ZONE '${TZ}')::date=(now() AT TIME ZONE '${TZ}')::date),false) AS pick_today FROM creator_posts WHERE creator_id=$1`, [c.id, pick?.id ?? 0]);

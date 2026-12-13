@@ -47,18 +47,27 @@ function login(csrf, error = '') {
   return `${head('Creator sign in | AI Distribution')}<body class="auth"><main id="content" class="login-box">${LOCKUP}<h1>Creator sign in</h1><form class="stack" action="/login" method="post">${hidden('csrf', csrf)}<div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required></div><div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div><button class="btn primary" type="submit">Sign in</button><p class="error" role="alert">${escape(error)}</p></form><p class="hint">No password yet? Open the dashboard link from your welcome email and set one in Settings.</p></main></body></html>`;
 }
 // The owner console door: a slow wall of creator faces on the right, one quiet form on the left. No inline styles (CSP).
-const WALL = [[1, 6, 27, 40, 58, 76, 85, 19], [2, 9, 25, 44, 63, 74, 86, 12], [7, 18, 29, 35, 48, 51, 80, 93], [3, 10, 26, 43, 55, 66, 79, 88], [11, 21, 36, 46, 60, 73, 83, 95]];
+// The brand mark's dot lattice, grown into a field: a ripple runs out from the pink apex. Classes carry the delays (CSP blocks inline styles).
+const FIELD = (() => {
+  const gap = 34, cols = 26, rows = 30, cx = 13 * gap, cy = 15 * gap * 0.866, out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * gap + (r % 2 ? gap / 2 : 0), y = r * gap * 0.866, d = Math.hypot(x - cx, y - cy) / gap;
+    if (d < 0.5) continue;
+    const ring = Math.min(15, Math.round(d)), pink = (r * 7 + c * 13) % 53 === 0 && d > 3;
+    out.push(`<circle class="f${ring}${pink ? ' pk' : ''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${pink ? 3.4 : 2.6}"/>`);
+  }
+  return `<svg class="si-field" viewBox="0 0 ${cols * gap} ${Math.round(rows * gap * 0.866)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><filter id="si-glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g>${out.join('')}</g><circle class="si-apex" cx="${cx}" cy="${cy.toFixed(1)}" r="7" filter="url(#si-glow)"/></svg>`;
+})();
 const G_MARK = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 // google: team sign-in is set up, so staff get a way in without the owner password.
 function adminLogin(error, csrf, google = false) {
-  const col = (ids, i) => `<div class="si-col si-c${i + 1}">${[...ids, ...ids].map(n => `<img src="/img/w/w${n}.jpg" alt="" width="288" height="360" decoding="async">`).join('')}</div>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><title>Admin sign in | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="/signin.css?v=2"></head>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><title>Admin sign in | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="/signin.css?v=3"></head>
 <body class="si"><main id="content" class="si-l">
 <p class="si-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p>
 <div class="si-form"><h1>Welcome back</h1><p class="si-sub">Sign in to the Creator Army console.</p>
 ${google ? `<a class="si-btn si-g" href="/auth/google/start">${G_MARK}<span>Continue with Google</span></a>` : `<button class="si-btn si-g" type="button" disabled aria-describedby="si-gnote">${G_MARK}<span>Continue with Google</span></button><p class="si-gnote" id="si-gnote">Turns on once Google sign-in is connected.</p>`}<p class="si-or"><span>Or use the owner password</span></p>
 <form action="/admin/login" method="post">${hidden('csrf', csrf)}<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="si-err"' : ''}><button class="si-btn si-p" type="submit"><span>Sign in</span><span class="si-arrow" aria-hidden="true">→</span></button><p class="si-err" id="si-err" role="alert">${escape(error)}</p></form></div>
 <p class="si-foot">Private console for the AI Distribution team.</p></main>
-<div class="si-wall" aria-hidden="true">${WALL.map(col).join('')}</div></body></html>`;
+<div class="si-wall" aria-hidden="true">${FIELD}</div></body></html>`;
 }
 module.exports = { LIMITS, meter, passwordForm, adminLogin, markdown, funnel, settings, login, pname };

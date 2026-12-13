@@ -75,4 +75,15 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     }
     assert.equal((await request('/admin/creators/999999999', undefined, { Cookie: cookie })).status, 404);
   });
+  await t.test('the Tasks badge is the same number on every page and matches "See all N"', async () => {
+    await store.apply(cleanApplication({ ...applicant, email: 'console-badge@example.test' }), 'test-ip');
+    await pool.query("INSERT INTO owner_alerts(run_id,idempotency_key,body_enc) SELECT r.id,'badge-test',$1 FROM workflow_runs r LIMIT 1", [privacy(env).encrypt('Badge test', 'owner_alerts.body')]).catch(() => {});
+    const badge = async route => /href="\/admin\/tasks"[^>]*>.*?<span class="ri-n hot">(\d+)/s.exec(await (await request(route, undefined, { Cookie: cookie })).text())?.[1];
+    const home = await (await request('/admin', undefined, { Cookie: cookie })).text(), seeAll = /See all (\d+)/.exec(home)?.[1];
+    const audits = async () => Number((await row("SELECT count(*) n FROM admin_audit WHERE action IN ('owner tasks view','owner alerts view')")).n);
+    assert.ok(seeAll && Number(seeAll) > 0, 'there is something waiting');
+    const before = await audits();
+    for (const route of ['/admin', '/admin/content', '/admin/workshops', '/admin/payouts', '/admin/links', '/admin/settings', '/admin/connectors/integrations', '/admin/creators']) assert.equal(await badge(route), seeAll, route);
+    assert.equal(await audits(), before + 2, 'only Home itself wrote its two audit rows; the badge on other pages is quiet');
+  });
 };

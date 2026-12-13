@@ -66,7 +66,8 @@ async function nextWorkshop(s) {
 
 // ---- Tasks: one list for the Tasks page, the Home "Needs you" block and the sidebar badge.
 // Each task carries the real action that finishes it: a link, or a POST the page renders as a form with the CSRF token.
-async function tasks(s) {
+// quiet: a count for the sidebar badge, so it writes no audit rows. It is the same list Home and Tasks show.
+async function tasks(s, { quiet = false } = {}) {
   const out = [];
   const { by } = await creatorsById(s);
   const who = id => { const c = by.get(String(id)); return c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null; };
@@ -94,10 +95,10 @@ async function tasks(s) {
       body: `${c.display_name} cannot see their earnings until this is done. A fresh invite goes out with new links, and the old ones stop working.`, href: `/admin/creators/${c.id}`,
       act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/tasks' } } });
   }
-  for (const t of await require('./workflows').taskList(s)) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
+  for (const t of await require('./workflows').taskList(s, { quiet })) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
     body: `From the workflow ${t.workflow_name}.`, href: `/admin/workflows/${t.workflow_id}`,
     act: t.kind === 'approval' ? { label: 'Approve', post: `/admin/tasks/${t.id}/approve` } : { label: 'Done', post: `/admin/tasks/${t.id}/done` }, alt: t.kind === 'approval' ? { label: 'Reject', post: `/admin/tasks/${t.id}/reject` } : null });
-  for (const al of (await require('./workflows').ownerAttention(s)).alerts) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
+  for (const al of (await require('./workflows').ownerAttention(s, { quiet })).alerts) out.push({ id: 'al-' + al.id, group: 'Fix', title: String(al.text).split('\n')[0].slice(0, 140), state: 'Alert', dot: 'am', ts: al.created_at, name: '',
     body: String(al.text).slice(0, 600), href: al.run_id ? `/admin/workflows` : '', act: { label: 'Mark read', post: `/admin/tasks/${al.id}/read-alert` } });
   // Someone is invited but Google sign-in is off, so nobody can join. Shown only then, so a fresh install stays quiet.
   if ((await first(s.pool, "SELECT count(*)::int n FROM staff WHERE status='invited'")).n && !(await require('./google-auth').credentials(s)))
@@ -134,12 +135,12 @@ async function guestCount(s, ws) {
 }
 
 // ---- Sidebar and bell: counts and the latest five items. Cheap enough to run on every console page.
-// count: the workflow attention count server.js already has for this request, used when the full task list was not built (taskList writes an audit row).
-async function shell(s, taskList = null, count = 0) {
+// The Tasks badge is the length of the same list Home and Tasks show ("See all N"), so every page agrees.
+async function shell(s, taskList = null) {
   const [apps, reqs, ws, feed] = await Promise.all([first(s.pool, "SELECT count(*)::int n FROM applications WHERE status='pending'"), first(s.pool, "SELECT count(*)::int n FROM payout_requests WHERE status='requested'"),
     nextWorkshop(s), activity(s, 5)]);
   const names = new Map((await rows(s.pool, 'SELECT id,display_name FROM creators WHERE id=ANY($1::bigint[])', [feed.filter(f => f.creatorId).map(f => f.creatorId)])).map(r => [String(r.id), s.privacy.decrypt(r.display_name, 'creators.display_name')]));
-  return { creators: apps.n, payouts: reqs.n, tasks: taskList ? taskList.length : count, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
+  return { creators: apps.n, payouts: reqs.n, tasks: (taskList || await tasks(s, { quiet: true })).length, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
 }
 
 module.exports = { DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, owed, home, shell, emptyMetrics };

@@ -21,8 +21,8 @@ export const colors = {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const SIDE = 16;
 export const variants = {
-  large: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.6 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.3 },
+  large: { fontSize: 40, lineHeight: 46, fontWeight: '200', letterSpacing: -1.2 },
+  title: { fontSize: 26, lineHeight: 32, fontWeight: '300', letterSpacing: -0.5 },
   h2: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 22 },
   row: { fontSize: 17, lineHeight: 22 },

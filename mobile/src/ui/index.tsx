@@ -7,6 +7,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useId,
   useRef,
   useState,
   type ComponentType,
@@ -35,8 +36,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { Money } from '../lib/types';
 import { colors, SIDE, space, variants, type Variant } from './theme';
+import { WebIcon } from './web-icons';
 
 export { colors, SIDE, space };
 export type IconName = Extract<SymbolViewProps['name'], string>;
@@ -69,7 +72,7 @@ export function T({
 }
 
 export function Icon({ name, size = 20, color = colors.ink }: { name: IconName; size?: number; color?: string }) {
-  if (Platform.OS === 'web') return <Text aria-hidden style={{ width: size, height: size, fontSize: size, lineHeight: size, color, textAlign: 'center' }}>○</Text>;
+  if (Platform.OS === 'web') return <WebIcon name={name} size={size} color={color} />;
   return (
     <SymbolView
       name={name}
@@ -115,7 +118,9 @@ export function Button({
   leading?: ReactNode;
 }) {
   const off = !!(disabled || busy || offline);
-  const fg = variant === 'primary' ? colors.onAccent : variant === 'ghost' ? colors.ink : variant === 'danger' ? colors.danger : colors.ink;
+  const primary = variant === 'primary';
+  const fg = primary ? '#0a0a0a' : variant === 'danger' ? colors.danger : colors.ink;
+  const h = small ? 44 : 52;
   return (
     <Pressable
       accessibilityRole="button"
@@ -126,26 +131,64 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          minHeight: small ? 44 : 50,
-          backgroundColor:
-            variant === 'primary' ? colors.accent : variant === 'ghost' ? 'transparent' : colors.secondary,
-          opacity: off ? 0.55 : pressed ? 0.7 : 1,
+          minHeight: h,
+          borderRadius: h / 2,
+          borderWidth: variant === 'ghost' || primary ? 0 : StyleSheet.hairlineWidth,
+          borderColor: variant === 'danger' ? 'rgba(255,69,58,0.55)' : 'rgba(255,255,255,0.32)',
+          opacity: off ? 0.4 : pressed ? 0.7 : 1,
         },
+        primary && !off && styles.glow,
         style,
       ]}
     >
+      {primary && <Silver />}
       {busy ? (
         <ActivityIndicator color={fg} />
       ) : (
         <>
           {leading}
-          {icon && <Icon name={icon} color={fg} size={18} />}
-          <T v={small ? 'sub' : 'h2'} color={fg} center style={{ flexShrink: 1 }}>
+          {icon && <Icon name={icon} color={fg} size={17} />}
+          <T color={fg} center style={{ flexShrink: 1, fontSize: small ? 15 : 16, fontWeight: '600' }}>
             {label}
           </T>
         </>
       )}
     </Pressable>
+  );
+}
+
+// The brushed-silver face of every primary button, same as GradButton.
+function Silver() {
+  const id = useId().replace(/:/g, '');
+  return (
+    <Svg style={[StyleSheet.absoluteFill, { borderRadius: 26 }]} preserveAspectRatio="none" viewBox="0 0 100 100">
+      <Defs>
+        <LinearGradient id={'s' + id} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#ececef" />
+          <Stop offset="0.45" stopColor="#c4c4cb" />
+          <Stop offset="0.7" stopColor="#dedee3" />
+          <Stop offset="1" stopColor="#acacb4" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100" height="100" fill={`url(#s${id})`} />
+    </Svg>
+  );
+}
+
+// A thin rule in the brand gradient, under the selected tab.
+function GradRule() {
+  const id = useId().replace(/:/g, '');
+  return (
+    <Svg width="100%" height={2} preserveAspectRatio="none" viewBox="0 0 100 2">
+      <Defs>
+        <LinearGradient id={'g' + id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={colors.grad[0]} />
+          <Stop offset="0.5" stopColor={colors.grad[1]} />
+          <Stop offset="1" stopColor={colors.grad[2]} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100" height="2" rx="1" fill={`url(#g${id})`} />
+    </Svg>
   );
 }
 
@@ -224,12 +267,12 @@ export function Row({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ backgroundColor: pressed ? colors.secondary : colors.card })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
     >
       {body}
     </Pressable>
   ) : (
-    <View style={{ backgroundColor: colors.card }}>{body}</View>
+    body
   );
 }
 
@@ -247,18 +290,18 @@ export function Section({
   footer?: string;
 }) {
   return (
-    <View style={[{ marginBottom: 18 }, style]}>
+    <View style={[{ marginTop: 10, marginBottom: 22 }, style]}>
       {(title || action) && (
         <View style={styles.sectionHead}>
-          <T v="label" accessibilityRole="header" style={{ flex: 1 }}>
-            {title}
+          <T v="caption" accessibilityRole="header" style={styles.eyebrow}>
+            {title?.toUpperCase()}
           </T>
           {action}
         </View>
       )}
       <View style={styles.group}>{children}</View>
       {!!footer && (
-        <T v="small" muted style={{ marginHorizontal: 16, marginTop: 6 }}>
+        <T v="small" muted style={{ marginTop: 6 }}>
           {footer}
         </T>
       )}
@@ -344,15 +387,7 @@ export function money(m: Money) {
   }
 }
 export function Figure({ m }: { m: Money }) {
-  const { amount, cur } = money(m);
-  return (
-    <T v="title">
-      {amount}{' '}
-      <T v="small" muted>
-        {cur}
-      </T>
-    </T>
-  );
+  return <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>{money(m).amount}</T>;
 }
 export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: boolean }) {
   return (
@@ -378,8 +413,8 @@ export function Skeleton({ lines = 3, hero = false }: { lines?: number; hero?: b
 }
 export function EmptyState({ title, reason, action }: { title: string; reason?: string; action?: ReactNode }) {
   return (
-    <View style={{ paddingVertical: 12, gap: 6 }}>
-      <T v="h2">{title}</T>
+    <View style={{ paddingVertical: 20, gap: 8 }}>
+      <T style={{ fontSize: 24, lineHeight: 30, fontWeight: '300', letterSpacing: -0.4 }}>{title}</T>
       {!!reason && <T muted>{reason}</T>}
       {action}
     </View>
@@ -472,13 +507,14 @@ export function Chips<K extends string>({
   label: string;
 }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={{ gap: 22, paddingVertical: 4 }}>
       {options.map((o) => {
         const on = o.key === value;
         return (
           <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptic.select(); onChange(o.key); }}
-            style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.secondary, opacity: pressed ? 0.7 : 1 })}>
-            <T v="sub" style={{ fontWeight: '600', color: on ? colors.bg : colors.ink }}>{o.label}</T>
+            style={({ pressed }) => ({ paddingTop: 6, gap: 7, opacity: pressed ? 0.6 : 1 })}>
+            <T v="callout" style={{ fontWeight: on ? '600' : '400', color: on ? colors.ink : colors.muted }}>{o.label}</T>
+            {on ? <GradRule /> : <View style={{ height: 2 }} />}
           </Pressable>
         );
       })}
@@ -507,8 +543,8 @@ export function Input({
 }
 export function Field({ label, ...props }: TextInputProps & { label: string; error?: string | null }) {
   return (
-    <View style={{ gap: 5, marginTop: 12 }}>
-      <T v="label">{label}</T>
+    <View style={{ gap: 8, marginTop: 16 }}>
+      <T v="sub" muted>{label}</T>
       <Input accessibilityLabel={label} {...props} />
     </View>
   );
@@ -705,35 +741,54 @@ export function ContentMenu({
 
 export function Markdown({ text }: { text: string }) {
   return (
-    <View style={{ gap: 10, padding: 12 }}>
+    <View style={{ gap: 14 }}>
       {text.split(/\n{2,}/).map((block, i) => {
         const heading = /^#+\s/.test(block);
+        const items = block.split('\n');
+        // A list becomes open numbered lines with hairlines, not bullets.
+        if (!heading && items.every((l) => /^\s*([-*]|\d+\.)\s/.test(l)))
+          return (
+            <View key={i}>
+              {items.map((l, j) => (
+                <View key={j} style={[styles.mdItem, !!j && styles.separator]}>
+                  <T style={styles.mdNum}>{String(j + 1).padStart(2, '0')}</T>
+                  <T style={[styles.mdBody, { flex: 1 }]}>{inline(l.replace(/^\s*([-*]|\d+\.)\s+/, ''))}</T>
+                </View>
+              ))}
+            </View>
+          );
         return (
-          <T key={i} v={heading ? 'h2' : 'body'}>
-            {block
-              .replace(/^#+\s*/, '')
-              .replace(/^[-*] /gm, '• ')
-              .split(/(\*\*[^*]+\*\*)/)
-              .map((part, j) =>
-                part.startsWith('**') ? (
-                  <Text key={j} style={{ fontWeight: '600' }}>
-                    {part.slice(2, -2)}
-                  </Text>
-                ) : (
-                  part
-                ),
-              )}
+          <T key={i} style={heading ? styles.mdHead : styles.mdBody}>
+            {inline(block.replace(/^#+\s*/, ''))}
           </T>
         );
       })}
     </View>
   );
 }
+const inline = (t: string) =>
+  t.split(/(\*\*[^*]+\*\*)/).map((part, j) =>
+    part.startsWith('**') ? (
+      <Text key={j} style={{ fontWeight: '600', color: colors.ink }}>
+        {part.slice(2, -2)}
+      </Text>
+    ) : (
+      part
+    ),
+  );
 const styles = StyleSheet.create({
+  glow: { shadowColor: '#ffffff', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
+  figure: { fontSize: 56, lineHeight: 64, fontWeight: '200', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
+  eyebrow: { flex: 1, color: colors.muted, letterSpacing: 1.2, fontWeight: '600' },
+  mdHead: { fontSize: 22, lineHeight: 28, fontWeight: '300', letterSpacing: -0.3, color: colors.ink, marginTop: 6 },
+  mdBody: { fontSize: 16, lineHeight: 24, color: 'rgba(235,235,245,0.82)' },
+  mdItem: { flexDirection: 'row', gap: 14, paddingVertical: 12 },
+  mdNum: { fontSize: 16, lineHeight: 24, fontWeight: '200', color: colors.muted, fontVariant: ['tabular-nums'] },
   button: {
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingVertical: 8,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -741,28 +796,26 @@ const styles = StyleSheet.create({
   },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.hot },
-  group: { borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.card, overflow: 'hidden' },
+  group: {},
   sectionHead: {
     minHeight: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
     marginBottom: 4,
   },
   row: {
-    minHeight: 48,
-    marginLeft: 16,
-    paddingRight: 16,
-    paddingVertical: 7,
+    minHeight: 56,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   input: {
-    minHeight: 50,
-    backgroundColor: colors.card,
-    borderRadius: 10,
+    minHeight: 52,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.24)',
+    borderRadius: 14,
     color: colors.ink,
     paddingHorizontal: 16,
     paddingVertical: 11,

@@ -7,7 +7,7 @@ import { GradButton } from '../../../components/glow';
 import { ago, plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
 import type { Home, KitItem, Me, Notification, Results as ResultsData } from '../../../lib/types';
-import { cell, choose, colors, haptic, Icon, IconButton, LoadError, money, Screen, shareText, SIDE, Skeleton, T, useCopy } from '../../../ui';
+import { cell, choose, colors, haptic, Icon, LoadError, money, Screen, shareText, SIDE, Skeleton, T, useCopy } from '../../../ui';
 
 type Range = '7' | '30' | '90' | 'all';
 
@@ -21,7 +21,6 @@ export default function Results() {
   const board = useApi<{ me: { rank: number | null; of: number | null } }>('/leaderboard?range=30');
   const copy = useCopy();
   const d = r.data, h = home.data, m = me.data, c = d?.current;
-  const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
   const link = m?.main_link ?? null;
   const workshop = h?.next_workshop ?? null;
   const live = (d?.events ?? []).filter((e) => e.kind !== 'click' && e.kind !== 'partner').slice(0, 6);
@@ -70,7 +69,6 @@ export default function Results() {
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.top}>
           <T style={styles.h1} accessibilityRole="header">Results</T>
-          <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
         </View>
         <LoadError error={r.error ?? home.error} updatedAt={r.updatedAt} onRetry={refresh} />
         <View style={styles.filter}>

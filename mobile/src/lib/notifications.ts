@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { Api } from './api';
 import { config } from './config';
@@ -79,5 +79,14 @@ export function useNotificationRouting(enabled: boolean) {
 }
 
 export function setBadge(n: number) {
+  unreadCount = n;
+  listeners.forEach((l) => l());
   Notifications.setBadgeCountAsync(n).catch(() => {});
+}
+
+// Unread count shared by the app icon badge and the Inbox tab badge.
+let unreadCount = 0;
+const listeners = new Set<() => void>();
+export function useUnread() {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => unreadCount);
 }

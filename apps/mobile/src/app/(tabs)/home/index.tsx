@@ -12,6 +12,7 @@ import { STEP_ROUTE } from '../../../components/path';
 import { PillButton, useCopyFlash } from '../../../components/pill';
 import { dayLabel, greeting, plural, resultsLine, streakLine, streakRing, timeLabel, untilLine, workshopWhen } from '../../../lib/format';
 import { useApi, useNow } from '../../../lib/hooks';
+import { ActivityList } from '../../../components/activity';
 import { useSession } from '../../../lib/session';
 import type { Home as Dashboard, KitItem, Me, Notification, Results } from '../../../lib/types';
 import { choose, colors, haptic, Icon, IconButton, LoadError, Screen, SIDE, Skeleton, T, useToast } from '../../../ui';
@@ -167,8 +168,15 @@ export default function Home() {
               </Enter>
             )}
 
-            {more.length > 0 && (
+            {!!wk?.events.length && (
               <Enter i={5}>
+                <SectionHead title="Activity" action="See all" onAction={() => router.push('/results')} />
+                <ActivityList events={wk.events} limit={3} now={now} />
+              </Enter>
+            )}
+
+            {more.length > 0 && (
+              <Enter i={6}>
                 <SectionHead title="More from the kit" action="See all" onAction={() => router.navigate('/post')} />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={168} style={{ marginHorizontal: -SIDE }} contentContainerStyle={{ gap: 12, paddingHorizontal: SIDE }}>
                   {more.map((k) => <KitTile key={k.id} item={k} width={156} onPress={() => { haptic.light(); router.push('/kit/' + k.id); }} />)}

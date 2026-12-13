@@ -6,10 +6,11 @@ import { Enter } from '../../components/glow';
 import { GlassChip, Photo } from '../../components/kit-ui';
 import { kitChip, kitImage, platformLabel } from '../../components/kit';
 import { PillButton, useCopyFlash } from '../../components/pill';
-import { shortLink } from '../../lib/format';
+import { reminderTimes, shortLink } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
+import { remindToPost } from '../../lib/notifications';
 import type { KitItem } from '../../lib/types';
-import { colors, EmptyState, Icon, LoadError, Screen, shareText, Skeleton, T } from '../../ui';
+import { choose, colors, EmptyState, Icon, LoadError, Screen, shareText, Skeleton, T, useToast } from '../../ui';
 
 export default function KitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,6 +18,7 @@ export default function KitDetail() {
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const [copied, copy] = useCopyFlash(true);
   const insets = useSafeAreaInsets();
+  const toast = useToast();
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
   if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
@@ -39,11 +41,17 @@ export default function KitDetail() {
         <View style={{ paddingHorizontal: 20 }}>
           <Enter>
             <T v="title" accessibilityRole="header" style={{ marginTop: 18 }}>{item.title}</T>
-            {!!item.media_url && (
-              <Pressable accessibilityRole="link" onPress={() => Linking.openURL(item.media_url!)} hitSlop={8} style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center', marginTop: 4 }}>
-                <T muted style={{ fontWeight: '500' }}>{video ? 'Open the video to save it' : 'Open the image to save it'}</T>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 4 }}>
+              {!!item.media_url && (
+                <Pressable accessibilityRole="link" onPress={() => Linking.openURL(item.media_url!)} hitSlop={8} style={{ minHeight: 32, justifyContent: 'center' }}>
+                  <T muted style={{ fontWeight: '500' }}>{video ? 'Save the video' : 'Save the image'}</T>
+                </Pressable>
+              )}
+              <Pressable accessibilityRole="button" hitSlop={8} style={{ minHeight: 32, justifyContent: 'center' }}
+                onPress={() => { const opts = reminderTimes(); choose('Remind me to post', opts.map((o) => o.label), (i) => void remindToPost(item, opts[i].at).then((ok) => toast(ok ? `Reminder set. ${opts[i].label}.` : 'Turn on notifications in Settings'))); }}>
+                <T style={{ fontWeight: '600' }}>Remind me</T>
               </Pressable>
-            )}
+            </View>
           </Enter>
           <Enter i={1} style={styles.caption}>
             {paras.map((p, i) => <T key={i} selectable style={{ color: 'rgba(255,255,255,0.9)', marginTop: i ? 12 : 0 }}>{p}</T>)}

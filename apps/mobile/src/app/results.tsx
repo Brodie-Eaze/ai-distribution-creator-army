@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AreaChart } from '../components/chart';
 import { Enter, useCountUp } from '../components/glow';
+import { ActivityList } from '../components/activity';
 import { dayLabel, plural, resultsLine } from '../lib/format';
-import { useApi } from '../lib/hooks';
+import { useApi, useNow } from '../lib/hooks';
 import type { Home, Results as ResultsData } from '../lib/types';
 import { colors, EmptyState, Icon, LoadError, Screen, Segmented, Skeleton, T } from '../ui';
 
@@ -27,6 +28,7 @@ export default function Results() {
   const params = useLocalSearchParams<{ range?: string }>();
   const [range, setRange] = useState<Range>(params.range === '7' ? '7' : '30');
   const r = useApi<ResultsData>(`/results?range=${range}`);
+  const now = useNow(30000);
   const home = useApi<Home>('/home');
   const d = r.data;
   const days = useMemo(() => (d?.daily ?? []).map((x) => ({ label: dayLabel(x.day + 'T12:00:00'), clicks: x.clicks, signups: x.registrations })), [d]);
@@ -62,6 +64,18 @@ export default function Results() {
             <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>By link</T>
             {d.by_link.map((l) => <PlainRow key={l.label} title={l.label} sub={resultsLine(l)} />)}
           </View>
+          {d.by_platform.length > 1 && (
+            <View style={styles.sect}>
+              <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>By platform</T>
+              {[...d.by_platform].sort((a, b) => b.clicks - a.clicks).map((p) => <PlainRow key={p.label} title={p.label} sub={resultsLine(p)} />)}
+            </View>
+          )}
+          {d.events.length > 0 && (
+            <View style={styles.sect}>
+              <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 2 }}>Activity</T>
+              <ActivityList events={d.events} now={now} />
+            </View>
+          )}
           {rank?.rank != null && rank.of != null && (
             <View style={styles.sect}>
               <PlainRow title="Leaderboard" sub={`You are #${rank.rank} of ${rank.of}`} onPress={() => router.push('/leaderboard')} />

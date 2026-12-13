@@ -86,3 +86,14 @@ export function ago(iso: string, now = Date.now()) {
 
 /** Ring fill for the streak, 0 to 1. Fills over a week and starts again after day 7. No streak, empty ring. */
 export const streakRing = (p: Posting | null | undefined) => (p && p.streak > 0 ? ((p.streak - 1) % 7 + 1) / 7 : 0);
+
+/** The three reminder times offered on a kit piece, always in the future. */
+export function reminderTimes(now = new Date()): { label: string; at: Date }[] {
+  const at = (days: number, h: number) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d; };
+  const tonight = at(0, 19);
+  return [
+    { label: 'In 1 hour', at: new Date(now.getTime() + 3600_000) },
+    tonight > now ? { label: 'Tonight at 7 pm', at: tonight } : { label: 'Tomorrow at 7 pm', at: at(1, 19) },
+    { label: 'Tomorrow at 9 am', at: at(1, 9) },
+  ];
+}

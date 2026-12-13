@@ -1,33 +1,31 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ago } from '../lib/format';
-import type { Notification } from '../lib/types';
-import { colors, Icon, T, type IconName } from '../ui';
-import { Ring } from './glow';
+import type { Results } from '../lib/types';
+import { colors, money, T } from '../ui';
 
-export const iconFor = (key: string): IconName =>
-  /sale|payout|commission/.test(key) ? 'dollarsign' : /registration|attended|signup/.test(key) ? 'person.2.fill'
-  : /reject|changes|fix|security|removed/.test(key) ? 'exclamationmark' : /campaign|announcement/.test(key) ? 'megaphone.fill'
-  : /drop|kit/.test(key) ? 'bolt.fill' : /posted|nudge|copy/.test(key) ? 'square.and.pencil' : 'bell.fill';
+type Event = Results['events'][number];
+const hot = new Set(['partner', 'commission', 'paid']);
+const lit = new Set(['registration', 'attended']);
 
-// One activity line, Instagram style: round icon, bold title with the detail after it, time on the right.
-export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => void }) {
-  const unread = !n.read_at;
+// One line per thing that happened on the creator's links, newest first (ShopMy and LTK activity pattern).
+export function ActivityList({ events, limit, now }: { events: Event[]; limit?: number; now: number }) {
+  const list = [...events].sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, limit);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
-      <Ring size={40} filled={unread}>
-        <View style={styles.avatar}><Icon name={iconFor(n.key)} size={17} color={colors.ink} /></View>
-      </Ring>
-      <T v="sub" style={{ flex: 1 }} numberOfLines={2}>
-        <T v="sub" style={{ fontWeight: '600' }}>{n.title}</T>
-        {n.body ? <T v="sub" muted>{'  ' + n.body}</T> : null}
-      </T>
-      <T v="small" muted>{ago(n.created_at)}</T>
-    </Pressable>
+    <View>
+      {list.map((e, i) => (
+        <View key={e.ts + e.kind + i} style={styles.row} accessible accessibilityLabel={`${e.text}${e.amount ? ', ' + money(e.amount).amount : ''}, ${ago(e.ts, now)} ago`}>
+          <View style={[styles.dot, hot.has(e.kind) ? styles.hot : lit.has(e.kind) ? styles.lit : null]} />
+          <T numberOfLines={1} style={{ flex: 1 }}>{e.text} <T muted>{ago(e.ts, now)}</T></T>
+          {e.amount && <T style={{ color: 'rgba(255,255,255,0.8)', fontVariant: ['tabular-nums'] }}>{money(e.amount).amount}</T>}
+        </View>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)' },
+  lit: { backgroundColor: colors.ink },
+  hot: { backgroundColor: colors.pink },
 });

@@ -81,3 +81,16 @@ export function useNotificationRouting(enabled: boolean) {
 export function setBadge(n: number) {
   Notifications.setBadgeCountAsync(n).catch(() => {});
 }
+
+/** Local reminder that opens a kit piece with its caption ready to copy. Returns false when notifications are off. */
+export async function remindToPost(item: { id: string; title: string }, at: Date): Promise<boolean> {
+  let perm = await Notifications.getPermissionsAsync();
+  if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true } });
+  if (!perm.granted) return false;
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Time to post', body: item.title, data: { url: `creatorarmy://kit/${item.id}` } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+  });
+  return true;
+}
+

@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Distribution · Creator Army · Console comp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--page:#09090b;--s1:#0c0c0e;--s2:#111113;--line:#1f1f23;--line2:#2a2a2e;--t1:#fafafa;--t2:#a1a1aa;--t3:#71717a;--pink:#ff3d77;--amber:#f5a524;--red:#ef4444}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#000;color-scheme:dark}
+body{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5;font-weight:400;color:var(--t1);background:var(--page);text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+td,.num,.fig b,.hero-n{font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid #fafafa;outline-offset:2px}
+[hidden]{display:none!important}
+
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+
+/* sidebar */
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:#000;border-right:1px solid var(--line);padding:16px 12px 24px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 12px}
+.mark{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#ff3d77,#c026d3);flex:none}
+.brand b{display:block;font-size:14px;font-weight:600;line-height:18px}
+.brand small{display:block;font-size:13px;color:var(--t2);line-height:18px}
+.grp{font-size:12px;font-weight:500;color:var(--t3);padding:20px 10px 4px}
+.nav a{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:500;color:var(--t2)}
+.nav a:hover{color:var(--t1);background:var(--s2)}
+.nav a.on{color:var(--t1);background:#18181b}
+.nav .c{font-size:13px;font-weight:600;color:var(--pink)}
+.nav.comp a{font-weight:400}
+
+/* top bar */
+.main{min-width:0}
+.top{position:sticky;top:0;z-index:20;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;background:var(--page);border-bottom:1px solid var(--line)}
+.search{display:flex;align-items:center;justify-content:space-between;width:440px;height:36px;padding:0 6px 0 12px;background:var(--s1);border:1px solid var(--line2);border-radius:8px;color:var(--t2);font-size:14px;cursor:text;text-align:left}
+.search:hover{border-color:#3f3f46}
+kbd{font-family:Inter,sans-serif;font-size:12px;font-weight:500;color:var(--t2);background:#131315;border:1px solid var(--line2);border-radius:4px;padding:1px 6px}
+.who{font-size:14px;color:var(--t2)}
+
+/* page */
+.wrap{max-width:1280px;margin:0 auto;padding:32px 32px 96px}
+.crumb{font-size:14px;color:var(--t2);margin-bottom:8px}
+.crumb a:hover{color:var(--t1)}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:24px}
+.ph h1{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.015em;white-space:nowrap}
+.ph p{margin-top:4px;color:var(--t2);white-space:nowrap}
+.ph .acts{display:flex;gap:8px;flex:none}
+.meta{display:flex;align-items:center;gap:8px;margin-top:4px;color:var(--t2);white-space:nowrap}
+
+/* the one tab row */
+.tabs{display:flex;gap:28px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.tab{background:none;border:0;padding:0 0 12px;font-size:14px;font-weight:500;color:var(--t2);cursor:pointer;position:relative;white-space:nowrap}
+.tab:hover,.tab.on{color:var(--t1)}
+.tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--t1);border-radius:2px}
+.tab .n{margin-left:6px;color:var(--t2);font-variant-numeric:tabular-nums}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:8px;border:1px solid transparent;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;user-select:none;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease,color .12s ease}
+.btn-p{color:#09090b;background:linear-gradient(180deg,#fafafa,#d4d4d8);border-color:#e4e4e7;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 4px 12px rgba(0,0,0,.5)}
+.btn-p:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 16px rgba(0,0,0,.55),0 0 20px rgba(255,255,255,.16)}
+.btn-p:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(0,0,0,.2),0 1px 2px rgba(0,0,0,.5)}
+.btn-s{color:var(--t1);background:linear-gradient(180deg,#1c1c1f,#131315);border-color:var(--line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 4px 12px rgba(0,0,0,.45)}
+.btn-s:hover{transform:translateY(-1px);border-color:#3f3f46;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 6px 16px rgba(0,0,0,.5),0 0 16px rgba(255,255,255,.06)}
+.btn-s:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),0 1px 2px rgba(0,0,0,.5)}
+.btn-g{background:none;color:var(--t2);padding:0 8px;font-weight:500}
+.btn-g:hover{color:var(--t1)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-sm{height:32px;padding:0 12px;font-size:13px}
+
+/* actions menu */
+.dd{position:relative}
+.dd>summary{list-style:none}
+.dd>summary::-webkit-details-marker{display:none}
+.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:248px;padding:4px;background:#131315;border:1px solid var(--line2);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;height:34px;padding:0 10px;border:0;background:none;border-radius:4px;font-size:14px;color:var(--t1);cursor:pointer;text-align:left;white-space:nowrap}
+.mi:hover,.mi:focus-visible{background:#1c1c1f}
+.mi span{color:var(--t2);font-size:13px}
+.mi.bad{color:var(--red)}
+.sep{height:1px;background:var(--line);margin:4px 0}
+
+/* surfaces + sections */
+.sf{background:var(--s1);border:1px solid var(--line);border-radius:12px}
+.clip{overflow:hidden}
+.pad{padding:24px}
+.sec{margin-top:40px}
+.sh{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sh h2{font-size:15px;font-weight:600}
+.more{font-size:14px;color:var(--t2)}
+.more:hover{color:var(--t1)}
+.muted{color:var(--t2)}
+.small{font-size:13px}
+.lead{font-size:15px;color:var(--t1);margin-bottom:20px}
+.lead .muted{margin-left:4px}
+
+/* status: dot + word */
+.st{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.st i{width:6px;height:6px;border-radius:50%;flex:none;background:var(--t1)}
+.st i.pk{background:var(--pink)}.st i.am{background:var(--amber)}.st i.rd{background:var(--red)}.st i.gy{background:#52525b}
+.st .w{color:var(--t2)}
+
+/* tables */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:13px;font-weight:500;color:var(--t2);text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:14px 16px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl .r{text-align:right}
+.tbl tbody tr[data-href]{cursor:pointer}
+.tbl tbody tr:hover td{background:#101012}
+.tbl tr.flag td:first-child{box-shadow:inset 2px 0 0 var(--pink)}
+.tbl td.chk,.tbl th.chk{width:44px;padding-right:0}
+.nm{font-weight:500}
+.sub{display:block;font-size:13px;color:var(--t2);margin-top:2px;white-space:nowrap}
+.chev{color:var(--t3);text-align:right}
+input[type=checkbox]{accent-color:#fafafa;width:16px;height:16px;cursor:pointer}
+
+/* toolbar */
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.inp,.sel{height:34px;background:var(--s1);border:1px solid var(--line2);border-radius:8px;padding:0 12px;font-size:14px;color:var(--t1)}
+.inp::placeholder{color:var(--t2)}
+.inp.w{width:280px}
+.selw{position:relative;display:inline-block}
+.sel{appearance:none;padding-right:30px;cursor:pointer}
+.selw::after{content:"▾";position:absolute;right:11px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--t2);pointer-events:none}
+.bar .count{margin-left:auto;font-size:14px;color:var(--t2);white-space:nowrap}
+
+/* inline figure row inside one surface */
+.figs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.fig{padding:20px;min-width:0}
+.fig+.fig{border-left:1px solid var(--line)}
+.fig span{display:block;font-size:13px;color:var(--t2);white-space:nowrap}
+.fig b{display:block;font-size:22px;line-height:30px;font-weight:600;letter-spacing:-.01em;margin-top:4px;white-space:nowrap}
+.fig small{display:block;font-size:13px;color:var(--t2);margin-top:2px;white-space:nowrap}
+
+/* progress line */
+.progress{margin-bottom:32px}
+.prog{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.prog i{height:4px;border-radius:2px;background:#27272a}
+.prog i.d{background:#fafafa}.prog i.c{background:var(--pink)}
+.next{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:14px}
+.next b{display:block;font-size:14px;font-weight:600}
+.next p{color:var(--t2);margin-top:2px}
+.next .acts{display:flex;gap:8px;flex:none}
+
+/* home */
+.home{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start}
+.hero-n{font-size:40px;line-height:48px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.funnel{margin-top:16px;color:var(--t2);white-space:nowrap}
+.funnel b{color:var(--t1);font-weight:500}
+.funnel .gt{color:var(--t3);margin:0 10px}
+.legend{display:flex;gap:20px;font-size:13px;color:var(--t2);margin:24px 0 8px}
+.legend i{display:inline-block;width:12px;height:2px;border-radius:1px;margin-right:8px;vertical-align:middle}
+.chart svg{display:block;width:100%;height:auto}
+.chart text{fill:#71717a;font-size:12px;font-family:Inter,sans-serif}
+.strip{display:grid;grid-template-columns:1.6fr 1fr 1fr auto;align-items:center;gap:24px;padding:20px 24px}
+.strip b{font-weight:600;white-space:nowrap}
+.inbox{position:sticky;top:88px;max-height:calc(100vh - 112px);overflow:auto}
+.inbox-h{display:flex;justify-content:space-between;align-items:baseline;padding:20px 20px 8px}
+.inbox-h h2{font-size:15px;font-weight:600}
+.ig{padding:4px 0 8px}
+.ig+.ig{border-top:1px solid var(--line)}
+.ig-h{display:flex;justify-content:space-between;padding:12px 20px 4px;font-size:14px;font-weight:600}
+.ig-h span{color:var(--t2);font-weight:500}
+.ib{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;padding:9px 20px}
+.ib:hover{background:var(--s2)}
+.ib .t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib .m{font-size:13px;color:var(--t2);white-space:nowrap}
+.ib .m .st{color:var(--t1)}
+.ib .a{grid-row:1/3;grid-column:2;align-self:center;color:var(--t3)}
+
+/* board */
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+.colh{display:flex;justify-content:space-between;font-size:14px;font-weight:600;padding:0 4px 12px}
+.colh span{color:var(--t2);font-weight:500}
+.card{display:block;background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:8px}
+.card:hover{border-color:#3f3f46}
+.card .top2{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:500;white-space:nowrap}
+.card .top2 span{font-weight:400;color:var(--t2);font-size:13px}
+.card p{font-size:13px;color:var(--t2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .st{margin-top:10px;font-size:13px}
+
+/* thumbnails */
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 20px}
+.tile{display:block}
+.th{position:relative;aspect-ratio:4/5;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 1px,transparent 1px 9px),linear-gradient(160deg,var(--a),var(--b))}
+.th.tall{aspect-ratio:9/14}
+.th .cv{position:absolute;left:16px;right:16px;top:18px;font-size:18px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+.th .lb{position:absolute;left:12px;bottom:12px;font-size:12px;font-weight:500;background:rgba(0,0,0,.62);padding:2px 8px;border-radius:4px}
+.tile:hover .th{border-color:#52525b}
+.tile .tt{font-size:14px;font-weight:500;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .mt{font-size:13px;color:var(--t2);white-space:nowrap}
+.tile.hid .th{opacity:.4}
+
+/* profile */
+.prof{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+.facts{padding:8px 0}
+.facts div{display:flex;justify-content:space-between;gap:12px;padding:10px 20px;font-size:14px;white-space:nowrap}
+.facts dt{color:var(--t2)}
+.facts dd{font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis}
+.qa{padding:4px 24px}
+.qa div{padding:16px 0}
+.qa div+div{border-top:1px solid var(--line)}
+.qa dt{font-size:14px;color:var(--t2)}
+.qa dd{margin-top:4px}
+
+/* rows (settings, workshop setup) */
+.rows>div{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 24px}
+.rows>div+div{border-top:1px solid var(--line)}
+.rows b{display:block;font-weight:500;font-size:14px}
+.rows .sub{white-space:normal}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:20px 24px;padding:24px}
+.f label{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.f .inp,.f .sel{width:100%}
+.sw{appearance:none;width:36px;height:20px;border-radius:10px;background:#27272a;border:1px solid var(--line2);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#a1a1aa}
+.sw:checked{background:#fafafa;border-color:#fafafa}
+.sw:checked::after{left:18px;background:#09090b}
+
+/* result line */
+.result{display:flex;align-items:center;justify-content:space-between;border-left:2px solid var(--pink);background:var(--s1);border-radius:0 8px 8px 0;padding:8px 8px 8px 16px;margin:-8px 0 24px;font-size:14px}
+
+/* dialogs */
+dialog{margin:auto;border:0;padding:0;background:none;color:inherit;max-width:none;max-height:none}
+dialog::backdrop{background:rgba(0,0,0,.72)}
+.dlg{width:480px;background:var(--s2);border:1px solid var(--line2);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.7)}
+.dlg header{padding:24px 24px 0}
+.dlg h2{font-size:18px;font-weight:600}
+.dlg .bd{padding:16px 24px 24px;display:grid;gap:20px}
+.dlg footer{display:flex;justify-content:flex-end;gap:8px;padding:16px 24px;border-top:1px solid var(--line)}
+.chkrow{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.chkrow input{margin-top:2px}
+#pal{margin:96px auto auto}
+.pal{width:640px;background:var(--s2);border:1px solid var(--line2);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.7);overflow:hidden}
+.pal input{width:100%;height:56px;background:none;border:0;border-bottom:1px solid var(--line);padding:0 20px;font-size:16px;outline:none}
+.pal input::placeholder{color:var(--t2)}
+.pal .list{max-height:440px;overflow:auto;padding:8px}
+.pg-h{font-size:12px;font-weight:500;color:var(--t3);padding:10px 12px 4px}
+.pi{display:flex;align-items:center;justify-content:space-between;height:40px;padding:0 12px;border-radius:8px;font-size:14px}
+.pi span{color:var(--t2);font-size:13px}
+.pi:hover,.pi.on,.pi:focus-visible{background:#1c1c1f}
+.pal footer{display:flex;gap:20px;padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--t2)}
+
+.comp-tag{position:fixed;right:16px;bottom:16px;z-index:50;font-size:12px;font-weight:500;color:var(--t2);background:var(--s2);border:1px solid var(--line2);border-radius:4px;padding:4px 10px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<aside class="side" aria-label="Main">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><div><b>AI Distribution</b><small>Creator Army</small></div></div>
+  <nav class="nav">
+    <a href="#home">Home</a>
+    <div class="grp">People</div>
+    <a href="#applications">Applications <span class="c" aria-label="4 waiting">4</span></a>
+    <a href="#creators">Creators</a>
+    <div class="grp">Growth</div>
+    <a href="#workshops">Workshops</a>
+    <a href="#links">Links</a>
+    <a href="#content">Content</a>
+    <div class="grp">Money</div>
+    <a href="#payouts">Payouts <span class="c" aria-label="2 requests">2</span></a>
+    <a href="#sales">Sales</a>
+    <div class="grp">Settings</div>
+    <a href="#connections">Connections</a>
+    <a href="#workflows">Workflows</a>
+    <a href="#settings">Settings</a>
+  </nav>
+  <nav class="nav comp" aria-label="Comp states">
+    <div class="grp">Comp states</div>
+    <a href="#application">Application detail</a>
+    <a href="#creator">Creator profile</a>
+    <a href="#actions">Actions menu open</a>
+    <a href="#palette">Command palette</a>
+    <a href="#mark-paid">Mark paid dialog</a>
+    <a href="#paid">After an action</a>
+  </nav>
+</aside>
+
+<div class="main">
+<header class="top">
+  <button class="search" id="searchBtn" type="button"><span>Search people, pages, actions</span><kbd>⌘K</kbd></button>
+  <span class="who">Sun 13 Dec · Brisbane</span>
+</header>
+
+<!-- HOME -->
+<section class="screen" id="s-home"><div class="wrap">
+  <div class="ph"><div><h1>Home</h1><p>What happened in the last 30 days and what needs you today.</p></div>
+    <div class="acts"><a class="btn btn-p" href="#creators">Invite creator</a></div></div>
+  <div class="home">
+    <div>
+      <div class="sf pad">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:24px">
+          <div><div class="hero-n">2 partners</div><p class="muted">Last 30 days. Both came through Maya Reid.</p></div>
+          <span class="selw"><select class="sel" aria-label="Period"><option>Last 7 days</option><option selected>Last 30 days</option><option>Last 90 days</option><option>Last 12 months</option></select></span>
+        </div>
+        <p class="funnel"><b>139</b> clicks<span class="gt">›</span><b>23</b> sign-ups 17%<span class="gt">›</span><b>0</b> attended<span class="gt">›</span><b>2</b> partners</p>
+        <div class="legend"><span><i style="background:linear-gradient(90deg,#ff3d77,#c026d3)"></i>Clicks</span><span><i style="background:#fafafa"></i>Sign-ups</span></div>
+        <div class="chart" id="homeChart"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><h2>Money</h2><a class="more" href="#payouts">Open payouts ›</a></div>
+        <div class="sf figs">
+          <div class="fig"><span>Seat revenue</span><b>$13,994.00</b><small>2 creator seats</small></div>
+          <div class="fig"><span>Commission owed</span><b>$1,368.88</b><small>4 sales</small></div>
+          <div class="fig"><span>Payable now</span><b>$679.70</b><small>2 requests</small></div>
+          <div class="fig"><span>Next payout date</span><b>Sun 27 Dec</b><small>Maya's hold ends</small></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><h2>Next workshop</h2><a class="more" href="#workshops">All sessions ›</a></div>
+        <div class="sf strip">
+          <div><b>Sun 20 Dec · 6:30 pm</b><span class="sub">Free live workshop · Brisbane time · in 7 days</span></div>
+          <div><b class="num">8</b><span class="sub">signed up so far</span></div>
+          <div><span class="st"><i></i>Zoom ready</span><span class="sub">Meeting created</span></div>
+          <a class="btn btn-s" href="#workshops">Open workshop</a>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><h2>Top creators</h2><a class="more" href="#creators">All creators ›</a></div>
+        <div class="sf clip"><table class="tbl">
+          <thead><tr><th>Creator</th><th>Stage</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Partners</th><th class="r">Earned</th></tr></thead>
+          <tbody>
+            <tr data-href="creator"><td><a class="nm" href="#creator">Maya Reid</a><span class="sub">Finance · Instagram</span></td><td><span class="st"><i></i>Partner</span></td><td class="r">83</td><td class="r">8</td><td class="r">2</td><td class="r">$689.18</td></tr>
+            <tr><td><span class="nm">Jordan Cole</span><span class="sub">TikTok</span></td><td><span class="st"><i></i>Sign-ups</span></td><td class="r">18</td><td class="r">2</td><td class="r">0</td><td class="r">$0.00</td></tr>
+            <tr><td><span class="nm">Sam Okafor</span><span class="sub">YouTube</span></td><td><span class="st"><i></i>Sign-ups</span></td><td class="r">9</td><td class="r">1</td><td class="r">0</td><td class="r">$0.00</td></tr>
+            <tr><td><span class="nm">Lee Tran</span><span class="sub">Instagram</span></td><td><span class="st"><i></i>Posting</span></td><td class="r">3</td><td class="r">0</td><td class="r">0</td><td class="r">$0.00</td></tr>
+          </tbody></table></div>
+      </div>
+    </div>
+
+    <aside class="sf inbox" aria-label="Needs you">
+      <div class="inbox-h"><h2>Needs you</h2><span class="muted small">11 items</span></div>
+      <div class="ig"><div class="ig-h">Applications<span>3</span></div>
+        <a class="ib" href="#application"><span class="t">Ava Brooks interviewed</span><span class="m"><span class="st"><i class="pk"></i>Decide</span> · 3d</span><span class="a">›</span></a>
+        <a class="ib" href="#applications"><span class="t">3 new applications</span><span class="m"><span class="st"><i class="pk"></i>New</span> · Quinn Tester 6h</span><span class="a">›</span></a>
+        <a class="ib" href="#applications"><span class="t">Portfolio Test interview</span><span class="m"><span class="st"><i class="am"></i>Booked Tue 15 Dec</span> · 2d</span><span class="a">›</span></a>
+      </div>
+      <div class="ig"><div class="ig-h">Money<span>4</span></div>
+        <a class="ib" href="#sales"><span class="t">$6,997.00 sale has no creator</span><span class="m"><span class="st"><i class="pk"></i>Assign creator</span> · 20d</span><span class="a">›</span></a>
+        <a class="ib" href="#payouts"><span class="t">Quinn QA requested $339.85</span><span class="m"><span class="st"><i class="pk"></i>Ready to pay</span> · 2d</span><span class="a">›</span></a>
+        <a class="ib" href="#payouts"><span class="t">Quinn QA requested $339.85</span><span class="m"><span class="st"><i class="pk"></i>Ready to pay</span> · 1d</span><span class="a">›</span></a>
+        <a class="ib" href="#payouts"><span class="t">Maya Reid earned $689.18</span><span class="m"><span class="st"><i class="am"></i>On hold until 27 Dec</span> · 1d</span><span class="a">›</span></a>
+      </div>
+      <div class="ig"><div class="ig-h">Creators<span>3</span></div>
+        <a class="ib" href="#creator"><span class="t">Maya Reid has no password</span><span class="m"><span class="st"><i class="am"></i>Waiting on Maya</span> · 5d</span><span class="a">›</span></a>
+        <a class="ib" href="#creators"><span class="t">Jordan Cole has not signed</span><span class="m"><span class="st"><i class="am"></i>Waiting on Jordan</span> · 3d</span><span class="a">›</span></a>
+        <a class="ib" href="#creators"><span class="t">Stage One never logged in</span><span class="m"><span class="st"><i class="gy"></i>Inactive</span> · 21d</span><span class="a">›</span></a>
+      </div>
+      <div class="ig"><div class="ig-h">System<span>1</span></div>
+        <a class="ib" href="#connections"><span class="t">GoHighLevel disconnected</span><span class="m"><span class="st"><i class="rd"></i>79 records not sent</span> · 3d</span><span class="a">›</span></a>
+      </div>
+    </aside>
+  </div>
+</div></section>
+
+<!-- APPLICATIONS -->
+<section class="screen" id="s-applications" hidden><div class="wrap">
+  <div class="ph"><div><h1>Applications</h1><p>People who applied to join. Move each one to a decision.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">Copy apply link</button></div></div>
+  <div class="tabs" role="tablist"><button class="tab on" data-tab="apps:board" role="tab" aria-selected="true">Board</button><button class="tab" data-tab="apps:list" role="tab" aria-selected="false">List<span class="n">7</span></button></div>
+  <div class="bar"><input class="inp w" placeholder="Search applications" aria-label="Search applications"><span class="selw"><select class="sel" aria-label="Platform"><option>All platforms</option><option>Instagram</option><option>TikTok</option><option>YouTube</option></select></span><span class="count">7 applications</span></div>
+
+  <div data-pane="apps:board" class="board">
+    <div><div class="colh">New<span>3</span></div>
+      <a class="card" href="#application"><div class="top2">Quinn Tester<span>6h</span></div><p>Test application</p><p>TikTok · 1k to 5k</p><span class="st"><i class="pk"></i>Review</span></a>
+      <a class="card" href="#application"><div class="top2">Riley Shaw<span>1d</span></div><p>Budgeting</p><p>Instagram · 10k to 50k</p><span class="st"><i class="pk"></i>Review</span></a>
+      <a class="card" href="#application"><div class="top2">Nina Patel<span>2d</span></div><p>Side income</p><p>YouTube, TikTok · 5k to 10k</p><span class="st"><i class="pk"></i>Review</span></a>
+    </div>
+    <div><div class="colh">Interview<span>1</span></div>
+      <a class="card" href="#application"><div class="top2">Portfolio Test<span>4d</span></div><p>Test application</p><p>Instagram · 1k to 5k</p><span class="st"><i class="am"></i>Booked Tue 15 Dec 10:00 am</span></a>
+    </div>
+    <div><div class="colh">Decide<span>1</span></div>
+      <a class="card" href="#application"><div class="top2">Ava Brooks<span>6d</span></div><p>Personal finance</p><p>Instagram, TikTok · 10k to 50k</p><span class="st"><i class="pk"></i>Interviewed Thu 10 Dec</span></a>
+    </div>
+    <div><div class="colh">Decided this week<span>2</span></div>
+      <a class="card" href="#application"><div class="top2">Test Creator<span>Mon</span></div><p>Test account</p><p>Instagram</p><span class="st"><i></i>Approved</span></a>
+      <a class="card" href="#application"><div class="top2">Stage One<span>Mon</span></div><p>Test account</p><p>TikTok</p><span class="st"><i></i>Approved</span></a>
+    </div>
+  </div>
+
+  <div data-pane="apps:list" class="sf clip" hidden><table class="tbl">
+    <thead><tr><th>Name</th><th>Niche</th><th>Platforms</th><th>Followers</th><th>Stage</th><th class="r">Applied</th></tr></thead>
+    <tbody>
+      <tr data-href="application"><td><a class="nm" href="#application">Ava Brooks</a></td><td>Personal finance</td><td>Instagram, TikTok</td><td>10k to 50k</td><td><span class="st"><i class="pk"></i>Decide</span></td><td class="r">6d</td></tr>
+      <tr data-href="application"><td class="nm">Quinn Tester</td><td>Test application</td><td>TikTok</td><td>1k to 5k</td><td><span class="st"><i class="pk"></i>New</span></td><td class="r">6h</td></tr>
+      <tr data-href="application"><td class="nm">Riley Shaw</td><td>Budgeting</td><td>Instagram</td><td>10k to 50k</td><td><span class="st"><i class="pk"></i>New</span></td><td class="r">1d</td></tr>
+      <tr data-href="application"><td class="nm">Nina Patel</td><td>Side income</td><td>YouTube, TikTok</td><td>5k to 10k</td><td><span class="st"><i class="pk"></i>New</span></td><td class="r">2d</td></tr>
+      <tr data-href="application"><td class="nm">Portfolio Test</td><td>Test application</td><td>Instagram</td><td>1k to 5k</td><td><span class="st"><i class="am"></i>Interview booked</span></td><td class="r">4d</td></tr>
+      <tr data-href="application"><td class="nm">Test Creator</td><td>Test account</td><td>Instagram</td><td>Under 1k</td><td><span class="st"><i></i>Approved</span></td><td class="r">9d</td></tr>
+      <tr data-href="application"><td class="nm">Stage One</td><td>Test account</td><td>TikTok</td><td>Under 1k</td><td><span class="st"><i></i>Approved</span></td><td class="r">9d</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<!-- APPLICATION DETAIL -->
+<section class="screen" id="s-application" hidden><div class="wrap">
+  <div class="crumb"><a href="#applications">Applications ›</a></div>
+  <div class="ph"><div><h1>Ava Brooks</h1><div class="meta">Personal finance · Instagram, TikTok · <span class="st"><i class="pk"></i>Needs a decision</span></div></div>
+    <div class="acts"><details class="dd"><summary class="btn btn-s">Actions ▾</summary><div class="pop">
+      <button class="mi" type="button">Book another interview</button><button class="mi" type="button">Email Ava</button><button class="mi" type="button">Copy application link</button><div class="sep"></div><button class="mi bad" type="button">Delete application</button></div></details></div></div>
+  <div class="progress">
+    <div class="prog" aria-label="Stage 2 of 8, Interview"><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="next"><div><b>Stage 2 of 8 · Interview</b><p>Next: Ava interviewed on Thu 10 Dec. Approve her or decline.</p></div>
+      <div class="acts"><button class="btn btn-s" type="button">Decline</button><button class="btn btn-p" type="button">Approve Ava</button></div></div>
+  </div>
+  <div class="prof">
+    <div>
+      <div class="sh"><h2>Portfolio</h2><span class="muted small">4 posts she sent</span></div>
+      <div class="grid4">
+        <div class="tile"><div class="th tall" style="--a:#3a1424;--b:#0d0a0c"><span class="cv">How I paid off $8k</span><span class="lb">Reel 0:38</span></div><div class="mt" style="margin-top:8px">Instagram · 41k views</div></div>
+        <div class="tile"><div class="th tall" style="--a:#2a2117;--b:#0c0b09"><span class="cv">Rent vs buy in 2026</span><span class="lb">Reel 0:52</span></div><div class="mt" style="margin-top:8px">TikTok · 18k views</div></div>
+        <div class="tile"><div class="th tall" style="--a:#26182c;--b:#0b0a0d"><span class="cv">My budget app setup</span><span class="lb">Image</span></div><div class="mt" style="margin-top:8px">Instagram · 2.1k likes</div></div>
+        <div class="tile"><div class="th tall" style="--a:#1c1c20;--b:#09090b"><span class="cv">Ask me anything</span><span class="lb">Story</span></div><div class="mt" style="margin-top:8px">Instagram · 6k views</div></div>
+      </div>
+      <div class="sec"><div class="sh"><h2>Answers</h2></div>
+        <dl class="sf qa">
+          <div><dt>Why do you want to join?</dt><dd>My followers ask how to earn more on the side. A free workshop is an easy thing to send them.</dd></div>
+          <div><dt>How often do you post?</dt><dd>Five times a week on Instagram, three on TikTok.</dd></div>
+          <div><dt>Have you promoted a product before?</dt><dd>Yes. A budgeting app, paid per sign-up, for six months.</dd></div>
+        </dl></div>
+      <div class="sec"><div class="sh"><h2>Interview notes</h2><span class="muted small">Thu 10 Dec · 20 min</span></div>
+        <div class="sf pad">Clear on camera. Understands she is only paid when someone buys a seat. Wants to start with stories, then reels. No red flags.</div></div>
+    </div>
+    <aside class="sf facts" aria-label="Application facts"><dl>
+      <div><dt>Applied</dt><dd>Mon 7 Dec</dd></div>
+      <div><dt>Instagram</dt><dd>@ava.money · 32k</dd></div>
+      <div><dt>TikTok</dt><dd>@avabrooks · 14k</dd></div>
+      <div><dt>Interview</dt><dd>Done Thu 10 Dec</dd></div>
+      <div><dt>Found us</dt><dd>Maya Reid's post</dd></div>
+    </dl></aside>
+  </div>
+</div></section>
+
+<!-- CREATORS -->
+<section class="screen" id="s-creators" hidden><div class="wrap">
+  <div class="ph"><div><h1>Creators</h1><p>Everyone approved to post for you, and how they are doing.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">Invite creator</button></div></div>
+  <div class="bar">
+    <input class="inp w" placeholder="Search creators" aria-label="Search creators">
+    <span class="selw"><select class="sel" aria-label="Stage"><option>All stages</option><option>Onboarding</option><option>Posting</option><option>Sign-ups</option><option>Partner</option></select></span>
+    <span class="selw"><select class="sel" aria-label="Platform"><option>All platforms</option><option>Instagram</option><option>TikTok</option><option>YouTube</option></select></span>
+    <details class="dd"><summary class="btn btn-s btn-sm">Actions ▾</summary><div class="pop" style="left:0;right:auto">
+      <button class="mi" type="button">Email selected</button><button class="mi" type="button">Resend set-password link</button><button class="mi" type="button">Export selected</button><div class="sep"></div><button class="mi bad" type="button">Pause selected</button></div></details>
+    <span class="count" id="selCount">7 creators</span>
+  </div>
+  <div class="sf clip"><table class="tbl" id="creatorsTbl">
+    <thead><tr><th class="chk"><input type="checkbox" id="allChk" aria-label="Select all"></th><th>Creator</th><th>Stage</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Partners</th><th class="r">Owed</th><th class="r">Last active</th></tr></thead>
+    <tbody>
+      <tr data-href="creator"><td class="chk"><input type="checkbox" aria-label="Select Maya Reid"></td><td><a class="nm" href="#creator">Maya Reid</a><span class="sub">Finance · Instagram</span></td><td><span class="st"><i class="am"></i>Partner<span class="w">· no password</span></span></td><td class="r">83</td><td class="r">8</td><td class="r">2</td><td class="r">$689.18</td><td class="r">1h</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Jordan Cole"></td><td><span class="nm">Jordan Cole</span><span class="sub">TikTok</span></td><td><span class="st"><i class="am"></i>Sign-ups<span class="w">· not signed</span></span></td><td class="r">18</td><td class="r">2</td><td class="r">0</td><td class="r">$0.00</td><td class="r">3h</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Sam Okafor"></td><td><span class="nm">Sam Okafor</span><span class="sub">YouTube</span></td><td><span class="st"><i></i>Sign-ups</span></td><td class="r">9</td><td class="r">1</td><td class="r">0</td><td class="r">$0.00</td><td class="r">1d</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Lee Tran"></td><td><span class="nm">Lee Tran</span><span class="sub">Instagram</span></td><td><span class="st"><i></i>Posting</span></td><td class="r">3</td><td class="r">0</td><td class="r">0</td><td class="r">$0.00</td><td class="r">2d</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Quinn QA"></td><td><span class="nm">Quinn QA</span><span class="sub">Test account</span></td><td><span class="st"><i class="pk"></i>Partner<span class="w">· payout requested</span></span></td><td class="r">0</td><td class="r">0</td><td class="r">0</td><td class="r">$679.70</td><td class="r">1d</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Test Creator"></td><td><span class="nm">Test Creator</span><span class="sub">Test account</span></td><td><span class="st"><i></i>Approved</span></td><td class="r">0</td><td class="r">0</td><td class="r">0</td><td class="r">$0.00</td><td class="r">5d</td></tr>
+      <tr><td class="chk"><input type="checkbox" aria-label="Select Stage One"></td><td><span class="nm">Stage One</span><span class="sub">Test account</span></td><td><span class="st"><i class="gy"></i>Approved<span class="w">· never active</span></span></td><td class="r">0</td><td class="r">0</td><td class="r">0</td><td class="r">$0.00</td><td class="r">Never</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<!-- CREATOR PROFILE -->
+<section class="screen" id="s-creator" hidden><div class="wrap">
+  <div class="crumb"><a href="#creators">Creators ›</a></div>
+  <div class="ph"><div><h1>Maya Reid</h1><div class="meta">Finance · Instagram · <span class="st"><i></i>Active</span></div></div>
+    <div class="acts"><details class="dd" id="mayaMenu"><summary class="btn btn-s">Actions ▾</summary><div class="pop">
+      <button class="mi" type="button">Copy her link<span>/w/maya-reid</span></button>
+      <button class="mi" type="button">Email Maya</button>
+      <a class="mi" href="#mark-paid">Record a payout</a>
+      <button class="mi" type="button">Change stage</button>
+      <button class="mi" type="button">Add a note</button>
+      <div class="sep"></div>
+      <button class="mi" type="button">Pause creator</button>
+      <button class="mi bad" type="button">Remove creator</button></div></details></div></div>
+  <div class="progress">
+    <div class="prog" aria-label="Stage 7 of 8, Partner"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i></div>
+    <div class="next"><div><b>Stage 7 of 8 · Partner</b><p>Next: Maya has not set her password, so she cannot see her $689.18. Send her a new link.</p></div>
+      <div class="acts"><button class="btn btn-p" type="button">Resend password link</button></div></div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="maya:overview" role="tab" aria-selected="true">Overview</button>
+    <button class="tab" data-tab="maya:links" role="tab" aria-selected="false">Links<span class="n">2</span></button>
+    <button class="tab" data-tab="maya:content" role="tab" aria-selected="false">Content posted<span class="n">3</span></button>
+    <button class="tab" data-tab="maya:payouts" role="tab" aria-selected="false">Payouts<span class="n">2</span></button>
+    <button class="tab" data-tab="maya:notes" role="tab" aria-selected="false">Notes</button>
+  </div>
+  <div class="prof">
+    <div>
+      <div data-pane="maya:overview">
+        <div class="sf">
+          <div class="figs" style="border-bottom:1px solid var(--line)">
+            <div class="fig"><span>Clicks</span><b>83</b></div>
+            <div class="fig"><span>Sign-ups</span><b>8</b></div>
+            <div class="fig"><span>Attended</span><b>0</b></div>
+            <div class="fig"><span>Partners</span><b>2</b></div>
+            <div class="fig"><span>Earned</span><b>$689.18</b></div>
+          </div>
+          <div class="pad">
+            <div class="legend" style="margin-top:0"><span><i style="background:linear-gradient(90deg,#ff3d77,#c026d3)"></i>Clicks</span><span><i style="background:#fafafa"></i>Sign-ups</span><span>Last 30 days</span></div>
+            <div class="chart" id="mayaChart"></div>
+          </div>
+        </div>
+        <div class="sec"><div class="sh"><h2>Recent activity</h2></div>
+          <div class="sf clip"><table class="tbl"><tbody>
+            <tr><td>Sun 13 Dec</td><td>Hannah Lowe bought a partner seat</td><td class="r">$344.59 on hold until 27 Dec</td></tr>
+            <tr><td>Sat 12 Dec</td><td>Daniel Price bought a partner seat</td><td class="r">$344.59 on hold until 26 Dec</td></tr>
+            <tr><td>Thu 10 Dec</td><td>Posted "Why I stopped renting"</td><td class="r">14 clicks since</td></tr>
+            <tr><td>Tue 8 Dec</td><td>Set-password email sent</td><td class="r"><span class="st"><i class="am"></i>Not opened</span></td></tr>
+          </tbody></table></div></div>
+      </div>
+      <div data-pane="maya:links" hidden><div class="sf clip"><table class="tbl">
+        <thead><tr><th>Link</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Conversion</th></tr></thead>
+        <tbody><tr><td class="nm">/w/maya-reid</td><td class="r">71</td><td class="r">7</td><td class="r">10%</td></tr><tr><td class="nm">/w/maya-reid/story</td><td class="r">12</td><td class="r">1</td><td class="r">8%</td></tr></tbody></table></div></div>
+      <div data-pane="maya:content" hidden><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <a class="tile" href="#content"><div class="th" style="--a:#3a1424;--b:#0d0a0c"><span class="cv">Why I stopped renting</span><span class="lb">Reel 0:24</span></div><div class="tt">Why I stopped renting</div><div class="mt">Posted Thu 10 Dec</div></a>
+        <a class="tile" href="#content"><div class="th" style="--a:#26182c;--b:#0b0a0d"><span class="cv">Workshop invite story</span><span class="lb">Story</span></div><div class="tt">Workshop invite story</div><div class="mt">Posted Fri 4 Dec</div></a>
+        <a class="tile" href="#content"><div class="th" style="--a:#2a2117;--b:#0c0b09"><span class="cv">3 money myths</span><span class="lb">Reel 0:31</span></div><div class="tt">3 money myths</div><div class="mt">Posted Mon 30 Nov</div></a>
+      </div></div>
+      <div data-pane="maya:payouts" hidden><div class="sf clip"><table class="tbl">
+        <thead><tr><th>Sale</th><th>Status</th><th class="r">Amount</th></tr></thead>
+        <tbody><tr><td>Hannah Lowe · Sun 13 Dec</td><td><span class="st"><i class="am"></i>On hold until 27 Dec</span></td><td class="r">$344.59</td></tr><tr><td>Daniel Price · Sat 12 Dec</td><td><span class="st"><i class="am"></i>On hold until 26 Dec</span></td><td class="r">$344.59</td></tr></tbody></table></div></div>
+      <div data-pane="maya:notes" hidden><div class="sf pad"><textarea class="inp" style="width:100%;height:120px;padding:12px" aria-label="Note">Strong in finance. Prefers reels. Check in after her first payout.</textarea></div></div>
+    </div>
+    <aside class="sf facts" aria-label="Profile facts"><dl>
+      <div><dt>Creator code</dt><dd>maya-reid</dd></div>
+      <div><dt>Main link</dt><dd>/w/maya-reid</dd></div>
+      <div><dt>Agreement</dt><dd>Signed 18 Nov</dd></div>
+      <div><dt>Password</dt><dd><span class="st"><i class="am"></i>Not set</span></dd></div>
+      <div><dt>Bank details</dt><dd>On file</dd></div>
+      <div><dt>Joined</dt><dd>Thu 12 Nov</dd></div>
+    </dl></aside>
+  </div>
+</div></section>
+
+<!-- WORKSHOPS -->
+<section class="screen" id="s-workshops" hidden><div class="wrap">
+  <div class="ph"><div><h1>Workshops</h1><p>The free live sessions creator links send people to.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">Schedule a session</button></div></div>
+  <div class="sf pad" style="display:flex;justify-content:space-between;align-items:center;gap:24px">
+    <div>
+      <div class="muted small">Next session</div>
+      <div style="font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.015em;margin-top:4px;white-space:nowrap">Sun 20 Dec · 6:30 pm Brisbane</div>
+      <p class="muted" style="margin-top:6px">In 7 days. 8 people signed up so far. <span class="st" style="color:var(--t1);margin-left:8px"><i></i>Zoom ready</span></p>
+    </div>
+    <button class="btn btn-s" type="button">Copy join link</button>
+  </div>
+  <div class="sec"><div class="sh"><h2>Upcoming</h2></div>
+    <div class="sf clip"><table class="tbl">
+      <thead><tr><th>Session</th><th>Time</th><th class="r">Registered</th><th>Zoom</th><th>Reminders</th></tr></thead>
+      <tbody>
+        <tr><td class="nm">Sun 20 Dec</td><td>6:30 pm Brisbane</td><td class="r">8</td><td><span class="st"><i></i>Ready</span></td><td class="muted">24h and 1h before</td></tr>
+        <tr><td class="nm">Sun 3 Jan</td><td>6:30 pm Brisbane</td><td class="r">0</td><td><span class="st"><i></i>Ready</span></td><td class="muted">24h and 1h before</td></tr>
+        <tr><td class="nm">Sun 10 Jan</td><td>6:30 pm Brisbane</td><td class="r">0</td><td><span class="st"><i class="gy"></i>Not created</span></td><td class="muted">24h and 1h before</td></tr>
+      </tbody></table></div></div>
+  <div class="sec"><div class="sh"><h2>Past</h2><span class="muted small">Zoom has not sent attendance for these sessions</span></div>
+    <div class="sf clip"><table class="tbl">
+      <thead><tr><th>Session</th><th class="r">Registered</th><th class="r">Attended</th><th class="r">Show-up</th><th class="r">Partners</th><th>Attendance</th></tr></thead>
+      <tbody>
+        <tr><td class="nm">Sun 6 Dec</td><td class="r">6</td><td class="r">0</td><td class="r">0%</td><td class="r">2</td><td><span class="st"><i class="am"></i>Waiting on Zoom</span></td></tr>
+        <tr><td class="nm">Sun 29 Nov</td><td class="r">4</td><td class="r">0</td><td class="r">0%</td><td class="r">0</td><td><span class="st"><i class="am"></i>Waiting on Zoom</span></td></tr>
+        <tr><td class="nm">Sun 22 Nov</td><td class="r">5</td><td class="r">0</td><td class="r">0%</td><td class="r">1</td><td><span class="st"><i class="am"></i>Waiting on Zoom</span></td></tr>
+      </tbody></table></div></div>
+  <div class="sec"><div class="sh"><h2>Setup</h2></div>
+    <div class="sf rows">
+      <div><div><b>Workshop page</b><span class="sub">Every creator link ends here. Sign-ups go to Zoom and GoHighLevel.</span></div><input class="inp" style="width:320px" value="/workshop" aria-label="Workshop page path"></div>
+      <div><div><b>Zoom meeting</b><span class="sub">Recurring. Sundays 6:30 pm Brisbane.</span></div><span class="st"><i></i>Connected</span></div>
+      <div><div><b>Session types</b><span class="sub">Free live workshop on Zoom. Default for all links.</span></div><span class="muted">1 type</span></div>
+      <div><div><b>Reminders</b><span class="sub">Email and SMS, 24 hours and 1 hour before.</span></div><span class="st"><i></i>On</span></div>
+    </div></div>
+</div></section>
+
+<!-- LINKS -->
+<section class="screen" id="s-links" hidden><div class="wrap">
+  <div class="ph"><div><h1>Links</h1><p>Tracked links creators share. Each one credits the creator who sent it.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">New link</button></div></div>
+  <div class="bar"><input class="inp w" placeholder="Search links" aria-label="Search links"><span class="count">3 link types · last 30 days</span></div>
+  <div class="sf clip"><table class="tbl">
+    <thead><tr><th>Link</th><th>Goes to</th><th class="r">Clicks</th><th class="r">Sign-ups</th><th class="r">Conversion</th><th class="r">Creators using</th></tr></thead>
+    <tbody>
+      <tr><td><span class="nm">Workshop invite</span><span class="sub">/w/{creator}</span></td><td>Workshop sign-up</td><td class="r">84</td><td class="r">16</td><td class="r">19%</td><td class="r">5</td></tr>
+      <tr><td><span class="nm">Bio link</span><span class="sub">/w/{creator}/bio</span></td><td>Workshop sign-up</td><td class="r">41</td><td class="r">6</td><td class="r">15%</td><td class="r">4</td></tr>
+      <tr><td><span class="nm">Story swipe</span><span class="sub">/w/{creator}/story</span></td><td>Workshop sign-up</td><td class="r">14</td><td class="r">1</td><td class="r">7%</td><td class="r">2</td></tr>
+    </tbody></table></div>
+  <div class="sec"><div class="sh"><h2>Who gets credit</h2><span class="muted small">90 day window. Last creator link clicked wins.</span></div>
+    <div class="sf">
+      <form class="pad" style="display:flex;gap:8px" onsubmit="return false"><input class="inp" style="flex:1" value="hannah.lowe@example.com" aria-label="Email or link id"><button class="btn btn-s" type="submit">Look up</button></form>
+      <div style="border-top:1px solid var(--line);padding:20px 24px 4px"><p class="lead">Credited to <b style="font-weight:600">Maya Reid</b>.<span class="muted">She clicked Maya's workshop invite 11 days before buying, inside the 90 day window.</span></p></div>
+      <table class="tbl"><tbody>
+        <tr><td style="width:160px">Wed 2 Dec</td><td>Clicked /w/maya-reid</td><td class="r muted">Instagram</td></tr>
+        <tr><td>Wed 2 Dec</td><td>Signed up for Sun 6 Dec workshop</td><td class="r muted">Sent to GoHighLevel</td></tr>
+        <tr><td>Sun 13 Dec</td><td>Bought a partner seat</td><td class="r">$6,997.00</td></tr>
+        <tr><td>Sun 27 Dec</td><td>Commission payable to Maya</td><td class="r"><span class="st"><i class="am"></i>$344.59 on hold</span></td></tr>
+      </tbody></table>
+    </div></div>
+</div></section>
+
+<!-- CONTENT -->
+<section class="screen" id="s-content" hidden><div class="wrap">
+  <div class="ph"><div><h1>Content</h1><p>Posts creators download and share with their link.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">Add content</button></div></div>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="ct:kit" role="tab" aria-selected="true">Content kit<span class="n">8</span></button>
+    <button class="tab" data-tab="ct:training" role="tab" aria-selected="false">Training<span class="n">3</span></button>
+    <button class="tab" data-tab="ct:news" role="tab" aria-selected="false">Announcements<span class="n">2</span></button>
+    <button class="tab" data-tab="ct:camp" role="tab" aria-selected="false">Campaigns<span class="n">1</span></button>
+  </div>
+  <div data-pane="ct:kit">
+    <div class="bar">
+      <input class="inp w" placeholder="Search content" aria-label="Search content">
+      <span class="selw"><select class="sel" data-filter aria-label="Type"><option value="all">All types</option><option value="image">Images</option><option value="reel">Reels</option></select></span>
+      <span class="selw"><select class="sel" data-filter aria-label="Platform"><option value="all">All platforms</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option></select></span>
+      <span class="selw"><select class="sel" data-filter aria-label="Visibility"><option value="all">Visible and hidden</option><option value="shown">Visible only</option><option value="hidden">Hidden only</option></select></span>
+      <span class="count">8 items</span>
+    </div>
+    <div class="grid4">
+      <a class="tile" href="#content" data-f="reel instagram shown"><div class="th" style="--a:#3a1424;--b:#0d0a0c"><span class="cv">Why I stopped renting</span><span class="lb">Reel 0:24</span></div><div class="tt">Why I stopped renting</div><div class="mt">Instagram · Posted by 3 creators</div></a>
+      <a class="tile" href="#content" data-f="reel tiktok shown"><div class="th" style="--a:#2a2117;--b:#0c0b09"><span class="cv">3 money myths</span><span class="lb">Reel 0:31</span></div><div class="tt">3 money myths</div><div class="mt">TikTok · Posted by 2 creators</div></a>
+      <a class="tile" href="#content" data-f="image instagram shown"><div class="th" style="--a:#26182c;--b:#0b0a0d"><span class="cv">Workshop invite story</span><span class="lb">Story image</span></div><div class="tt">Workshop invite story</div><div class="mt">Instagram · Posted by 5 creators</div></a>
+      <a class="tile" href="#content" data-f="image instagram shown"><div class="th" style="--a:#1c1c20;--b:#09090b"><span class="cv">What a partner seat is</span><span class="lb">Image</span></div><div class="tt">What a partner seat is</div><div class="mt">Instagram · Posted by 1 creator</div></a>
+      <a class="tile" href="#content" data-f="reel youtube shown"><div class="th" style="--a:#33121e;--b:#0a0809"><span class="cv">Free workshop this Sunday</span><span class="lb">Short 0:45</span></div><div class="tt">Free workshop this Sunday</div><div class="mt">YouTube · Posted by 0 creators</div></a>
+      <a class="tile" href="#content" data-f="image tiktok shown"><div class="th" style="--a:#2b1a12;--b:#0b0908"><span class="cv">Side income, honestly</span><span class="lb">Image</span></div><div class="tt">Side income, honestly</div><div class="mt">TikTok · Posted by 4 creators</div></a>
+      <a class="tile" href="#content" data-f="reel youtube shown"><div class="th" style="--a:#211830;--b:#09080c"><span class="cv">Questions I get asked</span><span class="lb">Video 0:52</span></div><div class="tt">Questions I get asked</div><div class="mt">YouTube · Posted by 1 creator</div></a>
+      <a class="tile hid" href="#content" data-f="reel instagram hidden"><div class="th" style="--a:#202024;--b:#09090b"><span class="cv">Old intro clip</span><span class="lb">Reel 0:18</span></div><div class="tt">Old intro clip</div><div class="mt"><span class="st"><i class="gy"></i>Hidden</span> · Instagram</div></a>
+    </div>
+  </div>
+  <div data-pane="ct:training" hidden><div class="sf clip"><table class="tbl">
+    <thead><tr><th>Lesson</th><th>Format</th><th class="r">Finished by</th></tr></thead>
+    <tbody><tr><td class="nm">How your link gets you paid</td><td>Video 4 min</td><td class="r">6 of 7</td></tr><tr><td class="nm">Posting your first reel</td><td>Video 6 min</td><td class="r">4 of 7</td></tr><tr><td class="nm">What you can and cannot say</td><td>Checklist</td><td class="r">3 of 7</td></tr></tbody></table></div></div>
+  <div data-pane="ct:news" hidden><div class="sf clip"><table class="tbl">
+    <thead><tr><th>Announcement</th><th>Sent</th><th class="r">Opened</th></tr></thead>
+    <tbody><tr><td class="nm">New workshop date: Sun 20 Dec</td><td>Fri 11 Dec</td><td class="r">5 of 7</td></tr><tr><td class="nm">New content kit items</td><td>Mon 30 Nov</td><td class="r">6 of 7</td></tr></tbody></table></div></div>
+  <div data-pane="ct:camp" hidden><div class="sf clip"><table class="tbl">
+    <thead><tr><th>Campaign</th><th>Runs</th><th class="r">Creators in</th><th class="r">Clicks</th></tr></thead>
+    <tbody><tr><td class="nm">December workshop push</td><td>1 Dec to 20 Dec</td><td class="r">5</td><td class="r">96</td></tr></tbody></table></div></div>
+</div></section>
+
+<!-- PAYOUTS -->
+<section class="screen" id="s-payouts" hidden><div class="wrap">
+  <div class="ph"><div><h1>Payouts</h1><p>Commission creators asked for. You send the transfer, then record it here.</p></div>
+    <div class="acts"><a class="btn btn-p" href="#mark-paid">Mark paid</a></div></div>
+  <div class="result" id="result" hidden role="status"><span>Payout marked paid. It moved to History.</span><button class="btn btn-g btn-sm" type="button">Undo</button></div>
+  <p class="lead">2 requests for $679.70 are ready to pay.<span class="muted">$689.18 is on hold until 27 Dec. This app never moves money.</span></p>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-tab="po:req" role="tab" aria-selected="true">Requests<span class="n">2</span></button>
+    <button class="tab" data-tab="po:hold" role="tab" aria-selected="false">On hold<span class="n">2</span></button>
+    <button class="tab" data-tab="po:hist" role="tab" aria-selected="false">History</button>
+  </div>
+  <div data-pane="po:req" class="sf clip"><table class="tbl">
+    <thead><tr><th>Creator</th><th>For sale</th><th>Requested</th><th>Bank details</th><th>Status</th><th class="r">Amount</th><th></th></tr></thead>
+    <tbody>
+      <tr data-href="mark-paid"><td><a class="nm" href="#mark-paid">Quinn QA</a><span class="sub">Test account</span></td><td>Sun 1 Nov seat</td><td>Fri 11 Dec</td><td>On file</td><td><span class="st"><i class="pk"></i>Ready to pay</span></td><td class="r">$339.85</td><td class="chev">›</td></tr>
+      <tr data-href="mark-paid"><td><a class="nm" href="#mark-paid">Quinn QA</a><span class="sub">Test account</span></td><td>Sun 8 Nov seat</td><td>Sat 12 Dec</td><td>On file</td><td><span class="st"><i class="pk"></i>Ready to pay</span></td><td class="r">$339.85</td><td class="chev">›</td></tr>
+    </tbody></table></div>
+  <div data-pane="po:hold" class="sf clip" hidden><table class="tbl">
+    <thead><tr><th>Creator</th><th>For sale</th><th>Status</th><th class="r">Amount</th></tr></thead>
+    <tbody>
+      <tr data-href="creator"><td class="nm">Maya Reid</td><td>Sun 13 Dec seat</td><td><span class="st"><i class="am"></i>On hold until 27 Dec</span></td><td class="r">$344.59</td></tr>
+      <tr data-href="creator"><td class="nm">Maya Reid</td><td>Sat 12 Dec seat</td><td><span class="st"><i class="am"></i>On hold until 26 Dec</span></td><td class="r">$344.59</td></tr>
+    </tbody></table></div>
+  <div data-pane="po:hist" class="sf pad muted" hidden>No payouts recorded yet. Payouts you mark paid show here with their transfer reference.</div>
+</div></section>
+
+<!-- SALES -->
+<section class="screen" id="s-sales" hidden><div class="wrap">
+  <div class="ph"><div><h1>Sales</h1><p>Every partner seat sold and the creator who gets credit.</p></div>
+    <div class="acts"><button class="btn btn-s" type="button">Export CSV</button><button class="btn btn-p" type="button">Assign creator</button></div></div>
+  <p class="lead">5 seats sold for $34,985.00.<span class="muted">1 sale from Mon 23 Nov has no creator. Assign one or mark it direct.</span></p>
+  <div class="bar"><input class="inp w" placeholder="Search buyers" aria-label="Search buyers"><span class="selw"><select class="sel" aria-label="Creator"><option>All creators</option><option>No creator</option><option>Maya Reid</option><option>Quinn QA</option></select></span><span class="count">5 sales</span></div>
+  <div class="sf clip"><table class="tbl">
+    <thead><tr><th>Date</th><th>Buyer</th><th>Workshop</th><th>Creator credited</th><th>Commission</th><th class="r">Amount</th></tr></thead>
+    <tbody>
+      <tr><td>Sun 13 Dec</td><td class="nm">Hannah Lowe</td><td>Sun 6 Dec</td><td>Maya Reid</td><td><span class="st"><i class="am"></i>$344.59 on hold</span></td><td class="r">$6,997.00</td></tr>
+      <tr><td>Sat 12 Dec</td><td class="nm">Daniel Price</td><td>Sun 6 Dec</td><td>Maya Reid</td><td><span class="st"><i class="am"></i>$344.59 on hold</span></td><td class="r">$6,997.00</td></tr>
+      <tr class="flag"><td>Mon 23 Nov</td><td class="nm">Chris Moore</td><td>Sun 22 Nov</td><td><span class="st"><i class="pk"></i>No creator</span></td><td class="muted">None until assigned</td><td class="r">$6,997.00</td></tr>
+      <tr><td>Mon 9 Nov</td><td class="nm">Test buyer 2</td><td>Sun 8 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
+      <tr><td>Mon 2 Nov</td><td class="nm">Test buyer 1</td><td>Sun 1 Nov</td><td>Quinn QA</td><td><span class="st"><i class="pk"></i>$339.85 requested</span></td><td class="r">$6,997.00</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<!-- CONNECTIONS -->
+<section class="screen" id="s-connections" hidden><div class="wrap">
+  <div class="ph"><div><h1>Connections</h1><p>Services this console reads from and sends to.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">Reconnect GoHighLevel</button></div></div>
+  <p class="lead">7 of 9 connected.<span class="muted">GoHighLevel stopped 3 days ago. 79 records are waiting to send.</span></p>
+  <div class="sf clip"><table class="tbl">
+    <thead><tr><th>Service</th><th>Used for</th><th>Status</th><th>Last sync</th><th></th></tr></thead>
+    <tbody>
+      <tr class="flag"><td><span class="nm">GoHighLevel</span><span class="sub">Token expired Thu 10 Dec</span></td><td>Contacts and follow-up</td><td><span class="st"><i class="rd"></i>Disconnected · 79 not sent</span></td><td>3 days ago</td><td class="chev">Reconnect ›</td></tr>
+      <tr><td><span class="nm">Zoom</span><span class="sub">Connected as AI Distribution</span></td><td>Workshop meetings</td><td><span class="st"><i></i>Connected</span></td><td>2 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">Stripe</span><span class="sub">Read only. Never moves money.</span></td><td>Seat sales and fees</td><td><span class="st"><i></i>Connected</span></td><td>5 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">Email</span><span class="sub">Resend · sending domain verified</span></td><td>Invites and reminders</td><td><span class="st"><i></i>Connected</span></td><td>1 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">SMS</span><span class="sub">Twilio</span></td><td>Workshop reminders</td><td><span class="st"><i></i>Connected</span></td><td>1h ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">Google</span><span class="sub">Calendar</span></td><td>Interview booking</td><td><span class="st"><i></i>Connected</span></td><td>10 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">Instagram</span><span class="sub">Business login</span></td><td>Post tracking</td><td><span class="st"><i></i>Connected</span></td><td>30 min ago</td><td class="chev">Manage ›</td></tr>
+      <tr><td><span class="nm">TikTok</span><span class="sub">Not connected</span></td><td>Post tracking</td><td><span class="st"><i class="gy"></i>Not connected</span></td><td class="muted">Never</td><td class="chev">Connect ›</td></tr>
+      <tr><td><span class="nm">YouTube</span><span class="sub">Not connected</span></td><td>Post tracking</td><td><span class="st"><i class="gy"></i>Not connected</span></td><td class="muted">Never</td><td class="chev">Connect ›</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<!-- WORKFLOWS -->
+<section class="screen" id="s-workflows" hidden><div class="wrap">
+  <div class="ph"><div><h1>Workflows</h1><p>What happens on its own after each step.</p></div>
+    <div class="acts"><button class="btn btn-p" type="button">New workflow</button></div></div>
+  <div class="sf clip"><table class="tbl">
+    <thead><tr><th>When</th><th>Then</th><th class="r">Runs, 30 days</th><th>Last run</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td class="nm">Someone applies</td><td>Email you, send the applicant a booking link</td><td class="r">12</td><td>6h ago</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr><td class="nm">Application approved</td><td>Send set-password link and agreement</td><td class="r">7</td><td>Mon 7 Dec</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr class="flag"><td class="nm">Workshop sign-up</td><td>Send contact to GoHighLevel</td><td class="r">23</td><td>3 days ago</td><td><span class="st"><i class="rd"></i>Failing · 79 waiting</span></td></tr>
+      <tr><td class="nm">24 hours before a workshop</td><td>Email and SMS reminder</td><td class="r">3</td><td>Sat 5 Dec</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr><td class="nm">Seat sale with a creator link</td><td>Credit the creator, start 14 day hold</td><td class="r">2</td><td>1h ago</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr><td class="nm">Hold ends</td><td>Mark commission payable, tell you</td><td class="r">0</td><td>Next Sat 26 Dec</td><td><span class="st"><i></i>On</span></td></tr>
+      <tr><td class="nm">Creator quiet for 14 days</td><td>Send a nudge email</td><td class="r">0</td><td>Never</td><td><span class="st"><i class="gy"></i>Paused</span></td></tr>
+    </tbody></table></div>
+</div></section>
+
+<!-- SETTINGS -->
+<section class="screen" id="s-settings" hidden><div class="wrap">
+  <div class="ph"><div><h1>Settings</h1><p>Business details, commission rules, the apply form and who can sign in.</p></div>
+    <div class="acts"><button class="btn btn-s" type="button">Invite teammate</button><button class="btn btn-p" type="button">Save changes</button></div></div>
+  <div class="sh"><h2>Business</h2></div>
+  <div class="sf form">
+    <div class="f"><label for="bn">Business name</label><input class="inp" id="bn" value="AI Distribution"></div>
+    <div class="f"><label for="pn">Program name</label><input class="inp" id="pn" value="Creator Army"></div>
+    <div class="f"><label for="tz">Time zone</label><span class="selw" style="display:block"><select class="sel" id="tz"><option>Brisbane (AEST)</option></select></span></div>
+    <div class="f"><label for="cur">Currency</label><span class="selw" style="display:block"><select class="sel" id="cur"><option>AUD</option></select></span></div>
+    <div class="f" style="grid-column:1/-1"><label for="ib">Interview booking link</label><input class="inp" id="ib" value="Google Calendar · 20 minute interview"></div>
+  </div>
+  <div class="sec"><div class="sh"><h2>Commission</h2></div>
+    <div class="sf figs">
+      <div class="fig"><span>Partner seat</span><b>$6,997.00</b><small>AUD</small></div>
+      <div class="fig"><span>Commission</span><b>5%</b><small>Net of Stripe fees</small></div>
+      <div class="fig"><span>Attribution window</span><b>90 days</b><small>Last creator link wins</small></div>
+      <div class="fig"><span>Hold</span><b>14 days</b><small>Then payable</small></div>
+    </div></div>
+  <div class="sec"><div class="sh"><h2>Apply form questions</h2><span class="muted small">Shown in this order</span></div>
+    <div class="sf rows">
+      <div><b>1. Why do you want to join?</b><span class="muted small">Required</span></div>
+      <div><b>2. How often do you post?</b><span class="muted small">Required</span></div>
+      <div><b>3. Have you promoted a product before?</b><span class="muted small">Optional</span></div>
+      <div><b>4. Links to 3 posts you are proud of</b><span class="muted small">Required</span></div>
+    </div></div>
+  <div class="sec"><div class="sh"><h2>Notifications</h2></div>
+    <div class="sf rows">
+      <div><label for="n1"><b>Email me when someone applies</b></label><input class="sw" type="checkbox" id="n1" checked></div>
+      <div><label for="n2"><b>Email me when a payout is requested</b></label><input class="sw" type="checkbox" id="n2" checked></div>
+      <div><label for="n3"><b>Email me when a connection fails</b></label><input class="sw" type="checkbox" id="n3" checked></div>
+      <div><label for="n4"><b>Daily summary at 7:00 am</b></label><input class="sw" type="checkbox" id="n4"></div>
+    </div></div>
+  <div class="sec"><div class="sh"><h2>Team</h2></div>
+    <div class="sf clip"><table class="tbl">
+      <thead><tr><th>Person</th><th>Access</th><th class="r">Last sign-in</th></tr></thead>
+      <tbody><tr><td class="nm">You</td><td>Owner · everything</td><td class="r">Now</td></tr></tbody></table></div></div>
+</div></section>
+
+</div>
+</div>
+
+<!-- COMMAND PALETTE -->
+<dialog id="pal" aria-label="Command palette"><div class="pal">
+  <input id="palIn" placeholder="Search people, pages, actions" aria-label="Search">
+  <div class="list">
+    <div class="pg"><div class="pg-h">People</div>
+      <a class="pi on" href="#application">Ava Brooks<span>Application · Decide</span></a>
+      <a class="pi" href="#creator">Maya Reid<span>Creator · Partner</span></a>
+      <a class="pi" href="#creators">Jordan Cole<span>Creator · Sign-ups</span></a>
+      <a class="pi" href="#payouts">Quinn QA<span>Creator · 2 payout requests</span></a>
+    </div>
+    <div class="pg"><div class="pg-h">Pages</div>
+      <a class="pi" href="#payouts">Payouts<span>Money</span></a>
+      <a class="pi" href="#workshops">Workshops<span>Growth</span></a>
+      <a class="pi" href="#connections">Connections<span>Settings</span></a>
+    </div>
+    <div class="pg"><div class="pg-h">Actions</div>
+      <a class="pi" href="#application">Approve Ava Brooks<span>Applications</span></a>
+      <a class="pi" href="#mark-paid">Record a payout<span>Payouts</span></a>
+      <a class="pi" href="#content">Add content<span>Content</span></a>
+      <a class="pi" href="#workshops">Copy workshop join link<span>Sun 20 Dec</span></a>
+      <a class="pi" href="#connections">Reconnect GoHighLevel<span>79 records waiting</span></a>
+    </div>
+  </div>
+  <footer><span>↑ ↓ to move</span><span>↵ to open</span><span>esc to close</span></footer>
+</div></dialog>
+
+<!-- MARK PAID DIALOG -->
+<dialog id="dlg" aria-labelledby="dlgT"><form class="dlg" method="dialog">
+  <header><h2 id="dlgT">Mark payout paid</h2><p class="muted" style="margin-top:4px">Quinn QA · $339.85 · requested Fri 11 Dec</p></header>
+  <div class="bd">
+    <p class="muted small">Send the transfer from your bank first. This app does not move money. It only records what you sent.</p>
+    <div class="f"><label for="ref">Transfer reference</label><input class="inp" id="ref" placeholder="As it appears on your bank statement"></div>
+    <label class="chkrow"><input type="checkbox" id="sent"> I have sent $339.85 to Quinn QA.</label>
+  </div>
+  <footer><button class="btn btn-g" value="cancel">Cancel</button><button class="btn btn-p" type="button" id="confirm" disabled>Mark paid</button></footer>
+</form></dialog>
+
+<div class="comp-tag">Design comp · sample data</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const pal=$('#pal'), palIn=$('#palIn'), dlg=$('#dlg');
+const STATE={palette:'home',actions:'creator','mark-paid':'payouts',paid:'payouts'};
+const PARENT={application:'applications',creator:'creators'};
+
+function show(d,on){if(on&&!d.open){d.showModal();if(d===pal)palIn.focus()}if(!on&&d.open)d.close()}
+function route(){
+  let h=location.hash.slice(1)||'home';
+  if(!$('#s-'+(STATE[h]||h)))h='home';
+  const s=STATE[h]||h, nav=STATE[h]?h:(PARENT[s]||s);
+  $$('.screen').forEach(e=>e.hidden=e.id!=='s-'+s);
+  $$('.side a').forEach(a=>a.classList.toggle('on',a.hash==='#'+nav));
+  $('#result').hidden=h!=='paid';
+  $('#mayaMenu').open=h==='actions';
+  show(pal,h==='palette'); show(dlg,h==='mark-paid');
+  scrollTo(0,0);
+}
+addEventListener('hashchange',route);
+
+// palette + dialog close: leave comp-state hashes
+pal.addEventListener('close',()=>{if(location.hash==='#palette')history.replaceState(null,'','#home')});
+dlg.addEventListener('close',()=>{if(location.hash==='#mark-paid')history.replaceState(null,'','#payouts');$('#sent').checked=false;$('#confirm').disabled=true});
+[pal,dlg].forEach(d=>d.addEventListener('click',e=>{if(e.target===d||e.target.closest('.pi'))d.close()}));
+$('#searchBtn').onclick=()=>show(pal,true);
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show(pal,!pal.open)}});
+palIn.oninput=()=>{const q=palIn.value.toLowerCase();
+  $$('.pi').forEach(i=>i.hidden=!i.textContent.toLowerCase().includes(q));
+  $$('.pg').forEach(g=>g.hidden=!g.querySelector('.pi:not([hidden])'))};
+
+$('#sent').onchange=e=>$('#confirm').disabled=!e.target.checked;
+$('#confirm').onclick=()=>{location.hash='paid'};
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('.tab');
+  if(t){const g=t.dataset.tab.split(':')[0];
+    t.parentElement.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('on',b===t);b.setAttribute('aria-selected',b===t)});
+    $$(`[data-pane^="${g}:"]`).forEach(p=>p.hidden=p.dataset.pane!==t.dataset.tab)}
+  const r=e.target.closest('tr[data-href]');
+  if(r&&!e.target.closest('a,input,button'))location.hash=r.dataset.href;
+  $$('details.dd[open]').forEach(d=>{if(!d.contains(e.target))d.open=false});
+});
+
+// content filters
+$$('[data-filter]').forEach(s=>s.onchange=()=>{
+  const f=$$('[data-filter]').map(x=>x.value).filter(v=>v!=='all');
+  $$('.tile[data-f]').forEach(t=>t.hidden=!f.every(v=>t.dataset.f.split(' ').includes(v)))});
+
+// creators bulk select
+const rowChks=$$('#creatorsTbl tbody input');
+function upd(){const n=rowChks.filter(c=>c.checked).length;$('#selCount').textContent=n?n+' selected':'7 creators'}
+$('#allChk').onchange=e=>{rowChks.forEach(c=>c.checked=e.target.checked);upd()};
+rowChks.forEach(c=>c.onchange=upd);
+
+// line charts (SVG)
+function chart(el,series,label){
+  const W=760,H=220,L=36,R=12,T=12,B=30,n=series[0].d.length;
+  const top=Math.ceil(Math.max(...series.flatMap(s=>s.d))/2)*2||2;
+  const x=i=>L+i*(W-L-R)/(n-1), y=v=>T+(H-T-B)*(1-v/top);
+  let g='';
+  [0,top/2,top].forEach(v=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#1f1f23"/><text x="${L-10}" y="${y(v)+4}" text-anchor="end">${v}</text>`);
+  [[0,'14 Nov','start'],[7,'21 Nov','middle'],[14,'28 Nov','middle'],[21,'5 Dec','middle'],[29,'13 Dec','end']].forEach(([i,t,a])=>g+=`<text x="${x(i)}" y="${H-8}" text-anchor="${a}">${t}</text>`);
+  series.forEach(s=>g+=`<polyline fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${s.d.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`);
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}"><defs><linearGradient id="${el.id}G" x1="0" x2="1"><stop offset="0" stop-color="#ff3d77"/><stop offset="1" stop-color="#c026d3"/></linearGradient></defs>${g}</svg>`;
+}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const homeClicks=[2,3,1,4,2,5,3,6,4,3,5,7,4,6,8,5,4,6,7,5,9,6,4,5,8,6,3,4,2,2];
+const homeSign=[0,1,0,1,0,1,0,1,1,0,1,2,0,1,2,1,0,1,2,1,2,1,0,1,2,1,0,0,0,0];
+const mayaClicks=[1,2,0,2,1,3,2,4,2,2,3,4,2,4,5,3,2,4,4,3,5,4,2,3,5,3,2,2,2,2];
+const mayaSign=[0,0,0,1,0,0,0,1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0,1,0,1,0,0,0,0];
+// self-check: charts must match the figures shown on the page
+console.assert(sum(homeClicks)===139&&sum(homeSign)===23&&sum(mayaClicks)===83&&sum(mayaSign)===8,'chart data does not match page figures');
+chart($('#homeChart'),[{d:homeClicks,c:'url(#homeChartG)'},{d:homeSign,c:'#fafafa'}],'Clicks and sign-ups, last 30 days');
+chart($('#mayaChart'),[{d:mayaClicks,c:'url(#mayaChartG)'},{d:mayaSign,c:'#fafafa'}],'Maya Reid clicks and sign-ups, last 30 days');
+
+route();
+</script>
+</body>
+</html>

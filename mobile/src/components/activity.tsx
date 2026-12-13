@@ -10,17 +10,17 @@ export function ActivityRow({ n, onPress }: { n: Notification; onPress: () => vo
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.body}`}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
       <View style={[styles.dot, unread ? styles.on : styles.off]} />
-      <T v="sub" style={{ flex: 1 }} numberOfLines={2}>
-        <T v="sub" style={{ fontWeight: '600' }}>{n.title}</T>
-        {n.body ? <T v="sub" muted>{'  ' + n.body}</T> : null}
-      </T>
+      <View style={{ flex: 1 }}>
+        <T v="sub" style={{ fontWeight: '600' }} numberOfLines={1}>{n.title}</T>
+        {n.body ? <T v="small" muted numberOfLines={1}>{n.body}</T> : null}
+      </View>
       <T v="small" muted>{ago(n.created_at)}</T>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   on: { backgroundColor: '#ffffff' },
   off: { backgroundColor: colors.muted, opacity: 0.35 },

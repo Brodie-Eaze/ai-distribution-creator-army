@@ -674,6 +674,7 @@ export function useCopy() {
 }
 export async function shareText(message: string) {
   try {
+    haptic.light();
     return (await Share.share({ message })).action === Share.sharedAction;
   } catch {
     return false;

@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { Eyebrow, GradButton, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
-import { bareLink, plural } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
-import { colors, ContentMenu, EmptyState, Icon, IconButton, LoadError, Screen, shareText, Skeleton, space, T, useCopy } from '../../ui';
+import { colors, EmptyState, Icon, IconButton, LoadError, Screen, shareText, Skeleton, space, T, useCopy } from '../../ui';
 
 export default function KitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,10 +13,10 @@ export default function KitDetail() {
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const copy = useCopy();
   const [ratio, setRatio] = useState(4 / 5);
+  const [more, setMore] = useState(false);
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
   if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
-  const link = item.copy_text.slice(item.body.length).trim();
   const paras = item.body.split(/\n{2,}/).filter(Boolean);
   const image = item.media_kind === 'image' ? item.media_url : !item.media_url ? item.image_url : null;
   const copyPost = () => copy(item.copy_text, 'Copied with your link');
@@ -28,15 +27,15 @@ export default function KitDetail() {
       footer={
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           <View style={{ flex: 1 }}>
-            <GradButton label="Copy post" icon={<Icon name="doc.on.doc" size={17} color="#0a0a0a" />} onPress={copyPost} />
+            <GradButton label="Share" onPress={() => shareText(item.copy_text)} />
           </View>
           <View style={styles.round}>
-            <IconButton name="square.and.arrow.up" size={20} label="Share" onPress={() => shareText(item.copy_text)} />
+            <IconButton name="doc.on.doc" size={20} label="Copy post with your link" onPress={copyPost} />
           </View>
         </View>
       }
     >
-      <Eyebrow>{`${platformLabel(item.platform)} · ${item.type}`}</Eyebrow>
+      <Eyebrow>{platformLabel(item.platform)}</Eyebrow>
       <View style={{ marginTop: 12 }}>
         {image ? (
           <Image source={{ uri: image }} resizeMode="cover" accessibilityLabel={`Image for ${item.title}`}
@@ -65,31 +64,12 @@ export default function KitDetail() {
               </View>
             ))}
           </View>
-          {(item.results.clicks > 0 || !!item.team_signups_7d) && (
-            <T v="small" muted style={{ marginTop: 14, textAlign: 'center' }}>
-              {[item.results.clicks > 0 && `${Math.round((item.results.signups / item.results.clicks) * 100)}% of your clicks signed up`,
-                !!item.team_signups_7d && `${plural(item.team_signups_7d, 'sign-up', 'sign-ups')} across the team this week`].filter(Boolean).join('  ·  ')}
-            </T>
-          )}
         </View>
       )}
-      <View style={{ marginTop: 22, gap: 14 }}>
-        {paras.map((p, i) => (
-          <T key={i} selectable style={styles.body}>{p}</T>
-        ))}
-      </View>
-      {/^https?:\/\/\S+$/.test(link) && (
-        <ContentMenu href={link} text={link} label="Your tracking link">
-          <View style={styles.link}>
-            <View style={styles.linkIcon}><Icon name="link" size={17} color={colors.ink} /></View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T v="callout" style={{ fontWeight: '600' }}>Your tracking link</T>
-              <T v="small" muted numberOfLines={1}>{bareLink(link).split('?')[0]}</T>
-            </View>
-            <IconButton name="doc.on.doc" label="Copy link" onPress={() => copy(link)} />
-          </View>
-        </ContentMenu>
-      )}
+      <Press accessibilityRole="button" accessibilityLabel={more ? 'Show less' : 'Show the full caption'} onPress={() => setMore(!more)} style={{ marginTop: 22 }}>
+        <T selectable style={styles.body} numberOfLines={more ? undefined : 3}>{paras.join('\n\n')}</T>
+        {!more && paras.join('').length > 140 && <T v="sub" muted style={{ marginTop: 4 }}>more</T>}
+      </Press>
       {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: space.md }}>Too long for {platformLabel(item.platform)} with your link.</T>}
     </Screen>
   );

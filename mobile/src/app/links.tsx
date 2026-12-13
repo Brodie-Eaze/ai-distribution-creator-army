@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GradButton } from '../components/glow';
 import { PLATFORMS, platformLabel } from '../components/kit';
-import { bareLink } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
@@ -66,7 +65,7 @@ export default function LinksScreen() {
     <Pressable key={l.url} accessibilityRole="button" accessibilityLabel={title + ', link actions'} onPress={onPress} style={({ pressed }) => [styles.line, pressed && { opacity: 0.5 }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T style={[styles.title, muted && { color: colors.muted }]} numberOfLines={1}>{title}</T>
-        <T v="small" muted numberOfLines={1} ellipsizeMode="middle">{bareLink(l.url)}</T>
+        <T v="small" muted numberOfLines={1}>{l.clicks.toLocaleString('en-AU')} {l.clicks === 1 ? 'click' : 'clicks'}</T>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <T style={styles.num}>{l.registrations.toLocaleString('en-AU')}</T>
@@ -85,7 +84,7 @@ export default function LinksScreen() {
           <Skeleton lines={6} />
         ) : (
           <>
-            <T v="small" muted style={{ marginBottom: 4 }}>Sign-ups in the last 30 days</T>
+            <T v="small" muted style={{ marginBottom: 4 }}>Last 30 days</T>
             {item('Main link', d.main, () => actions(d.main.url))}
             {live.map((l) => item(l.label, l, () => actions(l.url, l)))}
             <Pressable accessibilityRole="button" disabled={atCap} onPress={() => setOpen(true)} style={({ pressed }) => [styles.line, { opacity: atCap ? 0.4 : pressed ? 0.5 : 1 }]}>

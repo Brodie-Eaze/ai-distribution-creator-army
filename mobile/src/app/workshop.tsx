@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Eyebrow } from '../components/glow';
-import { LinkRow } from '../components/link-row';
+import { StyleSheet } from 'react-native';
 import { useApi } from '../lib/hooks';
 import type { Home, Me } from '../lib/types';
 import { Button, colors, EmptyState, LoadError, Screen, shareText, Skeleton, T } from '../ui';
@@ -24,12 +22,6 @@ export default function WorkshopScreen() {
           <T style={styles.when}>{w.display.split(' at ')[0]}</T>
           {w.display.includes(' at ') && <T v="sub" muted numberOfLines={1}>{w.display.split(' at ').slice(1).join(' at ')}</T>}
           <T style={styles.label}>{w.label}</T>
-          {link && (
-            <View style={{ marginTop: 28 }}>
-              <Eyebrow>Your link</Eyebrow>
-              <LinkRow url={link} />
-            </View>
-          )}
         </>
       )}
     </Screen>

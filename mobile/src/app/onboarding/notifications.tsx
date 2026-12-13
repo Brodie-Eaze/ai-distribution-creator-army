@@ -30,7 +30,6 @@ export default function TurnOnNotifications() {
         <Row title="You make a sale"/>
         <Row title="A new creative is ready to post"/>
       </Section>
-      <T muted style={{ marginTop: space.lg }}>You choose each topic in Me. Everything also lands in your inbox.</T>
       <View style={{ gap: space.sm, marginTop: space.xl }}>
         <Button variant="primary" label="Turn on notifications" busy={busy} onPress={turnOn} />
         <Button variant="ghost" label="Not now" onPress={done} />

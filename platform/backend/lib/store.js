@@ -131,7 +131,18 @@ class Store {
   }
   async applications() {
     return (await rows(this.pool, 'SELECT * FROM applications ORDER BY created_at DESC,id DESC')).map(a => ({ ...a, data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')),
-      decline_reason: a.decline_reason && this.privacy.decrypt(a.decline_reason, 'applications.decline_reason') }));
+      decline_reason: a.decline_reason && this.privacy.decrypt(a.decline_reason, 'applications.decline_reason'),
+      interview_notes: a.interview_notes_enc ? this.privacy.decrypt(a.interview_notes_enc, 'applications.interview_notes_enc') : '' }));
+  }
+  // Interview: status moves only between the known steps; notes are encrypted like the rest of the application.
+  async interview(id, b) {
+    const status = ['link_sent', 'booked', 'done', 'no_show'].includes(b.status) ? b.status : null;
+    const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 5000) : null;
+    if (!status && notes === null) fail(400);
+    const result = await first(this.pool, `UPDATE applications SET interview_status=COALESCE($2,interview_status),
+      interview_notes_enc=CASE WHEN $3::boolean THEN $4 ELSE interview_notes_enc END,interview_updated_at=now() WHERE id=$1 RETURNING id`,
+      [id, status, notes !== null, notes ? this.privacy.encrypt(notes, 'applications.interview_notes_enc') : null]);
+    if (!result) fail(404);
   }
   async creators() {
     const creators = (await rows(this.pool, 'SELECT * FROM creators ORDER BY created_at DESC,id DESC')).map(c => this.decode(c));

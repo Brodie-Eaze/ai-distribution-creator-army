@@ -1083,3 +1083,6 @@ body.app .kthumb:hover .ktile{transform:translateY(-3px);border-color:rgba(255,6
 .pgrid a:hover{transform:translateY(-2px);border-color:rgba(255,61,119,.4)}
 .pgrid img,.pgrid video{width:100%;height:100%;object-fit:cover;display:block}
 .pgrid .ptile-v span{position:absolute;left:8px;bottom:8px;font-size:12px;font-weight:600;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:6px}
+.ivbar{flex-wrap:wrap;gap:8px}.ivbar form{margin:0}
+.ivchange{margin-top:14px}.ivchange summary{cursor:pointer;color:#a1a1aa;font-size:13px}
+.ivurl{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}.ivurl .field{flex:1;min-width:260px;margin:0}

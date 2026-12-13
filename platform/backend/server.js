@@ -389,6 +389,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const saved = await store.apply(a, 'admin');
             return send(res, 200, views.issued(await issue(await store.approve(saved.id))));
           }
+          if (u.pathname === '/admin/settings/interview-url') {
+            const url = String(b.url || '').trim();
+            if (url && !/^https:\/\/[^\s<>"]{4,490}$/.test(url)) fail(400, 'Use a full link starting with https://');
+            if (url) await pool.query("INSERT INTO platform_settings(key,value) VALUES('interview_url',$1) ON CONFLICT(key) DO UPDATE SET value=$1,updated_at=now()", [url]);
+            else await pool.query("DELETE FROM platform_settings WHERE key='interview_url'");
+            return redirect(res, /^\/admin\/applications\/\d{1,18}$/.test(b.back || '') ? b.back : '/admin/applications');
+          }
+          const iv = /^\/admin\/applications\/(\d{1,18})\/interview$/.exec(u.pathname);
+          if (iv) { await store.interview(iv[1], b); return redirect(res, `/admin/applications/${iv[1]}#interview`); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); }
@@ -584,7 +593,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         if (u.pathname === '/admin/applications') return send(res, 200, adminViews.applications(await store.applications(), t, await hub.questions(pool), u.searchParams));
         m = /^\/admin\/applications\/(\d{1,18})$/.exec(u.pathname);
-        if (m) { const a = (await store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404); return send(res, 200, adminViews.application(a, t)); }
+        if (m) { const a = (await store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404); const iu = await pool.query("SELECT value FROM platform_settings WHERE key='interview_url'"); return send(res, 200, adminViews.application(a, t, iu.rows[0]?.value || '')); }
         if (u.pathname === '/admin/creators') {
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);

@@ -7,8 +7,12 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "ios": { "simulator": false },
-      "env": { "APP_ENV": "development" }
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "APP_ENV": "development"
+      }
     },
     "preview": {
       "distribution": "internal",
@@ -29,9 +33,7 @@
   },
   "submit": {
     "production": {
-      "ios": {
-        "ascAppId": "TODO_APP_STORE_CONNECT_APP_ID"
-      }
+      "ios": {}
     }
   }
 }

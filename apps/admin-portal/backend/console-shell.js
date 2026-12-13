@@ -63,7 +63,7 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
   const counts = { creators: [data.creators, 0], payouts: [data.payouts, 0], tasks: [data.tasks, 1] };
   const link = ([k, h, t, ic]) => `<a class="ri" href="${h}"${k === active ? ' aria-current="page"' : ''}><span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span><span class="tip">${t}</span>${counts[k] ? badge(k, counts[k][0], counts[k][1]) : ''}</a>`;
   const ws = data.workshop;
-  const strip = ws ? `<a class="rws" href="/admin/workshops"><span><b>Next workshop</b><em class="rws-t" data-at="${e(new Date(ws.startsAt).toISOString())}">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</em></span></a>` : '';
+  const strip = ws ? `<a class="rws" href="/admin/workshops"${st({ '--img': data.photo })}><span><b>Next workshop</b><em class="rws-t" data-at="${e(new Date(ws.startsAt).toISOString())}">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</em></span></a>` : '';
   const trail = (crumbs || []).map(([t, h], i, a) => i < a.length - 1 ? `<a href="${h}">${e(t)}</a><i>/</i>` : `<b>${e(t)}</b>`).join('');
   const feed = data.feed.length ? data.feed.map(f => `<a class="v-fe" href="/admin"><span class="tx">${feedText(f)}${f.amount != null ? ' · ' + e(money(f.amount, f.currency)) : ''}</span><span class="when">${ago(f.ts)}</span></a>`).join('') : '<p class="tpe">Nothing has happened yet.</p>';
   const newest = data.feed[0] ? new Date(data.feed[0].ts).toISOString() : '';

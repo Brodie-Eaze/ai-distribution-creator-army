@@ -1312,3 +1312,4 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kt .kt-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}.kt .kt-t,.kt .kt-m,.kt .kt-play{z-index:1}
 /* Segmented controls: links and buttons alike sit centred in the pill. */
 .v-fil button,.v-fil a.fil,.v-seg button,.tabs.v-track .tab,.mh .range button{display:inline-flex;align-items:center;justify-content:center;line-height:1;text-decoration:none;box-sizing:border-box}
+.rws em{font-style:normal}

@@ -22,7 +22,7 @@ const googleAuth = require('./google-auth');
 const connectors = require('./connectors');
 const platform = require('./platform');
 
-const page0 = (s, csrf, count, opts, extra = {}) => d.shell(s, extra.tasks).then(data => ({ html: frame({ ...opts, csrf, data }) }));
+const page0 = (s, csrf, count, opts, extra = {}) => d.shell(s, extra.tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return { html: frame({ ...opts, csrf, data }) }; });
 const ID = /^\d{1,18}$/;
 
 // who: the signed in person; it trims the rail and names the Owner menu.

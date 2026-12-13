@@ -10,15 +10,15 @@
 <style>
 :root{--bg:#0b0b0c;--side:#0b0b0c;--line:#1e1e21;--text:#ededee;--mute:#8e8e93;--faint:#5c5c61;--pink:#ff3d77;--amber:#f5a524}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:400 15px/22px Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+html,body{margin:0;background:var(--bg);color:var(--text);font:400 15px/22px Inter,-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
 a{color:inherit;text-decoration:none}
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 /* Sidebar: words only, quiet, grouped by job. */
 .side{position:sticky;top:0;height:100vh;padding:20px 12px;border-right:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;font-weight:500}
 .brand i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#ff3d77,#c026d3)}
-.side h6{margin:18px 10px 6px;font:400 13px/18px Inter;color:var(--faint)}
-.side a{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;color:var(--mute)}
+.side{display:flex;flex-direction:column}.grp{display:flex;flex-direction:column;gap:2px;margin-bottom:20px}.foot{margin-top:auto;display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:12px}.me{padding:12px 10px 0;font-size:14px}.me span{display:block;color:var(--faint);font-size:13px}
+.side a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:#b4b4b9;font-size:14px;font-weight:500}
 .side a:hover{color:var(--text)}
 .side a.on{color:var(--text);background:#18181a}
 .side a b{font-weight:400;color:var(--pink)}
@@ -27,7 +27,7 @@ a{color:inherit;text-decoration:none}
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:40px}
 .search{flex:0 1 420px;display:flex;justify-content:space-between;padding:9px 14px;border:1px solid var(--line);border-radius:10px;color:var(--faint);font-size:14px}
 /* Buttons: lifted silver primary, raised dark secondary. */
-.btn{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:10px;font:500 14px/1 Inter;cursor:pointer;border:0;transition:transform .12s,box-shadow .12s}
+.btn{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:10px;font-family:inherit;font-size:14px;font-weight:500;line-height:1;letter-spacing:-.005em;cursor:pointer;border:0;transition:transform .12s,box-shadow .12s}
 .btn.primary{color:#111;background:linear-gradient(#fafafa,#d6d6d9);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(0,0,0,.6),0 4px 14px rgba(0,0,0,.45)}
 .btn.primary:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 18px rgba(0,0,0,.5),0 0 18px rgba(255,255,255,.08)}
 .btn.primary:active{transform:translateY(0);box-shadow:inset 0 1px 2px rgba(0,0,0,.25),0 1px 2px rgba(0,0,0,.5)}
@@ -64,11 +64,10 @@ a.row:hover{background:linear-gradient(90deg,transparent,#121214 8%,#121214 92%,
 <div class="app">
 <nav class="side" aria-label="Main">
   <div class="brand"><i aria-hidden="true"></i>AI Distribution</div>
-  <a class="on" href="#">Home</a>
-  <h6>People</h6><a href="#">Applications <b>4</b></a><a href="#">Creators</a>
-  <h6>Growth</h6><a href="#">Workshops</a><a href="#">Links</a><a href="#">Content</a>
-  <h6>Money</h6><a href="#">Payouts <b>2</b></a><a href="#">Sales</a>
-  <h6>Settings</h6><a href="#">Connections</a><a href="#">Settings</a>
+  <div class="grp"><a class="on" href="#">Home</a><a href="#">Applications <b>4</b></a><a href="#">Creators</a></div>
+  <div class="grp"><a href="#">Workshops</a><a href="#">Links</a><a href="#">Content</a></div>
+  <div class="grp"><a href="#">Payouts <b>2</b></a><a href="#">Sales</a></div>
+  <div class="foot"><a href="#">Connections</a><a href="#">Settings</a><div class="me">Owner<span>AI Distribution</span></div></div>
 </nav>
 <main class="main">
   <div class="top"><div class="search"><span>Search people, pages, actions</span><span>⌘K</span></div><a class="btn primary" href="#">Invite creator</a></div>

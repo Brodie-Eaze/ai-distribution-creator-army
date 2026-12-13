@@ -102,12 +102,17 @@ async function run(system, id, { limit, record = true, fetchImpl = fetch } = {})
 // Active accounts only. A connector that lists posts gets each account's public profile; one failure is logged and the pass goes on.
 async function accountPass(system, m, id, cfg, autoVerify, fetchImpl) {
   if (!m.listPosts) return null;
-  const out = { accounts: 0, errors: 0 };
-  for (const a of await accounts.active(system.store, m.platforms)) {
+  const out = { accounts: 0, errors: 0 }, list = await accounts.active(system.store, m.platforms);
+  // Login connectors read only accounts the creator linked, with that creator's own token.
+  const social = m.oauth ? require('../social') : null, linked = social ? await social.linkedIds(system.pool, list.map(a => a.account_id)) : null;
+  for (const a of list) {
+    if (linked) a.linked = linked.has(String(a.account_id));
     if (!m.canList?.(a, cfg)) continue;
     out.accounts++;
-    try { await accounts.record(system.store, id, { account_id: a.account_id, ...await m.listPosts(a, cfg, { fetch: fetchImpl, signal: AbortSignal.timeout(TIMEOUT) }) }, { autoVerify }); }
-    catch (e) { out.errors++; await accounts.syncError(system.pool, a.account_id, id, safeError(e)); }
+    const ctx = { fetch: fetchImpl, signal: AbortSignal.timeout(TIMEOUT) };
+    if (social) ctx.session = () => social.session(system, a.account_id, a.platform, cfg, ctx);
+    try { await accounts.record(system.store, id, { account_id: a.account_id, ...await m.listPosts(a, cfg, ctx) }, { autoVerify }); }
+    catch (e) { out.errors++; if (social && e.auth) await social.expire(system.pool, a.account_id, safeError(e)); await accounts.syncError(system.pool, a.account_id, id, safeError(e)); }
   }
   return out;
 }
@@ -210,4 +215,4 @@ function describe(r, kind) {
   return `Checked ${r.posts} posts. ${r.found} counts found: ${r.accepted} stored, ${r.duplicate + r.stale} already known, ${r.refused} refused, ${r.dropped} dropped.${acct}`;
 }
 
-module.exports = { describe, MODULES, byId, SCOPES, seed, list, save, toggle, test, fetchNow, sweep, issue, rotate, revoke, authenticate, ingest, workFor, work, safeError };
+module.exports = { config, describe, MODULES, byId, SCOPES, seed, list, save, toggle, test, fetchNow, sweep, issue, rotate, revoke, authenticate, ingest, workFor, work, safeError };

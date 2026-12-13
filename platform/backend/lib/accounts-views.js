@@ -8,7 +8,7 @@ const { fits } = require('./accounts');
 
 const num = v => new Intl.NumberFormat('en-AU').format(Number(v) || 0);
 const short = d => d ? escape(new Date(d).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' })) : '';
-const SOURCE = { apify: 'Apify', youtube: 'YouTube Data API', 'claude-mcp': 'Claude MCP skill', demo: 'Apify' };
+const SOURCE = { instagram: 'Instagram login', tiktok: 'TikTok login', apify: 'Apify', youtube: 'YouTube Data API', 'claude-mcp': 'Claude MCP skill', demo: 'Apify' };
 // One empty marker everywhere: a muted word, never a lone dot.
 const NONE = '<span class="zero">None</span>';
 const source = s => s ? escape(SOURCE[s] || s) : NONE;
@@ -53,24 +53,40 @@ function detail(a, csrf) {
   const confirmDlg = p => dlg('Confirm owner', 'Confirm this post is from this account', `<form class="stack" action="/admin/account-posts/${p.id}/confirm" method="post">${hidden('csrf', csrf)}<p>${ext(p.url, 'Open the post')}</p>${p.disputed_at ? '<p>Another account was also reported with this post. Check who posted it.</p>' : ''}<label class="check"><input type="checkbox" name="confirm" required> @${escape(a.handle)} posted this</label><button class="btn primary wide" type="submit">Confirm</button></form>`, 'ghost small');
   const flags = p => [p.flagged_at && pill('Flagged'), p.ignored_at && pill('Ignored'), p.disputed_at && pill('Disputed'), !p.owner_confirmed_at && pill('Owner not confirmed', 'outline'), p.submission_source === 'owner' && pill('Added by owner', 'outline')].filter(Boolean).join(' ') || NONE;
   const postActs = p => p.submission_id || p.ignored_at || a.status !== 'active' ? '' : `<span class="hov actrow-btns">${p.owner_confirmed_at ? attachDlg(p) : confirmDlg(p)}${act(`/admin/account-posts/${p.id}/ignore`, 'Ignore', csrf, 'ghost small')}</span>`;
-  const posts = a.posts.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Post</th><th scope="col">Posted</th><th scope="col" class="num">Latest views</th><th scope="col" class="num">Change</th><th scope="col">Campaign</th><th scope="col">Flags</th><th scope="col" class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${a.posts.map(p => `<tr><td class="url">${ext(p.url, escape(p.url.replace(/^https:\/\/(www\.)?/, '')))}</td><td>${p.posted_at ? short(p.posted_at) : `<span class="meta">Seen ${short(p.first_seen_at)}</span>`}</td><td class="num">${p.latest == null ? NONE : num(p.latest)}</td><td class="num">${change(p.change)}</td><td>${p.submission_id ? `<a href="/admin/campaign-posts/${p.submission_id}">${escape(p.campaign_title)}</a>` : '<span class="zero">Not submitted</span>'}</td><td>${flags(p)}</td><td class="act">${postActs(p)}</td></tr>`).join('')}</tbody></table></div>`
+  const mx = a.posts.some(p => p.latest_metrics);
+  const posts = a.posts.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Post</th><th scope="col">Posted</th><th scope="col" class="num">Latest views</th><th scope="col" class="num">Change</th>${mx ? '<th scope="col" class="num">Likes</th><th scope="col" class="num">Comments</th><th scope="col" class="num">Shares</th>' : ''}<th scope="col">Campaign</th><th scope="col">Flags</th><th scope="col" class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${a.posts.map(p => `<tr><td class="url">${ext(p.url, escape(p.url.replace(/^https:\/\/(www\.)?/, '')))}</td><td>${p.posted_at ? short(p.posted_at) : `<span class="meta">Seen ${short(p.first_seen_at)}</span>`}</td><td class="num">${p.latest == null ? NONE : num(p.latest)}</td><td class="num">${change(p.change)}</td>${mx ? ['likes', 'comments', 'shares'].map(k => `<td class="num">${p.latest_metrics?.[k] == null ? NONE : num(p.latest_metrics[k])}</td>`).join('') : ''}<td>${p.submission_id ? `<a href="/admin/campaign-posts/${p.submission_id}">${escape(p.campaign_title)}</a>` : '<span class="zero">Not submitted</span>'}</td><td>${flags(p)}</td><td class="act">${postActs(p)}</td></tr>`).join('')}</tbody></table></div>`
     : `<p class="muted">${a.status === 'active' ? 'No posts found yet. They show here after the next connector pass.' : 'Connectors read this account once it is active.'}</p>`;
   const syncs = a.syncs.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Connector</th><th scope="col">Result</th><th scope="col">Detail</th></tr></thead><tbody>${a.syncs.map(x => `<tr><td>${date(x.ts)}</td><td>${source(x.source)}</td><td>${pill(x.result === 'ok' ? 'OK' : x.result, x.result === 'ok' ? 'outline' : 'danger')}</td><td class="wrapcell">${escape(x.detail)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No syncs yet.</p>';
-  const meta = `${pill(STATUS[a.status])}<span class="pname">${plat(a.platform)}${escape(PN[a.platform])}</span><span>· <a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a>${a.removed_at ? ' · removed by creator' : ''}${a.activated_at ? ' · activated ' + short(a.activated_at) : ''} · ${ext(a.profile_url, 'Open profile')}</span>`;
+  const meta = `${pill(STATUS[a.status])}<span class="pname">${plat(a.platform)}${escape(PN[a.platform])}</span><span>· <a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a>${a.removed_at ? ' · removed by creator' : ''}${a.activated_at ? ' · activated ' + short(a.activated_at) : ''}${a.link_status === 'linked' ? ' · linked by the creator' : a.link_status === 'expired' ? ' · link expired' : ''} · ${ext(a.profile_url, 'Open profile')}</span>`;
   return shell(`@${a.handle}`, `${GLOSS}${h1(`@${escape(a.handle)}`, actions, meta)}${hero}
 <section class="sect"><div class="sh"><h2>Posts</h2><span class="count">${a.posts.length}</span></div>${posts}</section>
 <section class="sect"><div class="sh"><h2>Sync log</h2></div>${syncs}</section>`, 'accounts', csrf, ['/admin/accounts', 'Accounts']);
 }
 
-// Creator Settings: Connected accounts, with status in plain words.
-const PLAIN = { pending: ['Waiting for review', 'outline', 'The team checks the handle is yours'], active: ['Connected', 'ok', 'We read its public posts and views'], suspended: ['Paused', 'danger', 'Paused by the team'] };
+// Creator Settings: Connected accounts. One row per account, or a Connect row per platform with none.
+// Instagram and TikTok connect by logging in there when the owner has switched that on; the others by handle, which the team checks.
+const NOTE = { ok: p => `${p} connected.`, cancelled: p => `${p} login cancelled.`, taken: p => `That ${p} account belongs to another creator. Contact the team if it is yours.`,
+  expired: () => 'That login took too long. Try again.', failed: p => `${p} did not connect. Try again.` };
+const ORDER = ['instagram', 'tiktok', 'youtube', 'x', 'facebook'];
 function creatorSection(list, csrf, opts = {}) {
-  const base = opts.base || '';
-  const add = opts.readonly ? '' : dlg('Add an account', 'Add a social account', `<form class="stack" action="${base}/hub/accounts" method="post">${hidden('csrf', csrf)}<div class="field"><label for="platform">Platform</label><select id="platform" name="platform" required>${PLATFORMS.map(p => `<option value="${p}">${PN[p]}</option>`).join('')}</select></div><div class="field"><label for="handle">Handle</label><input id="handle" name="handle" required maxlength="51" autocomplete="off" placeholder="@yourhandle"></div><p class="meta">The team checks the handle is yours before we read it.</p><button class="btn primary wide" type="submit">Add account</button></form>`, 'outline small');
-  const remove = a => opts.readonly ? '' : a.used ? `<span data-tip="Used in a campaign, so it stays"><button class="btn ghost small" type="button" disabled>Remove</button></span>` : act(`${base}/hub/accounts/${a.id}/remove`, 'Remove', csrf, 'ghost small', `Remove @${a.handle}. Your past posts and earnings stay.`);
-  const st = a => { const [t, v, tip] = PLAIN[a.status] || [a.status, '', '']; return `<span data-tip="${escape(tip)}">${pill(t, v)}</span>`; };
-  return `<section class="sect" id="accounts"><div class="bhead"><h2 class="h18">Connected accounts</h2>${add}</div>${list.length ? `${GLOSS}<div class="table-wrap"><table class="setrows"><thead><tr><th scope="col">Account</th><th scope="col">Status</th><th scope="col" class="act">Added</th><th scope="col" class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${list.map(a => `<tr><td class="trunc"><span class="pname">${plat(a.platform)}${escape(PN[a.platform])} @${escape(a.handle)}</span></td><td>${st(a)}</td><td class="act">${short(a.created_at)}</td><td class="act">${remove(a)}</td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="muted">No accounts yet. Add the account you post from. You need one on a campaign platform before you can submit.</p>'}</section>`;
+  const base = opts.base || '', ro = opts.readonly, logins = opts.providers || [], links = new Map((opts.links || []).map(l => [String(l.account_id), l.status]));
+  const login = (p, label) => `<a class="btn conn-btn" href="${base}/hub/connect/${p}">${label}</a>`;
+  const byHandle = p => dlg('Connect', `Connect ${PN[p]}`, `<form class="stack" action="${base}/hub/accounts" method="post">${hidden('csrf', csrf)}${hidden('platform', p)}<div class="field"><label for="handle-${p}">Handle</label><input id="handle-${p}" name="handle" required maxlength="51" autocomplete="off" placeholder="@yourhandle"></div><p class="meta">The team checks the handle is yours before we read it.</p><button class="btn primary wide" type="submit">Connect</button></form>`, 'conn-btn');
+  const remove = a => a.used ? '' : act(`${base}/hub/accounts/${a.id}/remove`, 'Remove', csrf, 'ghost small conn-off', `Remove @${a.handle}. Your past posts and earnings stay.`);
+  const unlink = a => act(`${base}/hub/accounts/${a.id}/disconnect`, 'Disconnect', csrf, 'ghost small conn-off', `Disconnect ${PN[a.platform]}. We stop reading your stats. Your past posts and earnings stay.`);
+  const done = t => `<span class="conn-done"><span aria-hidden="true">✓</span> ${t}</span>`;
+  const action = (p, a) => {
+    const viaLogin = logins.includes(p), link = a && links.get(String(a.id));
+    if (ro) return a ? `<span class="conn-done">${link === 'linked' || (!viaLogin && a.status === 'active') ? 'Connected' : ({ pending: 'Waiting for review', suspended: 'Paused by the team' }[a.status] || 'Not connected')}</span>` : '';
+    if (a?.status === 'suspended') return `<span class="conn-done">Paused by the team</span>`;
+    if (viaLogin) return link === 'linked' ? done('Connected') + unlink(a) : login(p, link === 'expired' ? 'Reconnect' : 'Connect');
+    if (!a) return byHandle(p);
+    return (a.status === 'active' ? done('Connected') : `<span class="conn-done">Waiting for review</span>`) + remove(a);
+  };
+  const row = (p, a) => `<div class="conn-row"><span class="conn-icon" aria-hidden="true">${APPICON[p] || ''}</span><span class="conn-name">${escape(PN[p])}${a ? `<small>@${escape(a.handle)}</small>` : ''}</span><span class="conn-act">${action(p, a)}</span></div>`;
+  const rows = ORDER.filter(p => PLATFORMS.includes(p)).flatMap(p => { const mine = list.filter(a => a.platform === p); return mine.length ? mine.map(a => row(p, a)) : [row(p, null)]; });
+  const note = NOTE[opts.notice?.result] && PN[opts.notice.platform] ? `<p class="conn-note" role="status">${escape(NOTE[opts.notice.result](PN[opts.notice.platform]))}</p>` : '';
+  return `<section class="sect" id="accounts"><div class="bhead"><h2 class="h18">Connected accounts</h2></div>${note}${GLOSS}<div class="conn-grid">${rows.join('')}</div></section>`;
 }
 
 module.exports = { list, detail, creatorSection };

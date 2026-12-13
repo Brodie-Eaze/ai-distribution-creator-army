@@ -702,6 +702,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/admin/campaign-settings') return send(res, 200, contentViews.settingsPage(await content.settings(pool), content.terms(), t));
         if (u.pathname === '/admin/payouts') return send(res, 200, adminViews.payouts(await hub.pendingPayouts(store), t, await payouts.requests(store), u.searchParams));
         if (u.pathname === '/admin/payouts.csv') { res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8'); }
+        if (u.pathname === '/admin/sales.csv') { res.setHeader('Content-Disposition', 'attachment; filename="sales.csv"'); return send(res, 200, require('./lib/console-pages').salesCsv(await require('./lib/console-pages').salesPage(system)), 'text/csv; charset=utf-8'); }
         if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
         m = /^\/admin\/portfolio\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(u.pathname);
         if (m) { if (await uploads.serveMedia(env, req, res, m[1], m[2], 'portfolio')) return; fail(404); }

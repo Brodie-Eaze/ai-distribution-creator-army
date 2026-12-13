@@ -47,7 +47,7 @@ const AREA_OF = [
   [/^\/admin\/(?:workshops|funnels|html-pages|custom-values)(?:\/|$)/, 'workshops'],
   [/^\/admin\/(?:links|link-templates|attribution)(?:\/|$)/, 'links'],
   [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots)(?:\/|$)/, 'content'],
-  [/^\/admin\/(?:payouts|unattributed|payments|commissions)(?:[/.]|$)/, 'payouts'],
+  [/^\/admin\/(?:payouts|sales|unattributed|payments|commissions)(?:[/.]|$)/, 'payouts'],
   [/^\/admin\/tasks(?:\/|$)/, 'tasks']
 ];
 // Routes that record money as paid also need the Record payouts switch. The app never moves money; this only marks what the owner sent.

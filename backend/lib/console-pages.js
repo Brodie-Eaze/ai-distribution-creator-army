@@ -138,6 +138,27 @@ async function payoutsPage(s) {
   return { pay, hold: held, paid: done, people: by };
 }
 
+// ---- Sales: every new partner sale, newest first, with the creator it is credited to and where the commission stands.
+async function salesPage(s) {
+  const [{ by }, list] = await Promise.all([creatorsById(s), rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.refunded_amount,k.profile_enc,k.forgotten_at,
+      c.creator_id,c.amount-c.reversed_amount AS commission,c.status AS cstatus,c.payout_request_id,
+      (SELECT w.starts_at FROM workshop_registrants r JOIN workshops w ON w.id=r.workshop_id WHERE p.contact_id IS NOT NULL AND r.contact_id=p.contact_id AND w.starts_at<=p.ts ORDER BY w.starts_at DESC LIMIT 1) AS workshop_at
+    FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status IN ('pending','paid','reversed')
+    WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT 500`)]);
+  const state = r => !r.creator_id ? 'none' : r.cstatus === 'reversed' ? 'reversed' : r.cstatus === 'paid' ? 'paid' : r.payout_request_id ? 'requested' : +new Date(r.ts) + HOLD > Date.now() ? 'hold' : 'payable';
+  return { people: by, sales: list.map(r => ({ id: String(r.id), at: r.ts, amount: num(r.gross) - num(r.refunded_amount), currency: r.currency, buyer: contactName(s, r.profile_enc, r.forgotten_at),
+    creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: state(r), payableOn: new Date(+new Date(r.ts) + HOLD), workshopAt: r.workshop_at })) };
+}
+
+// Sales export for the owner's books. No buyer names or emails leave in the file; the payment id ties a row back to Stripe.
+const CSV_STATE = { none: 'No creator', hold: 'On hold', payable: 'Payable', requested: 'Requested', paid: 'Paid', reversed: 'Reversed' };
+function salesCsv({ sales: list, people }) {
+  const cell = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = ['sale_id', 'date', 'creator', 'commission_cents', 'commission_status', 'amount_cents', 'currency'];
+  return [head, ...list.map(x => [x.id, new Date(x.at).toISOString().slice(0, 10), x.creatorId ? people.get(x.creatorId)?.display_name || 'Creator' : '', x.creatorId ? x.commission : '', CSV_STATE[x.state], x.amount, x.currency])]
+    .map(r => r.map(cell).join(',')).join('\n') + '\n';
+}
+
 // ---- Content gallery: every kit item, hidden ones too, with who posted it and what it brought in.
 async function kitPage(s) {
   const [list, usage, perf] = await Promise.all([hub.items(s.pool, 'content', true), hub.contentUsage(s.pool),
@@ -147,4 +168,4 @@ async function kitPage(s) {
     creators: num(usage[i.id]?.creators), posts: num(usage[i.id]?.n), clicks: clicks.get(String(i.id)) || 0, createdAt: i.created_at }));
 }
 
-module.exports = { STAGES, creatorsPage, creatorProfile, workshopsPage, linksPage, payoutsPage, kitPage, evText, subOf };
+module.exports = { STAGES, creatorsPage, creatorProfile, workshopsPage, linksPage, payoutsPage, salesPage, salesCsv, kitPage, evText, subOf };

@@ -85,13 +85,12 @@ function payoutsPage(d, csrf, flash, tab) {
   const total = a => a.reduce((n, x) => n + x.amount, 0), cur = ['pay', 'hold', 'paid'].includes(tab) ? tab : 'pay';
   const payees = [...new Map(d.pay.map(p => [p.creatorId, d.people.get(p.creatorId)])).values()];
   const names = a => a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
-  const fig = `<div class="v-pbig" id="pFig"><p class="v-k">To pay</p><div class="v-ph1"><span class="v-big">${e(money(total(d.pay), 'aud'))}</span>${payees.length ? `<span class="v-stack">${payees.map(c => av(photoOf(c), 'lg')).join('')}</span>` : ''}</div>
-    <p>${d.pay.length ? `${plural(d.pay.length, 'item')} for ${e(names(payees.map(c => c?.display_name || 'a creator')))}, ready to send from your bank.` : 'Nothing to pay right now.'}</p></div>`;
+  const fig = `<div class="v-pbig" id="pFig"><p class="v-k">To pay</p><div class="v-ph1"><span class="v-big">${e(money(total(d.pay), 'aud'))}</span>${payees.length ? `<span class="v-stack">${payees.map(c => av(photoOf(c), 'lg')).join('')}</span>` : ''}</div></div>`;
   const keys = Array.from({ length: 15 }, (_, k) => Date.now() + k * 864e5);
   const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
   const soon = `<section class="v-soon" aria-label="Coming up"><h2 class="v-h2">Coming up<span class="v-k">Next 14 days</span></h2><div class="v-tl14">${keys.map((t, k) => { const due = d.hold.filter(h => dayOf(h.on) === dayOf(t)), dd = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric' }), dn = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short' });
     return `<div class="v-day${k ? '' : ' today'}${due.length ? ' has' : ''}" title="${e(day(t))}">${due.map(h => `<div class="v-mk">${av(photoOf(d.people.get(h.creatorId)), 'sm')}<b>${e(money(h.amount, 'aud'))}</b></div>`).join('')}<i></i><span class="dn">${k ? dn : 'Today'}</span><span class="dd">${dd}</span></div>`; }).join('')}</div>
-    <p class="v-soonl">${d.hold.length ? `${e(money(total(d.hold), 'aud'))} on hold for ${e(names([...new Set(d.hold.map(h => h.name))]))}. Each commission becomes payable 14 days after its sale.` : 'Nothing on hold. New commissions show here on the day they become payable.'}</p></section>`;
+    ${d.hold.length ? `<p class="v-soonl">${e(money(total(d.hold), 'aud'))} on hold for ${e(names([...new Set(d.hold.map(h => h.name))]))}</p>` : ''}</section>`;
   const tb = (k, t, n) => `<a class="tab${cur === k ? ' on' : ''}" href="/admin/payouts?tab=${k}" role="tab" aria-selected="${cur === k}">${t}<span class="n">${n}</span></a>`;
   const post = p => p.type === 'request' ? `/admin/payouts/${p.id}/paid` : `/admin/creators/${p.creatorId}/pay`;
   const payRow = p => { const c = d.people.get(p.creatorId); return `<label class="v-row v-po go" id="pay-${p.id}"><span><input type="checkbox" data-po="${p.type}-${p.id}" data-post="${post(p)}" data-amt="${p.amount}" data-name="${e(p.name)}" data-confirm="${p.type === 'payable' ? '1' : ''}" aria-label="Select ${e(p.name)} ${e(money(p.amount, p.currency))}"></span>
@@ -106,7 +105,7 @@ function payoutsPage(d, csrf, flash, tab) {
   const sheet = `<dialog id="dlg" class="v-sheet" aria-labelledby="dlgT"><form class="v-sh" id="payForm" method="dialog"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Record as paid</p><div class="v-stack v-shav" id="dlgAv"></div><h2 id="dlgT"></h2><p class="v-shtot" id="dlgTot"></p><p class="v-shsub" id="dlgS"></p>
     <p class="v-shnote">Send the transfer from your bank first. This app never moves money. It only records what you sent.</p><label class="v-fld">Transfer reference<input id="ref" name="reference" maxlength="120" placeholder="As it appears on your bank statement" autocomplete="off" required></label>
     <label class="chkrow v-shchk"><input type="checkbox" id="sent"> <span id="dlgC"></span></label><p class="v-said" id="payErr" role="alert" hidden></p><div class="v-acts"><button class="kb kb-p" type="button" id="confirm" disabled>Record as paid</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
-  return `<section class="screen" id="s-payouts"><div class="wrap"><div class="ph"><div><h1>Payouts</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop"><a class="mi" href="/admin/payouts.csv">Export CSV</a><a class="mi" href="/admin/unattributed">Sales with no creator</a><a class="mi" href="/admin/payouts?view=classic">Classic view</a></div></details></div></div>
+  return `<section class="screen" id="s-payouts"><div class="wrap"><nav class="ptabs"><a href="/admin/payouts" class="on">Payouts</a><a href="/admin/sales">Sales</a></nav><div class="ph"><div><h1>Payouts</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop"><a class="mi" href="/admin/payouts.csv">Export CSV</a><a class="mi" href="/admin/unattributed">Sales with no creator</a><a class="mi" href="/admin/payouts?view=classic">Classic view</a></div></details></div></div>
 ${said(flash)}${fig}${soon}<div class="tabs v-track" role="tablist">${tb('pay', 'To pay', d.pay.length)}${tb('hold', 'On hold', d.hold.length)}${tb('paid', 'Paid', d.paid.length)}</div><div class="v-list" id="pRows">${lst}</div>
 <div class="v-fbar" id="pbar" role="toolbar" aria-label="Selection"><span><b id="pbarN"></b><span class="m" id="pbarT"></span></span><button class="kb kb-p" type="button" id="pbarGo" aria-controls="dlg">Record as paid</button><button class="v-fx" type="button" id="pbarX" aria-controls="pbar" aria-label="Clear selection">×</button></div>${sheet}</div></section>`;
 }
@@ -127,4 +126,21 @@ ${said(flash)}<p class="said kp-said" id="ksaid" role="status" hidden></p>
 <script type="application/json" id="cx-kit">${json(data)}</script></div></section>`;
 }
 
-module.exports = { workshopsPage, linksPage, payoutsPage, contentPage, spark };
+// ---- SALES
+function salesPage(d, flash) {
+  const none = d.sales.filter(x => x.state === 'none'), total = d.sales.reduce((n, x) => n + (x.currency === 'aud' ? x.amount : 0), 0);
+  const cst = x => x.state === 'none' ? '' : x.state === 'hold' ? `<span class="v-dot am"></span>${e(money(x.commission, 'aud'))} on hold until ${e(dm(x.payableOn))}`
+    : x.state === 'payable' ? `<span class="v-dot"></span>${e(money(x.commission, 'aud'))} payable` : x.state === 'requested' ? `<span class="v-dot"></span>${e(money(x.commission, 'aud'))} requested`
+    : x.state === 'paid' ? `${e(money(x.commission, 'aud'))} paid` : 'Reversed';
+  const row = x => { const c = d.people.get(x.creatorId);
+    return `<div class="v-row v-sl${x.state === 'none' ? ' v-sl0' : ''}"><span>${e(day(x.at))}</span><span class="fw5">${e(x.buyer || 'New partner')}</span><span class="m">${x.workshopAt ? e(day(x.workshopAt)) : ''}</span>
+    <span>${x.creatorId ? `<a class="v-who" href="/admin/creators/${e(x.creatorId)}">${av(photoOf(c), 'sm') || '<span class="v-avs sm"></span>'}<span>${e(c?.display_name || 'Creator')}</span></a>` : '<a class="v-who" href="/admin/unattributed"><span class="v-dot"></span><span>No creator</span></a>'}</span>
+    <span class="m">${x.state === 'none' ? '<a class="kb kb-g kb-s" href="/admin/unattributed">Assign creator</a>' : cst(x)}</span><span class="r fw5">${e(money(x.amount, x.currency))}</span></div>`; };
+  const lst = `<div class="v-row v-sl v-hd"><span>Date</span><span>New partner</span><span>Workshop</span><span>Creator credited</span><span>Commission</span><span class="r">Amount</span></div>`
+    + (d.sales.map(row).join('') || '<p class="v-more crs-empty">No sales yet.</p>');
+  return `<section class="screen" id="s-sales"><div class="wrap"><nav class="ptabs"><a href="/admin/payouts">Payouts</a><a href="/admin/sales" class="on">Sales</a></nav>
+<div class="ph"><div><h1>Sales</h1></div><div class="acts"><a class="kb kb-g" href="/admin/sales.csv">Export CSV</a>${none.length ? '<a class="kb kb-p" href="/admin/unattributed">Assign creator</a>' : ''}</div></div>
+${said(flash)}<p class="v-slsum"><b>${plural(d.sales.length, 'new partner')}, ${e(money(total, 'aud'))} in sales.</b>${none.length ? ` ${plural(none.length, 'sale')} with no creator.` : ''}</p><div class="v-list">${lst}</div></div></section>`;
+}
+
+module.exports = { workshopsPage, linksPage, payoutsPage, salesPage, contentPage, spark };

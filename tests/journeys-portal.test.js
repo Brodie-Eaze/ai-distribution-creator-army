@@ -25,7 +25,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
 
   await t.test('journey public: a creator link sets the 90 day cookies, then the invite shows the creator without an initial', async () => {
     const res = await request(`/c/${fresh.creator.code}?utm_source=instagram`);
-    assert.equal(res.status, 302); assert.match(res.headers.get('location'), new RegExp(`^/w/${fresh.creator.code}\\?utm_source=instagram`));
+    assert.equal(res.status, 302); assert.match(res.headers.get('location'), /^\/w\/[a-z0-9-]+\?utm_source=instagram&creator=[a-z0-9-]+&cid=[\w-]{43}$/);
     const set = res.headers.getSetCookie().join('\n'); assert.match(set, /ca_ref=[^;]+;(?=.*HttpOnly)(?=.*Max-Age=7776000)/i); assert.match(set, /ca_cid=[^;]+;(?=.*HttpOnly)(?=.*Max-Age=7776000)/i);
     const page = await (await request(`/w/${fresh.creator.code}`)).text();
     assert.match(page, /Shared by /); assert.match(page, /class="init"[^>]*><svg/); assert.doesNotMatch(page, /class="init"[^>]*>[A-Z]</);

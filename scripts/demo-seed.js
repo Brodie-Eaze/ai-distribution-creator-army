@@ -201,7 +201,7 @@ async function visit(ctx, p, at, guest) {
   if (!guest) return null;
   const regAt = new Date(Math.min(+at + (2 + rand() * 25) * 60000, Date.now() - 60000));
   const reg = await store.register(cleanRegistration({ first_name: guest.first, last_name: guest.last, email: guest.email, phone: guest.phone, consent: true, creator_code: p.code,
-    utm: source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' } }), { ca_cid: cid, ca_ref: p.code }, 'demo-ip', { at: regAt });
+    utm: source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' } }), { ca_cid: cid, ca_ref: p.code }, 'demo-guest', { at: regAt });
   await pool.query('UPDATE registrations SET attributed_at=$2 WHERE id=$1', [reg.id, at]);
   return { id: reg.id, at: regAt, creator: p, guest };
 }

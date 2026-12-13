@@ -86,7 +86,7 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     return row('SELECT * FROM payments WHERE stripe_charge_id=$1', [id]);
   };
   const person = (email, extra = {}) => cleanRegistration({ first_name: 'Sam', last_name: 'Buyer', email, phone: '0400222333', consent: true, ...extra });
-  const clickAs = async (c, cookie, at) => { await store.click(c, cookie, 'iphash', 'UA', {}); await pool.query('UPDATE clicks SET ts=$1 WHERE cookie_id=$2', [at, cookie]); };
+  const clickAs = async (c, cookie, at) => { await store.click(c, cookie, 'ip-' + cookie.slice(0, 12), 'UA', {}); await pool.query('UPDATE clicks SET ts=$1 WHERE cookie_id=$2', [at, cookie]); };
   const cid = () => crypto.randomBytes(32).toString('base64url');
   const daysAgo = d => Math.floor((Date.now() - d * DAY) / 1000);
   const local = ms => { const [date, time] = zoom.localStart(new Date(Date.now() + ms), TZ).split('T'); return { date, time: time.slice(0, 5), timezone: TZ }; };
@@ -329,7 +329,7 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const sale = await row('SELECT data FROM events WHERE dedupe_key=$1', [`sale:${pay.id}`]);
     assert.equal(sale.data.amount, 4885); assert.equal(sale.data.commission_id, Number(k.id));
     assert.equal(await count('SELECT count(*) AS n FROM events WHERE dedupe_key=$1', [`commission:${k.id}`]), 1);
-    assert.equal(await count('SELECT count(*) AS n FROM events') - before, 5, 'approved, registration, attendance, sale, commission');
+    assert.equal(await count('SELECT count(*) AS n FROM events') - before, 6, 'approved, link created, registration, attendance, sale, commission');
   });
 
   await t.test('wiring: register and Stripe write contact and touches; commissions match with the writers stubbed out', async () => {

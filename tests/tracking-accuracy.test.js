@@ -92,10 +92,12 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
   const A = await makeCreator('accA', 'acc-a@example.test'), B = await makeCreator('accB', 'acc-b@example.test'), SELF = await makeCreator('accSelf', 'acc-self@example.test');
   await pool.query("INSERT INTO creator_links(creator_id,label,source,campaign) VALUES($1,'Bio','instagram','bio')", [A.creator.id]);
   const cid = () => crypto.randomBytes(32).toString('base64url');
+  // One device per cookie: the same IP and browser inside an hour is a repeat, so tests give each visitor their own.
+  const ipOf = cookie => 'ip-' + cookie.slice(0, 12);
   const at = (days, hours = 0) => new Date(Date.now() - days * DAY - hours * HOUR);
   // A click through the real Store.click, then moved to the time it happened.
   const click = async (c, cookie, utm = {}, when = new Date()) => {
-    const k = await store.click(c.creator, cookie, 'iphash', 'UA test', utm);
+    const k = await store.click(c.creator, cookie, ipOf(cookie), 'UA test', utm);
     if (!k.repeat) await pool.query('UPDATE clicks SET ts=$1 WHERE id=$2', [when, k.id]);
     return k;
   };
@@ -116,22 +118,25 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
   const m = async (c, since, until = null) => (await groupedMetrics(pool, c.creator.id, since, until))[c.creator.id] || emptyMetrics();
   const win = days => metrics.window(days);
 
-  await t.test('clicks: refresh, back button and concurrent requests are one click; a different link or 31 minutes later is another', async () => {
-    const v = cid();
+  await t.test('clicks: refresh, back button and concurrent requests are one counted click per person, creator and hour; every request is still kept', async () => {
+    const v = cid(), counted = (cookie, c = A) => count('SELECT count(*) n FROM counted_clicks WHERE cookie_id=$1 AND creator_id=$2', [cookie, c.creator.id]);
     const first = await click(A, v, { utm_source: 'instagram', utm_campaign: 'bio' });
     assert.equal(first.repeat, false);
-    for (let i = 0; i < 3; i++) assert.equal((await store.click(A.creator, v, 'iphash', 'UA test', { utm_campaign: 'bio', utm_source: 'instagram' })).repeat, true, 'same visitor, same link, same utm');
-    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1', [v]), 1);
-    await click(A, v, { utm_source: 'instagram', utm_campaign: 'other' });
-    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1', [v]), 2, 'a different link is a new click');
+    for (let i = 0; i < 3; i++) assert.equal((await store.click(A.creator, v, ipOf(v), 'UA test', { utm_campaign: 'bio', utm_source: 'instagram' })).repeat, true, 'same visitor, same creator');
+    assert.equal(await counted(v), 1);
+    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1', [v]), 4, 'the raw rows are kept with the reason repeat');
+    assert.equal(await count("SELECT count(*) n FROM clicks WHERE cookie_id=$1 AND filter_reason='repeat' AND NOT counted", [v]), 3);
+    assert.equal((await store.click(A.creator, v, ipOf(v), 'UA test', { utm_source: 'instagram', utm_campaign: 'other' })).repeat, true, 'a different link from the same person inside the hour is a repeat');
     await click(B, v, { utm_source: 'instagram', utm_campaign: 'bio' });
-    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1', [v]), 3, 'a different creator is a new click');
-    await pool.query("UPDATE clicks SET ts=ts-interval '31 minutes' WHERE cookie_id=$1", [v]);
-    await store.click(A.creator, v, 'iphash', 'UA test', { utm_source: 'instagram', utm_campaign: 'bio' });
-    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1 AND creator_id=$2', [v, A.creator.id]), 3, 'after 30 minutes the same link counts again');
+    assert.equal(await counted(v, B), 1, 'a different creator is a new click');
+    await pool.query("UPDATE clicks SET ts=ts-interval '59 minutes' WHERE cookie_id=$1", [v]);
+    assert.equal((await store.click(A.creator, v, ipOf(v), 'UA test', {})).repeat, true, 'at 59 minutes it is still a repeat');
+    await pool.query("UPDATE clicks SET ts=ts-interval '2 minutes' WHERE cookie_id=$1", [v]);
+    assert.equal((await store.click(A.creator, v, ipOf(v), 'UA test', {})).repeat, false, 'after 60 minutes the same person counts again');
+    assert.equal(await counted(v), 2);
     const w = cid();
-    await Promise.all(Array.from({ length: 6 }, () => store.click(A.creator, w, 'iphash', 'UA test', { utm_campaign: 'race' })));
-    assert.equal(await count('SELECT count(*) n FROM clicks WHERE cookie_id=$1', [w]), 1, 'six simultaneous requests (prefetch racing the visit) count once');
+    await Promise.all(Array.from({ length: 6 }, () => store.click(A.creator, w, ipOf(w), 'UA test', { utm_campaign: 'race' })));
+    assert.equal(await counted(w), 1, 'six simultaneous requests (prefetch racing the visit) count once');
     await pool.query('DELETE FROM clicks WHERE cookie_id IN ($1,$2)', [v, w]);
   });
 
@@ -141,7 +146,7 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
     const base = `http://127.0.0.1:${server.address().port}`, code = SELF.creator.code;
     const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
     const get = (headers, method = 'GET', q = '?utm_source=instagram&utm_campaign=bio&utm_content=k7') => fetch(`${base}/c/${code}${q}`, { method, redirect: 'manual', headers });
-    const clicks = () => count('SELECT count(*) n FROM clicks WHERE creator_id=$1', [SELF.creator.id]);
+    const clicks = () => count('SELECT count(*) n FROM counted_clicks WHERE creator_id=$1', [SELF.creator.id]);
     for (const h of [{ 'user-agent': 'Slackbot-LinkExpanding 1.0' }, { 'user-agent': 'facebookexternalhit/1.1' }, { 'user-agent': 'Googlebot/2.1' }, { 'user-agent': 'curl/8.0' }, { 'user-agent': '' },
       { 'user-agent': safari, purpose: 'prefetch' }, { 'user-agent': safari, 'sec-purpose': 'prefetch;prerender' }]) {
       const r = await get(h); assert.equal(r.status, 302); assert.equal(r.headers.get('set-cookie'), null, JSON.stringify(h));
@@ -156,8 +161,9 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
     for (let i = 0; i < 2; i++) await get({ 'user-agent': safari, cookie });
     assert.equal(await clicks(), 1, 'refresh twice');
     await get({ 'user-agent': safari, cookie }, 'GET', '?utm_source=tiktok&utm_campaign=bio');
-    assert.equal(await clicks(), 2, 'another link from the same person');
-    assert.equal((await row('SELECT utm FROM clicks WHERE creator_id=$1 ORDER BY id LIMIT 1', [SELF.creator.id])).utm.utm_content, 'k7', 'per-kit-item utm_content is stored');
+    assert.equal(await clicks(), 1, 'another link from the same person inside the hour is a repeat');
+    assert.equal((await row('SELECT utm FROM counted_clicks WHERE creator_id=$1 ORDER BY id LIMIT 1', [SELF.creator.id])).utm.utm_content, 'k7', 'per-kit-item utm_content is stored');
+    assert.equal(await count("SELECT count(*) n FROM clicks WHERE creator_id=$1 AND filter_reason IN ('bot','prefetch')", [SELF.creator.id]), 7, 'bots and prefetches are kept as filtered rows, with no cookie');
     await pool.query('DELETE FROM touches WHERE creator_id=$1', [SELF.creator.id]); await pool.query('DELETE FROM clicks WHERE creator_id=$1', [SELF.creator.id]);
   });
 
@@ -170,8 +176,9 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
     assert.equal(await count('SELECT count(*) n FROM registrations WHERE email_hmac=$1', [p.email('dbl@example.test')]), 2, 'another browser is another sign-up (existing behaviour, re-registration keeps working)');
     const own = cid(); await click(SELF, own);
     const mine = await register('acc-self@example.test', own, SELF);
-    assert.equal(mine.creator, null);
-    assert.deepEqual(await row('SELECT creator_id,suggested_creator_id,needs_review FROM registrations WHERE id=$1', [mine.id]), { creator_id: null, suggested_creator_id: null, needs_review: false });
+    assert.equal(mine.creator.id, SELF.creator.id, 'a creator signing up on their own link is held, not discarded');
+    assert.deepEqual(await row('SELECT creator_id,needs_review,flags FROM registrations WHERE id=$1', [mine.id]), { creator_id: SELF.creator.id, needs_review: false, flags: ['self_referral'] });
+    assert.equal(await count('SELECT count(*) n FROM counted_registrations WHERE id=$1', [mine.id]), 0, 'and never shown in any creator total');
     const none = await register('nocookie@example.test', null, A);
     assert.deepEqual(await row('SELECT creator_id,suggested_creator_id,needs_review FROM registrations WHERE id=$1', [none.id]), { creator_id: null, suggested_creator_id: A.creator.id, needs_review: true });
     const wrong = cid(); await click(B, wrong);

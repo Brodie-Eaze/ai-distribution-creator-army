@@ -32,15 +32,15 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     for (const body of [{ label: '', source: 'instagram' }, { label: '  ', source: 'email' }, { label: 'x'.repeat(61), source: 'x' }, { label: 'Valid', source: 'bad' }])
       assert.equal((await post('/me/links', body)).status, 400);
     assert.equal((await post('/me/links', { label: '  First post  ', source: 'instagram', creator_id: other.creator.id })).status, 303);
-    link = await row('SELECT * FROM creator_links WHERE creator_id=$1', [owner.creator.id]);
+    link = await row('SELECT * FROM creator_links WHERE creator_id=$1 AND NOT is_default', [owner.creator.id]);
     assert.equal(link.label, 'First post'); assert.equal(link.campaign, 'first-post');
     await post('/me/links', { label: 'First post', source: 'tiktok' });
     assert.equal((await row('SELECT campaign FROM creator_links WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).campaign, 'first-post-2');
     await post('/me/links', { label: 'x'.repeat(60), source: 'email' });
     await post('/me/links', { label: 'x'.repeat(60), source: 'email' });
-    assert.equal((await row('SELECT length(campaign) AS n FROM creator_links WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).n, 40);
+    assert.equal((await row('SELECT length(campaign) AS n FROM creator_links WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).n, 30, 'campaign names follow the slug rules: 30 characters');
     const click = await request(`/c/${owner.creator.code}?utm_source=instagram&utm_campaign=first-post`);
-    assert.match(click.headers.get('location'), /utm_source=instagram&utm_campaign=first-post/);
+    assert.match(click.headers.get('location'), /utm_campaign=first-post&utm_source=instagram|utm_source=instagram&utm_campaign=first-post/);
     assert.deepEqual((await row('SELECT utm FROM clicks WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).utm, { utm_source: 'instagram', utm_campaign: 'first-post' });
   });
   await t.test('every creator POST requires its own session and CSRF, and link ids are scoped', async () => {
@@ -56,14 +56,14 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal((await post('/me/links/9999999999999999999999999/archive')).status, 404);
     for (const route of ['/me/', '/me/ledger.csv', '/start/']) assert.equal((await request(route)).status, 404);
   });
-  await t.test('archive and restore preserve redirects, campaigns and the 50 active link limit', async () => {
+  await t.test('archive and restore preserve redirects, campaigns and the 20 active link limit', async () => {
     assert.equal((await post(`/me/links/${link.id}/archive`)).status, 303);
     assert.ok((await row('SELECT archived_at FROM creator_links WHERE id=$1', [link.id])).archived_at);
     assert.equal((await request(`/c/${owner.creator.code}?utm_campaign=first-post`)).status, 302);
     assert.match(await (await request('/hub/links', undefined, { Cookie: cookie })).text(), /<summary>Archived/);
     assert.equal((await post(`/me/links/${link.id}/restore`)).status, 303);
-    await pool.query(`INSERT INTO creator_links(creator_id,label,source,campaign) SELECT $1,'Extra '||n,'other','extra-'||n FROM generate_series(1,46) n`, [owner.creator.id]);
-    const over = await post('/me/links', { label: 'Too many', source: 'other' }); assert.equal(over.status, 409); assert.match(await over.text(), /50 active links/);
+    await pool.query(`INSERT INTO creator_links(creator_id,label,source,campaign) SELECT $1,'Extra '||n,'other','extra-'||n FROM generate_series(1,16) n`, [owner.creator.id]);
+    const over = await post('/me/links', { label: 'Too many', source: 'other' }); assert.equal(over.status, 409); assert.match(await over.text(), /20 active links/);
     await post(`/me/links/${link.id}/archive`);
     const simultaneous = await Promise.all(['Last slot a', 'Last slot b'].map(label => post('/me/links', { label, source: 'other' })));
     assert.deepEqual(simultaneous.map(r => r.status).sort(), [303, 409]);

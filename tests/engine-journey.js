@@ -44,7 +44,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await post('custom-values/field',{name:'Preferred city',model:'registration',data_type:'TEXT',query_key:'city',capture:'on'});
     await post('custom-values/save',{name:'Engine city',value:'Brisbane'});
     await post('link-templates/save',{name:'City workshop',slug:'city-workshop',workshop_type_id:type.id,destination:'url',destination_url:'https://example.test/register',params:JSON.stringify([{key:'city',value:'{{custom_values.engine_city}}'}])});
-    const journey = () => request('/w/city-workshop/'+c.code);
+    let visitor = 0; // a second click from the same device inside the repeat window is not a new visit
+    const journey = () => request('/w/city-workshop/'+c.code,undefined,{'x-real-ip':'192.0.2.'+(100+visitor++)});
     assert.equal(new URL((await journey()).headers.get('location')).searchParams.get('city'),'Brisbane');
     const value = await row('SELECT id,'+cv.REV+" FROM custom_values WHERE key='engine_city'");
     await post('custom-values/save',{...value,name:'Engine city',value:'Sydney'});

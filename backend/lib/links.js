@@ -155,8 +155,8 @@ async function ensureLinks(db, creator, { displayName, actor = 'system' } = {}) 
 }
 // Creators approved before links existed. Bounded per call so a boot never stalls; the next boot continues.
 async function backfill(pool, limit = 200) {
-  const list = await rows(pool, `SELECT * FROM creators c WHERE status='active' AND (NOT EXISTS (SELECT 1 FROM creator_slugs s WHERE s.creator_id=c.id AND s.retired_at IS NULL)
-    OR NOT EXISTS (SELECT 1 FROM creator_links l WHERE l.creator_id=c.id AND l.is_default)) ORDER BY id LIMIT $1`, [limit]);
+  const list = await transaction(pool, db => rows(db, `SELECT * FROM creators c WHERE status='active' AND (NOT EXISTS (SELECT 1 FROM creator_slugs s WHERE s.creator_id=c.id AND s.retired_at IS NULL)
+    OR NOT EXISTS (SELECT 1 FROM creator_links l WHERE l.creator_id=c.id AND l.is_default)) ORDER BY id LIMIT $1`, [limit]));
   for (const c of list) await transaction(pool, async db => { await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [c.id]); await ensureLinks(db, c); });
   return list.length;
 }
@@ -182,7 +182,7 @@ const SOURCES = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 
 // Creator builds a link: pick a platform or type a campaign name, optional sub-ID. The active-link limit is a setting (D15).
 async function createLink(pool, creatorId, b) {
   const source = SOURCES.includes(b.source) ? b.source : fail(400, 'Choose a platform from the list.');
-  const label = typeof b.label === 'string' && b.label.trim() ? b.label.trim() : source === 'other' ? '' : source[0].toUpperCase() + source.slice(1);
+  const label = typeof b.label === 'string' ? b.label.trim() : '';
   if (!label || [...label].length > 60 || /[\u0000-\u001f\u007f]/.test(label)) fail(400, 'Enter a link name with 1 to 60 characters.');
   const subId = b.sub_id === undefined || b.sub_id === null || b.sub_id === '' ? null : SUB_RE.test(String(b.sub_id)) ? String(b.sub_id) : fail(400, 'A sub-ID may use letters, numbers, hyphens and underscores, up to 64.');
   return transaction(pool, async db => {

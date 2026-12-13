@@ -108,7 +108,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
   const day = 86400000;
   // Click as /c/:code does today, plus the link touch in the same transaction.
   const click = async (c, cookie, utm, at = new Date()) => {
-    await store.click(c, cookie, 'iphash', 'UA test', utm);
+    await store.click(c, cookie, 'ip-' + cookie.slice(0, 12), 'UA test', utm);
     const k = await row('SELECT id FROM clicks WHERE cookie_id=$1 ORDER BY id DESC LIMIT 1', [cookie]);
     await pool.query('UPDATE clicks SET ts=$1 WHERE id=$2', [at, k.id]);
     const q = new URLSearchParams(utm).toString();
@@ -230,7 +230,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     const type = await row("INSERT INTO workshop_types(slug,name) VALUES('trk-type','Trk') RETURNING id");
     const tpl = await row("INSERT INTO link_templates(slug,name,workshop_type_id,destination) VALUES('trk-tpl','Trk',$1,'app') RETURNING id", [type.id]);
     const cookie = cid();
-    await store.click(creator, cookie, 'iphash', 'UA test', {});
+    await store.click(creator, cookie, 'ip-' + cookie.slice(0, 12), 'UA test', {});
     const k = await row('SELECT id FROM clicks WHERE cookie_id=$1', [cookie]);
     const tch = await transaction(pool, db => tracking.record(db, system, { kind: 'link', cookieId: cookie, creatorId: creator.id, clickId: k.id, linkTemplateId: tpl.id, url: `${PUB}/w/trk-tpl/${creator.code}` }));
     assert.equal(Number(tch.link_template_id), Number(tpl.id));
@@ -298,7 +298,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
       const at = new Date(Date.now() - 1000);
       if (track) await click(creator, cookie, { utm_source: 'instagram', utm_campaign: 'bio' }, at);
       else {
-        await store.click(creator, cookie, 'iphash', 'UA test', { utm_source: 'instagram', utm_campaign: 'bio' });
+        await store.click(creator, cookie, 'ip-' + cookie.slice(0, 12), 'UA test', { utm_source: 'instagram', utm_campaign: 'bio' });
         await pool.query('UPDATE clicks SET ts=$1 WHERE cookie_id=$2', [at, cookie]);
       }
       if (track) await register(email, cookie, creator.code);

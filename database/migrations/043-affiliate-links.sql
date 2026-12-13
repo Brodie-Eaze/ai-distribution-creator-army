@@ -89,6 +89,10 @@ ALTER TABLE commissions ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEF
 ALTER TABLE commissions ADD COLUMN IF NOT EXISTS review_reason text CHECK (length(review_reason) <= 200);
 ALTER TABLE commissions ADD COLUMN IF NOT EXISTS flags text[] NOT NULL DEFAULT '{}' CHECK (flags <@ ARRAY['self_referral','disposable_email','same_ip_as_creator','code_cookie_conflict','creator_paused']::text[]);
 UPDATE commissions SET payable_at = ts + interval '14 days' WHERE payable_at IS NULL;
+-- The payable date follows the payment time if that is ever corrected (the hold is 14 days, COMMISSION_HOLD_DAYS in backend/lib/rules.js).
+CREATE OR REPLACE FUNCTION ca_sync_payable_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE commissions SET payable_at = NEW.ts + interval '14 days' WHERE payment_id = NEW.id AND status <> 'clawback_owed' AND payable_at IS DISTINCT FROM NEW.ts + interval '14 days'; RETURN NEW; END $$;
+DROP TRIGGER IF EXISTS payments_payable_at ON payments;
+CREATE TRIGGER payments_payable_at AFTER UPDATE OF ts ON payments FOR EACH ROW WHEN (OLD.ts IS DISTINCT FROM NEW.ts) EXECUTE FUNCTION ca_sync_payable_at();
 -- Sign-ups a creator may be shown: their own sign-up through their own link is recorded and flagged but never counted for them (7.4).
 CREATE OR REPLACE VIEW counted_registrations AS SELECT * FROM registrations WHERE NOT ('self_referral' = ANY(flags));
 

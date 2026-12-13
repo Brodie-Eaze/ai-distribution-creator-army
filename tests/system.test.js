@@ -139,7 +139,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const head = await fetch(`${base}/c/${creator.code}`, { method: 'HEAD', redirect: 'manual' });
     assert.equal(head.status, 302);
     const click = await request(`/c/${creator.code}?utm_source=instagram&email=private@example.com`);
-    assert.equal(click.status, 302); assert.equal(click.headers.get('location'), `/w/${creator.code}?utm_source=instagram`);
+    assert.equal(click.status, 302); assert.match(click.headers.get('location'), /^\/w\/pat-creator\?utm_source=instagram&creator=pat-creator&cid=[\w-]{43}$/);
     assert.match(click.headers.get('set-cookie'), /HttpOnly/); assert.match(click.headers.get('set-cookie'), /SameSite=Lax/);
     assert.match(click.headers.get('set-cookie'), /Max-Age=7776000/); referralCookie = cookies(click);
     assert.equal((await request('/c/missing')).headers.get('location'), '/w/');
@@ -460,7 +460,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     try {
       const click = await fetch(`${gbase}/c/${creator.code}?utm_source=tiktok`, { redirect: 'manual' });
       const to = new URL(click.headers.get('location'));
-      assert.equal(to.origin + to.pathname, 'https://example.com/workshop'); assert.equal(to.searchParams.get('creator'), creator.code);
+      assert.equal(to.origin + to.pathname, 'https://example.com/workshop'); assert.equal(to.searchParams.get('creator'), 'pat-creator', 'the redirect names the creator by link name');
       assert.equal(to.searchParams.get('utm_source'), 'tiktok'); assert.equal(to.searchParams.get('x'), '1');
       const cid = to.searchParams.get('cid'); assert.match(cid, /^[\w-]{43}$/);
       assert.equal(new URL((await fetch(`${gbase}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location')).searchParams.get('creator'), creator.code);
@@ -480,7 +480,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request(`/c/${creator.code}`)).headers.get('location'), '/w/');
     assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);
     assert.equal((await adminPost(`/admin/creators/${creator.id}/reactivate`)).status, 303);
-    assert.equal((await request(`/c/${creator.code}`)).headers.get('location'), `/w/${creator.code}`);
+    assert.match((await request(`/c/${creator.code}`)).headers.get('location'), /^\/w\/pat-creator\?creator=pat-creator&cid=[\w-]{43}$/);
   });
   await t.test('a dropped DB connection without an error code disables system routes with 503', async t => {
     const store = server.system.store, originalPool = store.pool;

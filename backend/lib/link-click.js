@@ -8,7 +8,8 @@ const views = require('./views');
 const preview = require('../../apps/creator-portal/backend/creator-preview');
 
 const CID = /^[\w-]{43}$/, YEAR = 7776000;
-const PATH = /^\/c\/([a-z0-9-]{1,100})(?:\/([a-z0-9-]{1,60}))?(\/qr\.svg)?$/i;
+const PATH = /^\/c\/([^/]+)(?:\/([^/]+))?$/;
+const QR = /\/qr\.svg$/;
 
 // Why this request earns no credit, or null. First match wins (spec 7.2 step 3). `repeat` is decided later, under the click lock.
 function filterReason({ headers, creator, link, set, session, previewing, now }) {
@@ -31,9 +32,9 @@ const onboarded = c => !!(c.agreement_accepted_at && c.agreement_version === vie
 const utmFor = (incoming, link, qr) => ({ ...links.campaignUtm(link), ...cleanUtm(incoming), ...(qr ? { utm_medium: 'qr' } : {}) });
 
 async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
-  const m = PATH.exec(u.pathname);
+  const qr = QR.test(u.pathname), m = PATH.exec(u.pathname.replace(QR, ''));
   if (!m) return false;
-  const ref = m[1].toLowerCase(), campaign = m[2]?.toLowerCase(), qr = m[3], { pool, env, store } = system;
+  const ref = m[1].toLowerCase(), campaign = m[2]?.toLowerCase(), { pool, env, store } = system;
   let found;
   try { found = await links.resolveCreator(pool, ref); } catch { system.disable(); redirect(res, '/', 302); return true; }
   if (!found || found.creator.status !== 'active') { redirect(res, qr ? '/' : '/w/', 302); return true; }

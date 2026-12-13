@@ -122,7 +122,7 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.equal(list.length, 1);
     assert.equal(list[0].code, alice.code);
     assert.equal(list[0].display_name, 'Pat Creator');
-    assert.equal(list[0].links[0].url, `https://army.test/c/${alice.code}?utm_source=instagram&utm_campaign=bio`);
+    assert.equal(list[0].links.find(l => /campaign=bio/.test(l.url)).url, `https://army.test/c/${alice.code}?utm_source=instagram&utm_campaign=bio`);
     await assert.rejects(plugins.api.stats(system, tokB, alice.code, 30), e => e.status === 404, 'app B was never approved');
     await assert.rejects(plugins.api.stats(system, tokA, bob.code, 30), e => e.status === 404);
   });

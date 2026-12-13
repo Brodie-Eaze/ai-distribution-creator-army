@@ -315,16 +315,9 @@ document.addEventListener('DOMContentLoaded', () => {
     drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
   }
 });
-// Motion: big numbers count up from zero, chart lines draw in, kit reels play on hover. Skipped for reduced motion.
+// Kit reels play on hover.
 document.addEventListener('DOMContentLoaded', () => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  for (const el of document.querySelectorAll('.lbig')) {
-    const m = /^([^\d-]*)([\d,]+(?:\.\d+)?)(.*)$/.exec(el.textContent.trim()); if (!m) continue;
-    const end = Number(m[2].replace(/,/g, '')), dec = (m[2].split('.')[1] || '').length; if (!end) continue;
-    const t0 = performance.now(), dur = 900, fmt = v => m[1] + v.toLocaleString('en-AU', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3];
-    const step = t => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(end * e); if (p < 1) requestAnimationFrame(step); };
-    el.textContent = fmt(0); requestAnimationFrame(step);
-  }
   document.querySelectorAll('figure.area').forEach(f => f.classList.add('drawn'));
   for (const v of document.querySelectorAll('.kthumb video')) { const a = v.closest('.kthumb'); a.addEventListener('mouseenter', () => v.play().catch(() => {})); a.addEventListener('mouseleave', () => { v.pause(); v.currentTime = 0; }); }
 });
@@ -333,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // Skips a round while a dialog is open or someone is typing, so nothing moves under them.
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.querySelector('[data-live]'); if (!root) return;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, dot = root.querySelector('.live');
+  const still = true, dot = root.querySelector('.live');
   const tick = (el, to) => {
     const from = Number(el.textContent.replace(/[^\d.-]/g, '')) || 0, end = Number(to.replace(/[^\d.-]/g, ''));
     if (still || !Number.isFinite(end) || from === end) { el.textContent = to; return; }

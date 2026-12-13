@@ -429,7 +429,7 @@ details.rules>summary::after{content:"Show";margin-left:auto;color:var(--t69);fo
 
 
 /* Sign in (shadcn login block): centred card, brand mark above */
-body.auth{display:grid;place-items:center;padding:24px;background:radial-gradient(60% 50% at 50% 0%,rgba(59,130,246,.12),transparent 70%),var(--background)}
+body.auth{display:grid;place-items:center;padding:24px;background:var(--background)}
 .login-box{width:min(384px,100%);padding:32px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg)}
 .auth-mark{display:flex;flex-direction:column;align-items:center;gap:12px;margin:0 0 20px;color:var(--foreground);font-weight:600;font-size:14px}
 .auth-mark{justify-content:center}.auth-mark img{display:block;height:28px;width:auto}
@@ -719,15 +719,13 @@ table.perf th.num,table.perf td.num{width:88px}
 .task.step.done h3{color:var(--muted-foreground)}
 .task.step{padding:14px 16px;min-height:0}
 
-/* Silver primary buttons carry a soft glow. */
-.btn.primary:not([disabled]){box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 18px -2px rgba(255,255,255,.28),inset 0 1px 0 rgba(255,255,255,.6)}.btn.primary:not([disabled]):hover{box-shadow:0 0 0 1px rgba(255,255,255,.25),0 0 26px 0 rgba(255,255,255,.38),inset 0 1px 0 rgba(255,255,255,.6)}
 
 .table-wrap.side{border:0;overflow:visible}.table-wrap.side th,.table-wrap.side td{padding-left:6px;padding-right:6px}
 .table-wrap.side table.fixed{table-layout:auto;width:100%}.table-wrap.side th.num,.table-wrap.side td.num{white-space:nowrap;width:1%}
 /* Sidebar: bare mark, quiet selected item (no red border). */
 .sidebar .sb-logo:not(.lg){background:none;box-shadow:none}.sidebar .sb-logo:not(.lg) img{width:24px;height:24px}
 .ri[aria-current]{background:rgba(255,255,255,.06);box-shadow:none;position:relative}
-.ri[aria-current]::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--grad);box-shadow:0 0 10px rgba(255,61,119,.6)}
+.ri[aria-current]::after{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:#fff}
 .ri:active{background:rgba(255,255,255,.08)}
 .sb-off .ri[aria-current]::after{display:none}
 /* Smoothness: cross-fade between pages, eased states, quiet scrollbars. */
@@ -770,7 +768,7 @@ h2,.h18{font-weight:500;letter-spacing:-.015em}
 .ri svg,.ri .ri-i{opacity:.8}.ri[aria-current] svg{opacity:1}
 .sb-content nav,.sb-content ul{display:flex;flex-direction:column;gap:2px}
 .pill.live{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);color:var(--foreground)}
-.pill.live::before{background:var(--hot)!important;box-shadow:0 0 6px rgba(255,61,119,.7)}
+.pill.live::before{background:var(--hot)!important;box-shadow:none}
 th{font-weight:400;letter-spacing:0}
 .fbtn,.status-filter a,.empty{border-style:solid}.empty{border-color:transparent}
 
@@ -783,7 +781,7 @@ input[type=file]{padding:6px;cursor:pointer}input[type=file]::file-selector-butt
 :not(body).app{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,.02);transition:border-color .16s ease,background-color .16s ease}
 .app:hover{border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.035)}
 .app .atext{display:flex;flex-direction:column;min-width:0;flex:1}.app .atext b{font-weight:500}.app .atext .meta{display:flex;align-items:center;gap:6px}
-.adot{width:6px;height:6px;border-radius:50%;background:var(--hot);box-shadow:0 0 8px rgba(255,61,119,.8)}
+.adot{width:6px;height:6px;border-radius:50%;background:var(--hot);box-shadow:none}
 .alogo{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .alogo svg{width:22px;height:22px}.alogo b{color:#fff;font:600 14px/1 var(--ff);letter-spacing:-.02em}
 .mhead h2 .alogo{width:28px;height:28px;border-radius:8px}.mhead h2 .alogo svg{width:16px;height:16px}.mhead h2:has(.alogo){display:flex;align-items:center;gap:10px}
@@ -823,7 +821,7 @@ input[type=file]{padding:6px;cursor:pointer}input[type=file]::file-selector-butt
 .segopt input{position:absolute;opacity:0;width:1px;height:1px}
 .segopt:hover{color:var(--foreground)}
 .segopt:has(input:checked){color:var(--foreground)}
-.segopt:has(input:checked)::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:2px;border-radius:2px;background:var(--grad);box-shadow:0 0 10px rgba(255,61,119,.45)}
+.segopt:has(input:checked)::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:2px;border-radius:2px;background:var(--grad);box-shadow:none}
 .segopt:has(input:focus-visible){outline:2px solid var(--ring);outline-offset:4px;border-radius:4px}
 details.more{margin-top:32px}
 details.more>summary{display:inline-flex;align-items:center;gap:8px;list-style:none;padding:8px 0;color:var(--muted-foreground);font:400 14px/20px var(--ff)}
@@ -947,11 +945,10 @@ input[type=datetime-local]::-webkit-calendar-picker-indicator{filter:invert(1);o
 .admin .topright .ubtn{height:40px;padding:4px 8px 4px 4px}.admin .topright .upd{display:none}
 .admin .topright .utext b{font:500 12px/16px var(--ff)}.admin .topright .utext span{font:400 11px/14px var(--ff);color:var(--muted-foreground)}
 .uchip{display:none}
-.lbig{background:linear-gradient(90deg,#fff 0%,#fff 38%,rgba(255,255,255,.32) 78%);-webkit-background-clip:text;background-clip:text;color:transparent}.lbig span{color:inherit}
+.lbig{color:#fff}.lbig span{color:inherit}
 .lsub{color:rgba(250,250,250,.85);font-size:12px}
 .lcur{font-size:12px}.lcoin{width:20px;height:20px;font-size:9px}
-.lact{border:0;background:var(--grad);color:#fff;border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.12) inset,0 8px 24px -8px rgba(255,61,119,.55)}
-.lact:hover{filter:brightness(1.08);background:var(--grad);color:#fff}
+
 .lbal{align-items:center}
 .lpanel{background:#0c0c0e;border-color:rgba(255,255,255,.07)}
 .lwrap{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;overflow:visible}
@@ -1002,7 +999,7 @@ body.app main nav a:not([aria-current]):not(.btn),body.app main .seg a:not([aria
 dialog.modal.sheet:has(.composer){width:min(920px,100vw)}
 .composer{display:grid;grid-template-columns:300px 1fr;gap:28px;align-items:stretch;margin-top:4px}
 .composer .drop{position:relative;display:block;aspect-ratio:9/16;border-radius:16px;overflow:hidden;cursor:pointer;background:#0b0b0d;border:1px solid rgba(255,255,255,.1);transition:border-color .15s,box-shadow .2s}
-.composer .drop:hover,.composer .drop.over{border-color:rgba(255,61,119,.55);box-shadow:0 0 0 4px rgba(255,61,119,.12),0 0 40px rgba(255,61,119,.12)}
+.composer .drop:hover,.composer .drop.over{border-color:rgba(255,61,119,.55);box-shadow:0 0 0 4px rgba(255,61,119,.12)}
 .composer .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .composer .dropprev{position:absolute;inset:0}.composer .dropprev img,.composer .dropprev video{width:100%;height:100%;object-fit:cover;display:block}
 .composer .dropempty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;background:radial-gradient(120% 80% at 50% 0%,rgba(255,61,119,.10),transparent 60%)}
@@ -1022,27 +1019,12 @@ dialog.modal.sheet:has(.composer)[open]{animation:composer-in .22s cubic-bezier(
 @keyframes composer-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 dialog.modal.sheet:has(.composer)::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(6px)}
 .composer .drop{max-height:calc(100vh - 160px)}
-/* ===== Motion (13 Dec): the console eases in and responds. All of it is off for reduced motion. ===== */
-@media (prefers-reduced-motion:no-preference){
-  body.app main > *{animation:rise .5s cubic-bezier(.16,1,.3,1) both}
-  body.app main > :nth-child(2){animation-delay:.05s}body.app main > :nth-child(3){animation-delay:.1s}body.app main > :nth-child(4){animation-delay:.15s}body.app main > :nth-child(5){animation-delay:.2s}body.app main > :nth-child(n+6){animation-delay:.25s}
-  body.app .lpanel,body.app .sect{animation:rise .55s cubic-bezier(.16,1,.3,1) both}
-  body.app .lpanel:nth-of-type(2){animation-delay:.08s}body.app .lpanel:nth-of-type(3){animation-delay:.16s}body.app .lpanel:nth-of-type(4){animation-delay:.24s}body.app .lpanel:nth-of-type(n+5){animation-delay:.3s}
-  body.app tbody tr{animation:fadein .4s ease both}
-  body.app tbody tr:nth-child(2){animation-delay:.03s}body.app tbody tr:nth-child(3){animation-delay:.06s}body.app tbody tr:nth-child(4){animation-delay:.09s}body.app tbody tr:nth-child(5){animation-delay:.12s}body.app tbody tr:nth-child(6){animation-delay:.15s}body.app tbody tr:nth-child(7){animation-delay:.18s}body.app tbody tr:nth-child(8){animation-delay:.21s}body.app tbody tr:nth-child(n+9){animation-delay:.24s}
-  body.app .kgrid > *{animation:rise .5s cubic-bezier(.16,1,.3,1) both}
-  body.app .kgrid > :nth-child(2){animation-delay:.04s}body.app .kgrid > :nth-child(3){animation-delay:.08s}body.app .kgrid > :nth-child(4){animation-delay:.12s}body.app .kgrid > :nth-child(5){animation-delay:.16s}body.app .kgrid > :nth-child(n+6){animation-delay:.2s}
-  figure.area.drawn svg{animation:reveal 1.1s cubic-bezier(.65,0,.35,1) .15s both}
-}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes fadein{from{opacity:0}to{opacity:1}}
-@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 /* Panels and rows answer the pointer. */
 body.app .lpanel{transition:border-color .25s,box-shadow .3s}
-body.app .lpanel:hover{border-color:rgba(255,255,255,.12);box-shadow:0 0 0 1px rgba(255,61,119,.06),0 20px 60px -30px rgba(255,61,119,.25)}
+
 body.app tbody tr{transition:background-color .15s}body.app tbody tr:hover{background:rgba(255,255,255,.025)}
 body.app .kthumb .ktile{transition:transform .25s cubic-bezier(.16,1,.3,1),box-shadow .25s,border-color .25s}
-body.app .kthumb:hover .ktile{transform:translateY(-3px);border-color:rgba(255,61,119,.35);box-shadow:0 18px 40px -18px rgba(255,61,119,.45)}
+
 /* The current page in the sidebar carries the brand gradient. */
 .admin .ri[aria-current]{position:relative;background:rgba(255,255,255,.05)}
 .admin .ri[aria-current]::before{content:"";position:absolute;left:-6px;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--grad);box-shadow:0 0 12px rgba(255,61,119,.6)}
@@ -1137,3 +1119,8 @@ table.ptable tr:has(details[open]){position:relative;z-index:40}
 /* Row menus must not be clipped by the table's scroll box; on wide screens the table fits, so let it overflow. */
 @media (min-width:900px){.table-wrap:has(table.ptable){overflow:visible}}
 table.ptable tbody tr:nth-last-child(-n+2):not(:first-child) details.racts .pop{top:auto;bottom:calc(100% + 6px)}
+
+/* Calm (13 Dec): no glow, no entrance motion. Primary buttons are flat white; state is read from words, not light. */
+.btn.primary:not([disabled]),.btn.primary:not([disabled]):hover,.btn.primary:not([disabled]):active{box-shadow:none;transform:none}
+body.app .lpanel{transition:none}
+.live i{display:none}.live{margin-left:8px}body.app .fresh,body.app .bump{animation:none!important}

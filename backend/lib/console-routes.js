@@ -10,6 +10,7 @@ const V = require('../../apps/admin-portal/backend/console-views');
 const M = require('../../apps/admin-portal/backend/console-views-more');
 const T = require('../../apps/admin-portal/backend/console-team');
 const CW = require('../../apps/admin-portal/backend/console-workflows');
+const A = require('../../apps/admin-portal/backend/console-applications');
 const team = require('./team');
 const settings = require('./console-settings');
 const googleAuth = require('./google-auth');
@@ -30,8 +31,18 @@ async function get(s, u, csrf, said, count, who = null) {
     const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days);
     return page(s, csrf, count, { title: 'Home', active: 'home', crumbs: [['Home']], body: V.homePage(home, csrf, said) }, { tasks: home.tasks });
   }
+  if (p === '/admin/applications') {
+    if (q.get('tab') === 'questions') return { location: '/admin/settings#apply' };
+    return page(s, csrf, count, { title: 'Applications', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications']], body: A.listPage(await s.store.applications(), csrf, said, q) });
+  }
+  let m = /^\/admin\/applications\/(\d{1,18})$/.exec(p);
+  if (m) {
+    const a = (await s.store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404);
+    const iv = (await rows(s.pool, "SELECT value FROM platform_settings WHERE key='interview_url'"))[0];
+    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '') });
+  }
   if (p === '/admin/creators') return page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage(await pg.creatorsPage(s), csrf, said, q.get('v')) });
-  let m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
+  m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
   if (m) {
     const prof = await pg.creatorProfile(s, m[1]);
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
@@ -152,4 +163,7 @@ async function teamPost(s, u, b, form, who) {
   return { json: { ok: true, ...(await rowOf(s, who, id)) } };
 }
 
-module.exports = { get, post };
+// The page shown once after Approve, Add creator or Reissue.
+const issued = async (s, csrf, p, who = null, again = false) => (await page0(s, csrf, 0, { title: again ? 'New private links' : 'Creator approved', active: 'creators', crumbs: [['Creators', '/admin/creators'], [again ? 'New private links' : 'Approved']], body: A.issuedPage(p, again), who })).html;
+
+module.exports = { get, post, issued };

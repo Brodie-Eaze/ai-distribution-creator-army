@@ -90,7 +90,7 @@ async function tasks(s, { quiet = false } = {}) {
     if (!why) continue;
     out.push({ id: 'fix-' + c.id, group: 'Fix', title: `${c.display_name} ${why}`, state: 'Waiting on creator', dot: 'am', ts: c.created_at, name: c.display_name, creator: who(c.id),
       body: `${c.display_name} cannot see their earnings until this is done. A fresh invite goes out with new links, and the old ones stop working.`, href: `/admin/creators/${c.id}`,
-      act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/tasks' } } });
+      act: { label: 'Resend invite', post: '/admin/creators/bulk', fields: { one: `remind:${c.id}`, back: '/admin/tasks' } } });
   }
   for (const t of await require('./workflows').taskList(s, { quiet })) out.push({ id: 'wf-' + t.id, group: 'Decide', title: String(t.title).split('\n')[0].slice(0, 140), state: t.kind === 'approval' ? 'Approval' : 'Task', dot: 'pk', ts: t.due_at, name: '', creator: t.creator_id ? who(t.creator_id) : null,
     body: `From the workflow ${t.workflow_name}.`, href: `/admin/workflows/${t.workflow_id}`,

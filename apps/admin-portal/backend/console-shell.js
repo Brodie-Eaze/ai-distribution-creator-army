@@ -36,7 +36,7 @@ const NAV = [['home', '/admin', 'Home', 'home'], ['creators', '/admin/creators',
 const SETTINGS = ['settings', '/admin/settings', 'Settings', 'settings'];
 // The permission area each rail link needs. A person only sees the pages they can open.
 const AREA = { home: 'home', creators: 'creators', workshops: 'workshops', links: 'links', content: 'content', payouts: 'payouts', tasks: 'tasks', preview: 'creators', settings: 'settings' };
-const PAGES = [...NAV, SETTINGS].map(([k, h, t]) => [h, t, 'Pages', AREA[k]]);
+const PAGES = [...NAV, SETTINGS].map(([k, h, t]) => ['Pages', t, h, AREA[k]]);
 
 // JSON for a data block: < > & are escaped so nothing in the data can close the tag.
 const json = o => JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');

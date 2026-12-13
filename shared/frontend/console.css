@@ -1350,7 +1350,7 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kseg input:checked:focus-visible+span{box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.35)}
 /* Invite sheet: paired fields and the platform pills */
 .v-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.v-fld .v-pf{display:flex;flex-wrap:wrap;margin-top:8px;border-radius:18px}
+.v-fld .v-plat{display:flex;flex-wrap:wrap;margin-top:8px;border-radius:18px}
 @media (max-width:560px){.v-two{grid-template-columns:1fr}}
 .v-fld .v-plat input{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0}
 .v-fld .v-plat label{display:block;margin:0;color:inherit}

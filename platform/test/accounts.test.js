@@ -230,4 +230,20 @@ module.exports = async function accountTests(t, { pool, env, server, request, co
     for (let i = 0; i < 10; i++) codes.push((await rpc('tools/call', { name: 'list_active_accounts', arguments: { intent: 'test' } })).status);
     assert.ok(!codes.includes(429), codes.join(','));
   });
+  await t.test('accounts 14: weekly kit batches need a kit:write key and a file, and land as images or reels', async () => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const send = async (key, withFile = true) => { const f = new FormData(); f.append('title', 'Batch reel'); f.append('body', 'Batch caption'); f.append('platform', 'tiktok');
+      if (withFile) f.append('media', new Blob([Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(64)])], { type: 'video/mp4' }), 'r.mp4');
+      const r = await fetch(base + '/api/kit/items', { method: 'POST', headers: key ? { Authorization: 'Bearer ' + key } : {}, body: f }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    const read = await connectors.issue(pool, { purpose: 'mcp', label: 't', scopes: ['accounts:read'] }), kit = await connectors.issue(pool, { purpose: 'mcp', label: 't', scopes: ['kit:write'] });
+    assert.equal((await send(null)).status, 401);
+    assert.equal((await send(read)).status, 403);
+    assert.equal((await send(kit, false)).status, 400);
+    const ok = await send(kit);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const item = await row('SELECT * FROM hub_items WHERE id=$1', [ok.body.id]);
+    assert.equal(item.item_type, 'reel'); assert.equal(item.media_kind, 'video'); assert.equal(item.published, true); assert.equal(item.platform, 'tiktok');
+    assert.ok(await row("SELECT 1 FROM admin_audit WHERE action LIKE 'items/content/save (batch key)%' AND target=$1", [String(ok.body.id)]));
+    await pool.query('DELETE FROM hub_items WHERE id=$1', [ok.body.id]);
+  });
 };

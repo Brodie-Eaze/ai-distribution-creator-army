@@ -7,7 +7,7 @@ const accounts = require('../accounts');
 const MODULES = [require('./manual'), require('./apify'), require('./youtube'), require('./claude-mcp'), require('./tiktok'), require('./instagram')];
 const byId = Object.fromEntries(MODULES.map(m => [m.id, m]));
 const CTX = id => `connectors.config:${id}`;
-const SCOPES = ['campaigns:read', 'submissions:read', 'submissions:review', 'accounts:read', 'accounts:write'];
+const SCOPES = ['campaigns:read', 'submissions:read', 'submissions:review', 'accounts:read', 'accounts:write', 'kit:write'];
 const TIMEOUT = 20000;
 const mod = id => byId[id] || fail(404);
 const audit = content.audit;

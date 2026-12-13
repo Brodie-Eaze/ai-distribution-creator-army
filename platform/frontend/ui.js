@@ -299,3 +299,19 @@ document.addEventListener('DOMContentLoaded', () => {
     try { await navigator.clipboard.writeText(input.value); if (status) status.textContent = 'Copied.'; toast('Copied'); } catch { input.select(); if (status) status.textContent = 'Select the text and copy it.'; }
   });
 });
+// Content composer: show the chosen image or reel at once, and take a file dropped on the tile.
+document.addEventListener('DOMContentLoaded', () => {
+  for (const drop of document.querySelectorAll('[data-drop]')) {
+    const input = drop.querySelector('input[type=file]'), prev = drop.querySelector('.dropprev');
+    const show = () => {
+      const f = input.files[0]; if (!f) return;
+      const el = document.createElement(f.type.startsWith('video/') ? 'video' : 'img');
+      el.src = URL.createObjectURL(f); if (el.tagName === 'VIDEO') Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true });
+      prev.replaceChildren(el); drop.classList.add('has');
+    };
+    input.addEventListener('change', show);
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+  }
+});

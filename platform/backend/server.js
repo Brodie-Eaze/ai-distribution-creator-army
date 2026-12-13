@@ -40,7 +40,7 @@ function cookies(req) {
 }
 function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '', extra = {}) {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:${extra.images ? ' https:' : ''}; media-src 'self';${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
 const redirect = (res, location, status = 303) => { res.writeHead(status, { Location: location, 'Cache-Control': 'no-store' }); res.end(); };
@@ -155,6 +155,23 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const json = (status, obj) => send(res, status, JSON.stringify(obj), 'application/json');
     const deny = status => { req.resume(); return send(res, status, ''); };
     const { pool } = system;
+    if (u.pathname === '/api/kit/items') {
+      // Weekly content batches: one image or reel per request, posted by scripts/kit-batch.js with an MCP key that has kit:write.
+      if (req.method !== 'POST') return deny(405);
+      const tok = await connectors.authenticate(pool, req.headers.authorization, 'mcp');
+      if (!tok) return deny(401);
+      if (!tok.scopes.includes('kit:write')) return deny(403);
+      if (mcpLimited(String(tok.id))) return deny(429);
+      if (!/^multipart\/form-data/i.test(req.headers['content-type'] || '')) return json(400, { error: 'multipart_required' });
+      const form = uploads.multipart(await readBody(req, uploads.MEDIA_MAX + 200000), req.headers['content-type']);
+      if (!form.files.media?.length) return json(400, { error: 'media_required' });
+      try {
+        const id = await hub.saveItem(pool, 'content', { ...form.fields, published: form.fields.published !== 'off' }, await uploads.saveMedia(env, form.files.media));
+        await require('./lib/push').queueCreative(pool, id);
+        await hub.audit(pool, 'items/content/save (batch key)', String(id));
+        return json(200, { id });
+      } catch (e) { if (e.status === 400 || e.status === 413) return json(e.status, { error: e.publicMessage || e.message }); throw e; }
+    }
     if (u.pathname === '/mcp') {
       if (req.method !== 'POST') return deny(405);
       // DNS rebinding guard: a browser page on another origin cannot reach the owner's tools.
@@ -207,7 +224,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (/^\/c\/[^/]+$/.test(u.pathname)) return redirect(res, '/', 302);
         fail(503);
       }
-      if (['/api/connectors/views', '/api/connectors/work', '/mcp'].includes(u.pathname)) return await machine(req, res, u);
+      if (['/api/connectors/views', '/api/connectors/work', '/mcp', '/api/kit/items'].includes(u.pathname)) return await machine(req, res, u);
       if (req.method === 'POST') {
         // Only signed creators and owners get the larger multipart upload limits.
         const upload = /^\/hub\/campaign-posts\/\d{1,18}\/views$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')

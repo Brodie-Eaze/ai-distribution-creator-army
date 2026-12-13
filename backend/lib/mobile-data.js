@@ -100,13 +100,18 @@ async function kit(s,c,q) {
     const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
     // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
     const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
-    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
+    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,banner:!!i.pinned,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
 }
 async function leaderboard(s,c,q) {
   const all = await hub.leaderboard(s.store,c.id,q.get('range')), viewer = all.find(r => r.me);
   return {me:{rank:viewer?.rank || null,of:all.length || null},items:all.filter(r => r.rank <= 50 || r.me).map(({rank,name,me,partners,registrations,clicks}) => ({rank,name,me,partners,registrations,clicks}))};
+}
+// Streak and last post day for the Home line. Days are Brisbane days, the same as hub.postStats.
+async function posting(s,c) {
+  const st = await hub.postStats(s.pool,c.id), last = (await first(s.pool,"SELECT to_char(max((posted_at AT TIME ZONE 'Australia/Brisbane')::date),'YYYY-MM-DD') d FROM creator_posts WHERE creator_id=$1",[c.id]))?.d || null;
+  return {streak:st.streak,week:st.week,last_posted_on:last,posted_today:last === new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})};
 }
 async function home(s,c) {
   const q = new URLSearchParams(), [e,k,m,board,ann,drop,open] = await Promise.all([earnings(s,c,q),kit(s,c,q),groupedMetrics(s.pool,c.id,new Date(Date.now()-30*86400000)),leaderboard(s,c,q),hub.items(s.pool,'announcement'),hub.items(s.pool,'drop'),require('./workshops').open(s)]);
@@ -117,7 +122,7 @@ async function home(s,c) {
   const pick = hub.postOfDay(k.items);
   return {greeting_name:c.display_name.split(' ')[0],next_move:c.quiz_passed_at && pick ? {title:'Make your next post',why:"Today's pick is ready to copy.",action:'creatorarmy://content/kit'} : null,
     earnings:{available:e.available,pending:e.pending,paid:e.paid,owed:e.owed,can_request:e.can_request,why_not:e.why_not},post_of_day:c.quiz_passed_at ? pick : null,open_tasks:(c.quiz_passed_at ? drop : []).map(({id,title}) => ({id,title,kind:'drop'})),
-    month:{...month,sentence:sentence(month,'30')},rank:board.me,announcements:ann.map(({id,title,body,pinned,created_at}) => ({id,title,body_markdown:body,pinned,created_at})),next_workshop:next,unread_notifications:await unread(s,c)};
+    month:{...month,sentence:sentence(month,'30')},rank:board.me,announcements:ann.map(({id,title,body,pinned,created_at}) => ({id,title,body_markdown:body,pinned,created_at})),next_workshop:next,unread_notifications:await unread(s,c),posting:await posting(s,c)};
 }
 async function results(s,c,q) {
   const r = await portal.report(s.pool,c.id,new URLSearchParams({range:q.get('range') || '',type:'outcomes'}));
@@ -171,4 +176,4 @@ function agreement(c) {
   const a = views.agreement();
   return {version:a.version,text_markdown:a.text,accepted_at:c.agreement_accepted_at,checklist:Object.fromEntries(['link_copied','agreement','disclosure','post_voice','post_disclosure','first_post'].map(k => [k,k === 'agreement' ? !!c.agreement_accepted_at : !!c.checklist[k]])),disclosure_markdown:views.content('disclosure')};
 }
-module.exports = {me,earnings,links,kit,leaderboard,home,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,account,payout};
+module.exports = {me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,account,payout};

@@ -93,6 +93,31 @@ const KIT = [
   { id: '24', platform: 'any', type: 'story', title: 'Quick story frame', body: '#ad Free live workshop on AI for local businesses. Tap the link to save your seat.' },
   { id: '25', platform: 'x', type: 'post', title: 'Short one', body: '#ad Went to a free workshop on how local businesses use AI to answer leads. Worth an hour.' },
 ];
+// Sample pieces for the Post tab. Photos are the comp's sample creators, served from mock/kit. Order is the server's order.
+const MEDIA = process.env.MOCK_ORIGIN || `http://localhost:${PORT}`;
+const piece = (id, platform, type, title, body, media_kind, banner = false) => ({ id, platform, type, title, body, media_kind, banner });
+KIT.push(
+  piece('26', 'youtube', 'reel', 'Free workshop this Sunday', '#ad Sunday, 6:30 pm Brisbane time. Free. Bring your questions.', 'video', true),
+  piece('27', 'instagram', 'reel', 'Why I stopped renting', '#ad I stopped renting and this is what I did instead. Link below.', 'video'),
+  piece('28', 'tiktok', 'reel', '3 money myths', '#ad Three things I believed about money until last year. Number 2 cost me the most.', 'video'),
+  piece('29', 'instagram', 'story', 'Workshop invite story', '#ad Free live workshop this Sunday. Tap the link to save your spot.', 'image'),
+  piece('30', 'instagram', 'post', 'What becoming a partner means', '#ad People keep asking what I joined. Here is the short version.', 'image'),
+  piece('31', 'tiktok', 'post', 'Side income, honestly', '#ad What side income actually looked like for me, month by month.', 'image'),
+  piece('32', 'youtube', 'reel', 'Questions I get asked', '#ad Answering the five questions I get every week.', 'video'),
+  piece('33', 'instagram', 'reel', 'My first workshop, honestly', '#ad I went in sceptical. Here is what the hour was actually like.', 'video'),
+  piece('34', 'instagram', 'story', 'Save this for Sunday', '#ad Sunday, 6:30 pm Brisbane time. Free. Link in my bio.', 'image', true),
+  piece('35', 'tiktok', 'reel', 'What nobody tells you', '#ad The part of side income nobody posts about.', 'video'),
+  piece('36', 'facebook', 'story', 'Sunday reminder', '#ad Tonight. Free. Bring a notebook.', 'image'),
+);
+// The console's order: the workshop banner on top, Save this for Sunday as a banner halfway down.
+KIT.unshift(...KIT.splice(KIT.findIndex((k) => k.id === '26'), 1));
+KIT.splice(8, 0, ...KIT.splice(KIT.findIndex((k) => k.id === '34'), 1));
+KIT.forEach((k, i) => {
+  k.banner = !!k.banner;
+  k.media_url = `${MEDIA}/mock-media/${String(i % 20).padStart(2, '0')}.jpg`;
+  k.image_url = k.media_url;
+  k.media_kind = k.media_kind || (k.type === 'script' ? 'video' : 'image');
+});
 const CHAR_LIMIT = { instagram: 2200, tiktok: 2200, linkedin: 3000, x: 280, youtube: 5000, facebook: 63206, any: 2200 };
 
 function newCreator(email, fresh) {
@@ -122,6 +147,7 @@ function newCreator(email, fresh) {
     reviewPosts: [],
     lessonsDone: new Set(fresh ? [] : ['1', '2', '3']),
     posted: {},
+    postDays: [],
     notifications: [],
     payouts: [],
     seatSales: [],
@@ -129,6 +155,7 @@ function newCreator(email, fresh) {
     deleted: false,
   };
   if (!fresh) {
+    c.postDays.push(day(Date.now() - 3 * D));
     c.links.push(link(c, 'Instagram', 'instagram', 352, 34), link(c, 'TikTok', 'tiktok', 60, 4));
     c.accounts.push({ id: id(), platform: 'tiktok', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
     c.accounts.push({ id: id(), platform: 'instagram', handle: 'maya.demo', verified: true, created_at: iso(30 * D) });
@@ -149,6 +176,7 @@ function newCreator(email, fresh) {
     c.seatSales.push(
       { id: id(), partner_ref: 'Partner #1042', date: iso(40 * D), available_on: iso(26 * D), cents: 1800, payout_id: c.payouts[0].id },
       { id: id(), partner_ref: 'Partner #1086', date: soldAt, available_on: new Date(Date.parse(soldAt) + 14 * D).toISOString(), cents: 6480 },
+      { id: id(), partner_ref: 'Partner #1091', date: iso(1 * D), available_on: new Date(Date.parse(iso(1 * D)) + 14 * D).toISOString(), cents: 6480 },
     );
     for (const p of c.campaignPosts) {
       p.timeline.push({ at: p.submitted_at, kind: 'submitted', text: 'Submitted' });
@@ -297,7 +325,7 @@ function kitItem(c, k) {
   const url = l ? l.url : `${PUBLIC}/c/${c.code}`;
   const copy_text = c.quiz_passed_at ? `${k.body}\n\n${url}` : k.body;
   const limit = CHAR_LIMIT[k.platform] || 2200;
-  return { ...k, image_url: null, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
+  return { ...k, copy_text, char_count: copy_text.length, char_limit: limit, over_limit: copy_text.length > limit, posted_count: c.posted[k.id] || 0 };
 }
 
 function results(c, range) {
@@ -466,6 +494,17 @@ on('PATCH', '/me', ({ c, body }) => {
   if (typeof body.leaderboard_visible === 'boolean') c.leaderboard_visible = body.leaderboard_visible;
   return [200, meBody(c)];
 });
+// Brisbane-day streak, the same shape as the real server. Marking a piece as posted today extends it.
+const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+function posting(c) {
+  const days = [...new Set(c.postDays)].sort().reverse();
+  let streak = 0;
+  if (days[0] === day(Date.now()) || days[0] === day(Date.now() - D)) {
+    streak = 1;
+    while (days[streak] === day(Date.parse(days[streak - 1] + 'T12:00:00Z') - D)) streak++;
+  }
+  return { streak, week: days.filter((d) => d >= day(Date.now() - 6 * D)).length, last_posted_on: days[0] ?? null, posted_today: days[0] === day(Date.now()) };
+}
 on('GET', '/home', ({ c }) => {
   const e = earnings(c);
   const r = results(c, '30');
@@ -484,6 +523,7 @@ on('GET', '/home', ({ c }) => {
     announcements: [{ id: '3', title: 'Summer workshop clips is live', body_markdown: 'A new paid campaign is open on the board. Read the brief before you post.', pinned: true, created_at: iso(2 * D) }],
     next_workshop: { starts_at: iso(-3 * D), label: 'Free live workshop', display: `${new Date(Date.now() + 3 * D).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}, 7:00 pm Brisbane time` },
     unread_notifications: c.notifications.filter((n) => !n.read_at).length,
+    posting: posting(c),
   }];
 });
 
@@ -554,6 +594,7 @@ on('POST', '/content/kit/:id/posted', ({ c, p, body }) => {
   const k = findOr404(KIT.find((x) => x.id === p.id));
   if (k.platform === 'any' && !body.platform) fail(400, 'invalid_request', 'Pick the platform you posted on.', 'platform');
   c.posted[k.id] = (c.posted[k.id] || 0) + 1;
+  c.postDays.push(day(Date.now()));
   return [200, { posted_count: c.posted[k.id] }];
 });
 on('GET', '/content/drop', () => [200, { items: [{ id: '12', section: 'Anyone', title: 'Three things I learned', script: '#ad Three things I learned at a free AI workshop this week. One. Most local businesses still answer every lead by hand. Two. The tools are simpler than they look. Three. You do not need to be technical to explain them. Link in my bio for the next free session.', steps: ['Copy the script', 'Say it in your own words. Keep every claim as written.', 'Post it with #ad and your tracking link'] }] }]);
@@ -683,6 +724,11 @@ on('GET', '/leaderboard', ({ c }) => {
 });
 
 // Earnings and payouts
+// Dev helper for screenshots: moves every pending commission to ready now. Not part of the real API.
+on('POST', '/_mock/ready', ({ c }) => {
+  for (const s of c.seatSales) if (new Date(s.available_on) > new Date()) s.available_on = iso(D);
+  return [200, { ok: true }];
+});
 on('GET', '/earnings', ({ c, q }) => {
   const days = Math.min(365, Number(q.get('range')) || 30);
   const e = earnings(c);
@@ -699,7 +745,7 @@ on('GET', '/earnings', ({ c, q }) => {
     open_request: e.open ? payoutRow(e.open) : null,
     destination_label: c.payout ? c.payout.label.replace(/^Bank/, 'the bank') : null,
     series,
-    seat_sales: c.seatSales.map(s => ({ id: s.id, partner_ref: s.partner_ref, available_on: s.available_on, date: s.date, amount: money(s.cents), state: commissionState(c,s) })),
+    seat_sales: c.seatSales.map(s => ({ id: s.id, partner_ref: s.partner_ref, available_on: s.available_on, date: s.date, amount: money(s.cents), state: commissionState(c,s), journey: { clicked_at: new Date(Date.parse(s.date) - 11 * D).toISOString(), workshop_at: new Date(Date.parse(s.date) - 7 * D).toISOString() } })),
     campaign_earnings: c.campaignPosts.filter(p => p.earned > 0).map(p => ({ date: p.submitted_at, campaign: CAMPAIGNS.find(k => k.id === p.campaign_id).title, post_id: p.id, amount: money(p.earned), state: commissionState(c,p), reversal: false })),
     history: c.payouts.map(payoutRow),
   }];
@@ -775,6 +821,8 @@ const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://mock');
     const started = Date.now();
     try {
+      const media = u.pathname.match(/^\/mock-media\/(\d\d)\.jpg$/);
+      if (media) return send(res, 200, require('fs').readFileSync(require('path').join(__dirname, 'kit', media[1] + '.jpg')), 'image/jpeg');
       if (!u.pathname.startsWith(BASE)) fail(404, 'not_found', 'Not found.');
       const path = u.pathname.slice(BASE.length) || '/';
       const route = routes.find((r) => r.method === req.method && r.re.test(path));

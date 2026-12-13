@@ -1,60 +1,82 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import Svg, { Polyline } from 'react-native-svg';
-import { plural } from '../lib/format';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AreaChart } from '../components/chart';
+import { Enter, useCountUp } from '../components/glow';
+import { dayLabel, resultsLine } from '../lib/format';
 import { useApi } from '../lib/hooks';
-import type { Counts, Results as ResultsData } from '../lib/types';
-import { colors, EmptyState, LoadError, Row, Screen, Section, Segmented, Skeleton, T } from '../ui';
+import type { Home, Results as ResultsData } from '../lib/types';
+import { colors, EmptyState, Icon, LoadError, Screen, Segmented, Skeleton, T } from '../ui';
 
-const line = (l: Counts) => `${plural(l.clicks, 'click', 'clicks')}. ${plural(l.registrations, 'sign-up', 'sign-ups')}. ${plural(l.partners, 'sale', 'sales')}.`;
-type Range = '7' | '30' | '90' | 'all';
+type Range = '7' | '30';
+
+function PlainRow({ title, sub, onPress }: { title: string; sub?: string; onPress?: () => void }) {
+  const body = (
+    <View style={styles.row}>
+      <View style={{ flex: 1 }}>
+        <T style={{ fontWeight: '500' }}>{title}</T>
+        {!!sub && <T v="caption" muted>{sub}</T>}
+      </View>
+      {onPress && <Icon name="chevron.right" size={13} color={colors.faint} />}
+    </View>
+  );
+  return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{body}</Pressable> : body;
+}
 
 export default function Results() {
   const params = useLocalSearchParams<{ range?: string }>();
-  const [range, setRange] = useState<Range>((['7', '30', '90', 'all'].includes(params.range ?? '') ? params.range : '30') as Range);
+  const [range, setRange] = useState<Range>(params.range === '7' ? '7' : '30');
   const r = useApi<ResultsData>(`/results?range=${range}`);
+  const home = useApi<Home>('/home');
   const d = r.data;
-  const peak = Math.max(1,...(d?.daily ?? []).map(day=>day.clicks));
+  const days = useMemo(() => (d?.daily ?? []).map((x) => ({ label: dayLabel(x.day + 'T12:00:00'), clicks: x.clicks, signups: x.registrations })), [d]);
+  const shown = Math.round(useCountUp(d?.current.clicks ?? 0, 700));
+  const rank = home.data?.rank;
   return (
-    <Screen edges={[]} onRefresh={r.refresh} refreshing={r.refreshing}>
-      <Segmented
-        options={[
-          { key: '7', label: '7D' },
-          { key: '30', label: '30D' },
-          { key: '90', label: '90D' },
-          { key: 'all', label: 'All' },
-        ]}
-        value={range}
-        onChange={setRange}
-      />
+    <Screen edges={['bottom']} onRefresh={r.refresh} refreshing={r.refreshing}>
+      <Stack.Screen options={{ title: 'Results', headerLargeTitleEnabled: false }} />
+      <Segmented options={[{ key: '7' as Range, label: '7 days' }, { key: '30' as Range, label: '30 days' }]} value={range} onChange={setRange} />
       <LoadError error={r.error} updatedAt={r.updatedAt} onRetry={r.reload} />
       {!d ? (
         <Skeleton lines={5} />
       ) : d.current.clicks === 0 ? (
-        <EmptyState title="No clicks yet" />
+        <EmptyState title="No clicks yet" reason="Share your link and the days fill in here." />
       ) : (
         <>
-          <T v="h2" style={{ fontSize: 20, lineHeight: 26 }}>{line(d.current)}</T>
-          {d.daily.length>1 && <Svg height={58} width="100%" viewBox="0 0 300 58" preserveAspectRatio="none" accessible accessibilityLabel={d.sentence}>
-            <Polyline points={d.daily.map((day,i)=>[i*300/(d.daily.length-1),56-54*day.clicks/peak].join(',')).join(' ')} fill="none" stroke={colors.ink} strokeWidth={2}/>
-          </Svg>}
-          {d.by_platform.length > 0 && (
-            <Section title="By platform">
-              {d.by_platform.map((l, i) => (
-                <Row key={l.label} first={i === 0} title={l.label} subtitle={line(l)} />
-              ))}
-            </Section>
+          <Enter>
+            <Text style={styles.fig} accessibilityLabel={`${d.current.clicks} clicks`} maxFontSizeMultiplier={1.2}>{shown}</Text>
+            <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{resultsLine(d.current)}</T>
+          </Enter>
+          {days.length > 1 && (
+            <Enter i={1} style={{ marginHorizontal: -16, marginTop: 14 }}>
+              <AreaChart days={days} />
+            </Enter>
           )}
-          <Section title="By link">
-            {d.by_link.map((l, i) => (
-              <Row key={l.label} first={i === 0} icon="link" title={l.label} subtitle={line(l)} />
-            ))}
-          </Section>
-          <Section>
-            <Row first icon="trophy" title="Leaderboard" onPress={() => router.push('/leaderboard')} />
-          </Section>
+          {days.some((x) => x.signups > 0) && (
+            <View style={styles.legend}>
+              <View style={styles.legendDot} />
+              <T v="small" muted>Days with a workshop sign-up</T>
+            </View>
+          )}
+          <View style={styles.sect}>
+            <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>By link</T>
+            {d.by_link.map((l) => <PlainRow key={l.label} title={l.label} sub={resultsLine(l)} />)}
+          </View>
+          {rank?.rank != null && rank.of != null && (
+            <View style={styles.sect}>
+              <PlainRow title="Leaderboard" sub={`You are #${rank.rank} of ${rank.of}`} onPress={() => router.push('/leaderboard')} />
+            </View>
+          )}
         </>
       )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  fig: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  legendDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fff', shadowColor: colors.pink, shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
+  sect: { marginTop: 28 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.12)' },
+});

@@ -14,19 +14,21 @@ export const colors = {
   accent: '#ffffff',
   onAccent: '#000000',
   // The one splash of colour. Rings, unread dots, chart lines. Nowhere else.
-  hot: '#ff4f6d',
+  hot: '#ff3d77',
+  pink: '#ff3d77',
   grad: ['#ff8a3d', '#ff3d77', '#a855f7'] as const,
   danger: '#ff453a',
 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const SIDE = 16;
+// One type scale: 34/700 titles, 24/700 item titles, 17/600 sheet titles, 15 body, 13 grey labels, 12 captions.
 export const variants = {
   large: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.6 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.3 },
+  title: { fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 },
   h2: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 22 },
-  row: { fontSize: 17, lineHeight: 22 },
-  callout: { fontSize: 16, lineHeight: 21 },
+  body: { fontSize: 15, lineHeight: 21 },
+  row: { fontSize: 15, lineHeight: 20 },
+  callout: { fontSize: 15, lineHeight: 20 },
   sub: { fontSize: 15, lineHeight: 20 },
   small: { fontSize: 13, lineHeight: 18 },
   label: { fontSize: 13, lineHeight: 18 },

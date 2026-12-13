@@ -1,113 +1,99 @@
-import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { Bar, Enter, Mark, Ring } from '../../../components/glow';
-import { platformLabel } from '../../../components/kit';
+import { router } from 'expo-router';
+import { useId, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Enter } from '../../../components/glow';
+import { KitBanner, KitTile, Photo } from '../../../components/kit-ui';
+import { kitImage, layout, platformLabel } from '../../../components/kit';
+import { PillButton } from '../../../components/pill';
 import { useApi } from '../../../lib/hooks';
-import type { Drop, Home, KitItem } from '../../../lib/types';
-import {
-  Chips,
-  colors,
-  ContentMenu,
-  EmptyState,
-  IconButton,
-  LoadError,
-  Row,
-  Screen,
-  Section,
-  Skeleton,
-  T,
-  shareText,
-  useCopy,
-} from '../../../ui';
+import type { Drop, KitItem } from '../../../lib/types';
+import { colors, haptic, IconButton, LoadError, Row, Screen, Section, Skeleton, T, useCopy } from '../../../ui';
 
-// Ideas to post, not tasks to tick off: no posted tracking here.
-function PostItem({ item }: { item: KitItem }) {
-  const copy = useCopy();
-  const [ratio, setRatio] = useState(1.5);
+function ChipFade({ side }: { side: 'left' | 'right' }) {
+  const id = useId().replace(/:/g, '');
   return (
-    <View style={{ marginBottom: 32, gap: 10 }}>
-      <ContentMenu
-        href={'/kit/' + item.id}
-        text={item.copy_text}
-        label={'Open ' + item.title}
-      >
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Ring size={30}><Image source={require('../../../../assets/icon.png')} style={{ width: '100%', height: '100%' }} /></Ring>
-            <T v="sub" style={{ flex: 1, fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
-          </View>
-          {(item.media_kind === 'image' ? item.media_url : item.image_url) ? (
-            <Image
-              source={{ uri: (item.media_kind === 'image' ? item.media_url : item.image_url)! }}
-              accessibilityLabel={item.title}
-              resizeMode="cover"
-              onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}
-              style={{ width: '100%', aspectRatio: ratio, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}
-            />
-          ) : (
-            <View style={styles.cover}>
-              <Mark size={20} ink="#fff" />
-              <T style={styles.coverText} numberOfLines={4}>{item.title}</T>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
-                <T v="caption" muted>#ad</T>
-              </View>
-            </View>
-          )}
-          <T numberOfLines={3} style={{ lineHeight: 21 }}>{item.body}</T>
-        </View>
-      </ContentMenu>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <IconButton name="doc.on.doc" label="Copy caption" onPress={() => copy(item.copy_text)} />
-        <IconButton name="square.and.arrow.up" label="Share caption" onPress={() => shareText(item.copy_text)} />
-      </View>
-    </View>
+    <Svg pointerEvents="none" style={[styles.fade, side === 'left' ? { left: 0, width: 20 } : { right: 0, width: 32 }]} preserveAspectRatio="none" viewBox="0 0 1 1">
+      <Defs>
+        <LinearGradient id={id} x1={side === 'left' ? '0' : '1'} y1="0" x2={side === 'left' ? '1' : '0'} y2="0">
+          <Stop offset="0" stopColor={colors.bg} stopOpacity="1" />
+          <Stop offset="1" stopColor={colors.bg} stopOpacity="0" />
+        </LinearGradient>
+      </Defs>
+      <Rect width="1" height="1" fill={`url(#${id})`} />
+    </Svg>
   );
 }
+
 export default function Post() {
   const kit = useApi<{ items: KitItem[]; platforms: string[] }>('/content/kit');
-  const home = useApi<Home>('/home');
   const drop = useApi<Drop>('/content/drop');
-  const [platform, setPlatform] = useState('all');
-  const platforms = kit.data?.platforms ?? [];
-  const options = ['all', ...platforms];
-  const today = home.data?.post_of_day;
-  const items = (
-    today ? [today, ...(kit.data?.items.filter((k) => k.id !== today.id) ?? [])] : (kit.data?.items ?? [])
-  ).filter((item) => platform === 'all' || item.platform === platform || item.platform === 'any');
-  const refresh = () => Promise.all([kit.refresh(), home.refresh(), drop.refresh()]);
   const copy = useCopy();
+  const [platform, setPlatform] = useState('all');
+  const [scrolled, setScrolled] = useState(false);
+  const options = ['all', ...(kit.data?.platforms ?? [])];
+  const items = useMemo(
+    () => (kit.data?.items ?? []).filter((k) => platform === 'all' || k.platform === platform || k.platform === 'any'),
+    [kit.data, platform],
+  );
+  const cells = useMemo(() => layout(items, platform === 'all'), [items, platform]);
+  const refresh = () => Promise.all([kit.refresh(), drop.refresh()]);
   return (
     <Screen onRefresh={refresh} refreshing={kit.refreshing}>
-      <Chips label="Platform" options={options.map((p) => ({ key: p, label: p === 'all' ? 'All' : platformLabel(p) }))} value={platform} onChange={setPlatform} />
-      <LoadError
-        error={kit.error ?? home.error ?? drop.error}
-        updatedAt={kit.updatedAt}
-        onRetry={refresh}
-      />
-      <View style={{ marginTop: 16 }}>
+      {options.length > 1 && (
+        <View style={{ marginHorizontal: -16 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            accessibilityLabel="Platform"
+            onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.x > 4)}
+            scrollEventThrottle={32}
+            contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 4 }}
+          >
+            {options.map((p) => {
+              const on = p === platform;
+              return (
+                <Pressable
+                  key={p}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => { haptic.select(); setPlatform(p); }}
+                  style={({ pressed }) => [styles.chip, { backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.1)', opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <T style={{ fontWeight: on ? '600' : '400', color: on ? '#0a0a0a' : 'rgba(255,255,255,0.75)' }} maxFontSizeMultiplier={1.3}>{p === 'all' ? 'All' : platformLabel(p)}</T>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {scrolled && <ChipFade side="left" />}
+          <ChipFade side="right" />
+        </View>
+      )}
+      <LoadError error={kit.error ?? drop.error} updatedAt={kit.updatedAt} onRetry={refresh} />
+      <View style={{ marginTop: 14, gap: 6 }}>
         {!kit.data && kit.loading ? (
           <Skeleton hero />
-        ) : items.length ? (
-          items.map((item, i) => (
-            <Enter key={item.id} i={i}>
-              <PostItem item={kit.data?.items.find((k) => k.id === item.id) ?? item} />
+        ) : cells.length ? (
+          cells.map((c, i) => (
+            <Enter key={c.kind === 'banner' ? c.item.id : c.items[0].id} i={i}>
+              {c.kind === 'banner' ? (
+                <KitBanner item={c.item} onPress={() => router.push('/kit/' + c.item.id)} />
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {c.items.map((k) => <KitTile key={k.id} item={k} onPress={() => router.push('/kit/' + k.id)} />)}
+                  {c.items.length === 1 && <View style={{ flex: 1 }} />}
+                </View>
+              )}
             </Enter>
           ))
-        ) : (
-          <EmptyState title="No posts for this platform" />
-        )}
+        ) : kit.data ? (
+          <Empty text={platform === 'all' ? 'Nothing in the kit yet' : `Nothing for ${platformLabel(platform)} yet`} onAll={platform === 'all' ? undefined : () => setPlatform('all')} cover={kitImage(kit.data.items[0] ?? { media_kind: null, media_url: null, image_url: null })} />
+        ) : null}
       </View>
       {platform === 'all' && !!drop.data?.items.length && (
-        <Section title="This week">
+        <Section title="This week" style={{ marginTop: 24 }}>
           {drop.data.items.map((d, i) => (
-            <Row
-              first={!i}
-              key={d.id}
-              title={d.title}
-              subtitle={d.script}
-              right={<IconButton name="doc.on.doc" label="Copy script" onPress={() => copy(d.script)} />}
-            />
+            <Row first={!i} key={d.id} title={d.title} subtitle={d.script} right={<IconButton name="doc.on.doc" label="Copy script" onPress={() => copy(d.script)} />} />
           ))}
         </Section>
       )}
@@ -115,7 +101,20 @@ export default function Post() {
   );
 }
 
+function Empty({ text, onAll, cover }: { text: string; onAll?: () => void; cover: string | null }) {
+  return (
+    <View style={styles.empty}>
+      <Photo uri={cover} style={styles.emptyPhoto} />
+      <T v="h2" style={{ marginTop: 18 }}>{text}</T>
+      <T muted center style={{ marginTop: 6, marginBottom: 18 }}>New pieces land in the kit each week.</T>
+      {onAll && <PillButton variant="glass" height={44} label="Show all pieces" onPress={onAll} style={{ alignSelf: 'center' }} />}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  cover: { minHeight: 220, padding: 20, gap: 18, justifyContent: 'space-between', borderRadius: 16, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  coverText: { fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
+  chip: { height: 32, paddingHorizontal: 15, borderRadius: 16, justifyContent: 'center' },
+  fade: { position: 'absolute', top: 0, bottom: 0 },
+  empty: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 20 },
+  emptyPhoto: { width: 96, height: 96, borderRadius: 48, borderWidth: 4, borderColor: '#000' },
 });

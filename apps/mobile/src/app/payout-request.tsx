@@ -1,10 +1,14 @@
 import { router } from 'expo-router';
 import { useRef } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCountUp } from '../components/glow';
+import { PillButton } from '../components/pill';
 import { newIdempotencyKey } from '../lib/api';
+import { notReadyReason, pendingSteps } from '../lib/earnings';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { EarningsFull } from '../lib/types';
-import { Button, colors, Figure, haptic, LoadError, Screen, Skeleton, space, T, useToast } from '../ui';
+import { colors, haptic, LoadError, money, Skeleton, T, useToast } from '../ui';
 
 export default function PayoutRequest() {
   const balance = useApi<EarningsFull>('/earnings?range=30');
@@ -13,18 +17,52 @@ export default function PayoutRequest() {
   const key = useRef(newIdempotencyKey());
   const toast = useToast();
   const d = balance.data;
+  const fmt = (m: Parameters<typeof money>[0]) => money(m).amount;
+  const shown = useCountUp((d?.available.cents ?? 0) / 100, 700);
   const confirm = async () => {
     const payout = await act.run(() => api.post('/payouts/request', {}, key.current));
     if (payout) { haptic.success(); router.dismissTo('/earnings'); toast('Payout requested'); }
   };
-  return <Screen sheet title="Request payout" edges={['bottom']}>
-    <LoadError error={balance.error} updatedAt={balance.updatedAt} onRetry={balance.reload} />
-    {d ? <>
-      <Figure m={d.available} />
-      <T muted>To {d.destination_label ?? 'your payout account'}. The team sends payouts by hand.</T>
-      {!!act.error && <T color={colors.danger}>{act.error.message}</T>}
-      {!d.can_request && <T muted>{d.why_not}</T>}
-      <Button style={{ marginTop: space.xl }} variant="primary" label="Request payout" disabled={!d.can_request} offline={balance.error?.status === 0} busy={act.busy} onPress={confirm} />
-    </> : <Skeleton hero />}
-  </Screen>;
+  const steps = d ? pendingSteps(d) : [];
+  const ready = !!d && d.can_request;
+  const reason = d && !ready ? notReadyReason(d, steps, fmt) : null;
+  const text = new Intl.NumberFormat('en-AU', { style: 'currency', currency: d?.available.currency ?? 'aud', currencyDisplay: 'narrowSymbol' }).format(shown);
+  return (
+    <ScrollView style={{ backgroundColor: '#1c1c1e' }} contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="never">
+      <T v="h2" center accessibilityRole="header">Request payout</T>
+      <LoadError error={balance.error} updatedAt={balance.updatedAt} onRetry={balance.reload} />
+      {d ? (
+        <>
+          <Text style={styles.fig} maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} accessibilityLabel={fmt(d.available)}>{text}</Text>
+          <T v="small" center style={{ color: 'rgba(255,255,255,0.5)', marginTop: 4 }}>{ready ? 'Ready to request' : 'Ready to request today'}</T>
+          <View style={styles.group}>
+            <Line k="To" v={d.destination_label ? d.destination_label.replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()) : 'Your payout account'} />
+            <Line k="How" v="Bank transfer by the team" border />
+            {!ready && d.pending.cents > 0 && <Line k="On hold" v={fmt(d.pending)} border />}
+          </View>
+          {!!act.error && <T v="small" color={colors.danger} center style={{ marginTop: 12 }}>{act.error.message}</T>}
+          <PillButton style={{ marginTop: 22 }} label="Request payout" disabled={!ready || balance.error?.status === 0 || act.busy} onPress={confirm} />
+          <T v="small" center style={{ color: 'rgba(255,255,255,0.55)', marginTop: 10 }}>{ready ? 'The team sends it by bank transfer and records it here.' : reason}</T>
+        </>
+      ) : (
+        <Skeleton hero />
+      )}
+    </ScrollView>
+  );
 }
+
+function Line({ k, v, border }: { k: string; v: string; border?: boolean }) {
+  return (
+    <View style={[styles.line, border && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.1)' }]}>
+      <T muted>{k}</T>
+      <T style={{ flexShrink: 1, textAlign: 'right' }}>{v}</T>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { paddingHorizontal: 16, paddingTop: 30, paddingBottom: 40 },
+  fig: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: colors.ink, textAlign: 'center', marginTop: 24, fontVariant: ['tabular-nums'] },
+  group: { marginTop: 26, borderRadius: 12, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.07)' },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 13 },
+});

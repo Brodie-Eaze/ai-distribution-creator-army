@@ -30,6 +30,8 @@ export type KitItem = {
   char_limit: number;
   over_limit: boolean;
   posted_count: number;
+  /** Admin-pinned piece. Shown as the wide banner in the kit when the filter is All. */
+  banner?: boolean;
 };
 
 export type Announcement = { id: string; title: string; body_markdown: string; pinned: boolean; created_at: string };
@@ -54,6 +56,8 @@ export type Home = {
   announcements: Announcement[];
   next_workshop: { starts_at: string; label: string; display: string } | null;
   unread_notifications: number;
+  /** Streak and last post day, counted by the server in Brisbane days. */
+  posting?: { streak: number; week: number; last_posted_on: string | null; posted_today: boolean };
 };
 
 export type Notification = {
@@ -168,7 +172,7 @@ export type EarningsFull = Earnings & {
   open_request: PayoutRow | null;
   destination_label: string | null;
   series: { day: string; earned: number }[];
-  seat_sales: { id?: string; partner_ref?: string; available_on?: string; date: string; amount: Money; state: string }[];
+  seat_sales: { id?: string; partner_ref?: string; available_on?: string; date: string; amount: Money; state: string; /** Optional dates of the referral's steps. Omitted when the server has none. */ journey?: { clicked_at?: string | null; workshop_at?: string | null } }[];
   campaign_earnings: { date: string; campaign: string; post_id: string; amount: Money; state: string; reversal: boolean }[];
   history: PayoutRow[];
 };

@@ -58,12 +58,12 @@ function Gate() {
         <Stack.Screen name="results" options={{ title: 'Results' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="training" options={{ title: 'Training' }} />
-        <Stack.Screen name="celebrate" options={sheet} />
+        <Stack.Screen name="celebrate" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: colors.bg } }} />
         <Stack.Screen name="posts/[kind]/[id]" options={{ title: 'Post details' }} />
         <Stack.Screen name="payouts/[id]" options={sheet} />
         <Stack.Screen name="submit" options={sheet} />
         <Stack.Screen name="earnings-entry" options={sheet} />
-        <Stack.Screen name="payout-request" options={sheet} />
+        <Stack.Screen name="payout-request" options={{ ...sheet, sheetAllowedDetents: [0.72], contentStyle: { backgroundColor: '#1c1c1e' } }} />
         <Stack.Screen name="links" options={{ title: 'Links' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
         <Stack.Screen name="offer" options={{ title: 'Know the offer' }} />

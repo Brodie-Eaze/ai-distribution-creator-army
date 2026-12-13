@@ -45,6 +45,7 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
         if (EVENT_TYPES.includes(params.type)) parts.push(`type=${params.type}`);
         return parts.length ? `/results?${parts.join('&')}` : '/results';
       }
+      if (seg[1] === 'request') return '/payout-request';
       if (seg[1] === 'payouts' && ID.test(seg[2] ?? '')) return `/payouts/${seg[2]}`;
       return '/earnings';
     }
@@ -71,6 +72,8 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       return '/post';
     case 'celebrate':
       return ID.test(params.sale ?? '') ? '/celebrate?sale=' + params.sale : '/celebrate';
+    case 'workshop':
+      return '/workshop';
     case 'notifications':
       return '/notifications';
     case 'auth':

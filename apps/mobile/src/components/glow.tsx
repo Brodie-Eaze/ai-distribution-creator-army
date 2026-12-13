@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { colors, T } from '../ui';
 
@@ -96,10 +96,12 @@ export function Spark({ values, height = 64 }: { values: number[]; height?: numb
   );
 }
 
-// Counts up to the figure on first show, then follows it.
+// Counts up to the figure on first show, then follows it. Jumps straight there with Reduce Motion on.
 export function useCountUp(target: number, ms = 900) {
+  const reduce = useReducedMotion();
   const [v, setV] = useState(0);
   useEffect(() => {
+    if (reduce) return;
     let raf = 0;
     const start = Date.now(), from = 0;
     const tick = () => {
@@ -109,8 +111,8 @@ export function useCountUp(target: number, ms = 900) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return v;
+  }, [target, ms, reduce]);
+  return reduce ? target : v;
 }
 
 // Rises into place on first show, staggered by position. Reanimated skips it when the phone has Reduce Motion on.
@@ -118,13 +120,15 @@ export function Enter({ i = 0, children, style }: { i?: number; children: ReactN
   return <Animated.View entering={FadeInDown.duration(420).delay(Math.min(i, 8) * 60).easing(Easing.out(Easing.cubic))} style={style}>{children}</Animated.View>;
 }
 
-// Pressable that springs down a little when touched, like Instagram buttons.
+// Pressable that springs down to 0.97 when touched. With Reduce Motion on it only dims.
 export function Press({ style, children, ...p }: PressableProps & { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const reduce = useReducedMotion();
   const s = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
+  const flat = StyleSheet.flatten(style);
   return (
-    <Pressable {...p} style={{ flex: StyleSheet.flatten(style)?.flex }} onPressIn={(e) => { s.set(withSpring(0.96, { damping: 20, stiffness: 400 })); p.onPressIn?.(e); }}
-      onPressOut={(e) => { s.set(withSpring(1, { damping: 14, stiffness: 300 })); p.onPressOut?.(e); }}>
+    <Pressable {...p} style={{ flex: flat?.flex, width: flat?.width, alignSelf: flat?.alignSelf }} onPressIn={(e) => { if (!reduce) s.set(withSpring(0.97, { damping: 20, stiffness: 400 })); p.onPressIn?.(e); }}
+      onPressOut={(e) => { if (!reduce) s.set(withSpring(1, { damping: 14, stiffness: 300 })); p.onPressOut?.(e); }}>
       <Animated.View style={[style, a]}>{children}</Animated.View>
     </Pressable>
   );

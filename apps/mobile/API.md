@@ -286,6 +286,8 @@ Response 200:
   "unread_notifications": 0
 }
 ```
+`posting` is the creator's streak in Brisbane days: `{ "streak": 1, "week": 3, "last_posted_on": "2026-12-13", "posted_today": true }`. The app only words it.
+
 `next_workshop` is `null` when `NEXT_WORKSHOP` is unset or past. Every figure is computed by existing server functions (`groupedMetrics`, `payouts.earnings`, `hub.leaderboard`); the `sentence` fields are built server side so the wording matches the web.
 
 ---
@@ -390,6 +392,8 @@ Response 200:
   "types": ["..."]
 }
 ```
+`banner` is true for a piece the admin pinned. The app shows it as the wide banner where it sits in the server's order, on the All filter only. Unpublished pieces are never returned, so the app hides nothing itself.
+
 `copy_text` is built by the server with the same link choice as `postCard` (the creator's newest active link for that platform, else the main link).
 
 ### POST /content/kit/{id}/posted

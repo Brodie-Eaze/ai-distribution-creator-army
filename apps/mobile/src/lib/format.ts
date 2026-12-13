@@ -15,6 +15,48 @@ export const readyLine = (state: string) => {
 
 export const bareLink = (url: string) => url.replace(/^(?:https?:\/\/)?(?:www\.)?/i, '');
 
+/** "Sat 26 Dec". Accepts an ISO string or a Date. */
+export const dayLabel = (d: string | Date) =>
+  new Date(d).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+
+/** "6:30 pm". */
+export const timeLabel = (d: string | Date) =>
+  new Date(d).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])m/i, (_, x: string) => ` ${x.toLowerCase()}m`);
+
+export type Posting = { streak: number; week: number; last_posted_on: string | null; posted_today: boolean };
+
+/** The streak sentence on Home. The server owns the count (Brisbane days). This only words it. */
+export function streakLine(p: Posting | null | undefined) {
+  if (!p) return null;
+  const days = plural(p.streak, 'day', 'days');
+  if (p.posted_today && p.streak > 0) return `${days} in a row. Back tomorrow for the next pick.`;
+  if (p.streak > 0) return `${days} in a row. Post today to keep it going.`;
+  if (p.last_posted_on) return `Last posted ${dayLabel(p.last_posted_on + 'T12:00:00')}. Start a streak today.`;
+  return 'No posts yet. Start a streak today.';
+}
+
+type Counts = { clicks: number; registrations: number; partners: number };
+export const resultsLine = (c: Counts) =>
+  `${plural(c.clicks, 'click', 'clicks')} · ${plural(c.registrations, 'sign-up', 'sign-ups')} · ${plural(c.partners, 'new partner', 'new partners')}`;
+export const weekLine = (c: Counts) =>
+  `This week your link got ${plural(c.clicks, 'click', 'clicks')}, ${plural(c.registrations, 'workshop sign-up', 'workshop sign-ups')} and ${plural(c.partners, 'new partner', 'new partners')}.`;
+
+/** Whole days, hours, minutes and seconds left. All zero once it has started. */
+export function countdown(startsAt: string | number | Date, now = Date.now()) {
+  const left = Math.max(0, Math.floor((new Date(startsAt).getTime() - now) / 1000));
+  return { d: Math.floor(left / 86400), h: Math.floor((left % 86400) / 3600), m: Math.floor((left % 3600) / 60), s: left % 60, over: left === 0 };
+}
+/** "6d 21h 15m", "3h 5m", "12m". */
+export function countdownShort(startsAt: string | number | Date, now = Date.now()) {
+  const c = countdown(startsAt, now);
+  if (c.over) return 'Live now';
+  return c.d ? `${c.d}d ${c.h}h ${c.m}m` : c.h ? `${c.h}h ${c.m}m` : `${Math.max(1, c.m)}m`;
+}
+
+/** "Morning, Maya" by local hour. */
+export const greeting = (name: string, hour = new Date().getHours()) =>
+  `${hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening'}${name ? ', ' + name : ''}`;
+
 /** "12m", "2h", "2d" for the Inbox. */
 export function ago(iso: string, now = Date.now()) {
   const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);

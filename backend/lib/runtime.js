@@ -1,6 +1,6 @@
 const { Pool } = require('pg');
 const { privacy } = require('./security');
-const { migrate } = require('./db');
+const { migrate, poolConfig } = require('./db');
 const { upgradePrivacy, upgradeReviewFixes } = require('./upgrade');
 const { Store } = require('./store');
 const hub = require('./hub');
@@ -34,7 +34,7 @@ function runtime(pool, env, log) {
       try {
         env.PUBLIC_URL = new URL(env.PUBLIC_URL).origin;
         if (!state.pool) {
-          state.pool = new Pool({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 5000, query_timeout: 5000 }); owned = true;
+          state.pool = new Pool(poolConfig(env)); owned = true;
           state.pool.on('error', poolError);
         }
         const p = privacy(env);

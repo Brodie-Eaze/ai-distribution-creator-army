@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Distribution · Creator Army · Creator comp</title>
+<meta name="claude:search" content="Design mock-up of the Creator Army creator portal and iPhone app, on sample data. A creator copies today's post from the content kit, tracks clicks, workshop sign-ups and commission, and switches between web portal and app views. Dark, photo-led layout with a sidebar menu and command palette.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -19,7 +20,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .num,td{font-variant-numeric:tabular-nums}
 
 /* comp bar: the one top-level switch */
-.cbar{position:sticky;top:0;z-index:60;height:52px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px;background:rgba(0,0,0,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.cbar{position:sticky;top:0;z-index:60;height:32px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px;background:rgba(0,0,0,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
 .cbar .ct{font-size:13px;color:var(--t3);white-space:nowrap}
 .cbar .ct b{font-weight:500;color:var(--t2)}
 .cbar .cr{justify-self:end;font-size:13px;color:var(--t3);white-space:nowrap}
@@ -52,8 +53,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .wdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#fafafa;flex:none}
 
 /* web shell */
-.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100vh - 52px)}
-.side{position:sticky;top:52px;height:calc(100vh - 52px);overflow-y:auto;background:#000;border-right:1px solid var(--line);padding:16px 12px 20px;display:flex;flex-direction:column}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100vh - 32px)}
+.side{position:sticky;top:32px;height:calc(100vh - 32px);overflow-y:auto;background:#000;border-right:1px solid var(--line);padding:16px 12px 20px;display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 12px 18px}
 .mark{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#ff3d77,#c026d3);flex:none}
 .brand b{display:block;font-size:16px;font-weight:500;line-height:20px}
@@ -67,7 +68,46 @@ button,input,select,textarea{font:inherit;color:inherit}
 .av{display:inline-block;width:36px;height:36px;border-radius:50%;background:#1c1c1f center 22%/cover;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 .av.sm{width:30px;height:30px}.av.lg{width:52px;height:52px}
 .main{min-width:0}
-.top{position:sticky;top:52px;z-index:20;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 40px;background:var(--page);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:32px;z-index:40;height:74px;display:grid;grid-template-columns:minmax(0,1fr) 420px minmax(0,1fr);align-items:center;gap:24px;padding:0 28px 0 40px;background:rgba(9,9,11,.72);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border-bottom:1px solid rgba(255,255,255,.06)}
+.cbar .kfil{padding:2px}.cbar .kfil button{height:24px;padding:0 12px;font-size:12px}
+.top .tl{min-width:0;overflow:hidden;text-overflow:ellipsis}.top .tl i{font-style:normal;color:var(--faint);margin:0 8px}.top .tl em{font-style:normal;color:var(--t2)}
+.tsrch{display:flex;align-items:center;gap:10px;width:420px;height:38px;padding:0 8px 0 16px;border:0;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);color:rgba(255,255,255,.42);font:400 14px Inter,sans-serif;cursor:pointer;transition:box-shadow .15s ease-out,background .15s ease-out}
+.tsrch:hover{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.tsrch span{flex:1;text-align:left}
+.tsrch kbd,.cmdk kbd{font:500 11px Inter,sans-serif;color:rgba(255,255,255,.5);padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.07)}
+.tact{display:flex;align-items:center;justify-content:flex-end;gap:14px;position:relative}
+.tbell{position:relative;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:none;color:rgba(255,255,255,.7);cursor:pointer;transition:background .15s ease-out}
+.tbell:hover,.tbell.on{background:rgba(255,255,255,.08);color:#fff}
+.tbell .pdot{position:absolute;top:6px;right:7px;width:6px;height:6px}
+.tme{width:28px;height:28px;border:0;padding:0;border-radius:50%;background:var(--img) center/cover;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.15)}
+.tme:hover,.tme.on{box-shadow:0 0 0 2px rgba(255,255,255,.5)}
+.tdrop{position:absolute;top:calc(100% + 14px);right:0;z-index:50;border-radius:16px;background:rgba(20,20,23,.94);backdrop-filter:blur(28px) saturate(1.5);-webkit-backdrop-filter:blur(28px) saturate(1.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 24px 60px rgba(0,0,0,.6);animation:tdrop .18s ease-out both}
+@keyframes tdrop{from{opacity:0;transform:translateY(-6px)}}
+.tnote{width:380px;padding:8px}
+.tnote h4{font-size:13px;font-weight:500;color:var(--t2);padding:8px 12px 6px}
+.tnote div{display:grid;grid-template-columns:10px minmax(0,1fr);gap:10px;padding:10px 12px;border-radius:10px}
+.tnote div:hover{background:rgba(255,255,255,.05)}
+.tnote div>span:first-child{margin-top:7px}
+.tnote b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tnote small{display:block;font-size:12px;color:var(--t3);white-space:nowrap}
+.tmenu{width:200px;padding:6px}
+.tmenu p{padding:8px 10px 10px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:4px;font-size:14px;font-weight:500}.tmenu p small{display:block;font-size:12px;font-weight:400;color:var(--t3)}
+.tmenu button{display:block;width:100%;height:34px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--t1);font:400 14px Inter,sans-serif;text-align:left;cursor:pointer}
+.tmenu button:hover{background:rgba(255,255,255,.07)}
+.cmdk{position:fixed;inset:0;z-index:90;display:flex;justify-content:center;padding-top:14vh;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);animation:cfade .15s ease-out both}
+@keyframes cfade{from{opacity:0}}
+.cmdk .cp{width:620px;max-height:480px;display:flex;flex-direction:column;border-radius:20px;overflow:hidden;background:rgba(20,20,23,.92);backdrop-filter:blur(32px) saturate(1.5);-webkit-backdrop-filter:blur(32px) saturate(1.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 40px 100px rgba(0,0,0,.7);animation:cpop .18s ease-out both}
+@keyframes cpop{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.cmdk .ci{display:flex;align-items:center;gap:12px;height:58px;padding:0 18px;border-bottom:1px solid rgba(255,255,255,.07)}
+.cmdk input{flex:1;border:0;background:none;outline:none;color:#fff;font:400 17px Inter,sans-serif}.cmdk input::placeholder{color:rgba(255,255,255,.38)}
+.cmdk .cl{overflow-y:auto;padding:6px 8px 10px}
+.cmdk h5{font-size:12px;font-weight:500;color:var(--t3);padding:12px 10px 6px}
+.cmdk .co{display:flex;align-items:center;gap:12px;width:100%;height:42px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--t1);font:400 14px Inter,sans-serif;text-align:left;cursor:pointer;white-space:nowrap}
+.cmdk .co.sel{background:rgba(255,255,255,.09)}
+.cmdk .co i{width:28px;height:28px;border-radius:7px;flex:none;background:var(--img) center 25%/cover,rgba(255,255,255,.06);display:grid;place-items:center;font-style:normal;font-size:13px;color:var(--t2)}
+.cmdk .co em{margin-left:auto;font-style:normal;font-size:12px;color:var(--t3)}
+.cmdk .cnone{padding:22px 12px;color:var(--t3);font-size:14px}
+@media (prefers-reduced-motion:reduce){.tdrop,.cmdk,.cmdk .cp{animation:none}}
+
 .top .tl{font-size:14px;color:var(--t2);white-space:nowrap}
 .top .tr{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--t2);white-space:nowrap}
 .top .tr b{font-weight:500;color:var(--t1);font-variant-numeric:tabular-nums}
@@ -158,6 +198,21 @@ button,input,select,textarea{font:inherit;color:inherit}
 .cd div{min-width:0}
 .cd b{display:block;font-size:64px;line-height:68px;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .cd span{display:block;font-size:13px;color:rgba(255,255,255,.6);margin-top:2px}
+.today{--img:none;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;padding:32px;border-radius:18px;overflow:hidden;isolation:isolate;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.today .kp-bg{animation:vfade .4s ease-out both}
+.today::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,8,10,.55) 0%,rgba(8,8,10,.82) 40%,rgba(8,8,10,.9) 100%)}
+.today .kp-art{height:460px;cursor:pointer;transition:transform .2s ease-out}
+.today .kp-art:hover{transform:translateY(-2px)}
+.today .tr2{display:flex;flex-direction:column;justify-content:space-between;min-width:0;padding:8px 0}
+.today .next{display:flex;align-items:center;gap:10px;font-size:16px;color:rgba(255,255,255,.85);white-space:nowrap}
+.today h2{font-size:48px;line-height:54px;font-weight:500;letter-spacing:-.03em;margin-top:10px;white-space:nowrap}
+.week{margin:40px 0 0;font-size:26px;line-height:36px;font-weight:400;letter-spacing:-.015em;white-space:nowrap}
+.week a{font-size:15px;color:var(--mute);margin-left:12px;letter-spacing:0}.week a:hover{color:#fff}
+.wstrip{--img:none;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:48px;height:120px;margin-top:36px;padding:0 32px;border-radius:16px;overflow:hidden;isolation:isolate;background:var(--img) right 30%/48% auto no-repeat,#0e0e10}
+.wstrip::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0e0e10 0%,#0e0e10 50%,rgba(14,14,16,.75) 70%,rgba(14,14,16,.55))}
+.wstrip b{display:block;font-size:18px;font-weight:500;white-space:nowrap}
+.wstrip span{display:block;font-size:14px;color:rgba(255,255,255,.65);margin-top:2px;white-space:nowrap}
+.wstrip .cd{gap:22px}.wstrip .cd b{font-size:36px;line-height:40px;font-weight:300}.wstrip .cd span{font-size:12px;margin-top:0}
 .krow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
 
 /* rows and lists */
@@ -345,6 +400,17 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 .itrack{position:relative;height:44px;margin-top:22px}.itrack .tl,.itrack .tf{position:absolute;left:0;top:8px;height:3px;border-radius:2px}.itrack .tl{right:0;background:rgba(255,255,255,.14)}.itrack .tf{background:linear-gradient(90deg,rgba(255,255,255,.3),#fff);animation:grow .6s ease-out both}
 .itrack .th2{position:absolute;top:4px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:var(--pink);box-shadow:0 0 12px rgba(255,61,119,.8)}
 .itrack .tm{position:absolute;top:22px;font-size:12px;color:rgba(255,255,255,.5);white-space:nowrap}
+.inext{display:flex;align-items:center;gap:9px;margin-top:22px;font-size:15px;color:rgba(255,255,255,.85)}
+.itoday{position:relative;aspect-ratio:4/5;margin-top:14px;border-radius:18px;overflow:hidden;cursor:pointer;background:linear-gradient(180deg,transparent 50%,rgba(0,0,0,.82)),var(--img) center 22%/cover,#151517;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.itoday small{position:absolute;left:16px;bottom:50px;font-size:13px;color:rgba(255,255,255,.7)}
+.itoday b{position:absolute;left:16px;right:16px;bottom:16px;font-size:24px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.iweek{margin-top:26px;font-size:18px;line-height:25px;font-weight:500}
+.iweek span{font-size:15px;font-weight:400;color:rgba(255,255,255,.5);cursor:pointer}
+.iws{display:flex;align-items:center;justify-content:space-between;height:74px;margin-top:20px;padding:0 16px;border-radius:16px;cursor:pointer;background:linear-gradient(90deg,#141416 45%,rgba(20,20,22,.6)),var(--img) right 30%/60% auto no-repeat,#141416}
+.iws b{display:block;font-size:16px;font-weight:600}.iws small{font-size:13px;color:rgba(255,255,255,.6)}
+.icd2{font-size:22px;font-weight:300;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ikrow{display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:4px 20px;scrollbar-width:none}.ikrow::-webkit-scrollbar{display:none}
+.ikrow .itile{flex:none;width:140px}
 .ispark{margin-top:14px;height:58px}
 .ispark svg{display:block;width:100%;height:100%}
 .isheet{position:absolute;inset:0;z-index:28;background:rgba(0,0,0,.5);animation:vfade .25s ease-out both}
@@ -449,7 +515,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 <header class="cbar">
   <span class="ct"><b>Creator Army</b> · creator comp · sample data</span>
   <nav class="kfil" id="mode" aria-label="Surface"><button type="button" data-mode="web" class="on">Web portal</button><button type="button" data-mode="app">iPhone app</button></nav>
-  <span class="cr">Signed in as Maya Reid</span>
+  <span></span>
 </header>
 
 <div id="web" class="app">
@@ -473,36 +539,31 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
   </aside>
   <main class="main">
     <div class="top"><span class="tl" id="crumb">Home</span>
-      <span class="tr">Next workshop Sun 20 Dec, 6:30 pm Brisbane <b id="topcd"></b></span></div>
+      <button class="tsrch" type="button" id="tsrch"><span>Search the kit or jump to…</span><kbd>⌘K</kbd></button>
+      <div class="tact"><span hidden><b id="topcd"></b></span>
+        <button class="tbell" type="button" id="tbell" aria-label="Updates"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="pdot"></span></button>
+        <button class="tme" type="button" id="tme" aria-label="Your account"></button>
+        <div class="tdrop tnote" id="tnote" hidden><h4>Updates</h4>
+          <div><span class="pdot"></span><span><b>A referral joined as a partner</b><small>$344.59 on hold until Sun 27 Dec · Sun 13 Dec</small></span></div>
+          <div><span></span><span><b>A workshop sign-up through your link</b><small>/w/maya-reid · Sun 13 Dec</small></span></div>
+          <div><span></span><span><b>A referral joined as a partner</b><small>$344.59 on hold until Sat 26 Dec · Sat 12 Dec</small></span></div>
+          <div><span></span><span><b>New pieces in the kit</b><small>Save this for Sunday and more · This week</small></span></div>
+          <div><span></span><span><b>You posted Why I stopped renting</b><small>14 clicks since · Thu 10 Dec</small></span></div>
+        </div>
+        <div class="tdrop tmenu" id="tmenu" hidden><p>Maya Reid<small>/w/maya-reid</small></p><button type="button">Profile</button><button type="button">Settings</button><button type="button">Sign out</button></div>
+      </div></div>
 
     <!-- HOME -->
     <section class="screen" id="s-home"><div class="wrap">
       <p class="said" id="hsaid" hidden></p>
-      <section class="hero" id="hhero"><span class="pimg"></span>
-        <div class="hc"><p class="hi">Welcome back, Maya.</p>
-          <p class="eyebrow" style="margin-top:28px"><span class="pdot"></span>Your next move</p>
-          <h2>Keep the streak going</h2>
-          <p class="hw">You posted on Thu 10 Dec. Check which links bring the most sign-ups.</p>
-          <div class="kp-a"><a class="kb kb-p kb-l" href="#results">See your results</a><a class="kb kb-g kb-l" href="#content">Open the content kit</a></div>
-        </div>
+      <section class="today" id="htoday"></section>
+      <p class="week">This week your link got 19 clicks, 2 workshop sign-ups and 2 new partners. <a href="#results">See results</a></p>
+      <section class="wstrip" id="hws">
+        <div><b>Next free workshop</b><span>Sun 20 Dec, 6:30 pm Brisbane time, on Zoom</span></div>
+        <div class="cd" data-cd></div>
+        <a class="kb kb-g" href="#content/0">Share the invite</a>
       </section>
-      <div class="duo">
-        <div><p class="lab">Your link</p>
-          <div class="biglink"><b>/w/maya-reid</b><button class="kb kb-p" type="button" data-copy="/w/maya-reid" data-saidin="hsaid">Copy</button></div>
-          <p class="fine">Every click is credited to you for 90 days.</p></div>
-        <div><p class="lab">This week</p>
-          <p class="sent">19 clicks, 2 sign-ups and 2 partners.</p>
-          <p class="fine"><a href="#results" style="color:var(--t2)">See results by link</a></p></div>
-      </div>
-      <section class="ws" id="hws">
-        <div class="wc">
-          <div><p class="kp-k">Next free live workshop · Zoom</p><h2>Free workshop this Sunday</h2>
-            <p class="wwhen">Sun 20 Dec, 6:30 pm Brisbane time. Point people to your link before then.</p></div>
-          <div><div class="cd" data-cd></div>
-            <div class="kp-a" style="margin-top:26px"><button class="kb kb-p kb-l" type="button" data-copy="/w/maya-reid" data-saidin="hsaid">Copy my link</button><a class="kb kb-g kb-l" href="#content/0">Share the invite post</a></div></div>
-        </div>
-      </section>
-      <div class="sh2">From the content kit<a href="#content">See all</a></div>
+      <div class="sh2">More from the kit<a href="#content">See all</a></div>
       <div class="krow" id="hkit"></div>
     </div></section>
 
@@ -671,15 +732,24 @@ function cdParts(){let ms=Math.max(0,WS-Date.now());const d=Math.floor(ms/864e5)
 const p2=n=>String(n).padStart(2,'0');
 function tick(){const c=cdParts();
   $$('[data-cd]').forEach(e=>e.innerHTML=c.live?'<div><b>Live now</b><span>Join on Zoom</span></div>':`<div><b>${c.d}</b><span>${c.d===1?'day':'days'}</span></div><div><b>${p2(c.h)}</b><span>hours</span></div><div><b>${p2(c.m)}</b><span>minutes</span></div><div><b>${p2(c.s)}</b><span>seconds</span></div>`);
+  $$('[data-icd2]').forEach(e=>e.textContent=c.live?'Live now':`${c.d}d ${p2(c.h)}h ${p2(c.m)}m`);
   $$('[data-icd]').forEach(e=>e.innerHTML=`<div><b>${c.d}</b><span>days</span></div><div><b>${p2(c.h)}</b><span>hours</span></div><div><b>${p2(c.m)}</b><span>min</span></div><div><b>${p2(c.s)}</b><span>sec</span></div>`);
   $('#topcd').textContent=c.live?'Live now':`in ${c.d}d ${c.h}h ${p2(c.m)}m`}
 
 /* ---------- WEB: Home ---------- */
 $('#pmeav').style.backgroundImage=img(0);
-$('#hhero').style.setProperty('--img',img(0));
 $('#hws').style.setProperty('--img',img(CK[0].img));
+// Today's pick: one piece from the kit the creator has not posted yet.
+const PICK=CK.find(x=>x.t==='My first workshop, honestly');
+function hshow(){const x=PICK;const t=$('#htoday');t.style.setProperty('--img',img(x.img));
+  t.innerHTML=`<div class="kp-bg"></div><div class="kp-art" data-open="${x.id}" style="--img:${img(x.img)}"><span class="kp-lb">${x.lb}</span></div>
+  <div class="tr2"><div><p class="next"><span class="pdot"></span>${x.posted?`Posted ${x.posted}. Nice. Come back tomorrow for the next pick.`:'You last posted Thu 10 Dec. Post today\'s pick.'}</p>
+    <p class="kp-k" style="margin-top:34px">Today's pick · ${x.lb} · ${x.pf}</p><h2>${esc(x.t)}</h2>
+    <p class="kp-cap">${esc(body(x))}<span class="lnk">${LINK}</span></p></div>
+    <div class="kp-a"><button class="kb kb-p kb-l" type="button" data-copycap="${x.id}" data-saidin="hsaid">Copy caption</button><button class="kb kb-g kb-l" type="button" data-copy="${LINK}" data-saidin="hsaid">Copy my link</button><button class="kb kb-l ${x.posted?'done':'kb-g'}" type="button" data-posted="${x.id}">${x.posted?'Posted':'Mark as posted'}</button></div></div>`}
+hshow();
 const tile=(x,extra='')=>`<div class="kt${extra}" data-open="${x.id}" style="--img:${img(x.img)}"><span class="kt-t">${esc(x.t)}</span>${x.k==='reel'?'<span class="kt-play">▶</span>':''}<div class="kt-m"><span><b>${x.lb}</b> · ${x.pf}</span><span class="ps">${x.posted?'<span class="wdot"></span>Posted':''}</span></div></div>`;
-$('#hkit').innerHTML=CK.filter(x=>!x.feat).slice(0,4).map(x=>tile(x)).join('');
+$('#hkit').innerHTML=CK.filter(x=>!x.feat&&x!==PICK&&!x.posted).slice(0,4).map(x=>tile(x)).join('');
 
 /* ---------- WEB: Content kit ---------- */
 let kf='all',kopen=-1;
@@ -787,10 +857,10 @@ dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('[data-clos
 /* ---------- global clicks (web) ---------- */
 document.addEventListener('click',e=>{
   const cp=e.target.closest('[data-copy]');if(cp){copy(cp.dataset.copy);say(cp.dataset.saidin||'hsaid',`Copied ${cp.dataset.copy}`);return}
-  const cc=e.target.closest('[data-copycap]');if(cc){const x=CK[+cc.dataset.copycap];copy(copyText(x));say('ksaid',`Copied the caption for “${x.t}” with #ad and your link.`);return}
+  const cc=e.target.closest('[data-copycap]');if(cc){const x=CK[+cc.dataset.copycap];copy(copyText(x));say(cc.dataset.saidin||'ksaid',`Copied the caption for “${x.t}” with #ad and your link.`);return}
   const dl=e.target.closest('[data-dl]');if(dl){say('ksaid',`Downloading “${CK[+dl.dataset.dl].t}”. Comp only, no file in this mock-up.`);return}
-  const ps=e.target.closest('[data-posted]');if(ps){const x=CK[+ps.dataset.posted];if(!x.posted){x.posted='today';kshow();say('ksaid',`Marked “${x.t}” as posted. It counts toward your streak.`)}return}
-  const op=e.target.closest('[data-open]');if(op&&op.closest('#hkit')){location.hash='content/'+op.dataset.open;return}
+  const ps=e.target.closest('[data-posted]');if(ps){const x=CK[+ps.dataset.posted];if(!x.posted){x.posted='today';kshow();hshow();say(ps.closest('#htoday')?'hsaid':'ksaid',`Marked “${x.t}” as posted. It counts toward your streak.`)}return}
+  const op=e.target.closest('[data-open]');if(op&&op.closest('#hkit,#htoday')){location.hash='content/'+op.dataset.open;return}
   if(op){const i=+op.dataset.open;kopenTo(i);return}
   const kt=e.target.closest('#kgrid .kt');if(kt){const i=+kt.dataset.i;kopen=kopen===i?-1:i;kshow();if(kopen>=0)setTimeout(()=>$('.kpanel')?.scrollIntoView({behavior:'smooth',block:'nearest'}),30);return}
   if(e.target.closest('#kgrid .kp-x')){kopen=-1;kshow();return}
@@ -817,21 +887,15 @@ const chrome=(inner,{tabs=true,nav='',back='',foot='',title=''}={})=>`${title?`<
 const iRow=(t,s,r='',go='',lead='')=>`<div class="irow${go?' go':''}"${go?` data-go="${go}"`:''}>${lead}<div class="it"><b>${t}</b>${s?`<small>${s}</small>`:''}</div>${r?`<span class="ir">${r}</span>`:''}${go?'<span class="ch">›</span>':''}</div>`;
 const ready=()=>after27&&!payReq;
 const V={
- home:()=>chrome(`<div class="itop"><span class="iring" style="--p:.625"><i style="--img:${img(0)}"></i></span><div style="flex:1"><span class="ism">Hi Maya</span><b>Level 5</b></div></div>
-   <div data-go="earnings" style="cursor:pointer"><div class="ifig">${money(689.18)}</div><div class="isub">${ready()?'Ready to pay out':payReq?'Payout requested':'On hold until Sun 27 Dec'}</div>
-   <div class="glow">${glowSvg(mayaClicks.reduce((a,v)=>[...a,(a.at(-1)||0)+v],[]),104,'g1'+Math.random().toString(36).slice(2,6))}</div><div class="ism" style="display:flex;justify-content:space-between;margin-top:6px"><span>Clicks on your link</span><span>83 in 30 days</span></div></div>
-   <button class="ib p w" style="margin-top:26px" data-a="share">Share your link</button>
-   <div class="stories">
-     <button class="story fresh" data-kit="${CK[1].id}"><span class="sc"><span class="si" style="--img:${img(CK[1].img)}"></span></span><span>Post today</span></button>
-     <button class="story fresh" data-go="workshop"><span class="sc"><span class="si"><span><small>DEC</small><b>20</b></span></span></span><span>Workshop</span></button>
-     <button class="story" data-go="leaderboard"><span class="sc"><span class="si"><b>#1</b></span></span><span>Your rank</span></button>
-     <button class="story" data-go="results"><span class="sc"><span class="si"><b>83</b></span></span><span>Clicks</span></button>
-   </div>
-   <div class="ihead"><h3>Activity</h3><span>See all</span></div>
-   ${iRow('Commission earned','On hold until Sun 27 Dec','+$344.59','celebrate',`<span class="pdot" style="margin-right:2px"></span>`)}
-   ${iRow('Commission earned','On hold until Sat 26 Dec','+$344.59','','<span style="width:9px"></span>')}
-   ${iRow('New workshop sign-up','From /w/maya-reid · 13 Dec','','','<span style="width:9px"></span>')}
-   ${iRow('Why I stopped renting','14 clicks since you posted it','','','<span style="width:9px"></span>')}`),
+ home:()=>{const x=PICK;return chrome(`<div class="itop"><span class="iring" style="--p:.625"><i style="--img:${img(0)}"></i></span><div style="flex:1"><b style="font-size:22px">Hi Maya</b></div></div>
+   <p class="inext"><span class="pdot"></span>${x.posted?'Posted today. Come back tomorrow.':'You last posted Thu 10 Dec. Post today\'s pick.'}</p>
+   <div class="itoday" data-kit="${x.id}" style="--img:${img(x.img)}"><small>Today's pick · ${x.lb}</small><b>${esc(x.t)}</b></div>
+   <button class="ib p w" style="margin-top:14px" data-a="copypick">Copy caption</button>
+   <div style="display:flex;gap:10px;margin-top:10px"><button class="ib g" style="flex:1" data-a="copylink">Copy my link</button><button class="ib g" style="flex:1" data-a="postpick">${x.posted?'Posted':'Mark as posted'}</button></div>
+   <p class="iweek">This week your link got 19 clicks, 2 workshop sign-ups and 2 new partners. <span data-go="results">See results</span></p>
+   <div class="iws" data-go="workshop" style="--img:${img(CK[0].img)}"><div><b>Next workshop</b><small>Sun 20 Dec, 6:30 pm</small></div><span class="icd2" data-icd2></span></div>
+   <div class="ihead"><h3>More from the kit</h3><span data-tab="post" style="cursor:pointer">See all</span></div>
+   <div class="ikrow">${CK.filter(y=>!y.feat&&y!==x).slice(0,6).map(y=>`<div class="itile" data-kit="${y.id}" style="--img:${img(y.img)}"><b>${esc(y.t)}</b><small>${y.lb}</small></div>`).join('')}</div>`)},
  post:()=>{const pfs=['All','Instagram','TikTok','YouTube','Facebook'];const vis=CK.filter(x=>AS.pf==='All'||x.pf===AS.pf);
    return chrome(`<h1 class="lt34">Post</h1><div class="chips">${pfs.map(p=>`<button data-pf="${p}" class="${AS.pf===p?'on':''}">${p}</button>`).join('')}</div>
    <div class="igrid">${vis.map(x=>x.feat&&AS.pf==='All'?`<div class="iban" data-kit="${x.id}" style="--img:${img(x.img)}${x.wide?'':';--bp:center 18%'}"><div class="bc"><small>${x.lb} · ${x.pf}</small><h4>${esc(x.t)}</h4><p>${esc(x.cap)}</p><span class="ipill">Open</span></div></div>`:`<div class="itile" data-kit="${x.id}" style="--img:${img(x.img)}"><b>${esc(x.t)}</b><small>${x.lb}</small></div>`).join('')}</div>`,{title:'Post'})},
@@ -905,6 +969,8 @@ $('#bigph').addEventListener('click',e=>{
     if(k==='back'){AS.stack.pop();AS.toast='';renderApp()}
     else if(k==='share'){copy(LINK);toast('Share sheet opens with your link')}
     else if(k==='copylink'){copy(LINK);toast('Copied /w/maya-reid')}
+    else if(k==='copypick'){copy(copyText(PICK));toast('Copied with your link')}
+    else if(k==='postpick'){PICK.posted='today';hshow();kshow();toast('Marked as posted')}
     else if(k==='copycap'){copy(copyText(CK[AS.kit]));toast('Copied with your link')}
     else if(k==='saved'){toast('Opens the file to save it')}
     else if(k==='lbshow'){AS.lbshow=!AS.lbshow;renderApp()}
@@ -921,14 +987,42 @@ function route(){const h=location.hash.slice(1)||'home';const [a,b]=h.split('/')
   const app=a==='app';$('#web').hidden=app;$('#appv').hidden=!app;
   $$('#mode button').forEach(x=>x.classList.toggle('on',x.dataset.mode===(app?'app':'web')));
   if(app){loadScreen(SCREENS.some(s=>s[0]===b)?b:'home');scrollTo(0,0);return}
-  const r=TITLES[a]?a:'home';lastWeb=r;
+  const r=TITLES[a]?a:'home';lastWeb=r;$('#pws').hidden=r==='home';
   $$('.screen').forEach(s=>s.hidden=s.id!=='s-'+r);
   $$('.nav a').forEach(x=>x.classList.toggle('on',x.dataset.r===r));
-  $('#crumb').textContent=TITLES[r];
+  $('#crumb').innerHTML=r==='content'&&kopenOf(b)>=0?`Content kit<i>/</i><em>${esc(CK[+b].t)}</em>`:`<em>${TITLES[r]}</em>`;
   if(r==='content'){kopen=b!=null&&CK[+b]?+b:-1;kshow();if(kopen>=0)setTimeout(()=>$('.kpanel')?.scrollIntoView({block:'center'}),60);else scrollTo(0,0)}
   else scrollTo(0,0);
   if(r==='results')rshow();if(r==='training')tshow();if(r==='earnings')eshow()}
 $('#mode').onclick=e=>{const b=e.target.closest('button');if(b)location.hash=b.dataset.mode==='app'?'app':lastWeb};
+const kopenOf=b=>b!=null&&CK[+b]?+b:-1;
+// Top bar: command palette, updates, account menu.
+$('#tme').style.setProperty('--img',img(0));
+const tdrops={tbell:'tnote',tme:'tmenu'};
+function closeDrops(){Object.entries(tdrops).forEach(([b,d])=>{$('#'+d).hidden=true;$('#'+b).classList.remove('on')})}
+Object.entries(tdrops).forEach(([b,d])=>$('#'+b).onclick=e=>{e.stopPropagation();const open=$('#'+d).hidden;closeDrops();if(open){$('#'+d).hidden=false;$('#'+b).classList.add('on')}});
+$$('.tdrop').forEach(d=>d.onclick=e=>e.stopPropagation());
+document.addEventListener('click',closeDrops);
+let csel=0,cits=[];
+function cmdOpen(){closeDrops();if($('#cmdk'))return;const o=document.createElement('div');o.className='cmdk';o.id='cmdk';
+  o.innerHTML='<div class="cp" role="dialog" aria-label="Search"><div class="ci"><input id="cq" placeholder="Search the kit or jump to…" autocomplete="off"><kbd>esc</kbd></div><div class="cl" id="cl"></div></div>';
+  o.onclick=e=>{if(e.target===o)cmdClose()};document.body.append(o);$('#cq').oninput=()=>{csel=0;cmdList()};cmdList();$('#cq').focus()}
+function cmdClose(){$('#cmdk')?.remove()}
+function cmdList(){const q=$('#cq').value.trim().toLowerCase(),m=t=>t.toLowerCase().includes(q);
+  const acts=[['Copy my link',LINK,()=>{copy(LINK)}],['Share the invite','Workshop invite',()=>{location.hash='content/0'}]].filter(a=>m(a[0]));
+  const pages=Object.entries(TITLES).filter(([,t])=>m(t)).map(([k,t])=>[t,'Page',()=>{location.hash=k}]);
+  const kit=CK.filter(x=>m(x.t)).slice(0,q?8:5).map(x=>[x.t,x.lb,()=>{location.hash='content/'+x.id},x]);
+  cits=[...acts,...pages,...kit];let n=0;
+  const row=(a,ico)=>`<button type="button" class="co${n===csel?' sel':''}" data-c="${n++}">${ico}${esc(a[0])}<em>${esc(a[1])}</em></button>`;
+  $('#cl').innerHTML=(acts.length?'<h5>Quick actions</h5>'+acts.map(a=>row(a,'<i>↗</i>')).join(''):'')+(pages.length?'<h5>Pages</h5>'+pages.map(a=>row(a,'<i>→</i>')).join(''):'')+(kit.length?'<h5>From the kit</h5>'+kit.map(a=>row(a,`<i style="--img:${img(a[3].img)}"></i>`)).join(''):'')||'<p class="cnone">Nothing matches. Try another word.</p>';
+  $$('#cl .co').forEach(b=>{b.onclick=()=>cmdRun(+b.dataset.c);b.onmousemove=()=>{if(csel!==+b.dataset.c){csel=+b.dataset.c;$$('#cl .co').forEach(x=>x.classList.toggle('sel',x===b))}}})}
+function cmdRun(i){const a=cits[i];if(!a)return;a[2]();if(a[0]==='Copy my link'){const b=$(`#cl [data-c="${i}"] em`);b.textContent='Copied';setTimeout(cmdClose,500)}else cmdClose()}
+$('#tsrch').onclick=e=>{e.stopPropagation();cmdOpen()};
+addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#cmdk')?cmdClose():cmdOpen();return}
+  if(e.key==='Escape'){closeDrops();if($('#cmdk')){cmdClose();e.stopImmediatePropagation()}return}
+  if($('#cmdk')&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();csel=(csel+(e.key==='ArrowDown'?1:-1)+cits.length)%cits.length;$$('#cl .co').forEach((x,j)=>{x.classList.toggle('sel',j===csel);if(j===csel)x.scrollIntoView({block:'nearest'})})}
+  if($('#cmdk')&&e.key==='Enter'){e.preventDefault();cmdRun(csel)}},true);
 addEventListener('hashchange',route);
 addEventListener('resize',()=>{if(!$('#s-content').hidden&&kopen>=0)kshow()});
 kshow();rshow();tshow();eshow();route();tick();setInterval(tick,1000);

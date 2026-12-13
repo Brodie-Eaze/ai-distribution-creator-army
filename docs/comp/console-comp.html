@@ -787,10 +787,6 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .v-fe.new{animation:vin .35s ease-out backwards}
 .v-fe .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v-fe .tx b{color:#fff;font-weight:500}
 .v-fe .amt{color:#fff;font-variant-numeric:tabular-nums}.v-fe .when{text-align:right;color:var(--faint);font-size:13px}
-.mh .chart.v-hchart{position:relative}.v-hchart svg{cursor:crosshair}
-.v-hchart .v-xh{bottom:auto}
-.v-hchart.hov .v-xh,.v-hchart.hov .v-pd{opacity:1}
-.v-hchart .v-pd{background:var(--pink);box-shadow:0 0 0 4px rgba(255,61,119,.2)}
 @media (max-width:1200px){.v-hct{grid-template-columns:repeat(3,minmax(0,1fr))}.v-cine{grid-template-columns:1fr}.v-cine::before{display:none}}
 @media (prefers-reduced-motion:reduce){.v-row.v-out,.v-fe.new,.v-cine .st,.v-gp,.v-zero,.v-qr{animation:none!important}.v-spill,.v-gp .v-av{transition:none!important}}
 
@@ -817,6 +813,108 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .rme i{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#ff3d77,#7a2cff);flex:none}
 .rme b{display:block;font-size:13px;font-weight:500}.rme small{display:block;font-size:12px;color:rgba(255,255,255,.45)}
 .rfoot{border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+
+/* Home: one money sentence */
+.v-money{display:flex;align-items:center;justify-content:space-between;gap:32px;padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.v-money p{font-size:20px;line-height:30px;color:rgba(255,255,255,.7)}.v-money b{color:#fff;font-weight:500}
+.v-money .kb{flex:none}
+
+/* Home: sales timeline, one marker per new sale */
+.v-stl{margin:36px 0 8px}
+.v-stl-g{display:grid;position:relative;height:172px}
+.v-stl-g::before{content:"";position:absolute;left:0;right:0;bottom:34px;height:1px;background:var(--line2)}
+.v-sd{position:relative}
+.v-sd>i{position:absolute;left:50%;bottom:31px;width:1px;height:7px;background:#3f3f46}
+.v-sd.today>i{width:9px;height:9px;margin-left:-4px;bottom:30px;border-radius:50%;background:#fff;box-shadow:0 0 0 5px rgba(255,255,255,.12)}
+.v-sd .dd{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);font-size:13px;color:var(--faint);white-space:nowrap}
+.v-sd.today .dd{color:#fff}
+.v-smk{position:absolute;z-index:1;bottom:50px;left:50%;margin-left:-22px;display:flex;align-items:center;gap:12px;white-space:nowrap;animation:vin .35s ease-out .2s backwards}
+.v-smk.rt{left:auto;right:50%;margin-left:0;margin-right:-22px;flex-direction:row-reverse;text-align:right}
+.v-smk.up{bottom:108px;animation-delay:.3s}
+.v-smk::after{content:"";position:absolute;top:100%;left:22px;width:1px;height:16px;background:rgba(255,255,255,.3)}
+.v-smk.rt::after{left:auto;right:22px}
+.v-smk.up::after{height:74px}
+.v-smk .v-av{box-shadow:0 0 0 3px var(--page),0 0 0 4px rgba(255,255,255,.45);transition:box-shadow .18s ease-out}
+.v-smk:hover{z-index:3}.v-smk:hover .v-av{box-shadow:0 0 0 3px var(--page),0 0 0 4px #fff}
+.v-smk .tx b{display:block;font-size:17px;line-height:22px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
+.v-smk .tx span{font-size:13px;color:var(--mute)}
+.v-stip{position:absolute;bottom:calc(100% + 10px);left:0;padding:8px 12px;border-radius:10px;background:#1c1c1f;box-shadow:0 8px 24px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.1);font-style:normal;font-size:13px;color:#fff;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s ease-out}
+.v-smk.rt .v-stip{left:auto;right:0}
+.v-smk:hover .v-stip,.v-smk:focus-visible .v-stip{opacity:1}
+@media (prefers-reduced-motion:reduce){.v-smk{animation:none}.v-stip,.v-smk .v-av{transition:none}}
+
+/* Home section rhythm: one rule for every section heading */
+#s-home .mh>h2{margin:60px 0 16px}
+#s-home .v-money{border-top:0;border-bottom:0;padding:20px 0}
+/* Maya overview chart: clicks as a smooth area, sign-ups as dots on it */
+.v-mfig{font-size:16px;color:var(--mute);white-space:nowrap}.v-mfig b{font-size:40px;line-height:48px;font-weight:400;letter-spacing:-.025em;color:#fff;margin-right:4px}.v-mfig i{font-style:normal;margin:0 10px;color:var(--faint)}
+.v-mc{position:relative;margin-top:20px}
+.v-mc svg{display:block;width:100%;height:auto;overflow:visible}
+.v-mc .ln{stroke-dasharray:1;animation:vdraw 1.1s ease-out both}
+.v-mc .ar{animation:vfade .9s .3s ease-out both}
+.v-mc .sd{fill:#fff;filter:drop-shadow(0 0 5px rgba(255,255,255,.85));animation:vfade .4s ease-out both}
+.v-mc .v-xl{display:flex;justify-content:space-between;margin-top:10px;font-size:12px;color:var(--faint)}
+.v-mc .xh{position:absolute;top:0;width:1px;background:rgba(255,255,255,.25);pointer-events:none;opacity:0;transition:opacity .15s ease-out}
+.v-mc .pt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,61,119,.35);pointer-events:none;opacity:0;transition:opacity .15s ease-out}
+.v-mc .tp{position:absolute;top:-8px;transform:translate(-50%,-100%);padding:8px 12px;border-radius:10px;background:rgba(28,28,31,.72);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.12);font-size:13px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .15s ease-out}
+.v-mc.hov .xh,.v-mc.hov .pt,.v-mc.hov .tp{opacity:1}
+.v-m3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin-top:44px}
+.v-m3 a{display:block;min-width:0}.v-m3 span{font-size:13px;color:var(--mute)}
+.v-m3 b{display:block;margin-top:4px;font-size:28px;line-height:34px;font-weight:400;letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums;transition:opacity .15s ease-out}
+.v-m3 small{display:block;margin-top:4px;font-size:14px;line-height:20px;color:rgba(255,255,255,.6)}
+.v-m3 a:hover b{opacity:.8}
+@media (prefers-reduced-motion:reduce){.v-mc .ln,.v-mc .ar,.v-mc .sd{animation:none!important}}
+.v-avs{display:inline-grid;place-items:center;width:36px;height:36px;flex:none}.v-avs.sm{width:28px;height:28px}.v-avs .v-dot{margin:0}
+
+/* Top bar: same height as the sidebar brand row, translucent, one hairline */
+.side .brand{height:64px;margin:-14px -10px 10px;padding:0 20px;border-bottom:1px solid rgba(255,255,255,.07)}
+.top{height:64px;grid-template-columns:1fr minmax(0,420px) 1fr;padding:0 20px 0 40px;background:rgba(9,9,11,.72);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border-bottom:1px solid rgba(255,255,255,.07)}
+.crumb{grid-column:1;display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;color:var(--mute);white-space:nowrap}
+.crumb a{color:var(--mute)}.crumb a:hover{color:#fff}.crumb i{font-style:normal;color:var(--faint)}.crumb b{font-weight:400;color:rgba(255,255,255,.85)}
+.top .search{height:36px;gap:10px;justify-content:flex-start;padding:0 6px 0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);color:var(--mute);transition:background .18s ease-out,box-shadow .18s ease-out}
+.top .search:hover{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:rgba(255,255,255,.8)}
+.top .search span{flex:1}
+.top .search kbd{background:none;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:var(--faint);font-weight:400;font-size:11px;padding:2px 8px}
+.tright{gap:6px}.tm{position:relative}
+.top .bell{width:32px;height:32px;border:0;border-radius:50%;background:none;color:rgba(255,255,255,.7);cursor:pointer;transition:background .15s ease-out,color .15s ease-out}
+.top .bell:hover,.top .bell[aria-expanded=true]{background:rgba(255,255,255,.08);color:#fff}
+.bdot{position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--pink);box-shadow:0 0 0 2px #0b0b0d}
+.top .owner{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px 0 4px;border:0;border-radius:999px;background:none;color:#fff;font-size:13px;line-height:1;cursor:pointer;transition:background .15s ease-out}
+.top .owner:hover,.top .owner[aria-expanded=true]{background:rgba(255,255,255,.06)}
+.top .owner b{display:inline;font-size:13px;font-weight:500}
+.omark{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:linear-gradient(180deg,#26262b,#141417);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.top .owner .chev{font-size:10px;color:var(--faint)}
+.tpop{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:400px;padding:6px;border-radius:14px;background:rgba(24,24,27,.8);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 20px 50px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.1);animation:vin .16s ease-out}
+.tpop-s{width:210px}
+.tpop .v-k{padding:8px 10px 6px}
+.tpop .v-fe{grid-template-columns:28px minmax(0,1fr) auto;gap:12px;min-height:52px;padding:8px 10px;border:0;border-radius:10px;font-size:13px;line-height:19px}
+.tpop .v-fe:hover{background:rgba(255,255,255,.05)}
+.tpop .v-fe .tx{white-space:normal}
+.tpl{display:block;padding:10px;font-size:13px;color:var(--mute)}.tpl:hover{color:#fff}
+.tpop .mi{border-radius:8px}.tpop .mi:hover{background:rgba(255,255,255,.06)}
+#pal::backdrop{background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+.pal{background:rgba(22,22,25,.82);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border:0;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.1)}
+.pi{border-radius:8px}
+@media (prefers-reduced-motion:reduce){.tpop{animation:none}}
+
+
+/* Home money: balance summary, no box */
+#s-home .v-money{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:48px;padding:20px 0;border:0}
+#s-home .v-money p{margin:0}
+#s-home .v-money .mo-k{font-size:13px;line-height:18px;color:var(--mute)}
+#s-home .v-money .mo-f{margin-top:4px;font-size:44px;line-height:52px;font-weight:300;letter-spacing:-.03em;color:#fff;font-variant-numeric:tabular-nums}
+#s-home .mo-bar{display:flex;gap:2px;max-width:560px;height:6px;margin-top:14px;border-radius:3px;overflow:hidden}
+#s-home .mo-bar i{display:block;height:6px;transition:width .2s ease-out}
+#s-home .mo-rd{background:#fff}#s-home .mo-oh{background:rgba(255,255,255,.18)}
+#s-home .v-money .mo-lg{display:flex;gap:20px;margin-top:10px;font-size:13px;line-height:18px;color:var(--mute);font-variant-numeric:tabular-nums}
+#s-home .mo-lg span{display:inline-flex;align-items:center;gap:8px}
+#s-home .mo-lg i{display:block;width:6px;height:6px;border-radius:50%;flex:none}
+#s-home .mo-nx{display:flex;align-items:center;gap:24px;margin-top:16px;font-size:13px;color:var(--mute);white-space:nowrap}
+#s-home .mo-it{display:inline-flex;align-items:center;gap:8px}#s-home .mo-it .v-av{width:22px;height:22px}#s-home .mo-it b{font-weight:400;color:#fff;font-variant-numeric:tabular-nums}
+#s-home .mo-r{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#s-home .mo-a{font-size:13px;color:var(--mute);transition:color .15s ease-out}#s-home .mo-a:hover{color:#fff}
+#s-home .mo-s{font-size:13px;color:var(--mute);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){#s-home .mo-bar i{transition:none}}
 </style>
 </head>
 <body>
@@ -830,43 +928,35 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <div class="main">
 <header class="top">
-  <button class="search" id="searchBtn" type="button"><span>Search people, pages, actions</span><kbd>⌘K</kbd></button>
-  <div class="tright"><a class="bell" href="#tasks" aria-label="Needs you, 11 items"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg><span>11</span></a><span class="owner"><b>Owner</b>AI Distribution</span></div>
+  <nav class="crumb" id="crumb" aria-label="Breadcrumb"></nav>
+  <button class="search" id="searchBtn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or jump to…</span><kbd>⌘K</kbd></button>
+  <div class="tright">
+    <div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Recent activity, new items" aria-haspopup="true" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></svg><i class="bdot"></i></button>
+      <div class="tpop" id="bellPop" hidden><p class="v-k">Recent activity</p><div id="bellList"></div><a class="tpl" href="#home">See all on Home</a></div></div>
+    <div class="tm"><button class="owner" id="ownBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="omark"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12.6" r="5.4" fill="#ff3d77"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg></span><b>Owner</b><span class="chev">▾</span></button>
+      <div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">AI Distribution</p><button class="mi" type="button" data-go="#settings">Settings</button><button class="mi" type="button" id="signOut">Sign out</button></div></div>
+  </div>
 </header>
 
 <!-- HOME -->
 <section class="screen" id="s-home"><div class="wrap">
-  <div class="ph"><div><h1>Home</h1></div><div class="acts"><a class="kb kb-p" href="#creators">Invite creator</a></div></div>
+  <div class="ph"><div><h1>Home</h1></div></div>
   <div class="mh"><section class="balance">
     <div>
       <div class="label" id="hLabel">New sales through creators, last 30 days</div>
       <a class="figure" id="hFig" href="#sales">$13,994.00</a>
       <div class="sub v-fun" id="hFun"><a href="#links">139 clicks</a>, <a href="#workshops">23 sign-ups</a>, <a href="#workshops">0 attended</a>, <a href="#sales">2 partners</a></div>
-      <div class="v-cmpl" id="hCmp" hidden></div>
     </div>
-    <div class="v-per"><nav class="range" aria-label="Period"><button type="button" data-r="7">7D</button><button type="button" class="on" data-r="30">30D</button><button type="button" data-r="90">90D</button><button type="button" data-r="365">1Y</button></nav><button type="button" class="v-cmp" id="hCmpBtn" aria-pressed="false">Compare to previous period</button></div>
+    <div class="v-per"><nav class="range" aria-label="Period"><button type="button" data-r="7">7 days</button><button type="button" class="on" data-r="30">30 days</button></nav></div>
   </section>
-  <section class="chart" aria-label="Workshop sign-ups per day, last 30 days">
-    <svg viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".16"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient></defs>
-      <path id="hArea" d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46 L 1000 180 L 0 180 Z" fill="url(#f)"/>
-      <path id="hPrev" d="" fill="none" stroke="#52525b" stroke-width="1.4" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"/>
-      <path id="hLine" d="M0 160 C 60 158, 110 150, 170 148 S 280 140, 340 132 S 450 128, 510 118 S 610 96, 670 100 S 780 84, 840 70 S 940 52, 1000 46" fill="none" stroke="#ff3d77" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
-      <line x1="0" y1="179.5" x2="1000" y2="179.5" stroke="#1e1e21"/>
-    </svg>
-    <div class="axis" id="hAxis"><span>14 Nov</span><span>Workshop sign-ups per day</span><span>13 Dec</span></div>
-  </section>
+  <section class="v-stl" id="hTl" aria-label="New sales through creators, by date"></section>
 
   <p class="v-said" id="hSaid" role="status" hidden></p>
   <h2>Needs you <a href="#tasks" id="hNeedN">See all</a></h2>
   <div id="hNeed"></div>
 
-  <h2>Money <a href="#payouts">Open payouts</a></h2>
-  <div class="rows">
-    <a class="row kv v-mbig" href="#payouts"><span class="what">Commission owed</span><span class="note">4 sales</span><span class="val">$1,368.88</span></a>
-    <a class="row kv" href="#payouts"><span class="what">Payable now</span><span class="note">2 requests</span><span class="val">$679.70</span></a>
-    <a class="row kv" href="#payouts"><span class="what">Next payout date</span><span class="note">Maya's first hold ends</span><span class="val">Sat 26 Dec</span></a>
-  </div>
+  <h2>Money</h2>
+  <div class="v-money" id="hMoney"></div>
 
   <h2>Next workshop <a href="#workshops">All sessions</a></h2>
   <a class="v-photo v-slim" id="hWs" href="#workshops" aria-label="Next workshop"></a>
@@ -985,12 +1075,12 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
         <button class="tab" data-tab="mr:pay" role="tab" aria-selected="false">Payouts<span class="n">2</span></button>
       </div>
       <div data-pane="mr:ov">
-        <div class="legend" style="margin-top:0"><span><i style="background:linear-gradient(90deg,#ff3d77,#c026d3)"></i>Clicks</span><span><i style="background:#fafafa"></i>Sign-ups</span><span>Last 30 days</span></div>
-        <div class="chart" id="mayaChart"></div>
-        <div class="v-list" style="margin-top:28px">
-          <a class="v-row v-kv go" href="#payouts"><span>Commission on hold</span><span class="m">Payable Sat 26 Dec and Sun 27 Dec</span><span class="r">$689.18</span></a>
-          <a class="v-row v-kv go" href="#links"><span>Best link</span><span class="m">/w/maya-reid, 7 sign-ups</span><span class="r">71 clicks</span></a>
-          <a class="v-row v-kv go" href="#content"><span>Latest post</span><span class="m">Why I stopped renting, Thu 10 Dec</span><span class="r">14 clicks</span></a>
+        <p class="v-mfig"><b>83</b> clicks <i>·</i> <b>8</b> sign-ups <i>·</i> last 30 days</p>
+        <div class="v-mc" id="mayaChart"></div>
+        <div class="v-m3">
+          <a href="#payouts"><span>Commission on hold</span><b>$689.18</b><small>Payable Sat 26 Dec and Sun 27 Dec</small></a>
+          <a href="#links"><span>Best link</span><b>71 clicks</b><small>/w/maya-reid, 7 sign-ups</small></a>
+          <a href="#content"><span>Latest post</span><b>14 clicks</b><small>Why I stopped renting, Thu 10 Dec</small></a>
         </div>
       </div>
       <div data-pane="mr:act" hidden><div class="v-list" id="mAct"></div><button class="v-more" type="button" id="mSys">Show 6 system events</button></div>
@@ -1171,7 +1261,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 
 <!-- COMMAND PALETTE -->
 <dialog id="pal" aria-label="Command palette"><div class="pal">
-  <input id="palIn" placeholder="Search people, pages, actions" aria-label="Search">
+  <input id="palIn" placeholder="Search or jump to…" aria-label="Search or jump to">
   <div class="list">
     <div class="pg"><div class="pg-h">People</div>
       <a class="pi on" href="#application">Ava Brooks<span>Application · Decide</span></a>
@@ -1439,7 +1529,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 // Faces: KIMG photos, women 0 2 3 4 5 8 9 11 14 15, men the rest.
 const FACE={'Maya Reid':0,'Jordan Cole':7,'Sam Okafor':10,'Lee Tran':19,'Quinn QA':13,'Test Creator':6,'Stage One':12,'Quinn Tester':11,'Riley Shaw':2,'Nina Patel':8,'Portfolio Test':1,'Ava Brooks':9}; // creators and applicants only: workshop guests and new partners come from creators' networks and have no photo
 const face=n=>n in FACE?KIMG[FACE[n]]:null;
-const av=(n,c='')=>face(n)?`<span class="v-av ${c}" style="background-image:url(${face(n)})" aria-hidden="true"></span>`:`<span class="v-av v-av0 ${c}" aria-hidden="true"></span>`;
+const av=(n,c='')=>face(n)?`<span class="v-av ${c}" style="background-image:url(${face(n)})" aria-hidden="true"></span>`:'';
 // Result line: says what changed and who now sees it. Optional Undo.
 function say(el,text,undo){el=typeof el==='string'?$(el):el;if(!el)return;
   el.innerHTML=`<span>${esc(text)}</span>${undo?'<button class="kb kb-t" type="button">Undo</button>':''}`;
@@ -1466,26 +1556,24 @@ const SEATS=[-12,-5,28,29]; // creator-credited seats: Quinn QA 2 Nov, 9 Nov; Ma
 let hR=30,hC=false;
 const sumR=(a,x,y)=>{let s=0;for(let i=Math.max(x,0);i<=Math.min(y,29);i++)s+=a[i];return s};
 const cum=(a,x,y)=>{let s=0,o=[];for(let i=x;i<=y;i++){s+=i>=0&&i<=29?a[i]:0;o.push(s)}return o};
+const hSer=()=>{const a=30-hR,v=[];let t=0;for(let d=a;d<=29;d++){t+=SEATS.filter(i=>i===d).length*6997;v.push(t)}return {a,v,max:Math.max(t,6997)*1.15}};
+function hFunnel(a,b){const n=SEATS.filter(i=>i>=a&&i<=b).length;
+  $('#hFun').innerHTML=`<a href="#links">${sumR(homeClicks,a,b)} clicks</a> → <a href="#workshops">${sumR(homeSign,a,b)} sign-ups</a> → <a href="#workshops">0 attended</a> → <a href="#creators">${n} new partner${n===1?'':'s'}</a>`}
+const SALE={'-12':['Test buyer 1','Quinn QA'],'-5':['Test buyer 2','Quinn QA'],'28':['Daniel Price','Maya Reid'],'29':['Hannah Lowe','Maya Reid']}; // buyer, credited creator
+console.assert(SEATS.every(i=>SALE[i]),'every creator sale needs a buyer and creator');
+function hTl(a){const n=30-a;let prev=-9,up=false;
+  $('#hTl').innerHTML=`<div class="v-stl-g" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${Array.from({length:n},(_,k)=>{const d=a+k,day=dayOf(d),s=SALE[d],lab=n<=7||k%7===(n-1)%7;let mk='';
+    if(s){up=d-prev<=3&&!up;prev=d;mk=`<a class="v-smk${k>n/2?' rt':''}${up?' up':''}" href="#sales">${av(s[1],'lg')}<span class="tx"><b>$6,997.00</b><span>${s[1]}</span></span><em class="v-stip">${s[0]} joined as a partner through ${s[1]}, ${DOW[day.getDay()]} ${dm(day)}</em></a>`}
+    return `<div class="v-sd${d===29?' today':''}">${mk}<i></i>${lab?`<span class="dd">${d===29?'Today':dm(day)}</span>`:''}</div>`}).join('')}</div>`}
 function homeRender(draw){
-  const a=30-hR,b=29,pa=a-hR,pb=a-1,per={7:'7 days',30:'30 days',90:'90 days',365:'12 months'}[hR];
-  const seats=SEATS.filter(i=>i>=a&&i<=b).length,ps=SEATS.filter(i=>i>=pa&&i<=pb).length;
-  $('#hLabel').textContent='New sales through creators, last '+per;
-  if(draw)hCount(seats*6997);else $('#hFig').textContent=money(seats*6997);
-  const c=sumR(homeClicks,a,b),s=sumR(homeSign,a,b);
-  $('#hFun').innerHTML=`<a href="#links">${c} clicks</a>, <a href="#workshops">${s} sign-ups</a>, <a href="#workshops">0 attended</a>, <a href="#sales">${seats} partner${seats===1?'':'s'}</a>`;
-  const cmp=$('#hCmp');cmp.hidden=!hC;
-  if(hC){const d=seats-ps,chg=ps?(d===0?'no change':(d>0?'up ':'down ')+Math.abs(Math.round(d/ps*100))+'%'):(seats?'up from nothing':'no change');
-    cmp.textContent=`Previous ${per}: ${money(ps*6997)}, ${chg}.`+(pa>=0?` ${sumR(homeClicks,pa,pb)} clicks, ${sumR(homeSign,pa,pb)} sign-ups.`:' No click data before 14 Nov.')}
-  const cur=cum(homeSign,a,b),prev=cum(homeSign,pa,pb),max=Math.max(...cur,...(hC?prev:[0]),1);
-  const line=smooth(pts(cur,max,1000,180,16));
-  $('#hLine').setAttribute('d',line);$('#hArea').setAttribute('d',line+' L1000 180 L0 180 Z');
-  $('#hPrev').setAttribute('d',hC&&pa>=0?smooth(pts(prev,max,1000,180,16)):'');
-  $('#hAxis').innerHTML=`<span>${dm(dayOf(a))}</span><span>Workshop sign-ups, running total</span><span>13 Dec</span>`;
-  if(draw)['#hLine','#hArea'].forEach(q=>{const el=$(q);el.classList.remove('draw');el.getBBox();el.classList.add('draw')});
+  const S=hSer(),tot=S.v[S.v.length-1];
+  $('#hLabel').textContent=`New sales through creators, last ${hR} days`;
+  if(draw)hCount(tot);else $('#hFig').textContent=money(tot);
+  hFunnel(S.a,29);
+  hTl(S.a);
 }
-$('#hLine').setAttribute('pathLength','1');
+hR=30;console.assert(hSer().v.at(-1)===13994&&hSer().v.length===30,'Home sales series must match the 30 day figure');
 $$('.mh .range button').forEach(b=>b.onclick=()=>{hR=+b.dataset.r;$$('.mh .range button').forEach(x=>x.classList.toggle('on',x===b));homeRender(true)});
-$('#hCmpBtn').onclick=e=>{hC=!hC;e.currentTarget.setAttribute('aria-pressed',hC);homeRender(false)};
 homeRender(true);
 
 /* ---------- CREATORS + APPLICATIONS: grouped by stage, peek panel ---------- */
@@ -1644,7 +1732,7 @@ function lRender(){
     t.innerHTML=`<b>${ser[i]} click${ser[i]===1?'':'s'}</b><span>${lab(i)}</span>`;const d=ch.querySelector('.v-pd');d.style.left=x+'px';d.style.top=(P[i][1]/H*r.height)+'px'};
   svg.onmouseleave=()=>ch.classList.remove('hov');
   $('#lRows').innerHTML=`<div class="v-row v-lk v-hd"><span>Link</span><span>Clicks over time</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span class="r">Conversion</span></div>`+
-    rows.map(r=>`<div class="v-row v-lk go" data-lp="${LK.findIndex(k=>k.p===r.p)}" tabindex="0"><span class="v-who">${r.cr?av(r.cr):'<span class="v-av v-av0"></span>'}<span><b style="font-weight:500">${r.p}</b><small>${r.cr?r.cr+' · '+r.pf:'No creator · typed or shared directly'}</small></span></span><span>${spark(lSeries(r))}</span><span class="r">${r.cc}</span><span class="r">${r.ss}</span><span class="r m">${r.cc?Math.round(r.ss/r.cc*100)+'%':'0%'}</span></div>`).join('')+
+    rows.map(r=>`<div class="v-row v-lk go" data-lp="${LK.findIndex(k=>k.p===r.p)}" tabindex="0"><span class="v-who">${r.cr?av(r.cr):'<span class="v-avs"></span>'}<span><b style="font-weight:500">${r.p}</b><small>${r.cr?r.cr+' · '+r.pf:'No creator · typed or shared directly'}</small></span></span><span>${spark(lSeries(r))}</span><span class="r">${r.cc}</span><span class="r">${r.ss}</span><span class="r m">${r.cc?Math.round(r.ss/r.cc*100)+'%':'0%'}</span></div>`).join('')+
     `<div class="v-row v-lk v-tot"><span>Total, ${rows.length} links</span><span></span><span class="r">${C}</span><span class="r">${S}</span><span class="r">${C?Math.round(S/C*100):0}%</span></div>`;
   $('#lChips').innerHTML=[['cr','Creator'],['pf','Platform']].filter(([k])=>lFil[k]).map(([k,t])=>`<span class="v-chip">${t} is ${lFil[k]}<button type="button" data-unf="${k}" aria-label="Remove filter">×</button></span>`).join('');
   const opts=(k,list)=>list.map(v=>`<button class="mi${lFil[k]===v?' on':''}" type="button" data-f="${k}" data-v="${v}">${v}</button>`).join('');
@@ -1672,7 +1760,7 @@ const BUY=[
 function whoRender(){const q=$('#lWho').value.trim().toLowerCase(),b=q&&BUY.find(x=>(x.n+' '+x.em).toLowerCase().includes(q));
   if(!b){$('#lCard').innerHTML=q?`<p class="v-more" style="padding:24px 0">No partner matches “${esc(q)}”. Try a name or email from Sales.</p>`:'';return}
   $('#lCard').innerHTML=`<div class="v-cine">
-    <div class="st"><div class="v-cph">${av(b.n)}</div><p class="v-k">New partner</p><b>${b.n}</b><span class="s">Joined ${b.on} · $6,997.00</span></div>
+    <div class="st"><div class="v-cph">${av(b.n)||'<span class="lk">New sale</span>'}</div><p class="v-k">New partner</p><b>${b.n}</b><span class="s">Joined ${b.on} · $6,997.00</span></div>
     <div class="st"><div class="v-cph"><span class="lk">${b.link}</span></div><p class="v-k">Last creator link clicked</p><b>${b.clk}</b><span class="s">${b.days?b.days+' day'+(b.days===1?'':'s')+' before buying':'Same visit'}</span></div>
     <div class="st${b.cr?' win':''}"><div class="v-cph">${b.cr?av(b.cr):'<span class="lk">No creator</span>'}</div><p class="v-k">${b.cr?'Gets the credit':'Nobody is credited yet'}</p><b>${b.cr||'Assign a creator below'}</b><span class="com">${(b.com.match(/^\$[\d,]*\d(\.\d\d)?/)||['$0.00'])[0]}</span><span class="s">${b.com.replace(/^\$[\d,]*\d(\.\d\d)?,?\s*/,'')||'Commission'}</span></div></div>
    <dl class="v-cdl"><div><dt>New partner</dt><dd>${b.n} · ${b.em}</dd></div><div><dt>Referring creator</dt><dd>${b.cr?b.cr:`<select class="v-in" id="lAssign" aria-label="Assign creator" style="text-align:left"><option value="">Assign a creator</option>${['Maya Reid','Jordan Cole','Sam Okafor','Lee Tran'].map(n=>`<option>${n}</option>`).join('')}</select>`}</dd></div>
@@ -1720,7 +1808,7 @@ function wRender(){const S=SESS[wS],q=$('#wQ').value.trim().toLowerCase();
    (list.map(g=>`<div class="v-row v-gu"><span class="v-who">${av(g.n)}<span><b style="font-weight:500">${g.n}</b><small>${g.n.toLowerCase().replace(/ /g,'.')}@example.com</small></span></span><span class="v-who">${g.via?av(g.via,'sm')+g.via:'<span class="f">Direct</span>'}</span><span class="m">${g.reg}</span><span>${g.b?'Joined as a partner':S.next?'Registered':'Waiting on Zoom'}</span></div>`).join('')||`<p class="v-more" style="padding:24px 16px">No guests match.</p>`);
   const by={};S.guests.forEach(g=>{const k=g.via||'';by[k]=(by[k]||0)+1});const tot=S.guests.length;
   $('#wByH').textContent=`Sign-ups by creator link, ${S.d}`;
-  $('#wBy').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n],k)=>`<div class="v-rk v-rk2"><span class="k">${k+1}</span><span class="v-who">${c?av(c):'<span class="v-av v-av0"></span>'}<span>${c||'Direct, no creator link'}</span></span><span class="v-bar"><i style="width:${n/tot*100}%"></i></span><span class="r">${n}</span></div>`).join('');
+  $('#wBy').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,n],k)=>`<div class="v-rk v-rk2"><span class="k">${k+1}</span><span class="v-who">${c?av(c):'<span class="v-avs"></span>'}<span>${c||'Direct, no creator link'}</span></span><span class="v-bar"><i style="width:${n/tot*100}%"></i></span><span class="r">${n}</span></div>`).join('');
   const mxg=Math.max(...SESS.map(s=>s.guests.length));
   $('#wPast').innerHTML=SESS.map((s,k)=>`<button type="button" class="v-spill${wS===k?' on':''}" data-ws="${k}"><b>${k?s.d:'Next · '+s.d}</b><span>${s.guests.length} registered · ${k?'0 attended':'not yet'}</span><i class="tb"><i style="width:${s.guests.length/mxg*100}%"></i></i></button>`).join('')}
 document.addEventListener('click',e=>{
@@ -1758,7 +1846,7 @@ function pRender(){
     `<p class="v-more" style="padding:28px 16px">${pT==='paid'?'Nothing recorded yet. Payouts you record show here with their reference.':pT==='pay'?'Nothing to pay. New requests show here.':'Nothing on hold.'}</p>`)+
    (rows.length?`<div class="v-row v-po v-tot"><span></span><span>Total</span><span></span><span></span><span></span><span class="r">${money(pSum(rows))}</span></div>`:'');
   $('#pUnpaid').disabled=!(pT==='paid'&&sel.length);
-  barRender();hFeed();
+  barRender();hFeed();hMoney();
 }
 document.addEventListener('change',e=>{
   if(e.target.id==='pAll'){pOf(pT).forEach(p=>e.target.checked?pSel.add(p.id):pSel.delete(p.id));pRender()}
@@ -1832,7 +1920,7 @@ var tZero=false,hSeen=null;
 function tRender(){const L=tItems();tCur=Math.max(0,Math.min(tCur,L.length-1));
   const Z=tZero||!L.length;$('.v-inbox').hidden=Z;$('#tZeroB').hidden=!Z;$('#s-tasks .v-keys').hidden=Z;if(Z)tZeroR();hNeed();
   let h='';['Decide','Pay','Fix'].forEach(g=>{const a=L.filter(x=>x.g===g);if(!a.length)return;
-    h+=`<div class="v-gh" style="cursor:default">${g} <span>${a.length}</span></div>`+a.map(x=>{const i=L.indexOf(x);return `<div class="v-row v-tr go${i===tCur?' cur':''}" data-t="${i}"><span class="v-who">${x.who?av(x.who,'sm'):'<span class="v-av sm"></span>'}<span>${x.t}</span></span><span class="st">${`<span class="v-dot ${x.dot}"></span>`}${x.st}</span><span class="when">${x.age}</span></div>`}).join('')});
+    h+=`<div class="v-gh" style="cursor:default">${g} <span>${a.length}</span></div>`+a.map(x=>{const i=L.indexOf(x);return `<div class="v-row v-tr go${i===tCur?' cur':''}" data-t="${i}"><span class="v-who">${(av(x.who||'','sm')||'<span class="v-avs sm"></span>')}<span>${x.t}</span></span><span class="st">${`<span class="v-dot ${x.dot}"></span>`}${x.st}</span><span class="when">${x.age}</span></div>`}).join('')});
   const sz=[...TK,...pOf('pay').map(p=>({id:'po'+p.id,t:`${p.who} asked to be paid ${money(p.amt)}`}))].filter(x=>tSnz.has(x.id));
   if(sz.length)h+=`<div class="v-gh" style="cursor:default">Snoozed <span>${sz.length}</span></div>`+sz.map(x=>`<div class="v-row v-tr go" data-unsnz="${x.id}"><span class="f">${x.t}</span><span class="st">Snoozed until Mon</span><span class="when">Show</span></div>`).join('');
   $('#tList').innerHTML=h||'<p class="v-more" style="padding:32px 0">Nothing waiting on you.</p>';
@@ -1918,19 +2006,9 @@ $('#tZeroBtn').onclick=e=>{tZero=!tZero;e.target.textContent=tZero?'Show tasks a
 function hCount(to){const el=$('#hFig');cancelAnimationFrame(hCount.r);
   if(matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=money(to);return}
   const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/900);el.textContent=money(to*(1-Math.pow(1-k,3)));if(k<1)hCount.r=requestAnimationFrame(f)};hCount.r=requestAnimationFrame(f)}
-(()=>{const ch=$('.mh .chart'),svg=ch.querySelector('svg');ch.classList.add('v-hchart');ch.insertAdjacentHTML('beforeend','<div class="v-xh"></div><div class="v-pd"></div>');
-  svg.addEventListener('mousemove',e=>{const a=30-hR,cur=cum(homeSign,a,29),prev=cum(homeSign,a-hR,a-1),max=Math.max(...cur,...(hC?prev:[0]),1),P=pts(cur,max,1000,180,16);
-    const r=svg.getBoundingClientRect(),k=Math.max(0,Math.min(cur.length-1,Math.round((e.clientX-r.left)/r.width*(cur.length-1)))),x=k/(cur.length-1)*r.width,d=a+k;
-    cancelAnimationFrame(hCount.r);ch.classList.add('hov');
-    const xh=ch.querySelector('.v-xh');xh.style.left=x+'px';const top=r.top-ch.getBoundingClientRect().top;xh.style.top=top+'px';xh.style.height=r.height+'px';
-    const pd=ch.querySelector('.v-pd');pd.style.left=x+'px';pd.style.top=(top+P[k][1]/180*r.height)+'px';
-    const day=dayOf(d);$('#hLabel').textContent=`New sales through creators, up to ${DOW[day.getDay()]} ${dm(day)}`;
-    $('#hFig').textContent=money(SEATS.filter(i=>i>=a&&i<=d).length*6997);
-    $('#hFun').innerHTML=`<a href="#links">${sumR(homeClicks,a,d)} clicks</a>, <a href="#workshops">${sumR(homeSign,a,d)} sign-ups</a> by then`});
-  svg.addEventListener('mouseleave',()=>{ch.classList.remove('hov');homeRender(false)})})();
 function hNeed(){const el=$('#hNeed');if(!el)return;const L=tItems().filter(x=>x.id!=='hold');
-  $('#hNeedN').textContent=`See all ${L.length}`;
-  el.innerHTML=L.slice(0,4).map(x=>`<div class="v-row v-hn" data-hn="${x.id}"><a class="v-who" href="${x.href}">${x.who?av(x.who):'<span class="v-av v-av0"><span class="v-dot"></span></span>'}<span><b>${x.t}</b><small>${x.g} · ${x.st}</small></span></a><span class="m r">${x.age}</span><button class="kb kb-g kb-s" type="button" data-hdo="${x.id}">${x.act}</button></div>`).join('')||'<p class="v-more" style="padding:20px 0">Nothing waiting on you.</p>'}
+  $('#hNeedN').textContent=`See all ${tItems().length}`;
+  el.innerHTML=L.slice(0,4).map(x=>`<div class="v-row v-hn" data-hn="${x.id}"><a class="v-who" href="${x.href}">${x.who&&CR.some(c=>c.n===x.who)?av(x.who):'<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${x.t}</b><small>${x.g===x.st?x.g:x.g+' · '+x.st}</small></span></a><span class="m r">${x.age}</span><button class="kb kb-g kb-s" type="button" data-hdo="${x.id}">${x.act}</button></div>`).join('')||'<p class="v-more" style="padding:20px 0">Nothing waiting on you.</p>'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hdo]');if(!b)return;const L=tItems(),x=L.find(y=>y.id===b.dataset.hdo);if(!x)return;
   if(x.po){pT='pay';pSel.clear();pSel.add(x.po);pRender();location.hash='mark-paid';return}
   if(x.resend){say('#hSaid',x.resend);return}
@@ -1943,18 +2021,26 @@ function hTop(){const el=$('#hTop');if(!el)return;
   el.innerHTML=T.map(([c,i])=>`<a class="v-tile" href="${c.n==='Maya Reid'?'#creator':'#creators'}" data-hc="${i}" style="--img:url(${face(c.n)})"><div class="tb"><h3>${c.n}</h3><p class="ts">${c.st}</p><p class="tm"><span><b>${money(c.e)}</b> earned</span><span><b>${c.s}</b> sign-ups</span></p></div></a>`).join('')}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-hc]');if(!t||CR[+t.dataset.hc].n==='Maya Reid')return;e.preventDefault();location.hash='creators';setTimeout(()=>crPeek(+t.dataset.hc),80)});
 function hFeed(){const el=$('#hFeed');if(!el)return;
-  const ev=[...PO.filter(p=>p.st==='paid').map(p=>({k:'po'+p.id,who:p.who,t:`<b>${p.who}</b> payout recorded as paid`,amt:money(p.amt),when:'Now'})),
-   {k:'s4',who:'Maya Reid',t:'<b>Hannah Lowe</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'Today'},
-   {k:'g1',who:'Maya Reid',t:'<b>Priya Shah</b> signed up for Sun 20 Dec through Maya Reid',when:'Today'},
-   {k:'s3',who:'Maya Reid',t:'<b>Daniel Price</b> joined as a partner through Maya Reid',amt:'$6,997.00',when:'1d'},
+  const ev=[...PO.filter(p=>p.st==='paid').map(p=>({k:'po'+p.id,who:p.who,t:`<b>${p.who}</b> was paid`,amt:money(p.amt),when:'Now'})),
+   {k:'s4',who:'Maya Reid',t:'<b>New sale.</b> Hannah Lowe joined as a partner through Maya Reid',amt:'$6,997.00',when:'Today'},
+   {k:'g1',who:'Maya Reid',t:'<b>Workshop sign-up.</b> Priya Shah, through Maya Reid',when:'Today'},
+   {k:'s3',who:'Maya Reid',t:'<b>New sale.</b> Daniel Price joined as a partner through Maya Reid',amt:'$6,997.00',when:'1d'},
    {k:'r2',who:'Quinn QA',t:'<b>Quinn QA</b> asked to be paid',amt:'$339.85',when:'1d'},
-   {k:'g2',who:'Maya Reid',t:'<b>Ben Carter</b> signed up for Sun 20 Dec through Maya Reid',when:'1d'},
-   {k:'g3',who:'Jordan Cole',t:'<b>Tom Walsh</b> signed up for Sun 20 Dec through Jordan Cole',when:'3d'},
-   {k:'g4',who:'Sam Okafor',t:'<b>Ella Nguyen</b> signed up for Sun 20 Dec through Sam Okafor',when:'4d'}];
-  const first=!hSeen;hSeen=hSeen||new Set();
+   {k:'g2',who:'Maya Reid',t:'<b>Workshop sign-up.</b> Ben Carter, through Maya Reid',when:'1d'},
+   {k:'g3',who:'Jordan Cole',t:'<b>Workshop sign-up.</b> Tom Walsh, through Jordan Cole',when:'3d'},
+   {k:'g4',who:'Sam Okafor',t:'<b>Workshop sign-up.</b> Ella Nguyen, through Sam Okafor',when:'4d'}];
+  hFeed.ev=ev;const first=!hSeen;hSeen=hSeen||new Set();
   el.innerHTML=ev.slice(0,7).map((x,n)=>`<div class="v-fe${first||!hSeen.has(x.k)?' new':''}" style="animation-delay:${first?n*50:0}ms">${av(x.who)}<span class="tx">${x.t}</span><span class="amt">${x.amt||''}</span><span class="when">${x.when}</span></div>`).join('');
   ev.forEach(x=>hSeen.add(x.k))}
-hNeed();hWs();hTop();hFeed();
+function hMoney(){const el=$('#hMoney');if(!el)return;const pay=pSum(pOf('pay')),hold=pOf('hold'),hs=pSum(hold),owed=pay+hs;
+  const w=v=>(v/owed*100).toFixed(3)+'%',seg=(v,c)=>v?`<i class="${c}" style="width:${w(v)}"></i>`:'',lg=(v,c,t)=>v?`<span><i class="${c}"></i>${money(v)} ${t}</span>`:'';
+  el.innerHTML=`<div class="mo-l"><p class="mo-k">Owed to creators</p><p class="mo-f">${money(owed)}</p>
+    ${owed?`<div class="mo-bar" role="img" aria-label="${money(pay)} ready now, ${money(hs)} on hold">${seg(pay,'mo-rd')}${seg(hs,'mo-oh')}</div><p class="mo-lg">${lg(pay,'mo-rd','ready now')}${lg(hs,'mo-oh','on hold')}</p>`:''}
+    ${hold.length?`<div class="mo-nx"><span class="mo-k">Next payable</span>${hold.slice(0,3).map(p=>`<span class="mo-it">${av(p.who,'sm')}<span>${p.hold}</span><span>${p.who}</span><b>${money(p.amt)}</b></span>`).join('')}</div>`:''}</div>
+  <div class="mo-r">${pay?`<a class="kb kb-p" href="#mark-paid" data-paynow>Pay ${money(pay)}</a><a class="mo-a" href="#payouts">See payouts</a>`
+    :`<a class="kb kb-g" href="#payouts">See payouts</a><span class="mo-s">Nothing to pay today.${hold.length?` Next on ${hold[0].hold}`:''}</span>`}</div>`}
+document.addEventListener('click',e=>{if(e.target.closest('[data-paynow]'))pSel.clear()}); // pay all ready, not a stale partial selection
+hNeed();hWs();hTop();hFeed();hMoney();
 
 // Menu v2: counts that need the owner, a live workshop strip, and the account row.
 (function(){
@@ -1966,6 +2052,49 @@ hNeed();hWs();hTop();hFeed();
   const tick=()=>{const d=Math.max(0,T-Date.now()),D=Math.floor(d/864e5),H=Math.floor(d/36e5)%24,M=Math.floor(d/6e4)%60; $('#rwsT').textContent=`Sun 20 Dec · in ${D}d ${H}h`};
   tick(); setInterval(tick,30000);
 })();
+
+// The Home page has its own workshop banner, so the sidebar strip hides there.
+(function(){const f=()=>{const r=$('.rws');if(r)r.hidden=(location.hash.slice(1)||'home')==='home'};addEventListener('hashchange',f);f()})();
+
+/* ---------- Maya overview chart: monotone clicks area, sign-up dots, frosted hover ---------- */
+function mono(P){const n=P.length;if(n<2)return '';const dx=[],m=[],t=[];for(let i=0;i<n-1;i++){dx[i]=P[i+1][0]-P[i][0];m[i]=(P[i+1][1]-P[i][1])/dx[i]}
+  t[0]=m[0];t[n-1]=m[n-2];for(let i=1;i<n-1;i++)t[i]=m[i-1]*m[i]<=0?0:3*(dx[i-1]+dx[i])/((2*dx[i]+dx[i-1])/m[i-1]+(dx[i]+2*dx[i-1])/m[i]); // Fritsch-Carlson: never overshoots
+  let d=`M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;for(let i=0;i<n-1;i++){const h=dx[i]/3;d+=` C${(P[i][0]+h).toFixed(1)} ${(P[i][1]+h*t[i]).toFixed(1)},${(P[i+1][0]-h).toFixed(1)} ${(P[i+1][1]-h*t[i+1]).toFixed(1)},${P[i+1][0].toFixed(1)} ${P[i+1][1].toFixed(1)}`}return d}
+function mChart(){const el=$('#mayaChart');if(!el)return;const c=mayaClicks,sg=mayaSign,W=760,H=200,n=c.length,max=Math.max(...c)*1.3;
+  const P=c.map((v,i)=>[i*W/(n-1),H-1-(H-12)*v/max]),line=mono(P);
+  console.assert(!/NaN/.test(line),'monotone curve produced NaN');
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Maya Reid: ${sum(c)} clicks and ${sum(sg)} sign-ups, last 30 days"><defs><linearGradient id="mcG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".32"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${H-.5}" y2="${H-.5}" stroke="#1f1f23"/><path class="ar" d="${line} L${W} ${H} L0 ${H} Z" fill="url(#mcG)"/><path class="ln" d="${line}" fill="none" stroke="#ff7aa0" stroke-width="1.6" pathLength="1"/>
+    ${sg.map((v,i)=>v?`<circle class="sd" cx="${P[i][0].toFixed(1)}" cy="${P[i][1].toFixed(1)}" r="${3.5+(v-1)*2}" style="animation-delay:${.9+i*.02}s"/>`:'').join('')}</svg>
+    <div class="v-xl">${[0,7,14,21,29].map(i=>`<span>${dm(dayOf(i))}</span>`).join('')}</div><div class="xh"></div><div class="pt"></div><div class="tp"></div>`;
+  const svg=el.querySelector('svg');
+  svg.onmousemove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left)/r.width*(n-1)))),x=i/(n-1)*r.width,y=P[i][1]/H*r.height,d=dayOf(i);
+    el.classList.add('hov');const xh=el.querySelector('.xh');xh.style.left=x+'px';xh.style.height=r.height+'px';
+    const pt=el.querySelector('.pt');pt.style.left=x+'px';pt.style.top=y+'px';
+    const tp=el.querySelector('.tp');tp.style.left=Math.max(90,Math.min(r.width-90,x))+'px';tp.textContent=`${DOW[d.getDay()]} ${dm(d)} · ${c[i]} click${c[i]===1?'':'s'} · ${sg[i]} sign-up${sg[i]===1?'':'s'}`};
+  svg.onmouseleave=()=>el.classList.remove('hov')}
+mChart();addEventListener('hashchange',()=>{if(location.hash==='#creator')mChart()}); // replay the draw-in each visit
+
+/* ---------- Top bar: breadcrumb, activity bell, owner menu, palette lists ---------- */
+const CRUMB={home:['Home'],tasks:['Tasks'],creators:['Creators'],applications:['Creators','Applications'],application:['Creators','Ava Brooks'],creator:['Creators','Maya Reid'],workshops:['Workshops'],links:['Links'],content:['Content'],payouts:['Payouts'],sales:['Payouts','Sales'],settings:['Settings'],connections:['Settings','Connections'],workflows:['Settings','Workflows'],preview:['Preview']};
+const CRH={Creators:'#creators',Payouts:'#payouts',Settings:'#settings'};
+function crumb(){const h=location.hash.slice(1)||'home',c=CRUMB[STATE[h]||h]||['Home'];
+  $('#crumb').innerHTML=c.map((t,i)=>i<c.length-1?`<a href="${CRH[t]}">${t}</a><i>/</i>`:`<b>${t}</b>`).join('')}
+addEventListener('hashchange',crumb);crumb();
+function tmClose(keep){[['#bellBtn','#bellPop'],['#ownBtn','#ownPop']].forEach(([b,p])=>{if(p!==keep){$(p).hidden=true;$(b).setAttribute('aria-expanded','false')}})}
+function tmToggle(b,p){const open=$(p).hidden;tmClose(p);$(p).hidden=!open;$(b).setAttribute('aria-expanded',String(open))}
+$('#bellBtn').onclick=e=>{e.stopPropagation();
+  $('#bellList').innerHTML=(hFeed.ev||[]).slice(0,5).map(x=>`<a class="v-fe" href="#home">${av(x.who,'sm')||'<span class="v-avs sm"></span>'}<span class="tx">${x.t}${x.amt?' · '+x.amt:''}</span><span class="when">${x.when}</span></a>`).join('');
+  $('#bellBtn .bdot')?.remove();$('#bellBtn').setAttribute('aria-label','Recent activity');tmToggle('#bellBtn','#bellPop')};
+$('#ownBtn').onclick=e=>{e.stopPropagation();tmToggle('#ownBtn','#ownPop')};
+$('#signOut').onclick=e=>{e.target.textContent='Sign out is off in this comp';e.target.disabled=true};
+document.addEventListener('click',e=>{const go=e.target.closest('.tpop [data-go]');if(go){location.hash=go.dataset.go;tmClose();return}
+  if(e.target.closest('.tpop a')||!e.target.closest('.tpop'))tmClose()});
+addEventListener('keydown',e=>{if(e.key==='Escape')tmClose()});
+(()=>{const g=$$('#pal .pg');
+  g[0].innerHTML='<div class="pg-h">Creators</div>'+CR.map(c=>`<a class="pi" href="${c.n==='Maya Reid'?'#creator':c.n==='Ava Brooks'?'#application':'#creators'}">${c.n}<span>${c.st} · ${c.sub}</span></a>`).join('');
+  g[1].innerHTML='<div class="pg-h">Pages</div>'+[['Home','#home'],['Tasks','#tasks'],['Creators','#creators'],['Applications','#applications'],['Workshops','#workshops'],['Links','#links'],['Content','#content'],['Payouts','#payouts'],['Sales','#sales'],['Settings','#settings']].map(([t,h])=>`<a class="pi" href="${h}">${t}<span>Page</span></a>`).join('');
+  g[0].querySelector('.pi')?.classList.add('on')})();
 </script>
 </body>
 </html>

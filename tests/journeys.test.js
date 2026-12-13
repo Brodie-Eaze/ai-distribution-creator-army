@@ -111,7 +111,7 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
       const said = r.headers.getSetCookie().map(c => c.split(';')[0]).filter(c => c.startsWith('ca_said=')).join('; ');
       if (r.status === 303 || r.status === 302) landed = await (await fetch(base + where.replace(/^https?:\/\/[^/]+/, ''), { redirect: 'manual', headers: { Cookie: [cookie, said].filter(Boolean).join('; ') } })).text();
       else landed = await r.text();
-      const told = /class="said" role="status">[^<]{3,}/.test(landed) || /<h1>[^<]{3,}<\/h1>/.test(landed) && r.status === 200;
+      const told = /class="(said|v-said)"[^>]*role="status">(<span>)?[^<]{3,}/.test(landed) || /<h1>[^<]{3,}<\/h1>/.test(landed) && r.status === 200;
       results.push({ id, page: key(f.page), label: b.label || '', status: r.status, said: told, why: r.status >= 400 ? (landed.match(/<p[^>]*>([^<]{4,160})<\/p>/) || [])[1] || '' : '' });
     }
   }

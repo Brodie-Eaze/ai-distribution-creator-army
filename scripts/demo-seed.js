@@ -201,7 +201,9 @@ const clickTimes = (p, now) => {
 // One visitor: a click on the creator's link, and for some, a sign-up.
 async function visit(ctx, p, at, guest) {
   const { store, pool } = ctx, cid = crypto.randomBytes(32).toString('base64url').slice(0, 43), source = pick(['instagram', 'instagram', 'tiktok', 'youtube', 'direct']);
-  await store.click(p.creator, cid, `ip-${crypto.randomBytes(4).toString('hex')}`, 'Mozilla/5.0 (demo)', source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' });
+  // The real /c/ route saves the link id with every click. Without it the per-link counts in Links control read zero.
+  p.linkId ??= (await pool.query('SELECT id FROM creator_links WHERE creator_id=$1 AND is_default', [p.creator.id])).rows[0].id;
+  await store.click(p.creator, cid, `ip-${crypto.randomBytes(4).toString('hex')}`, 'Mozilla/5.0 (demo)', source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' }, null, { linkId: p.linkId });
   await pool.query('UPDATE clicks SET ts=$2 WHERE cookie_id=$1', [cid, at]);
   if (!guest) return null;
   const regAt = new Date(Math.min(+at + (2 + rand() * 25) * 60000, Date.now() - 60000));

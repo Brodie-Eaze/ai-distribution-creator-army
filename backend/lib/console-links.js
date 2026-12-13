@@ -5,6 +5,7 @@ const { transaction } = require('./db');
 const { first, rows, fail } = require('./store');
 const links = require('./links');
 const platform = require('./platform');
+const metrics = require('./metrics');
 
 const MAX_BULK = 500, HTTPS = /^https:\/\/[^\s{}]{1,480}$/;
 const ID = /^[1-9]\d{0,17}$/;
@@ -21,10 +22,13 @@ async function list(pool, q = {}) {
   if (q.health === 'failing') where.push("l.health='failing'");
   if (ID.test(q.template || '')) add('l.template_id=?', q.template);
   if (q.search) add(`(l.campaign ILIKE ? OR l.label ILIKE ? OR EXISTS (SELECT 1 FROM creator_slugs s WHERE s.creator_id=l.creator_id AND s.slug ILIKE ?))`, '%' + String(q.search).replace(/[%_\\]/g, '').slice(0, 40) + '%');
-  const page = Math.max(0, Number(q.page) || 0);
+  const page = Math.max(0, Number(q.page) || 0), w = metrics.window(30);
+  v.push(w.since, w.until);
+  const [from, to] = [v.length - 1, v.length];
+  // Same Brisbane window as every other click count. Clicks saved before links existed carry no link id and belong to the creator's main link.
   const out = await rows(pool, `SELECT l.id,l.creator_id,l.label,l.campaign,l.source,l.status,l.status_reason,l.is_default,l.template_id,l.destination_url,l.expires_at,l.expired_url,l.health,l.created_by,c.display_name,c.paused_at,
       (SELECT slug FROM creator_slugs s WHERE s.creator_id=l.creator_id AND s.retired_at IS NULL) AS slug,
-      (SELECT count(*)::int FROM counted_clicks k WHERE k.link_id=l.id AND k.ts>now()-interval '30 days') AS clicks_30d
+      (SELECT count(*)::int FROM counted_clicks k WHERE (k.link_id=l.id OR (k.link_id IS NULL AND k.creator_id=l.creator_id AND l.is_default)) AND k.ts>=$${from} AND k.ts<$${to}) AS clicks_30d
     FROM creator_links l JOIN creators c ON c.id=l.creator_id WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT 101 OFFSET ${page * 100}`, v);
   return { rows: out.slice(0, 100), more: out.length > 100, page };
 }
@@ -102,10 +106,11 @@ async function undo(pool, actor, changeId) {
 // Filter: creator ids, template id, status. One preview shows the count and the first rows; apply needs the same count back so a list that grew is not applied blind.
 async function bulkTargets(db, f) {
   const where = ["l.status<>'archived'"], v = [];
+  if (Array.isArray(f.links) && f.links.length) { v.push(f.links.filter(x => ID.test(String(x))).slice(0, 500)); where.push(`l.id=ANY($${v.length}::bigint[])`); }
   if (Array.isArray(f.creators) && f.creators.length) { v.push(f.creators.filter(x => ID.test(String(x))).slice(0, 500)); where.push(`l.creator_id=ANY($${v.length}::bigint[])`); }
   if (ID.test(String(f.template || ''))) { v.push(f.template); where.push(`l.template_id=$${v.length}`); }
   if (f.status && ['active', 'paused'].includes(f.status)) { v.push(f.status); where.push(`l.status=$${v.length}`); }
-  if (where.length === 1) fail(400, 'Choose creators, a template or a status first.');
+  if (where.length === 1) fail(400, 'Choose links, creators, a template or a status first.');
   return rows(db, `SELECT l.* FROM creator_links l WHERE ${where.join(' AND ')} ORDER BY l.id LIMIT ${MAX_BULK + 1}`, v);
 }
 function bulkPatch(b) {

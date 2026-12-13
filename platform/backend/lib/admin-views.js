@@ -66,7 +66,6 @@ const amt = (v, cur = 'aud') => escape(cur === 'aud' ? '$' + new Intl.NumberForm
 const moneyCell = m => { const out = Object.entries(m || {}).filter(([, v]) => v); return out.length ? out.sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => amt(v, c)).join('<br>') : '<span class="zero">$0.00</span>'; };
 
 // Running total of AUD commission across the range, for the single-series balance chart.
-const runTotal = daily => { let run = 0; return daily.map(r => ({ day: r.day, earned: run += Number(r.earned) || 0 })); };
 // Change log: readable labels. Route-style rows ('campaigns/#/launch') are dropped when a readable row records the same change.
 const LOG_LABEL = { 'campaign-settings/save': 'Campaign settings saved', 'content settings saved': 'Campaign settings saved', 'content terms approved': 'Campaign terms approved', 'campaign-settings/terms/approve': 'Campaign terms approved' };
 const isRoute = a => /\//.test(a);
@@ -94,10 +93,7 @@ function changeLog(log, all = false, names = {}) {
   return rows.length ? `<div class="table-wrap flat"><table><thead><tr><th>When</th><th>Change</th><th>Record</th></tr></thead><tbody>${shown.map(l => `<tr><td>${date(l.ts)}</td><td>${escape(logLabel(l.action))}</td><td>${logTarget(l.target, names, l.action)}</td></tr>`).join('')}</tbody></table></div>${!all && rows.length > 10 ? `<p class="hint"><a class="tlink" href="/admin?log=all#log">View all ${rows.length}</a></p>` : ''}` : emptyState('No changes yet', 'Every change made in the console is recorded here.');
 }
 function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registrations: 0, attended: 0, partners: 0 }, daily: [], attention: [] }) {
-  const kv = (label, key) => `<div><dt>${label}</dt><dd>${o7[key]}</dd></div>`;
   const dollars = v => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v / 100);
-  const pending = Number(o7.money.find(m => m.currency === 'aud')?.pending || 0), paid30 = Number(o30.money.find(m => m.currency === 'aud')?.paid || 0);
-  const series = runTotal(x.daily), earned = series.length ? series[series.length - 1].earned : 0;
   // One row per job, the row is the link; creators who need a nudge are grouped by reason.
   const row = (href, title, cta) => `<a class="lrow" href="${href}"><span class="ltext"><b>${title}</b></span><span class="btn outline small">${cta}</span></a>`;
   const REASON = [['agreement not accepted', 'agreement', 'yet to sign the agreement'], ['no password set', 'nopassword', 'without a password'], ['no clicks yet', '', 'with no clicks yet'], ['no clicks in 7 days', '', 'with no clicks in 7 days']];
@@ -109,26 +105,34 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
     ...(x.tasks ? [row('/admin/tasks', `${x.tasks} open task${x.tasks === 1 ? '' : 's'} and approval items`, 'Open')] : []),
     ...(x.alerts || []).map(a => `<div class="lrow"><span class="ltext"><b>${escape(a.text)}</b></span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'outline small')}</div>`),
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} record${x.sync === 1 ? '' : 's'} not sent to GHL`, 'Review and resend')] : []), ...nudges];
-  const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
-  const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed on campaigns` : '';
-  // Balance page: one figure, one action, one activity panel (Lumino layout).
-  const [whole, cents] = dollars(pending).split('.');
-  const tabs = [['commissions', 'Commissions'], ['signups', 'Sign-ups'], ['payouts', 'Payouts']], tab = tabs.some(([k]) => k === x.tab) ? x.tab : 'commissions';
-  const a = x.activity || { commissions: [], signups: [], payouts: [], names: {} }, who = r => escape(a.names[String(r.creator_id)] || 'Creator');
-  const STATE = { pending: ['wait', 'Pending'], paid: ['tick', 'Paid'], reversed: ['cross', 'Reversed'], requested: ['wait', 'Requested'], cancelled: ['cross', 'Cancelled'], clawback_owed: ['cross', 'Owed back'], attended: ['tick', 'Attended'], registered: ['wait', 'Registered'] };
-  const st = k => { const [ic, t] = STATE[k] || ['wait', k]; return `<span class="lst lst-${ic}">${escape(t)}</span>`; };
-  const PER = 10, pages = Math.max(1, Math.ceil(a[tab].length / PER)), pg = Math.min(pages, Math.max(1, +x.page || 1));
-  a[tab] = a[tab].slice((pg - 1) * PER, pg * PER);
-  const pl = n => `/admin?activity=${tab}&page=${n}`;
-  const pager = pages > 1 ? `<nav class="lpager" aria-label="Pages"><a href="${pl(1)}" aria-label="First page">«</a><a href="${pl(Math.max(1, pg - 1))}" aria-label="Previous page">‹</a>${Array.from({ length: pages }, (_, k) => k + 1).map(n => `<a href="${pl(n)}"${n === pg ? ' aria-current="page"' : ''}>${n}</a>`).join('')}<a href="${pl(Math.min(pages, pg + 1))}" aria-label="Next page">›</a><a href="${pl(pages)}" aria-label="Last page">»</a></nav>` : '';
-  const rows = tab === 'signups' ? a.signups.map(r => `<tr><td>${who(r)}</td><td>Workshop sign-up</td><td data-sort="${new Date(r.ts).getTime()}">${date(r.ts)}</td><td class="end">${st(r.attended_at ? 'attended' : 'registered')}</td></tr>`)
-    : a[tab].map(r => `<tr><td class="money">${dollars(Number(r.amount))}</td><td>To ${who(r)}</td><td data-sort="${new Date(r.ts).getTime()}">${date(r.ts)}</td><td class="end">${st(r.status)}</td></tr>`);
-  const head = tab === 'signups' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>' : '<th>Amount</th><th>Creator</th><th>Date</th><th class="end">Status</th>';
-  const empty = { commissions: 'No commission yet. It appears when someone a creator sent buys a seat.', signups: 'No workshop sign-ups yet.', payouts: 'No payouts yet.' }[tab];
-  const need = attention.length ? `<a class="lnote" href="#attention-list">${attention.length} thing${attention.length === 1 ? '' : 's'} need${attention.length === 1 ? 's' : ''} you</a>` : '';
-  return shell('Home', `<section class="lbal"><div><p class="lcur"><span class="lcoin">A$</span>AUD</p><p class="lbig">${whole}<span>.${cents}</span></p><p class="lsub">Owed to creators · Paid in the last 30 days: ${dollars(paid30)}</p></div>${pending > 0 ? '<a class="btn primary lact" href="/admin/payouts">Pay creators</a>' : ''}</section>${x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${x.nudged} creator${x.nudged === 1 ? '' : 's'}.</p>` : ''}
-<section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, t]) => `<a href="/admin?activity=${k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
-${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a href="/admin?log=all#log">Change log</a></p>'}${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}`, 'overview', csrf);
+  // Home is the creator scoreboard: what the army produced in the range, who produced it, what just happened, what needs you.
+  const range = ['7', '30', '90', '365'].includes(String(x.range)) ? String(x.range) : '30', rangeName = range === '365' ? 'Last 12 months' : `Last ${range} days`;
+  const t = x.total, n = v => new Intl.NumberFormat('en-AU').format(v), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
+  const plural = (v, one, many = one + 's') => `${n(v)} ${v === 1 ? one : many}`;
+  const board = (x.board || []).slice().sort((p, q) => q.m.partners - p.m.partners || q.m.registrations - p.m.registrations || q.m.clicks - p.m.clicks);
+  const crow = (r, k) => `<tr><td class="num" data-sort="${k + 1}">${k + 1}</td><td><span class="av24" aria-hidden="true">${initials(r.display_name)}</span><a href="/admin/creators/${r.id}">${escape(r.display_name)}</a></td><td class="num">${n(r.m.clicks)}</td><td class="num">${n(r.m.registrations)}</td><td class="num">${n(r.m.attended)}</td><td class="num">${n(r.m.partners)}</td><td class="num" data-sort="${r.m.clicks ? r.m.registrations / r.m.clicks : -1}">${pct(r.m.registrations, r.m.clicks) || '<span class="muted">-</span>'}</td></tr>`;
+  const creatorsTable = board.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr><th class="num">#</th><th>Creator</th><th class="num">Clicks</th><th class="num">Sign-ups</th><th class="num">Attended</th><th class="num">Partners</th><th class="num">Click to sign-up</th></tr></thead><tbody>${board.map(crow).join('')}</tbody></table></div>`
+    : `<p class="lempty">No active creators yet. Add one, or approve an application.</p>`;
+  const tabs = [['signups', 'Sign-ups'], ['sales', 'Sales']], tab = tabs.some(([k]) => k === x.tab) ? x.tab : 'signups';
+  const a = x.activity || { commissions: [], signups: [], names: {} }, who = r => escape(a.names[String(r.creator_id)] || 'Creator');
+  const list = tab === 'sales' ? a.commissions : a.signups;
+  const STATE = { pending: ['wait', 'Pending'], paid: ['tick', 'Paid'], reversed: ['cross', 'Refunded'], clawback_owed: ['cross', 'Owed back'], attended: ['tick', 'Attended'], registered: ['wait', 'Registered'] };
+  const st = k => { const [ic, lbl] = STATE[k] || ['wait', k]; return `<span class="lst lst-${ic}">${escape(lbl)}</span>`; };
+  const PER = 10, pages = Math.max(1, Math.ceil(list.length / PER)), pg = Math.min(pages, Math.max(1, +x.page || 1)), shown = list.slice((pg - 1) * PER, pg * PER);
+  const pl = p => `/admin?activity=${tab}&amp;range=${range}&amp;page=${p}`;
+  const pager = pages > 1 ? `<nav class="lpager" aria-label="Pages"><a href="${pl(Math.max(1, pg - 1))}" aria-label="Previous page">‹</a>${Array.from({ length: pages }, (_, k) => k + 1).map(p => `<a href="${pl(p)}"${p === pg ? ' aria-current="page"' : ''}>${p}</a>`).join('')}<a href="${pl(Math.min(pages, pg + 1))}" aria-label="Next page">›</a></nav>` : '';
+  const when = r => `<td data-sort="${new Date(r.ts).getTime()}">${date(r.ts)}</td>`;
+  const rows = tab === 'sales' ? shown.map(r => `<tr><td>${who(r)}</td><td>Partner seat sold</td>${when(r)}<td class="num">${dollars(Number(r.amount))}</td><td class="end">${st(r.status)}</td></tr>`)
+    : shown.map(r => `<tr><td>${who(r)}</td><td>Workshop sign-up</td>${when(r)}<td class="end">${st(r.attended_at ? 'attended' : 'registered')}</td></tr>`);
+  const head = tab === 'sales' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="num">Commission</th><th class="end">Status</th>' : '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>';
+  const empty = tab === 'sales' ? 'No sales yet. A sale shows here when someone a creator sent buys a partner seat.' : 'No workshop sign-ups yet. They show here as people register through a creator link.';
+  const nudged = x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${plural(x.nudged, 'creator')}.</p>` : '';
+  return shell('Home', `<section class="lbal"><div><p class="lcur">${rangeName}</p><p class="lbig">${n(t.partners)}</p><p class="lsub">${t.partners === 1 ? 'partner' : 'partners'} from ${plural(t.clicks, 'click')}, ${plural(t.registrations, 'sign-up')} and ${n(t.attended)} attended · ${plural(board.length, 'active creator')}</p></div>${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</section>${nudged}
+<section class="lpanel"><h2>Clicks and sign-ups</h2>${areaChart(x.daily, `Clicks and sign-ups, ${rangeName.toLowerCase()}`)}</section>
+<section class="lpanel"><div class="lhead"><h2>Creators</h2><a class="tlink" href="/admin/creators">All creators</a></div>${creatorsTable}</section>
+<section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, lbl]) => `<a href="/admin?activity=${k}&amp;range=${range}"${k === tab ? ' aria-current="page"' : ''}>${lbl}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
+${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}
+${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a href="/admin?log=all#log">Change log</a></p>'}`, 'overview', csrf);
 }
 function applications(list, csrf, questions = [], p = new URLSearchParams()) {
   const pending = list.filter(a => a.status === 'pending'), rest = list.filter(a => a.status !== 'pending');

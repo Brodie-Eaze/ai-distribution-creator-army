@@ -35,6 +35,7 @@ async function ownerData(key,s,q) {
     }
   }
   if (key === 'workshops') {
+    d.settings = {...await require('./workshop-settings').load(pool), fallback: s.env.WORKSHOP_URL, saved: q.get('saved')};
     d.templates = await rows(pool,'SELECT id,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name');
     d.sessions = (await workshops.list(s)).map(w => ({...w,local:w.starts_at && zoom.localStart(w.starts_at,w.timezone)}));
     d.zoom = (await platform.integrations.list(s)).some(i => i.id === 'zoom' && i.enabled && !i.missing.length);

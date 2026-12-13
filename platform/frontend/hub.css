@@ -961,3 +961,9 @@ input[type=datetime-local]::-webkit-calendar-picker-indicator{filter:invert(1);o
 .btn.primary.lact{border:0;background:var(--grad);color:#fff}.btn.primary.lact:hover{background:var(--grad);color:#fff;filter:brightness(1.08)}
 .ltable .sortbtn .ic{opacity:.45;width:12px;height:12px}
 .lnote2{margin:-16px 0 20px;font:500 13px/20px var(--ff);color:#fff}
+.wsrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:0 0 16px}.wsrow .field{margin:0;min-width:150px}.wsrow .grow{flex:1;min-width:240px}
+.lhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}.lhead h2{margin:0}
+.lbal .rpills{align-self:flex-start}
+.ltable th.num,.ltable td.num{text-align:right;padding-right:18px}.ltable th.num .sortbtn{flex-direction:row}
+.ltable td:first-child,.ltable th:first-child{padding-right:14px}
+.ltable .av24{margin-right:10px}

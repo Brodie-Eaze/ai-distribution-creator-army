@@ -107,6 +107,20 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/admin/creators/add', { csrf: adminCsrf, first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test', phone: '1', platform: 'TikTok', link: 'not a link' }, { Cookie: adminCookie })).status, 400);
     // Home nudge emails for real (and rotates links), so it refuses without the confirm tick.
     assert.equal((await request('/admin/creators/nudge/agreement', { csrf: adminCsrf }, { Cookie: adminCookie })).status, 400);
+    // Workshop link set in the console sends the workshop route (where creator links land) there at once; cleared, the hosted page shows.
+    assert.equal((await request('/admin/workshops/link', { csrf: adminCsrf, url: 'http://not-https.test' }, { Cookie: adminCookie })).status, 400);
+    assert.equal((await request('/admin/workshops/link', { csrf: adminCsrf, url: 'https://workshop.example.test/join' }, { Cookie: adminCookie })).status, 303);
+    assert.match((await fetch(`${base}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location'), /^https:\/\/workshop\.example\.test\/join\?.*creator=/);
+    await request('/admin/workshops/link', { csrf: adminCsrf, url: '' }, { Cookie: adminCookie });
+    assert.equal((await fetch(`${base}/w/${creator.code}`, { redirect: 'manual' })).status, 200);
+    // A date added in the console is the next workshop the public page shows; removed, it is gone.
+    assert.equal((await request('/admin/workshops/dates', { csrf: adminCsrf, date: '2020-01-01', time: '10:00' }, { Cookie: adminCookie })).status, 400);
+    const soon = new Date(Date.now() + 3 * 86400000 + 10 * 3600000).toISOString().slice(0, 10);
+    assert.equal((await request('/admin/workshops/dates', { csrf: adminCsrf, date: soon, time: '18:30', title: 'Test intro night' }, { Cookie: adminCookie })).status, 303);
+    assert.match(await (await fetch(`${base}/w/`)).text(), /Test intro night/);
+    const wid = (await row('SELECT id FROM workshop_dates')).id;
+    await request(`/admin/workshops/dates/${wid}/delete`, { csrf: adminCsrf }, { Cookie: adminCookie });
+    assert.doesNotMatch(await (await fetch(`${base}/w/`)).text(), /Test intro night/);
     assert.equal((await row('SELECT count(*)::int AS n FROM applications')).n, 1);
   });
   await t.test('creator links set private 90-day cookies and preserve UTM while unknown links fall back', async () => {
@@ -396,7 +410,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const claw = await row("SELECT * FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id]); assert.equal(Number(claw.amount), -235);
     await stripe('evt_paid_refund_full', 'charge.refunded', { ...charge, id: 'ch_job', amount_refunded: 10000 });
     assert.equal(Number((await row("SELECT amount FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [p.id])).amount), -470);
-    assert.match(await (await request('/admin', undefined, { Cookie: adminCookie })).text(), /Paid in the last 30 days/);
+    assert.match(await (await request('/admin?activity=sales', undefined, { Cookie: adminCookie })).text(), /Owed back/);
     assert.match(await (await request('/admin/creators', undefined, { Cookie: adminCookie })).text(), /owed back/i);
   });
   await t.test('refunds of historical paid payments create clawbacks even while product review is pending', async () => {

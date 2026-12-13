@@ -252,8 +252,9 @@ async function attention(store) {
   }
   return out;
 }
+// Home chart: creator-attributed clicks and sign-ups only, so it matches the creator table.
 const daily = (pool, days) => rows(pool, `WITH d AS (SELECT generate_series(date_trunc('day',now()-$1::int*interval '1 day'),date_trunc('day',now()),interval '1 day') AS day),
-  e AS (SELECT ts,1 c,0 r,0::bigint m FROM clicks WHERE ts>=now()-$1::int*interval '1 day' UNION ALL SELECT ts,0,1,0 FROM registrations WHERE ts>=now()-$1::int*interval '1 day'
+  e AS (SELECT ts,1 c,0 r,0::bigint m FROM clicks WHERE creator_id IS NOT NULL AND ts>=now()-$1::int*interval '1 day' UNION ALL SELECT ts,0,1,0 FROM registrations WHERE creator_id IS NOT NULL AND ts>=now()-$1::int*interval '1 day'
     UNION ALL SELECT c.ts,0,0,c.amount-c.reversed_amount FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.currency='aud' AND c.ts>=now()-$1::int*interval '1 day')
   SELECT to_char(d.day,'YYYY-MM-DD') AS day,COALESCE(sum(e.c),0)::int clicks,COALESCE(sum(e.r),0)::int registrations,COALESCE(sum(e.m),0)::bigint::float8 AS earned FROM d LEFT JOIN e ON e.ts::date=d.day::date GROUP BY d.day ORDER BY d.day`, [days - 1]);
 

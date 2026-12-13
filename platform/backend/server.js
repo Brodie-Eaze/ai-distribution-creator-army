@@ -23,6 +23,7 @@ const accounts = require('./lib/accounts');
 const accountsViews = require('./lib/accounts-views');
 const uploads = require('./lib/uploads');
 const engines = require('./lib/engine-routes');
+const workshopSettings = require('./lib/workshop-settings');
 const mobileApi = require('./lib/mobile-api');
 const preview = require('./lib/creator-preview');
 const ROOT = path.join(__dirname, '..', 'frontend');
@@ -109,8 +110,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
     await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return payload;
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
-  const ghlPage = /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
-  const ghlLink = (code, cid, params) => { const t = new URL(ghlPage); for (const [k, v] of Object.entries({ ...params, creator: code, cid })) if (v) t.searchParams.set(k, v); return t.toString(); };
+  // Read per request: the owner can change it in the console (workshop-settings copies it into env).
+  const ghlPageOf = () => /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
+  const ghlLink = (code, cid, params) => { const t = new URL(ghlPageOf()); for (const [k, v] of Object.entries({ ...params, creator: code, cid })) if (v) t.searchParams.set(k, v); return t.toString(); };
   const renderHub = async (res, name, cr, token_, params, opts, extra = {}) => {
     const { store, pool } = system, nonce = token();
     const counts = (await pool.query(`SELECT (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,
@@ -175,8 +177,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
     let body; try { body = JSON.parse(await readBody(req, 20000)); } catch (e) { if (e.status === 413) throw e; return json(400, { error: 'invalid_json' }); }
     try { return json(200, await connectors.ingest(system, tok, body)); } catch (e) { if (e.status === 400) return json(400, { error: 'invalid_request' }); throw e; }
   };
+  let workshopAt = 0;
   const server = http.createServer((req, res) => adminViews.attention.run({ count: 0 }, async () => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (system.ready && Date.now() - workshopAt > 60000) { workshopAt = Date.now(); await workshopSettings.apply(system.pool, env).catch(e => log('workshop settings: ' + errorLabel(e))); }
     res.setHeader('Referrer-Policy', 'no-referrer');
     let u;
     try {
@@ -262,6 +266,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
           adminViews.attention.getStore().count = await engines.workflows.attentionCount(pool);
           if (u.pathname === '/admin/logout') { res.setHeader('Set-Cookie', cookie('ca_admin', '', 0)); return redirect(res, '/admin'); }
           await hub.audit(pool, u.pathname.replace(/\/\d+/g, '/#').slice(7), (u.pathname.match(/\d+/g) || []).join('/'));
+          // Workshop link and dates, shown at the top of the Workshops page.
+          if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
+          if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }
+          const wd = /^\/admin\/workshops\/dates\/(\d{1,18})\/delete$/.exec(u.pathname);
+          if (wd) { await workshopSettings.removeDate(pool, env, wd[1]); return redirect(res, '/admin/workshops'); }
           const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
           if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
           let x = /^\/admin\/campaigns\/(?:(save)|(\d{1,18})\/(save|launch|pause|resume|end|top-up|delete))$/.exec(u.pathname);
@@ -491,11 +500,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const query = new URLSearchParams(params).toString();
         const dest = await engines.funnels.destination(pool,creator.id,params.utm_campaign);
         if (dest) return redirect(res,dest + (query ? '?' + query : ''),302);
-        if (ghlPage) return redirect(res, ghlLink(creator.code, cid, params), 302);
+        if (ghlPageOf()) return redirect(res, ghlLink(creator.code, cid, params), 302);
         return redirect(res, `/w/${creator.code}${query ? '?' + query : ''}`, 302);
       }
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
-      if (m && ghlPage) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
+      if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) return send(res, 200, views.workshop(m[1] ? await store.creator(m[1]) : null, env));
       if (u.pathname === '/admin') {
         if (!adminSession(c)) {
@@ -507,7 +516,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
         const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
-        const month = await groupedMetrics(pool, null, new Date(Date.now() - 30 * 86400000));
+        const month = await groupedMetrics(pool, null, new Date(Date.now() - +range * 86400000));
+        // Scoreboard: every active creator with their numbers for the range, zeros included.
+        const board = all.filter(x => x.status === 'active').map(x => ({ ...x, m: month[x.id] || emptyMetrics() }));
         const top = all.map(x => ({ ...x, m: month[x.id] || emptyMetrics() })).filter(x => x.m.clicks || x.m.registrations).sort((a, b) => b.m.partners - a.m.partners || b.m.registrations - a.m.registrations || b.m.clicks - a.m.clicks).slice(0, 10);
         const total = Object.values(month).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended, partners: a.partners + m.partners }), { clicks: 0, registrations: 0, attended: 0, partners: 0 });
         const owed = Number((await pool.query("SELECT COALESCE(sum(amount-reversed_amount),0) AS v FROM content_earnings WHERE status='pending' AND payout_request_id IS NULL")).rows[0].v);
@@ -518,9 +529,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const activity = {
           commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
           signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
-          payouts: (await pool.query("SELECT creator_id,amount_cents AS amount,status,requested_at AS ts FROM payout_requests ORDER BY requested_at DESC,id DESC LIMIT 100")).rows,
           names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, tab: u.searchParams.get('activity') || 'commissions', page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);

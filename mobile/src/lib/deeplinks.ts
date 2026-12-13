@@ -2,8 +2,6 @@
 // Only known shapes are accepted. Anything else returns null so a crafted link cannot open an arbitrary screen.
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const RANGES = ['7', '30', '90', 'all'];
-const EVENT_TYPES = ['click', 'registration', 'attended', 'partner', 'commission', 'reversal', 'paid'];
 
 function query(q: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -38,37 +36,25 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
     case undefined:
     case 'home':
       return '/home';
-    case 'earnings': {
-      if (seg[1] === 'results') {
-        const parts: string[] = [];
-        if (RANGES.includes(params.range)) parts.push(`range=${params.range}`);
-        if (EVENT_TYPES.includes(params.type)) parts.push(`type=${params.type}`);
-        return parts.length ? `/results?${parts.join('&')}` : '/results';
-      }
+    case 'earnings':
+      if (seg[1] === 'results') return '/home';
       if (seg[1] === 'payouts' && ID.test(seg[2] ?? '')) return `/payouts/${seg[2]}`;
       return '/earnings';
-    }
-    case 'posts':
-      if ((seg[1] === 'campaign' || seg[1] === 'review') && ID.test(seg[2] ?? '')) return `/posts/${seg[1]}/${seg[2]}`;
-      return '/post';
-    case 'campaigns':
-      return ID.test(seg[1] ?? '') ? `/campaigns/${seg[1]}` : '/post';
+    case 'kit':
+      return ID.test(seg[1] ?? '') ? `/kit/${seg[1]}` : '/post';
     case 'content':
       if (seg[1] === 'kit' && ID.test(seg[2] ?? '')) return `/kit/${seg[2]}`;
-      if (seg[1] === 'learn' && ID.test(seg[2] ?? '')) return `/lessons/${seg[2]}`;
-      if (seg[1] === 'learn') return '/training';
-      // shortcut: drop, kit and hooks links all open the Post feed, which carries this week's drop and the kit.
+      return '/post';
+    // Campaign, submission and training links from older messages all land on the creatives feed.
+    case 'posts':
+    case 'campaigns':
+    case 'submit':
+    case 'post':
       return '/post';
     case 'me':
       if (seg[1] === 'payout') return '/me/payout';
       if (seg[1] === 'notifications') return '/me/notifications';
       return '/me';
-    case 'submit':
-      if (ID.test(params.kit ?? '')) return '/submit?kit=' + params.kit;
-      if (ID.test(params.campaign ?? '')) return '/submit?campaign=' + params.campaign;
-      return '/submit';
-    case 'post':
-      return '/post';
     case 'celebrate':
       return ID.test(params.sale ?? '') ? '/celebrate?sale=' + params.sale : '/celebrate';
     case 'notifications':

@@ -4,5 +4,5 @@ import { useSession } from '../lib/session';
 
 export default function Index() {
   const { signedIn } = useSession();
-  return signedIn ? <Redirect href="/home" /> : <SignIn />;
+  return signedIn ? <Redirect href="/post" /> : <SignIn />;
 }

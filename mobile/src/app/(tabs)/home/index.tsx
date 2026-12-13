@@ -2,34 +2,34 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ActivityRow } from '../../../components/activity';
-import { GlowLine, GradButton, ProgressRing, Story, useCountUp } from '../../../components/glow';
-import { STEP_ROUTE } from '../../../components/path';
-import { reminderRow, useReminders } from '../../../components/reminders';
-import { routeFromUrl } from '../../../lib/deeplinks';
+import { Eyebrow, GlowLine, GradButton, useCountUp } from '../../../components/glow';
+import { Meter } from '../../../components/meter';
+import { plural } from '../../../lib/format';
 import { useApi } from '../../../lib/hooks';
-import { setBadge } from '../../../lib/notifications';
-import { useSession } from '../../../lib/session';
-import type { Home as Dashboard, EarningsFull, Me, Notification, Results } from '../../../lib/types';
-import { colors, haptic, Icon, IconButton, LoadError, money, Screen, shareText, Skeleton, T, useCopy } from '../../../ui';
+import type { Home, Me, Notification, Results as ResultsData } from '../../../lib/types';
+import { colors, haptic, Icon, IconButton, LoadError, money, Screen, Segmented, shareText, Skeleton, T, useCopy } from '../../../ui';
 
-export default function Home() {
-  const home = useApi<Dashboard>('/home');
+type Range = '7' | '30' | '90' | 'all';
+const RANGE_WORD: Record<Range, string> = { '7': 'last 7 days', '30': 'last 30 days', '90': 'last 90 days', all: 'all time' };
+
+export default function Results() {
+  const [range, setRange] = useState<Range>('30');
+  const r = useApi<ResultsData>(`/results?range=${range}`);
+  const home = useApi<Home>('/home');
   const me = useApi<Me>('/me');
   const inbox = useApi<{ items: Notification[]; unread: number }>('/notifications?limit=10');
-  const earn = useApi<EarningsFull>('/earnings?range=30');
-  const res = useApi<Results>('/results?range=all');
-  const level = res.data?.milestones.filter((x) => x.done).length ?? 0;
-  const goal = res.data?.milestones.find((x) => x.next) ?? res.data?.milestones.find((x) => !x.done);
-  const [now] = useState(() => Date.now());
-  const { due, read } = useReminders();
-  const { api } = useSession();
   const copy = useCopy();
-  const h = home.data, m = me.data;
-  const unread = (inbox.data?.unread ?? h?.unread_notifications ?? 0) + due.filter((r) => !r.read).length;
-  const recent = [...due.map((r) => reminderRow(r, 'Your copied post')), ...(inbox.data?.items ?? [])]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, 5);
+  const d = r.data, h = home.data, m = me.data, c = d?.current;
+  const shown = useCountUp(c?.registrations ?? 0);
+  const curve = (d?.daily ?? []).reduce<number[]>((a, x) => [...a, (a.at(-1) ?? 0) + x.registrations], []);
+  const prev = d?.previous?.registrations;
+  const change = prev && c ? Math.round(((c.registrations - prev) / prev) * 100) : null;
+  const unread = inbox.data?.unread ?? h?.unread_notifications ?? 0;
+  const link = m?.main_link ?? null;
+  const workshop = h?.next_workshop ?? null;
+  const refresh = () => Promise.all([r.refresh(), home.refresh(), me.refresh(), inbox.refresh()]);
+
+  // A new sale gets its moment once, the first time Results is opened after it lands.
   const sale = inbox.data?.items.find((n) => !n.read_at && ['sale', 'sale_made'].includes(n.key));
   const creatorId = m?.id, noticeId = sale?.id, saleId = sale?.sale_id;
   useFocusEffect(
@@ -45,92 +45,81 @@ export default function Home() {
       return () => { active = false; };
     }, [creatorId, noticeId, saleId]),
   );
-  const when = h?.next_workshop ? new Date(h.next_workshop.starts_at) : null;
-  const next = m?.path.steps.find((s) => !s.done && STEP_ROUTE[s.key]);
-  const link = m?.main_link && !m.path.steps.some((s) => s.key === 'rules' && !s.done) ? m.main_link : null;
-  const refresh = () => Promise.all([home.refresh(), me.refresh(), inbox.refresh(), earn.refresh(), res.refresh()]);
-  const curve = (earn.data?.series ?? []).reduce<number[]>((a, d) => [...a, (a.at(-1) ?? 0) + d.earned], []);
-  const shown = useCountUp((h?.earnings.available.cents ?? 0) / 100);
-  const days = when ? Math.max(0, Math.ceil((when.getTime() - now) / 86400000)) : null;
-  const open = (n: Notification) => {
-    if (!n.read_at) {
-      if (n.id.startsWith('copy-')) read(n.id.slice(5));
-      else void api.post<{ unread: number }>('/notifications/read', { ids: [n.id] }).then((r) => { setBadge(r.unread); inbox.reload(); }).catch(() => {});
-    }
-    router.push(routeFromUrl(n.deep_link) ?? '/notifications');
-  };
-  const first = h?.greeting_name?.split(' ')[0] ?? '';
-  const initials = (m?.display_name ?? '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  const money0 = (c: number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: h?.earnings.available.currency ?? 'AUD', currencyDisplay: 'narrowSymbol' }).format(c);
+
+  const most = Math.max(1, ...(d?.by_link ?? []).map((l) => l.registrations));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen onRefresh={refresh} refreshing={home.refreshing} transparent>
+      <Screen onRefresh={refresh} refreshing={r.refreshing} transparent>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.top}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}, leaderboard`} onPress={() => router.push('/leaderboard')}>
-            <ProgressRing pct={goal ? goal.have / goal.target : 1} size={42}>
-              <View style={styles.avatar}><T style={{ fontSize: 13, fontWeight: '600' }}>{initials}</T></View>
-            </ProgressRing>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <T v="small" muted>{first ? `Hi ${first}` : 'Creator Army'}</T>
-            <T style={{ fontSize: 15, fontWeight: '600' }}>Level {level}</T>
-          </View>
+          <T v="h2" style={{ flex: 1 }}>{h?.greeting_name ? `Hi ${h.greeting_name.split(' ')[0]}` : 'Results'}</T>
           <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
         </View>
-        <LoadError error={home.error ?? me.error ?? inbox.error} updatedAt={home.updatedAt} onRetry={refresh} />
-        {h ? (
+        <LoadError error={r.error ?? home.error} updatedAt={r.updatedAt} onRetry={refresh} />
+        {!d || !c ? (
+          <Skeleton hero lines={5} />
+        ) : (
           <>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open earnings" onPress={() => router.navigate('/earnings')} style={{ marginTop: 36 }}>
-              <T style={styles.figure} accessibilityRole="header">{money0(shown)}</T>
-              <T v="sub" muted style={{ marginTop: 2 }}>{money(h.earnings.pending).amount} on the way</T>
-              {curve.some((v) => v > 0) && <View style={{ marginTop: 12, marginHorizontal: -20 }}><GlowLine values={curve} height={104} /></View>}
-            </Pressable>
+            <View style={{ marginTop: 28 }}>
+              <T v="small" muted>Sign-ups · {RANGE_WORD[range]}</T>
+              <T style={styles.figure} accessibilityRole="header">{Math.round(shown).toLocaleString('en-AU')}</T>
+              <T v="sub" muted>
+                {plural(c.partners, 'sale', 'sales')} · {plural(c.clicks, 'click', 'clicks')}
+                {change ? `  ·  ${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% on before` : ''}
+              </T>
+              {curve.length > 1 && curve.at(-1)! > 0 && (
+                <View style={{ marginTop: 14, marginHorizontal: -20 }}><GlowLine values={curve} height={120} /></View>
+              )}
+            </View>
+            <View style={{ marginTop: 18 }}>
+              <Segmented
+                options={[{ key: '7', label: '7D' }, { key: '30', label: '30D' }, { key: '90', label: '90D' }, { key: 'all', label: 'All' }]}
+                value={range}
+                onChange={setRange}
+              />
+            </View>
+
+            {h && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Open commission" onPress={() => router.push('/earnings')} style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}>
+                <View style={{ flex: 1 }}>
+                  <T v="callout">Commission</T>
+                  <T v="caption" muted>{money(h.earnings.pending).amount} on the way</T>
+                </View>
+                <T style={styles.amount}>{money(h.earnings.available).amount}</T>
+                <Icon name="chevron.right" size={14} color={colors.muted} />
+              </Pressable>
+            )}
+            {workshop && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Open workshop" onPress={() => router.push('/workshop')} style={({ pressed }) => [styles.line, styles.rule, pressed && { opacity: 0.6 }]}>
+                <View style={{ flex: 1 }}>
+                  <T v="callout">Next workshop</T>
+                  <T v="caption" muted>{workshop.display}</T>
+                </View>
+                <Icon name="chevron.right" size={14} color={colors.muted} />
+              </Pressable>
+            )}
+
+            <View style={{ marginTop: 26 }}>
+              <View style={styles.head}>
+                <Eyebrow>Your links</Eyebrow>
+                <T v="sub" muted onPress={() => router.push('/links')} accessibilityRole="link">Manage</T>
+              </View>
+              {d.by_link.length ? (
+                d.by_link.map((l, i) => (
+                  <Meter key={l.label} first={!i} label={l.label} value={l.registrations.toLocaleString('en-AU')} sub={`${plural(l.clicks, 'click', 'clicks')} · ${plural(l.partners, 'sale', 'sales')}`} pct={l.registrations / most} />
+                ))
+              ) : (
+                <T v="sub" muted style={{ paddingVertical: 14 }}>No sign-ups yet</T>
+              )}
+            </View>
 
             {link && (
-              <View style={{ marginTop: 28 }}>
+              <View style={{ marginTop: 24 }}>
                 <GradButton label="Share your link" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(link)} onLongPress={() => { haptic.light(); copy(link); }} />
               </View>
             )}
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 40 }}>
-              {h.post_of_day && (
-                <Story label="Post today" fresh onPress={() => router.push('/kit/' + h.post_of_day!.id)}>
-                  <View style={styles.storyIn}><Icon name="square.and.pencil" size={20} color={colors.ink} /></View>
-                </Story>
-              )}
-              {when && (
-                <Story label={days === 0 ? 'Live today' : 'Workshop'} fresh={days !== null && days <= 1} onPress={() => router.push('/workshop')}>
-                  <View style={styles.storyIn}>
-                    <T style={{ fontSize: 9, fontWeight: '700', color: colors.muted }}>{when.toLocaleDateString('en-AU', { month: 'short' }).toUpperCase()}</T>
-                    <T style={{ fontSize: 20, fontWeight: '500', lineHeight: 22 }}>{when.getDate()}</T>
-                  </View>
-                </Story>
-              )}
-              {h.rank.rank != null && (
-                <Story label="Your rank" onPress={() => router.push('/leaderboard')}>
-                  <View style={styles.storyIn}><T style={{ fontSize: 20, fontWeight: '500' }}>#{h.rank.rank}</T></View>
-                </Story>
-              )}
-              {next && (
-                <Story label="Next step" fresh onPress={() => router.push(STEP_ROUTE[next.key])}>
-                  <View style={styles.storyIn}><Icon name="arrow.right" size={20} color={colors.ink} /></View>
-                </Story>
-              )}
-              <Story label="Training" onPress={() => router.push('/training')}>
-                <View style={styles.storyIn}><Icon name="play.fill" size={20} color={colors.ink} /></View>
-              </Story>
-            </View>
-
-            <View style={styles.head}>
-              <T v="h2">Activity</T>
-              <T v="sub" muted onPress={() => router.push('/notifications')} accessibilityRole="link">See all</T>
-            </View>
-            {recent.map((n) => <ActivityRow key={n.id} n={n} onPress={() => open(n)} />)}
             <View style={{ height: 90 }} />
           </>
-        ) : (
-          home.loading && <Skeleton lines={5} hero />
         )}
       </Screen>
     </View>
@@ -139,8 +128,9 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   figure: { fontSize: 64, lineHeight: 72, fontWeight: '200', letterSpacing: -2.5, color: colors.ink, fontVariant: ['tabular-nums'] },
-  storyIn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 44, marginBottom: 12 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, marginTop: 18 },
+  rule: { marginTop: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+  amount: { fontSize: 24, lineHeight: 28, fontWeight: '300', letterSpacing: -0.4, color: colors.ink, fontVariant: ['tabular-nums'] },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
 });

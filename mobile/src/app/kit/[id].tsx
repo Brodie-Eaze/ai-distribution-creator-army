@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Image, Linking, StyleSheet, View } from 'react-native';
 import { Bar, Eyebrow, GradButton, Mark, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
-import { useReminders } from '../../components/reminders';
 import { bareLink } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
@@ -14,7 +13,6 @@ export default function KitDetail() {
   // No single item endpoint in API.md. The list is cached, so this is usually instant.
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const copy = useCopy();
-  const reminders = useReminders();
   const [ratio, setRatio] = useState(4 / 5);
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
@@ -22,7 +20,7 @@ export default function KitDetail() {
   const link = item.copy_text.slice(item.body.length).trim();
   const paras = item.body.split(/\n{2,}/).filter(Boolean);
   const image = item.media_kind === 'image' ? item.media_url : !item.media_url ? item.image_url : null;
-  const copyPost = async () => { if (await copy(item.copy_text, 'Copied with your link')) reminders.copied(id); };
+  const copyPost = () => copy(item.copy_text, 'Copied with your link');
   return (
     <Screen
       title="Post"

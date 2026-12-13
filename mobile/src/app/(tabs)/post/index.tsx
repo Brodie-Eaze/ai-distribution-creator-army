@@ -1,173 +1,118 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { Bar, Mark, Ring } from '../../../components/glow';
+import { FlatList, Image, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { GradButton, Mark } from '../../../components/glow';
 import { platformLabel } from '../../../components/kit';
-import { useReminders } from '../../../components/reminders';
-import { useAction, useApi } from '../../../lib/hooks';
-import { useSession } from '../../../lib/session';
-import type { CampaignRow, Drop, Home, KitItem } from '../../../lib/types';
-import {
-  Banner,
-  Button,
-  Chips,
-  choose,
-  colors,
-  ContentMenu,
-  EmptyState,
-  IconButton,
-  LoadError,
-  Row,
-  Screen,
-  Section,
-  Skeleton,
-  T,
-  shareText,
-  useCopy,
-  useToast,
-} from '../../../ui';
+import { useApi } from '../../../lib/hooks';
+import type { KitItem } from '../../../lib/types';
+import { colors, EmptyState, Icon, IconButton, LoadError, shareText, Skeleton, T, useCopy } from '../../../ui';
 
-function PostItem({ item, platforms, onPosted }: { item: KitItem; platforms: string[]; onPosted: () => void }) {
-  const { api } = useSession(),
-    act = useAction(),
-    copy = useCopy(),
-    toast = useToast(),
-    reminders = useReminders();
-  const [ratio, setRatio] = useState(1.5);
-  const mark = async (platform: string) => {
-    const r = await act.run(() =>
-      api.post<{ posted_count: number }>('/content/kit/' + item.id + '/posted', { platform }),
-    );
-    if (r) {
-      onPosted();
-      toast('Marked as posted');
-    }
-  };
+const poster = (k: KitItem) => (k.media_kind === 'image' ? k.media_url : null) ?? k.image_url;
+
+function Creative({ item, index, total, height }: { item: KitItem; index: number; total: number; height: number }) {
+  const insets = useSafeAreaInsets();
+  const copy = useCopy();
+  const img = poster(item);
   return (
-    <View style={{ marginBottom: 32, gap: 10 }}>
-      <ContentMenu
-        href={'/kit/' + item.id}
-        text={item.copy_text}
-        label={'Open ' + item.title}
-        onCopy={() => reminders.copied(item.id)}
-      >
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Ring size={30}><Image source={require('../../../../assets/icon.png')} style={{ width: '100%', height: '100%' }} /></Ring>
-            <View style={{ flex: 1 }}>
-              <T v="sub" style={{ fontWeight: '600' }}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
-              <T v="caption" muted>{item.posted_count ? 'Posted' : 'Ready to post'}</T>
-            </View>
+    <View style={{ height, backgroundColor: '#050505' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + item.title} onPress={() => router.push('/kit/' + item.id)} style={StyleSheet.absoluteFill}>
+        {img ? (
+          <Image source={{ uri: img }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+        ) : (
+          <View style={styles.cover}>
+            <Svg style={StyleSheet.absoluteFill}>
+              <Defs>
+                <LinearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+                  <Stop offset="0" stopColor="#3a1d12" />
+                  <Stop offset="0.45" stopColor="#2a0f24" />
+                  <Stop offset="1" stopColor="#120a22" />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#brand)" />
+            </Svg>
+            <Mark size={30} ink="#fff" />
           </View>
-          {(item.media_kind === 'image' ? item.media_url : item.image_url) ? (
-            <Image
-              source={{ uri: (item.media_kind === 'image' ? item.media_url : item.image_url)! }}
-              accessibilityLabel={item.title}
-              resizeMode="cover"
-              onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}
-              style={{ width: '100%', aspectRatio: ratio, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card }}
-            />
-          ) : (
-            <View style={styles.cover}>
-              <Mark size={20} ink="#fff" />
-              <T style={styles.coverText} numberOfLines={4}>{item.title}</T>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
-                <T v="caption" muted>#ad</T>
-              </View>
-            </View>
-          )}
-          <T numberOfLines={3} style={{ lineHeight: 21 }}>{item.body}</T>
-        </View>
-      </ContentMenu>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <IconButton name="doc.on.doc" label="Copy caption" onPress={async () => { if (await copy(item.copy_text)) reminders.copied(item.id); }} />
-        <IconButton name="square.and.arrow.up" label="Share caption" onPress={() => shareText(item.copy_text)} />
-        <View style={{ flex: 1 }} />
-        <Button small variant={item.posted_count ? 'ghost' : 'primary'} label={item.posted_count ? 'Posted' : 'Mark as posted'} disabled={item.posted_count > 0} busy={act.busy}
-          onPress={() => item.platform === 'any' ? choose('Posted on', platforms.map(platformLabel), (i) => mark(platforms[i])) : mark(item.platform)} />
+        )}
+        {item.media_kind === 'video' && (
+          <View style={styles.playWrap} pointerEvents="none">
+            <View style={styles.play}><Icon name="play.fill" size={26} color="#0a0a0a" /></View>
+          </View>
+        )}
+      </Pressable>
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#000" stopOpacity="0.55" />
+            <Stop offset="0.22" stopColor="#000" stopOpacity="0" />
+            <Stop offset="0.5" stopColor="#000" stopOpacity="0" />
+            <Stop offset="1" stopColor="#000" stopOpacity="0.92" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#shade)" />
+      </Svg>
+      <View style={[styles.top, { top: insets.top + 10 }]} pointerEvents="none">
+        <T v="sub" style={styles.shadow}>{item.platform === 'any' ? 'Any platform' : platformLabel(item.platform)}</T>
+        <T v="sub" style={[styles.shadow, { color: 'rgba(255,255,255,0.7)' }]}>{index + 1} of {total}</T>
       </View>
-      {!!act.error && <Banner tone="danger" text={act.error.message} />}
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 72 }]}>
+        <T style={[styles.title, styles.shadow]} numberOfLines={2}>{item.title}</T>
+        <T style={[styles.body, styles.shadow]} numberOfLines={3}>{item.body}</T>
+        <View style={styles.actions}>
+          <View style={{ flex: 1 }}>
+            <GradButton label="Share" icon={<Icon name="square.and.arrow.up" size={17} color="#0a0a0a" />} onPress={() => shareText(item.copy_text)} />
+          </View>
+          <View style={styles.round}>
+            <IconButton name="doc.on.doc" size={20} label="Copy caption and link" onPress={() => copy(item.copy_text, 'Copied with your link')} />
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
-export default function Post() {
-  const kit = useApi<{ items: KitItem[]; platforms: string[] }>('/content/kit');
-  const home = useApi<Home>('/home');
-  const campaigns = useApi<{ items: CampaignRow[] }>('/campaigns?sort=new');
-  const drop = useApi<Drop>('/content/drop');
-  const [platform, setPlatform] = useState('all');
-  const platforms = kit.data?.platforms ?? [];
-  const options = ['all', ...platforms];
-  const today = home.data?.post_of_day;
-  const items = (
-    today ? [today, ...(kit.data?.items.filter((k) => k.id !== today.id) ?? [])] : (kit.data?.items ?? [])
-  ).filter((item) => platform === 'all' || item.platform === platform || item.platform === 'any');
-  // The kit count is refreshed after marking, including today's featured post.
-  const refresh = () => Promise.all([kit.refresh(), home.refresh(), campaigns.refresh(), drop.refresh()]);
-  const copy = useCopy();
+
+export default function Creatives() {
+  const kit = useApi<{ items: KitItem[] }>('/content/kit');
+  const [height, setHeight] = useState(0);
+  const items = kit.data?.items ?? [];
   return (
-    <Screen onRefresh={refresh} refreshing={kit.refreshing}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <IconButton name="plus" label="Submit post link" onPress={() => router.push('/submit')} />
-          ),
-        }}
-      />
-      <Chips label="Platform" options={options.map((p) => ({ key: p, label: p === 'all' ? 'All' : platformLabel(p) }))} value={platform} onChange={setPlatform} />
-      <LoadError
-        error={kit.error ?? home.error ?? campaigns.error ?? drop.error}
-        updatedAt={kit.updatedAt}
-        onRetry={refresh}
-      />
-      <View style={{ marginTop: 16 }}>
-        {!kit.data && kit.loading ? (
-          <Skeleton hero />
-        ) : items.length ? (
-          items.map((item) => (
-            <PostItem
-              key={item.id}
-              item={kit.data?.items.find((k) => k.id === item.id) ?? item}
-              platforms={platforms}
-              onPosted={() => kit.reload()}
-            />
-          ))
-        ) : (
-          <EmptyState title="No posts for this platform" />
-        )}
-      </View>
-      {platform === 'all' && !!drop.data?.items.length && (
-        <Section title="This week">
-          {drop.data.items.map((d, i) => (
-            <Row
-              first={!i}
-              key={d.id}
-              title={d.title}
-              subtitle={d.script}
-              right={<IconButton name="doc.on.doc" label="Copy script" onPress={() => copy(d.script)} />}
-            />
-          ))}
-        </Section>
+    <View style={{ flex: 1, backgroundColor: colors.bg }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {!kit.data ? (
+        <View style={{ padding: 20, paddingTop: 80 }}>
+          <LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} />
+          {kit.loading && <Skeleton hero />}
+        </View>
+      ) : !items.length ? (
+        <View style={{ flex: 1, justifyContent: 'center', padding: 20 }}><EmptyState title="New creatives land here" /></View>
+      ) : (
+        height > 0 && (
+          <FlatList
+            data={items}
+            keyExtractor={(k) => k.id}
+            renderItem={({ item, index }) => <Creative item={item} index={index} total={items.length} height={height} />}
+            pagingEnabled
+            showsVerticalScrollIndicator={false}
+            getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
+            refreshControl={<RefreshControl tintColor="#fff" refreshing={kit.refreshing} onRefresh={kit.refresh} />}
+            contentInsetAdjustmentBehavior="never"
+          />
+        )
       )}
-      <Section title="Campaigns">
-        {campaigns.data?.items
-          .filter((c) => c.state.label !== 'Closed' && (platform === 'all' || c.platforms.includes(platform)))
-          .map((c, i) => (
-            <Row
-              first={!i}
-              key={c.id}
-              title={c.title}
-              subtitle={c.state.label}
-              onPress={() => router.push('/campaigns/' + c.id)}
-            />
-          ))}
-      </Section>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cover: { minHeight: 220, padding: 20, gap: 18, justifyContent: 'space-between', borderRadius: 16, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  coverText: { fontSize: 30, lineHeight: 36, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
+  cover: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0c0c0c' },
+  playWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
+  top: { position: 'absolute', left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between' },
+  bottom: { position: 'absolute', left: 20, right: 20, bottom: 0, gap: 8 },
+  title: { fontSize: 28, lineHeight: 33, fontWeight: '300', letterSpacing: -0.6, color: '#fff' },
+  body: { fontSize: 15, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.4)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
+  shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
 });

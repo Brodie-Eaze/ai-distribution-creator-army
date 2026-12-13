@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { GlowLine, GradButton, useCountUp } from '../../../components/glow';
-import { readyLine, shortDate } from '../../../lib/format';
-import { useApi } from '../../../lib/hooks';
-import type { EarningsFull, Me } from '../../../lib/types';
+import { GlowLine, GradButton, useCountUp } from '../components/glow';
+import { readyLine, shortDate } from '../lib/format';
+import { useApi } from '../lib/hooks';
+import type { EarningsFull, Me } from '../lib/types';
 import {
   colors,
   EmptyState,
@@ -15,7 +15,7 @@ import {
   Segmented,
   Skeleton,
   T,
-} from '../../../ui';
+} from '../ui';
 
 const segments = ['Pending', 'Ready', 'Paid'] as const;
 type Segment = (typeof segments)[number];
@@ -37,13 +37,6 @@ export default function Earnings() {
           amount: money(s.amount).amount,
           state: s.state,
           href: '/earnings-entry?kind=sale&id=' + encodeURIComponent(s.id ?? s.date),
-        })),
-        ...d.campaign_earnings.map((c) => ({
-          date: c.date,
-          title: c.campaign,
-          amount: (c.reversal && c.amount.cents >= 0 ? '-' : '') + money(c.amount).amount,
-          state: c.state,
-          href: '/earnings-entry?kind=campaign&id=' + encodeURIComponent(c.post_id + '/' + c.date),
         })),
       ]
         .filter(
@@ -120,9 +113,6 @@ export default function Earnings() {
               />
             </Section>
           )}
-          <Section>
-            <Row first title="Results" icon="chart.bar" onPress={() => router.push('/results')} />
-          </Section>
         </>
       ) : (
         e.loading && <Skeleton />

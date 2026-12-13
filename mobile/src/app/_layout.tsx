@@ -6,7 +6,6 @@ import { useEffect } from 'react';
 import { AppState, Linking, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ReminderProvider } from '../components/reminders';
 import { stackOptions } from '../ui/theme';
 import { config } from '../lib/config';
 import { registerDevice, setBadge, useNotificationRouting } from '../lib/notifications';
@@ -56,27 +55,19 @@ function Gate() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
-        <Stack.Screen name="campaigns/[id]" options={{ title: 'Campaign' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
-        <Stack.Screen name="results" options={{ title: 'Results' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="training" options={{ title: 'Training' }} />
         <Stack.Screen name="celebrate" options={sheet} />
-        <Stack.Screen name="posts/[kind]/[id]" options={{ title: 'Post details' }} />
         <Stack.Screen name="payouts/[id]" options={sheet} />
-        <Stack.Screen name="submit" options={sheet} />
-        <Stack.Screen name="campaign-rules" options={sheet} />
         <Stack.Screen name="earnings-entry" options={sheet} />
+        <Stack.Screen name="earnings" options={{ title: 'Commission' }} />
         <Stack.Screen name="payout-request" options={sheet} />
         <Stack.Screen name="links" options={{ title: 'Links' }} />
-        <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
         <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
         <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
-        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
         <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement' }} />
         <Stack.Screen name="onboarding/rules" options={{ title: 'Rules check' }} />
         <Stack.Screen name="onboarding/notifications" options={{ title: 'Notifications' }} />
-        <Stack.Screen name="me/accounts" options={{ title: 'Accounts' }} />
         <Stack.Screen name="me/payout" options={{ title: 'Payout details' }} />
         <Stack.Screen name="me/notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="me/delete" options={{ title: 'Delete account' }} />
@@ -98,7 +89,7 @@ export default function Root() {
         <SessionProvider>
           <ToastProvider>
             <StatusBar style="light" />
-            <ReminderProvider><Gate /></ReminderProvider>
+            <Gate />
           </ToastProvider>
         </SessionProvider>
       </ThemeProvider></SafeAreaProvider>

@@ -242,7 +242,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     if (host) { if (host.location) redirect(res,host.location,host.status); else send(res,host.status); return true; }
   }
   let m, out;
-  const ctx = {query:u.searchParams,cookies:c,url:base + path + u.search,referrer:req.headers.referer,ua:req.headers['user-agent'],ip:clientIp(req),record:method !== 'HEAD' && c.ca_preview === undefined};
+  const ctx = {query:u.searchParams,cookies:c,url:base + path + u.search,referrer:req.headers.referer,ua:req.headers['user-agent'],ip:clientIp(req),record:method !== 'HEAD' && c.ca_preview === undefined && tracking.human(req.headers)};
   const join = t => cookie('ca_join',t,funnels.JOIN_MS/1000).replace('Path=/;','Path=/f;');
   const registerFn = (...args) => register(s,...args);
   if (path.startsWith('/api/v1/')) {

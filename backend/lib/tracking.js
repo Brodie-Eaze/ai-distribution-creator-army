@@ -40,6 +40,16 @@ const audit = (db, action, target, detail = null) => db.query('INSERT INTO admin
 const host = v => { try { return new URL(v).hostname.toLowerCase(); } catch { return ''; } };
 const http = v => { try { const u = new URL(String(v)); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u : null; } catch { return null; } };
 
+// A person behind the request? Link-preview unfurlers (Slack, iMessage, WhatsApp, Facebook, X, LinkedIn, Discord, Telegram), crawlers, scripts and
+// browser prefetch fetch a shared link with nobody there; they are redirected but never counted or given a cookie. iMessage previews present as
+// facebookexternalhit/Twitterbot, so those names are covered. A missing user agent is not a browser.
+const ROBOT = /bot(?=[\/\s;:)-]|$)|crawl|spider|slurp|preview|facebookexternalhit|facebot|meta-external|whatsapp|slack|discord|telegram|skype|embedly|pinterest|apple-?pubsub|headless|lighthouse|pingdom|uptime|monitor|python-requests|curl\/|wget|go-http-client|okhttp|axios|node-fetch|java\/|libwww|httpclient/i;
+const human = headers => {
+  const ua = String(headers['user-agent'] || '');
+  if (!ua.trim() || ROBOT.test(ua)) return false;
+  return !/prefetch|prerender|preview/i.test(`${headers.purpose || ''} ${headers['sec-purpose'] || ''} ${headers['x-purpose'] || ''} ${headers['x-moz'] || ''}`);
+};
+
 // Visitor id for every touch. A cookie of the wrong shape is ignored and a fresh id issued.
 const visitor = value => CID.test(value || '') ? { id: value, fresh: false } : { id: token(), fresh: true };
 
@@ -282,5 +292,5 @@ async function forget(system, contactId) {
   });
 }
 
-module.exports = { COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
+module.exports = { human, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
   record, fromGhl, attachGhl, attachRegistration, attributeSale, timeline, creatorSources, forget };

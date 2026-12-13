@@ -7,6 +7,7 @@ const net = require('node:net');
 const https = require('node:https');
 const { transaction } = require('./db');
 const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const metrics = require('./metrics');
 const { token, tokenHash, secretEqual, verifyStripe } = require('./security');
 const { rateLimiter } = require('./input');
 const platform = require('./platform');
@@ -184,8 +185,8 @@ async function apiStats(system, tok, code, range, now = new Date()) {
   need(tok, 'registrations:read');
   if (!(String(range) in RANGES)) fail(400, 'range must be 7, 30, 90 or all.');
   const c = await approvedCreator(system.pool, tok.partner_app_id, code), days = RANGES[String(range)];
-  const since = days ? new Date(+now - days * 86400000) : new Date(0);
-  const m = (await groupedMetrics(system.pool, c.id, since))[c.id] || emptyMetrics();
+  const win = days ? metrics.window(days, now) : { since: new Date(0), until: null };
+  const m = (await groupedMetrics(system.pool, c.id, win.since, win.until))[c.id] || emptyMetrics();
   const out = { code: c.code, range: String(range), clicks: m.clicks, registrations: m.registrations, attended: m.attended, partners: m.partners };
   if (tok.scopes.includes('commissions:read')) out.money = Object.fromEntries(Object.entries(m.money).map(([cur, v]) =>
     [cur, { earned: Number(v.earned), pending: Number(v.pending), paid: Number(v.paid), reversed: Number(v.reversed), clawback_owed: Number(v.clawback_owed) }]));

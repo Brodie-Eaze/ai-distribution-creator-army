@@ -1,4 +1,5 @@
 const { first,rows,fail,groupedMetrics,emptyMetrics } = require('./store');
+const metrics = require('./metrics');
 const hub = require('./hub'), content = require('./content'), portal = require('./portal'), payouts = require('./payouts');
 const path = require('../../apps/creator-portal/backend/path-views'), views = require('./views'), cv = require('./content-views');
 const { eventText } = require('./portal-views');
@@ -82,7 +83,7 @@ async function creativeStats(pool,creatorId) {
   const [clicks,signups,sales] = await Promise.all([
     rows(pool,`SELECT utm->>'utm_content' AS tag,count(*)::int n FROM clicks WHERE creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' GROUP BY 1`,[creatorId]),
     rows(pool,`SELECT tag,count(*)::int n FROM (${tagged}) x GROUP BY tag`,[creatorId]),
-    rows(pool,`SELECT x.tag,count(DISTINCT cm.id)::int n FROM (${tagged}) x JOIN payments p ON p.email_hmac=x.email_hmac
+    rows(pool,`SELECT x.tag,count(DISTINCT x.email_hmac)::int n FROM (${tagged}) x JOIN payments p ON p.email_hmac=x.email_hmac AND p.status='seat' AND p.gross>p.refunded_amount+p.disputed_amount
       JOIN commissions cm ON cm.payment_id=p.id AND cm.creator_id=$1 AND cm.status<>'clawback_owed' GROUP BY x.tag`,[creatorId])]);
   const out = {}, add = (list,key) => { for (const r of list) (out[r.tag.slice(1)] ||= {clicks:0,signups:0,sales:0})[key] = r.n; };
   add(clicks,'clicks'); add(signups,'signups'); add(sales,'sales');
@@ -91,7 +92,7 @@ async function creativeStats(pool,creatorId) {
 // Team-wide sign-ups per creative over the last 7 days: a count only, never who.
 const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
   FROM registrations r JOIN clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
-  WHERE r.ts>now()-interval '7 days' ORDER BY r.id,k.ts DESC) x GROUP BY tag`)).map(r => [r.tag.slice(1),r.n]));
+  WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
   const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
@@ -114,7 +115,7 @@ async function posting(s,c) {
   return {streak:st.streak,week:st.week,last_posted_on:last,posted_today:last === new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})};
 }
 async function home(s,c) {
-  const q = new URLSearchParams(), [e,k,m,board,ann,drop,open] = await Promise.all([earnings(s,c,q),kit(s,c,q),groupedMetrics(s.pool,c.id,new Date(Date.now()-30*86400000)),leaderboard(s,c,q),hub.items(s.pool,'announcement'),hub.items(s.pool,'drop'),require('./workshops').open(s)]);
+  const q = new URLSearchParams(), [e,k,m,board,ann,drop,open] = await Promise.all([earnings(s,c,q),kit(s,c,q),groupedMetrics(s.pool,c.id,metrics.window(30).since,metrics.window(30).until),leaderboard(s,c,q),hub.items(s.pool,'announcement'),hub.items(s.pool,'drop'),require('./workshops').open(s)]);
   const month = counts(m[c.id] || emptyMetrics());
   const [iso,txt] = (s.env.NEXT_WORKSHOP || '').split('|'), date = new Date(open[0]?.starts_at || iso);
   const next = date > new Date() ? {starts_at:date.toISOString(),label:open[0]?.title || txt || 'Free live workshop',display:date.toLocaleString('en-AU',{timeZone:'Australia/Brisbane',dateStyle:'full',timeStyle:'short'}) + ' Brisbane time'} : null;

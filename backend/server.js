@@ -6,6 +6,8 @@ const { clientIp, cleanApplication, cleanRegistration, validApplication, validRe
 const { runtime, errorLabel } = require('./lib/runtime');
 const { fail, groupedMetrics, emptyMetrics } = require('./lib/store');
 const portal = require('./lib/portal');
+const tracking = require('./lib/tracking');
+const metrics = require('./lib/metrics');
 const hub = require('./lib/hub');
 const payouts = require('./lib/payouts');
 const hubViews = require('../apps/creator-portal/backend/hub-views');
@@ -554,7 +556,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (req.method === 'HEAD') return redirect(res, `/w/${creator.code}`, 302);
         const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
         const params = utm(Object.fromEntries(u.searchParams));
-        if (c.ca_preview === undefined) {
+        if (c.ca_preview === undefined && tracking.human(req.headers)) {
           try { await store.click(creator, cid, ip, str(req.headers['user-agent'], 500), params,{url:env.PUBLIC_URL + u.pathname + u.search, referrer:req.headers.referer}); } catch { system.disable(); return redirect(res, '/', 302); }
           res.setHeader('Set-Cookie', [cookie('ca_ref', creator.code, 7776000), cookie('ca_cid', cid, 7776000)]);
         }
@@ -582,7 +584,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
         const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
-        const month = await groupedMetrics(pool, null, new Date(Date.now() - +range * 86400000));
+        const win = metrics.window(+range), month = await groupedMetrics(pool, null, win.since, win.until);
         // Scoreboard: every active creator with their numbers for the range, zeros included.
         const board = all.filter(x => x.status === 'active').map(x => ({ ...x, m: month[x.id] || emptyMetrics() }));
         const top = all.map(x => ({ ...x, m: month[x.id] || emptyMetrics() })).filter(x => x.m.clicks || x.m.registrations).sort((a, b) => b.m.partners - a.m.partners || b.m.registrations - a.m.registrations || b.m.clicks - a.m.clicks).slice(0, 10);

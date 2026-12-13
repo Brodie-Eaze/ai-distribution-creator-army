@@ -1,6 +1,7 @@
 // Data for the redesigned creator portal: the shell (profile, badges, bell, palette) and the pieces Home needs.
 // Every query is scoped to the session creator. Nothing here returns another creator's name, email or amounts.
 const { first, rows, groupedMetrics, emptyMetrics } = require('../../../backend/lib/store');
+const metrics = require('../../../backend/lib/metrics');
 const hub = require('../../../backend/lib/hub');
 const payouts = require('../../../backend/lib/payouts');
 const { HOLD } = require('../../../backend/lib/rules');
@@ -58,7 +59,7 @@ async function today(pool, c, items) {
   // Banners are for the top of the gallery, not a post to copy, so the daily pick skips them.
   const posts = items.filter(i => !i.banner), withArt = posts.filter(i => i.art || i.video);
   const pick = hub.postOfDay(withArt.length ? withArt : posts.length ? posts : items);
-  const week = (await groupedMetrics(pool, c.id, new Date(Date.now() - 7 * 86400000)))[c.id] || emptyMetrics();
+  const week = (await groupedMetrics(pool, c.id, metrics.window(7).since, metrics.window(7).until))[c.id] || emptyMetrics();
   const seen = await first(pool, `SELECT to_char(max((posted_at AT TIME ZONE '${TZ}')::date),'YYYY-MM-DD') AS last,
     COALESCE(bool_or(item_id=$2 AND (posted_at AT TIME ZONE '${TZ}')::date=(now() AT TIME ZONE '${TZ}')::date),false) AS pick_today FROM creator_posts WHERE creator_id=$1`, [c.id, pick?.id ?? 0]);
   return { pick, week: { clicks: week.clicks, signups: week.registrations, partners: week.partners }, lastPosted: seen.last, postedToday: seen.pick_today };

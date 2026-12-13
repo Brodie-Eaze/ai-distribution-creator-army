@@ -30,9 +30,12 @@ async function syncCommission(db, payment) {
     const touch = await first(db, `WITH payment AS (SELECT ts,email_hmac FROM payments WHERE id=$1)
       SELECT k.creator_id,k.ts,k.id FROM clicks k,payment p WHERE k.email_hmac=p.email_hmac
         AND ($2::bigint IS NULL OR k.creator_id=$2) AND k.ts BETWEEN p.ts-interval '90 days' AND p.ts
+        AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=k.creator_id AND o.email_hmac=p.email_hmac)
       UNION ALL SELECT r.creator_id,r.attributed_at AS ts,r.id FROM registrations r,payment p
         WHERE r.email_hmac=p.email_hmac AND r.creator_id IS NOT NULL AND ($2::bigint IS NULL OR r.creator_id=$2)
-        AND r.attributed_at BETWEEN p.ts-interval '90 days' AND p.ts ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null]);
+        AND r.attributed_at BETWEEN p.ts-interval '90 days' AND p.ts
+        AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=r.creator_id AND o.email_hmac=p.email_hmac) ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null]);
+    // A creator buying through their own link earns nothing (no touch is found), so the sale stays unattributed.
     if (existing && !touch) { await db.query("UPDATE payments SET status='needs_review' WHERE id=$1", [payment.id]); return false; }
     // The rate is the override in force when the sale happened, fixed on the row; the amount is set below from it.
     if (!existing && touch) existing = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp)

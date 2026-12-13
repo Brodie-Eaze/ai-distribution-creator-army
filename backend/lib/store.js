@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { token, tokenHash } = require('./security');
-const { WINDOW } = require('./rules');
+const { WINDOW, CLICK_DEDUPE_MS, REGISTRATION_DEDUPE_MS } = require('./rules');
 const fail = (status, publicMessage) => { throw Object.assign(new Error('Request could not be completed'), { status, publicMessage }); };
 const rows = async (db, sql, values = []) => {
   try { return (await db.query(sql, values)).rows; }
@@ -26,8 +26,14 @@ class Store {
     return first(this.pool, 'INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES($1,$2,$3) RETURNING id',
       [this.privacy.email(a.email), this.privacy.encrypt(JSON.stringify(a), 'applications.payload_enc'), ip]);
   }
+  // A refresh, back button or double tap is one click: the same visitor on the same creator link (same utm) inside CLICK_DEDUPE_MS returns the stored click.
+  // The per-visitor lock makes two simultaneous requests (a prefetch racing the real visit) count once.
   async click(creator, cid, ip, ua, utm, touch = null) {
     return transaction(this.pool, async db => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', [cid]);
+      const repeat = await first(db, `SELECT id,ts FROM clicks WHERE cookie_id=$1 AND creator_id=$2 AND utm=$3::jsonb AND ts>$4 ORDER BY ts DESC,id DESC LIMIT 1`,
+        [cid, creator.id, JSON.stringify(utm), new Date(Date.now() - CLICK_DEDUPE_MS)]);
+      if (repeat) return { ...repeat, repeat: true };
       const click = await first(db, `INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,link_template_id)
         VALUES($1,$2,$3,$4,$5,(SELECT email_hmac FROM registrations WHERE cookie_id=$2 ORDER BY ts DESC,id DESC LIMIT 1),$6) RETURNING id,ts`,
       [creator.id, cid, ip, ua, utm, touch?.linkTemplateId || null]);
@@ -37,6 +43,7 @@ class Store {
         if (Object.keys(values).length) await db.query('UPDATE clicks SET captured_fields_enc=$2 WHERE id=$1',[click.id,this.privacy.encrypt(JSON.stringify(values),'clicks.captured_fields')]);
       }
       if (touch) await require('./tracking').record(db, this, { ...touch, kind: 'link', cookieId: cid, clickId: click.id, creatorId: creator.id, ua, at: click.ts });
+      return { ...click, repeat: false };
     });
   }
   // opts.at: when the person actually signed up (GHL sync imports later). It is the registration's ts, so an owner credit
@@ -52,12 +59,19 @@ class Store {
         const old = await first(db, 'SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY ts,id LIMIT 1', [emailHmac]);
         if (old) return { id: old.id, creator: null, existing: true };
       }
-      const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code FROM clicks k JOIN creators c ON c.id=k.creator_id
+      // One sign-up per person per session: a double submit or the back button returns the first sign-up, and the first keeps the credit.
+      // Without a session (the plain workshop page) the same email from the same browser inside REGISTRATION_DEDUPE_MS is the same sign-up.
+      const again = opts.workshopId
+        ? await first(db, `SELECT r.id,r.creator_id FROM registrations r JOIN workshop_registrants g ON g.registration_id=r.id WHERE g.workshop_id=$1 AND r.email_hmac=$2 ORDER BY r.id LIMIT 1`, [opts.workshopId, emailHmac])
+        : opts.at || !cookies.ca_cid ? null : await first(db, 'SELECT id,creator_id FROM registrations WHERE email_hmac=$1 AND cookie_id=$2 AND ts>$3 ORDER BY ts DESC,id DESC LIMIT 1', [emailHmac, cookies.ca_cid, new Date(+now - REGISTRATION_DEDUPE_MS)]);
+      if (again) return { id: again.id, creator: again.creator_id ? this.decode(await first(db, 'SELECT * FROM creators WHERE id=$1', [again.creator_id])) : null, existing: true };
+      const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code,c.email_hmac AS own_email FROM clicks k JOIN creators c ON c.id=k.creator_id
         WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`,
       [cookies.ca_cid, new Date(+now - WINDOW), now]) : null;
-      const verified = click && click.code === cookies.ca_ref;
+      // A creator signing up through their own link earns nothing from themselves.
+      const verified = click && click.code === cookies.ca_ref && click.own_email !== emailHmac;
       const creator = verified ? this.decode(await first(db, "SELECT * FROM creators WHERE id=$1", [click.id])) : null;
-      const suggested = !verified ? await first(db, "SELECT id FROM creators WHERE code=$1 AND status='active'", [a.creator_code]) : null;
+      const suggested = !verified ? await first(db, "SELECT id FROM creators WHERE code=$1 AND status='active' AND email_hmac IS DISTINCT FROM $2", [a.creator_code, emailHmac]) : null;
       const registration = await first(db, `INSERT INTO registrations(creator_id,suggested_creator_id,needs_review,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at,ts)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,now())) RETURNING id`, [creator?.id || null, suggested?.id || null, !!suggested,
         emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || null, verified ? click.ts : null, opts.at ? at : null]);
@@ -199,23 +213,31 @@ class Store {
     [checklist, b.agreement === true || b.agreement === 'on', agreementVersion, ip, c.id]);
   }
 }
-const emptyMetrics = () => ({ clicks: 0, registrations: 0, attended: 0, partners: 0, money: {} });
+const emptyMetrics = () => ({ clicks: 0, visitors: 0, registrations: 0, attended: 0, partners: 0, money: {} });
+// The one place every per-creator funnel and money number is worked out. Console, creator portal, mobile and the partner API all call this.
+// Window is since (inclusive) to until (exclusive, null = open). Counts are events in the window, not a cohort:
+//   clicks: deduped click rows by click time; visitors: distinct browsers behind them.
+//   registrations: sign-ups credited to the creator, by sign-up time. attended: those sign-ups' attendance, by the time they attended.
+//   partners: people whose first standing paid seat (not refunded or disputed away) falls in the window; a sale with no buyer email counts as one person.
+//   money: commissions on seat sales by sale time; net is the Stripe net after refunds and disputes.
+// STANDING and REVERSED are the SQL for "a sale that still counts" and "the amount taken back", shared by every query below.
+const REVERSED = 'LEAST(p.gross,p.refunded_amount+p.disputed_amount)', STANDING = 'p.gross>p.refunded_amount+p.disputed_amount';
 async function groupedMetrics(db, creatorId, since, until = null) {
   const result = {}, get = id => result[id] ||= emptyMetrics();
   const values = [creatorId, since, until];
-  for (const r of await rows(db, `SELECT creator_id,sum(clicks)::int AS clicks,sum(registrations)::int AS registrations,sum(attended)::int AS attended FROM (
-    SELECT creator_id,count(*) AS clicks,0 AS registrations,0 AS attended FROM clicks WHERE ($1::bigint IS NULL OR creator_id=$1) AND ts >= $2 AND ($3::timestamptz IS NULL OR ts<$3) GROUP BY creator_id
-    UNION ALL SELECT creator_id,0,count(*) FILTER (WHERE ts >= $2 AND ($3::timestamptz IS NULL OR ts<$3)),count(*) FILTER (WHERE attended_at >= $2 AND ($3::timestamptz IS NULL OR attended_at<$3)) FROM registrations
+  for (const r of await rows(db, `SELECT creator_id,sum(clicks)::int AS clicks,sum(visitors)::int AS visitors,sum(registrations)::int AS registrations,sum(attended)::int AS attended FROM (
+    SELECT creator_id,count(*) AS clicks,count(DISTINCT cookie_id) AS visitors,0 AS registrations,0 AS attended FROM clicks WHERE ($1::bigint IS NULL OR creator_id=$1) AND ts >= $2 AND ($3::timestamptz IS NULL OR ts<$3) GROUP BY creator_id
+    UNION ALL SELECT creator_id,0,0,count(*) FILTER (WHERE ts >= $2 AND ($3::timestamptz IS NULL OR ts<$3)),count(*) FILTER (WHERE attended_at >= $2 AND ($3::timestamptz IS NULL OR attended_at<$3)) FROM registrations
       WHERE creator_id IS NOT NULL AND ($1::bigint IS NULL OR creator_id=$1) GROUP BY creator_id) totals GROUP BY creator_id`, values))
-    Object.assign(get(r.creator_id), { clicks: r.clicks, registrations: r.registrations, attended: r.attended });
+    Object.assign(get(r.creator_id), { clicks: r.clicks, visitors: r.visitors, registrations: r.registrations, attended: r.attended });
   for (const r of await rows(db, `SELECT creator_id,count(*)::int AS partners FROM (
-    SELECT c.creator_id,p.email_hmac FROM payments p JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed'
-      WHERE ($1::bigint IS NULL OR c.creator_id=$1) AND p.email_hmac IS NOT NULL AND p.gross>p.refunded_amount AND p.status='seat'
-      GROUP BY c.creator_id,p.email_hmac HAVING min(p.ts)>=$2 AND ($3::timestamptz IS NULL OR min(p.ts)<$3)) people GROUP BY creator_id`, values))
+    SELECT c.creator_id,COALESCE(p.email_hmac,'payment:'||p.id) AS person FROM payments p JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed'
+      WHERE ($1::bigint IS NULL OR c.creator_id=$1) AND ${STANDING} AND p.status='seat'
+      GROUP BY c.creator_id,COALESCE(p.email_hmac,'payment:'||p.id) HAVING min(p.ts)>=$2 AND ($3::timestamptz IS NULL OR min(p.ts)<$3)) people GROUP BY creator_id`, values))
     get(r.creator_id).partners = r.partners;
   const bucket = (id, currency) => get(id).money[currency] ||= { net: 0, earned: 0, pending: 0, reversed: 0, paid: 0, clawback_owed: 0, fee_pending: 0 };
   for (const r of await rows(db, `SELECT c.creator_id,p.currency,
-      sum(p.net-COALESCE(round(p.net::numeric*p.refunded_amount/NULLIF(p.gross,0)),0)) AS net,
+      sum(p.net-COALESCE(round(p.net::numeric*${REVERSED}/NULLIF(p.gross,0)),0)) AS net,
       count(*) FILTER (WHERE p.fee_pending)::int AS fee_pending
     FROM payments p JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed'
     WHERE ($1::bigint IS NULL OR c.creator_id=$1) AND p.ts >= $2 AND ($3::timestamptz IS NULL OR p.ts<$3) AND (p.status='seat' OR c.status IN ('paid','clawback_owed')) GROUP BY c.creator_id,p.currency`, values))

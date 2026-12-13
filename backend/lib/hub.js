@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const { window, dayOf, dayKeys } = require('./metrics');
 
 // Passwords: scrypt with a per-user salt, stored as scrypt$N$r$p$salt$hash.
 const SCRYPT = { N: 16384, r: 8, p: 1 };
@@ -159,12 +160,12 @@ async function complete(pool, creatorId, lessonId, undo) {
 
 // Leaderboard: display names and photos only. Opted-out creators show as "Hidden creator", with no photo, to everyone but themselves.
 async function leaderboard(store, viewerId, range) {
-  const since = range === 'all' ? new Date(0) : new Date(Date.now() - 30 * 86400000);
-  const metrics = await groupedMetrics(store.pool, null, since);
+  const win = window(30), since = range === 'all' ? new Date(0) : win.since;
+  const metrics = await groupedMetrics(store.pool, null, since, win.until);
   const creators = (await rows(store.pool, "SELECT id,display_name,leaderboard_visible,photo_url FROM creators WHERE status='active'")).map(c => store.decode(c));
   // Campaign earnings count on the board: AUD cents added in the period, net of reversals.
   const content = {};
-  for (const r of await rows(store.pool, "SELECT creator_id,sum(amount-reversed_amount)::bigint AS v FROM content_earnings WHERE ts>=$1 GROUP BY creator_id", [since])) content[r.creator_id] = Number(r.v);
+  for (const r of await rows(store.pool, "SELECT creator_id,sum(amount-reversed_amount)::bigint AS v FROM content_earnings WHERE ts>=$1 AND ts<$2 GROUP BY creator_id", [since, win.until])) content[r.creator_id] = Number(r.v);
   return creators.map(c => {
     const m = metrics[c.id] || emptyMetrics(), me = String(c.id) === String(viewerId);
     const shown = c.leaderboard_visible || me;
@@ -208,18 +209,17 @@ async function lastActivity(pool) {
   return out;
 }
 async function overview(pool, days) {
-  const since = new Date(Date.now() - days * 86400000);
-  const r = await first(pool, `SELECT
-    (SELECT count(*) FROM applications WHERE created_at>=$1)::int AS applications,
-    (SELECT count(*) FROM creators WHERE created_at>=$1)::int AS approved,
-    (SELECT count(*) FROM clicks WHERE ts>=$1)::int AS clicks,
-    (SELECT count(*) FROM registrations WHERE ts>=$1)::int AS registrations,
-    (SELECT count(*) FROM registrations WHERE attended_at>=$1)::int AS attended,
-    (SELECT count(*) FROM applications WHERE status='pending')::int AS pending_applications`, [since]);
+  const win = window(days), since = win.since;
+  // Clicks, sign-ups and attendance are the sums of the creator figures (groupedMetrics), so this page and every creator row agree.
+  const sum = Object.values(await groupedMetrics(pool, null, since, win.until)).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended }), { clicks: 0, registrations: 0, attended: 0 });
+  const r = { ...sum, ...await first(pool, `SELECT
+    (SELECT count(*) FROM applications WHERE created_at>=$1 AND created_at<$2)::int AS applications,
+    (SELECT count(*) FROM creators WHERE created_at>=$1 AND created_at<$2)::int AS approved,
+    (SELECT count(*) FROM applications WHERE status='pending')::int AS pending_applications`, [since, win.until]) };
   const money = await rows(pool, `SELECT p.currency,
     COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='pending'),0) AS pending,
-    COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='paid' AND c.paid_at>=$1),0) AS paid
-    FROM commissions c JOIN payments p ON p.id=c.payment_id GROUP BY p.currency`, [since]);
+    COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='paid' AND c.paid_at>=$1 AND c.paid_at<$2),0) AS paid
+    FROM commissions c JOIN payments p ON p.id=c.payment_id GROUP BY p.currency`, [since, win.until]);
   return { ...r, money };
 }
 // payable is exactly what payouts.payAll records: lines the creator side calls available (hold passed, fees confirmed, post approved), net of open clawbacks.
@@ -300,11 +300,15 @@ async function attention(store) {
   }
   return out;
 }
-// Home chart: creator-attributed clicks and sign-ups only, so it matches the creator table.
-const daily = (pool, days) => rows(pool, `WITH d AS (SELECT generate_series(date_trunc('day',now()-$1::int*interval '1 day'),date_trunc('day',now()),interval '1 day') AS day),
-  e AS (SELECT ts,1 c,0 r,0::bigint m FROM clicks WHERE creator_id IS NOT NULL AND ts>=now()-$1::int*interval '1 day' UNION ALL SELECT ts,0,1,0 FROM registrations WHERE creator_id IS NOT NULL AND ts>=now()-$1::int*interval '1 day'
-    UNION ALL SELECT c.ts,0,0,c.amount-c.reversed_amount FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.currency='aud' AND c.ts>=now()-$1::int*interval '1 day')
-  SELECT to_char(d.day,'YYYY-MM-DD') AS day,COALESCE(sum(e.c),0)::int clicks,COALESCE(sum(e.r),0)::int registrations,COALESCE(sum(e.m),0)::bigint::float8 AS earned FROM d LEFT JOIN e ON e.ts::date=d.day::date GROUP BY d.day ORDER BY d.day`, [days - 1]);
+// Home chart: creator-attributed clicks and sign-ups only, so it matches the creator table. One row per Brisbane day, today last.
+async function daily(pool, days) {
+  const win = window(days), at = [win.since, win.until], by = {};
+  const add = (list, key) => { for (const r of list) (by[r.d] ||= {})[key] = Number(r.n); };
+  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM clicks WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'clicks');
+  add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM registrations WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'registrations');
+  add(await rows(pool, `SELECT ${dayOf('c.ts')} AS d,sum(c.amount-c.reversed_amount) AS n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.currency='aud' AND c.ts>=$1 AND c.ts<$2 GROUP BY 1`, at), 'earned');
+  return dayKeys(days).map(day => ({ day, clicks: by[day]?.clicks || 0, registrations: by[day]?.registrations || 0, earned: by[day]?.earned || 0 }));
+}
 
 // Rules check: ten scenarios, pass with 9. Answers live only on the server.
 const QUIZ = [

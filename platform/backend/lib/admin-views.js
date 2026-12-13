@@ -43,13 +43,14 @@ function shell(title, body, active, csrf, parent = null) {
   const place = [...NAV, SETTINGS].find(([k]) => k === (group || active));
   const up = parent || (place && place[0] !== 'overview' && place[2] !== title ? [place[1], place[2]] : null);
   const crumbs = `<a href="/admin">Console</a>${up ? `<span aria-hidden="true">/</span><a href="${up[0]}">${escape(up[1])}</a>` : ''}<span aria-hidden="true">/</span><span aria-current="page">${escape(title)}</span>`;
-  const foot = userMenu('Owner', 'Console', `<a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
+  const foot = '', umenu = userMenu('Owner', 'AI Distribution', `<a class="mi" href="/admin/applications?tab=questions">Application questions</a><a class="mi" href="/admin/content#add">Add content</a><hr class="sep"><form action="/admin/logout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>`);
   const pages = [...NAV.map(([, h, t]) => [h, t, 'Pages']), ...Object.values(SECTIONS).flat().map(([, h, t]) => [h, t, 'Pages']), ['/admin/campaigns/new', 'New campaign', 'Actions'], ['/admin/content#add', 'Add content', 'Actions'], ['/admin/payouts.csv', 'Export pending payouts', 'Actions']];
   // List pages in a place get the place's tabs under their title. Detail pages keep their own tabs.
   const withTabs = group && !parent && cur && !body.includes('class="utabs"') ? body.replace('</header>', '</header>' + tabBar(items, cur[0], place[2])) : body;
   const link = ([k, h, t, ic]) => railLink(h, t, ic, k === (group || active));
-  return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Creator Army', crumbs, right, foot, pages, search: '/admin/search.json',
-    rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, body: withTabs });
+  const card = count ? `<div class="sbcard"><p class="sbct">Needs you</p><p class="sbcd">${count} thing${count === 1 ? '' : 's'} waiting for you.</p><a class="btn wide" href="/admin#attention-list">Open</a></div>` : '';
+  return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Creator Army', crumbs, right: right + umenu, foot, pages, search: '/admin/search.json',
+    rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, railFoot: card, body: withTabs });
 }
 // Review tabs: campaign posts and the first three posts each creator sends.
 const reviewTabs = () => '';
@@ -108,12 +109,24 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} sync issue${x.sync === 1 ? '' : 's'} to fix`, 'Fix')] : []), ...nudges];
   const range = x.range || '30', rangeName = range === '365' ? 'last year' : `last ${range} days`;
   const owed = x.owed ? ` · <span class="money">${dollars(x.owed)}</span> owed on campaigns` : '';
-  return shell('Home', `${h1('Home')}<div class="grid2"><div class="gmain"><section class="balhero"><p class="ballabel">Commission · AUD · ${rangeName}</p><p class="balance">${dollars(earned)}</p><p class="balsub"><span class="money">${dollars(pending)}</span> pending · <span class="money">${dollars(paid30)}</span> paid · 30D${owed}</p>
-${chartCard('Earned', areaChart(series, 'Commission earned across the army, running total, AUD', [['earned', 'Commission earned']], v => dollars(v)), rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']]))}</section>
-<section class="panel list" id="attention"><div class="sh"><h2>Needs attention</h2><span class="count">${attention.length}</span></div>${attention.length ? `<div class="rows">${attention.join('')}</div>` : `<p class="caught">All caught up</p>`}</section>
-<section class="sect" id="log"><div class="sh"><h2>Change log</h2>${x.logAll ? '' : '<a class="tlink" href="/admin?log=all#log">View all</a>'}</div>${x.logAll ? changeLog(log, true, x.names) : ''}</section></div>
-<aside class="gside" id="analytics"><section class="panel list"><div class="sh"><h2>Last 7 days</h2></div><dl class="kv rows44">${kv('Applications', 'applications')}${kv('Creators approved', 'approved')}${kv('Link clicks', 'clicks')}${kv('Workshop sign-ups', 'registrations')}${kv('Attended', 'attended')}</dl></section>
-<section class="panel list"><div class="sh"><h2>Top creators · 30D</h2><a class="tlink" href="/admin/creators">View all</a></div>${top.length ? `<div class="table-wrap flat side"><table class="fixed"><thead><tr><th>Creator</th><th class="num">Clicks</th><th class="num">Sign-ups</th></tr></thead><tbody>${top.map(r => `<tr><td><span class="av24" aria-hidden="true">${initials(r.display_name)}</span><a href="/admin/creators/${r.id}" title="${escape(r.display_name)}">${escape(r.display_name)}</a></td><td class="num">${r.m.clicks}</td><td class="num">${r.m.registrations}</td></tr>`).join('')}</tbody></table></div>` : emptyState('No creator activity yet', 'Creators show here once their links get clicks or sign-ups.')}</section></aside></div>`, 'overview', csrf);
+  // Balance page: one figure, one action, one activity panel (Lumino layout).
+  const [whole, cents] = dollars(pending).split('.');
+  const tabs = [['commissions', 'Commissions'], ['signups', 'Sign-ups'], ['payouts', 'Payouts']], tab = tabs.some(([k]) => k === x.tab) ? x.tab : 'commissions';
+  const a = x.activity || { commissions: [], signups: [], payouts: [], names: {} }, who = r => escape(a.names[String(r.creator_id)] || 'Creator');
+  const STATE = { pending: ['wait', 'Pending'], paid: ['tick', 'Paid'], reversed: ['cross', 'Reversed'], requested: ['wait', 'Requested'], cancelled: ['cross', 'Cancelled'], clawback_owed: ['cross', 'Owed back'], attended: ['tick', 'Attended'], registered: ['wait', 'Registered'] };
+  const st = k => { const [ic, t] = STATE[k] || ['wait', k]; return `<span class="lst lst-${ic}">${escape(t)}</span>`; };
+  const PER = 10, pages = Math.max(1, Math.ceil(a[tab].length / PER)), pg = Math.min(pages, Math.max(1, +x.page || 1));
+  a[tab] = a[tab].slice((pg - 1) * PER, pg * PER);
+  const pl = n => `/admin?activity=${tab}&page=${n}`;
+  const pager = pages > 1 ? `<nav class="lpager" aria-label="Pages"><a href="${pl(1)}" aria-label="First page">«</a><a href="${pl(Math.max(1, pg - 1))}" aria-label="Previous page">‹</a>${Array.from({ length: pages }, (_, k) => k + 1).map(n => `<a href="${pl(n)}"${n === pg ? ' aria-current="page"' : ''}>${n}</a>`).join('')}<a href="${pl(Math.min(pages, pg + 1))}" aria-label="Next page">›</a><a href="${pl(pages)}" aria-label="Last page">»</a></nav>` : '';
+  const rows = tab === 'signups' ? a.signups.map(r => `<tr><td>${who(r)}</td><td>Workshop sign-up</td><td data-sort="${new Date(r.ts).getTime()}">${date(r.ts)}</td><td class="end">${st(r.attended_at ? 'attended' : 'registered')}</td></tr>`)
+    : a[tab].map(r => `<tr><td class="money">${dollars(Number(r.amount))}</td><td>To ${who(r)}</td><td data-sort="${new Date(r.ts).getTime()}">${date(r.ts)}</td><td class="end">${st(r.status)}</td></tr>`);
+  const head = tab === 'signups' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>' : '<th>Amount</th><th>Creator</th><th>Date</th><th class="end">Status</th>';
+  const empty = { commissions: 'No commission yet. It appears when someone a creator sent buys a seat.', signups: 'No workshop sign-ups yet.', payouts: 'No payouts yet.' }[tab];
+  const need = attention.length ? `<a class="lnote" href="#attention-list">${attention.length} thing${attention.length === 1 ? '' : 's'} need${attention.length === 1 ? 's' : ''} you</a>` : '';
+  return shell('Home', `<section class="lbal"><div><p class="lcur"><span class="lcoin">A$</span>AUD</p><p class="lbig">${whole}<span>.${cents}</span></p><p class="lsub">Owed to creators · Paid in the last 30 days: ${dollars(paid30)}</p></div><a class="btn primary lact" href="/admin/payouts">Pay creators</a></section>
+<section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, t]) => `<a href="/admin?activity=${k}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
+${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a href="/admin?log=all#log">Change log</a></p>'}${attention.length ? `<section class="lpanel" id="attention-list"><h2>Needs you</h2><div class="rows">${attention.join('')}</div></section>` : ''}`, 'overview', csrf);
 }
 function applications(list, csrf, questions = [], p = new URLSearchParams()) {
   const pending = list.filter(a => a.status === 'pending'), rest = list.filter(a => a.status !== 'pending');

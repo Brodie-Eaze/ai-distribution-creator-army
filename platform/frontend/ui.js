@@ -147,7 +147,7 @@ document.addEventListener('click', e => {
   a.download = (document.querySelector('h1')?.textContent.trim().toLowerCase().replace(/\W+/g, '-') || 'export') + '.csv';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
-const sortValue = c => { const s = (c?.textContent || '').replace(/\s+/g, ' ').trim(), n = s.replace(/^[A-Z]{3} /, '').replace(/[$,%]/g, ''); return n !== '' && !isNaN(n) ? +n : s.toLowerCase(); };
+const sortValue = c => { if (c?.dataset.sort) return +c.dataset.sort; const s = (c?.textContent || '').replace(/\s+/g, ' ').trim(), n = s.replace(/^[A-Z]{3} /, '').replace(/[$,%]/g, ''); return n !== '' && !isNaN(n) ? +n : s.toLowerCase(); };
 function sortable(t) {
   const body = t.tBodies[0];
   if (!t.tHead || !body || body.rows.length < 2 || t.closest('.figs') || body.querySelector('tr.expand') || t.tHead.querySelector('a')) return;

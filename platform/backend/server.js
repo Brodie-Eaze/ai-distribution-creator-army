@@ -505,7 +505,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Change log record names: handles and display names only, behind the admin session.
         const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
           accounts: Object.fromEntries((await accounts.list(store)).map(r => [String(r.id), r.handle])), creators: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        // Recent activity for the Home panel: real rows only, newest first.
+        const activity = {
+          commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
+          signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
+          payouts: (await pool.query("SELECT creator_id,amount_cents AS amount,status,requested_at AS ts FROM payout_requests ORDER BY requested_at DESC,id DESC LIMIT 100")).rows,
+          names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(c.ca_admin), { ...ownerAttention, total, range, owed, names, activity, tab: u.searchParams.get('activity') || 'commissions', page: u.searchParams.get('page'), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         if (!adminSession(c)) return redirect(res, '/admin', 302);

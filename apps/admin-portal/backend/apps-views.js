@@ -1,41 +1,91 @@
-// Apps page: one tile per real integration, setup in a sheet, a link straight to the vendor to get keys.
-// Brand glyphs from simple-icons (CC0); brands it lacks get a lettermark.
-const { escape: e, hidden, sheet, copyLink } = require('../../../backend/lib/portal-views');
-const { act } = require('./admin-views');
-const LOGO = {"zoom": {"hex": "0B5CFF", "path": "M5.033 14.649H.743a.74.74 0 0 1-.686-.458.74.74 0 0 1 .16-.808L3.19 10.41H1.06A1.06 1.06 0 0 1 0 9.35h3.957c.301 0 .57.18.686.458a.74.74 0 0 1-.161.808L1.51 13.59h2.464c.585 0 1.06.475 1.06 1.06zM24 11.338c0-1.14-.927-2.066-2.066-2.066-.61 0-1.158.265-1.537.686a2.061 2.061 0 0 0-1.536-.686c-1.14 0-2.066.926-2.066 2.066v3.311a1.06 1.06 0 0 0 1.06-1.06v-2.251a1.004 1.004 0 0 1 2.013 0v2.251c0 .586.474 1.06 1.06 1.06v-3.311a1.004 1.004 0 0 1 2.012 0v2.251c0 .586.475 1.06 1.06 1.06zM16.265 12a2.728 2.728 0 1 1-5.457 0 2.728 2.728 0 0 1 5.457 0zm-1.06 0a1.669 1.669 0 1 0-3.338 0 1.669 1.669 0 0 0 3.338 0zm-4.82 0a2.728 2.728 0 1 1-5.458 0 2.728 2.728 0 0 1 5.457 0zm-1.06 0a1.669 1.669 0 1 0-3.338 0 1.669 1.669 0 0 0 3.338 0z"}, "claude": {"hex": "D97757", "path": "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"}, "youtube": {"hex": "FF0000", "path": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"}, "tiktok": {"hex": "000000", "path": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"}, "instagram": {"hex": "FF0069", "path": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"}};
-const MARK = { ghl: ['HL', '#1f6feb'], sms: ['Tw', '#f22f46'], email: ['@', '#3f3f46'], apify: ['A', '#246dff'], manual: ['S', '#3f3f46'] };
-function logo(id) {
-  const g = LOGO[id];
-  if (g) return `<span class="alogo l-${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="${g.path}"/></svg></span>`;
-  const [t, c] = MARK[id] || [id.slice(0, 2).toUpperCase(), '#3f3f46'];
-  return `<span class="alogo l-${MARK[id] ? id : 'x'}"><b>${e(t)}</b></span>`;
-}
-const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com',
-  apify: 'https://console.apify.com/settings/integrations', youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download' };
-const out = (id, label) => GET[id] ? `<a class="btn outline wide" href="${GET[id]}" target="_blank" rel="noopener">${e(label)} ↗</a>` : '';
-const tile = (id, name, tag, on, body, cta) => `<div class="app${on ? ' on' : ''}">${logo(id)}<span class="atext"><b>${e(name)}</b><span class="meta">${on ? '<i class="adot"></i>Connected' : e(tag)}</span></span>${body ? sheet(on ? 'Manage' : cta || 'Connect', `${logo(id)}<span>${e(name)}</span>`, body, on ? 'outline small' : 'primary small') : '<span class="meta">Soon</span>'}</div>`;
-const input = (k, f, clear = false) => `<div class="field"><label for="${k}">${e(f.label)}</label><input id="${k}" name="${f.key}" ${f.secret ? `type="password" autocomplete="off" placeholder="${f.set || f.value ? 'Set. Leave blank to keep it' : ''}"` : `value="${e(f.value || '')}"`} maxlength="500">${clear && f.secret && f.set ? `<label class="check small"><input type="checkbox" name="clear_${f.key}"> Clear the saved value</label>` : ''}</div>`;
+// Connections page: one logo tile per real service in groups, setup in a sheet, and a link straight to the vendor to get keys.
+// Layout and class names follow docs/comp/console-comp.html. Secrets are never printed: a saved key shows only "Set. Leave blank to keep it".
+const { escape: e, hidden } = require('../../../backend/lib/portal-views');
+const { st } = require('./console-shell');
+const LOGO = require('./logos');
 
-function apps(d, csrf) {
-  const P = '/admin/connectors/integrations';
-  const integ = i => {
-    const body = `${out(i.id, `Get your ${i.label.replace(/ \(.*/, '')} keys`)}<form class="stack" method="post" action="${P}/${i.id}/save">${hidden('csrf', csrf)}${i.fields.map(f => input(`${i.id}-${f.key}`, f)).join('')}<button class="btn primary wide" type="submit" data-toast="Saved">Save</button></form>
-${act(`${P}/${i.id}/${i.enabled ? 'disable' : 'enable'}`, i.enabled ? 'Turn off' : 'Turn on', csrf, i.enabled ? 'ghost' : 'outline')}`;
-    return tile(i.id, i.label.replace(/ \(Twilio\)/, ''), { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', ghl: 'Read-only CRM sync' }[i.id] || '', i.enabled && !(i.missing || []).length, body);
-  };
-  const conn = c => {
-    const id = c.id === 'screenshots' || c.kind === 'manual' ? 'manual' : c.id.replace(/_.*/, '').replace('youtube', 'youtube');
-    const key = ['youtube', 'tiktok', 'instagram', 'apify'].find(k => c.id.includes(k)) || id;
-    if (c.stub) return tile(key, c.label.replace(' official API', ''), 'View counts', false, '');
-    const body = `${out(key, `Get your ${c.label.replace(/ Data API| official API/, '')} key`)}<form class="stack" method="post" action="/admin/connectors/${c.id}/save">${hidden('csrf', csrf)}${c.fields.filter(f => f.required).map(f => input(`${c.id}-${f.key}`, f, true)).join('')}${c.fields.some(f => !f.required) ? `<details class="disc"><summary>More settings</summary>${c.fields.filter(f => !f.required).map(f => input(`${c.id}-${f.key}`, f, true)).join('')}</details>` : ''}<label class="check"><input type="checkbox" name="auto_verify"${c.auto_verify ? ' checked' : ''}> Count views without review</label><button class="btn primary wide" type="submit" data-toast="Saved">Save</button></form>
-${act(`/admin/connectors/${c.id}/${c.enabled ? 'disable' : 'enable'}`, c.enabled ? 'Turn off' : 'Turn on', csrf, c.enabled ? 'ghost' : 'outline')}`;
-    return tile(key, c.label.replace(' Data API', ''), 'View counts', c.enabled && c.status === 'ok', body);
-  };
-  const mcpUrl = (d.publicUrl || '') + '/mcp';
-  const claude = `<div class="field"><span class="flabel">Server URL</span>${copyLink(mcpUrl, 'mcp-url', 'Server URL')}</div><form class="stack" method="post" action="/admin/mcp-tokens/issue">${hidden('csrf', csrf)}${hidden('label', 'Claude')}${(d.scopes || []).map(s => `<label class="check"><input type="checkbox" name="scope_${s.replace(':', '_')}"${s.endsWith('read') ? ' checked' : ''}> ${e(s.replace(':', ' '))}</label>`).join('')}<button class="btn primary wide" type="submit">Create access token</button></form>${out('claude', 'Open Claude')}`;
-  const group = (title, tiles) => tiles.length ? `<section class="sect"><h2 class="h18">${e(title)}</h2><div class="apps">${tiles.join('')}</div></section>` : '';
-  return group('AI', [tile('claude', 'Claude', 'Run the console from Claude', (d.mcpTokens || []).some(t => !t.revoked_at), claude)])
-    + group('Workshops and messages', d.integrations.map(integ))
-    + group('View counts', (d.connectors || []).filter(c => c.kind !== 'mcp').map(conn));
+const MARK = { ghl: 'HL', apify: 'A', manual: 'S' };
+function logo(id) {
+  const g = LOGO[id], hex = g ? g.hex : '27272A';
+  return `<span class="cx-lg"${st({ '--hx': '#' + hex })}>${g ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="${g.path}"/></svg>` : `<b>${e(MARK[id] || id.slice(0, 2).toUpperCase())}</b>`}</span>`;
 }
-module.exports = { apps, logo };
+const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com', apify: 'https://console.apify.com/settings/integrations',
+  youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download', stripe: 'https://dashboard.stripe.com/apikeys',
+  google: 'https://console.cloud.google.com/apis/credentials', tiktok: 'https://developers.tiktok.com' };
+const TAG = { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', google: 'Sign in for your team', stripe: 'Read only. Never moves money.', ghl: 'Send a copy. Creator Army works without it', claude: 'Run the console from Claude' };
+const GROUP_OF = { zoom: 'Workshops and messages', email: 'Workshops and messages', sms: 'Workshops and messages', google: 'Workshops and messages', ghl: 'Optional' };
+const EVENT = { 'integration save': 'Keys saved', 'integration enable': 'Turned on', 'integration disable': 'Turned off', 'integration ok': 'Checked the connection', 'integration error': 'The check failed',
+  'integration disconnect': 'Disconnected, keys removed', 'connector save': 'Keys saved', 'connector enable': 'Turned on', 'connector disable': 'Turned off', 'connector disconnect': 'Disconnected, keys removed' };
+const when = d => new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(d)).replace(/,/g, '');
+
+const field = (id, f) => `<label class="v-fld"><span>${e(f.label)}${f.secret && f.set ? '<em class="cx-set">Key set</em>' : ''}</span><input name="${e(f.key)}" id="${e(id + '-' + f.key)}" ${f.secret ? `type="password" autocomplete="off" placeholder="${f.set ? 'Set. Leave blank to keep it' : ''}"` : `type="text" value="${e(f.value || '')}" autocomplete="off"`} maxlength="500"></label>`;
+const clearBox = f => f.secret && f.set ? `<label class="cx-chk"><input type="checkbox" name="clear_${e(f.key)}"> Clear the saved ${e(f.label.toLowerCase())}</label>` : '';
+
+// One tile and its sheet. c: { id, name, tag, state: 'on'|'off'|'none'|'error', group, body, soon }
+const tile = c => {
+  const label = c.state === 'on' ? '<i class="cx-dot"></i>Connected' : c.state === 'error' ? '<i class="cx-dot cx-bad"></i>Needs attention' : c.state === 'off' ? 'Off · keys kept' : e(c.tag);
+  if (c.soon) return `<div class="cx-t" aria-label="${e(c.name)}">${logo(c.logo || c.id)}<div class="cx-tx"><b>${e(c.name)}</b><span>${e(c.tag)}</span></div><span class="cx-soon">Soon</span></div>`;
+  return `<div class="cx-t go${c.state === 'on' ? ' on' : ''}${c.id === 'ghl' ? ' wide' : ''}" data-open="cx-${e(c.id)}" role="button" tabindex="0" aria-label="${e(c.name)}">${logo(c.logo || c.id)}<div class="cx-tx"><b>${e(c.name)}</b><span>${label}</span></div><span class="kb ${c.state === 'none' ? 'kb-p' : 'kb-g'}">${c.state === 'none' ? 'Connect' : 'Manage'}</span></div>`;
+};
+const sheet = (c, inner) => `<dialog id="cx-${e(c.id)}" class="v-sheet cx-sheet" aria-labelledby="cx-${e(c.id)}-t"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button>
+<p class="v-k">Connections · ${e(c.group)}</p><div class="cx-hd">${logo(c.logo || c.id)}<div><h2 id="cx-${e(c.id)}-t">${e(c.name)}</h2><p class="cx-st">${c.state === 'on' ? '<i class="cx-dot"></i>Connected' : c.state === 'error' ? '<i class="cx-dot cx-bad"></i>Needs attention' : c.state === 'off' ? 'Off. Keys kept, nothing runs.' : 'Not connected'}</p></div></div>
+<p class="v-shsub">${e(c.tag)}.</p>${inner}</div></dialog>`;
+
+const events = (list = []) => list.length ? `<div class="cx-log"><p class="v-k">Recent events</p><ul>${list.slice(0, 5).map(x => `<li><span>${e(when(x.ts))}</span><span>${e(EVENT[x.action] || x.action)}</span></li>`).join('')}</ul></div>` : '';
+const disconnect = (action, name, csrf) => `<details class="cx-dis"><summary class="kb kb-t">Disconnect</summary><p>Disconnect ${e(name)}? It stops now and the saved keys are removed.</p><form method="post" action="${action}">${hidden('csrf', csrf)}<button class="kb kb-red kb-s" type="submit">Disconnect</button></form></details>`;
+const toggle = (base, on, csrf) => `<form class="inl" method="post" action="${base}/${on ? 'disable' : 'enable'}">${hidden('csrf', csrf)}<button class="kb kb-g" type="submit">Turn ${on ? 'off' : 'on'}</button></form>`;
+const get = (id, name) => GET[id] ? `<a class="cx-get" href="${GET[id]}" target="_blank" rel="noopener noreferrer">Get your ${e(name)} keys ↗</a>` : '';
+
+// A saved-keys connection: required fields first, the rest under More settings, then turn on or off, recent events and Disconnect.
+function keyed(c, d, csrf, { base, fields, extra = '', canDisconnect = true, name }) {
+  const req = fields.filter(f => f.required), more = fields.filter(f => !f.required), configured = !(c.missing || []).length, on = c.state === 'on' || c.state === 'error';
+  return sheet(c, `${get(c.id, name || c.name)}${extra}<form class="cx-f" method="post" action="${base}/save">${hidden('csrf', csrf)}${req.map(f => field(c.id, f) + clearBox(f)).join('')}
+${more.length ? `<details class="cx-more"><summary>More settings</summary>${more.map(f => field(c.id, f) + clearBox(f)).join('')}</details>` : ''}${c.save || ''}
+<div class="v-acts"><button class="kb kb-p" type="submit">Save</button></div></form>
+${configured ? `<div class="v-acts">${toggle(base, on, csrf)}</div>` : ''}${c.error ? `<p class="cx-note">${e(c.error)}</p>` : ''}${events(d.events?.[c.id])}${configured && canDisconnect ? disconnect(`${base}/disconnect`, name || c.name, csrf) : ''}`);
+}
+
+function connections(d, csrf, said = '') {
+  const P = '/admin/connectors/integrations', tiles = [], sheets = [];
+  const add = (c, html) => { tiles.push(c); if (html) sheets.push(html); };
+  const stateOf = i => (i.missing || []).length ? 'none' : !i.enabled ? 'off' : i.status === 'error' ? 'error' : 'on';
+
+  // AI
+  const mcp = (d.mcpTokens || []).filter(t => !t.revoked_at), mcpUrl = (d.publicUrl || '') + '/mcp';
+  const claude = { id: 'claude', name: 'Claude', tag: TAG.claude, group: 'AI', state: mcp.length ? 'on' : 'none' };
+  add(claude, sheet(claude, `<div class="v-fld"><span>Server URL</span><div class="cx-url"><code>${e(mcpUrl)}</code><button class="kb kb-g kb-s" type="button" data-copy="${e(mcpUrl)}">Copy</button></div></div>
+<form class="cx-f" method="post" action="/admin/mcp-tokens/issue">${hidden('csrf', csrf)}${hidden('label', 'Claude')}<p class="v-k cx-k">What Claude can do</p>${(d.scopes || []).map(s => `<label class="cx-chk"><input type="checkbox" name="scope_${s.replace(':', '_')}"${s.endsWith('read') ? ' checked' : ''}> ${e(s.replace(':', ' '))}</label>`).join('')}
+<div class="v-acts"><button class="kb kb-p" type="submit">Create token</button></div></form>
+<p class="cx-note">${mcp.length ? `${mcp.length} active ${mcp.length === 1 ? 'token' : 'tokens'}. A token is shown once, when you create it.` : 'No tokens yet. A token is shown once, when you create it.'}</p>${get('claude', 'Claude')}`));
+
+  // Workshops and messages, and Optional: the self-serve integrations
+  for (const i of d.integrations || []) {
+    const name = i.label.replace(/ \(Twilio\)/, ''), logoId = i.id, group = GROUP_OF[i.id] || 'Workshops and messages';
+    const c = { id: i.id, name, tag: TAG[i.id] || '', group, state: stateOf(i), logo: logoId, missing: i.missing, error: i.status === 'error' && i.last_error ? i.last_error : '' };
+    const extra = i.id === 'google' ? `<p class="cx-note">${d.googleEnv ? 'Sign-in is using the keys set on the server, which take priority over these.' : 'Add this redirect URI to your Google OAuth client:'}</p>${d.googleEnv ? '' : `<div class="cx-url"><code>${e(d.googleRedirect || '')}</code><button class="kb kb-g kb-s" type="button" data-copy="${e(d.googleRedirect || '')}">Copy</button></div>`}` : '';
+    add(c, keyed(c, d, csrf, { base: `${P}/${i.id}`, fields: i.fields, extra, canDisconnect: i.id !== 'ghl', name }));
+  }
+
+  // Payments: Stripe is set with server settings, so the sheet reports and explains. It never takes a key here.
+  const sp = d.stripe || {}, stripe = { id: 'stripe', name: 'Stripe', tag: TAG.stripe, group: 'Payments', state: sp.webhook ? 'on' : 'none' };
+  add(stripe, sheet(stripe, `${get('stripe', 'Stripe')}<p class="cx-note">Stripe is set up with server settings, not here, so a key never passes through this page. Creator Army reads payments and fees. It never moves money.</p>
+<ul class="cx-env"><li><span>Webhook secret</span><span>${sp.webhook ? 'Set' : 'Not set'}</span></li><li><span>Read key for fees</span><span>${sp.key ? 'Set' : 'Not set'}</span></li></ul>`));
+
+  // View counts
+  for (const c0 of (d.connectors || []).filter(x => x.kind !== 'mcp')) {
+    const key = ['youtube', 'tiktok', 'instagram', 'apify'].find(k => c0.id.includes(k)) || (c0.kind === 'manual' ? 'manual' : c0.id);
+    const name = c0.label.replace(/ Data API| official API/, '');
+    const c = { id: c0.id, logo: key, name, tag: 'View counts', group: 'View counts', state: (c0.missing || []).length ? 'none' : !c0.enabled ? 'off' : c0.status === 'error' ? 'error' : 'on', missing: c0.missing, error: c0.status === 'error' && c0.last_error ? c0.last_error : '', soon: c0.stub };
+    c.save = `<label class="cx-chk"><input type="checkbox" name="auto_verify"${c0.auto_verify ? ' checked' : ''}> Count views without review</label>`;
+    add(c, c.soon ? '' : keyed(c, d, csrf, { base: `/admin/connectors/${c0.id}`, fields: c0.fields, name }));
+  }
+
+  const order = ['AI', 'Workshops and messages', 'Payments', 'View counts', 'Optional'];
+  const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid">${list.map(tile).join('')}</div></section>` : ''; }).join('');
+  return `<section class="screen" id="s-connections"><div class="wrap">${require('./console-team').tabs('connections')}
+<div class="ph"><div><h1>Connections</h1><p>The services Creator Army uses for workshops, messages and sales. It runs on its own without a CRM.</p></div></div>
+${said ? `<p class="v-said" id="cxSaid" role="status"><span>${e(said)}</span></p>` : '<p class="v-said" id="cxSaid" role="status" hidden></p>'}
+${groups}<p class="cx-dev"><a href="${P}?view=classic">Developer tools</a><span>Partner apps, webhooks, inbound hooks and the GoHighLevel import.</span></p>
+${sheets.join('')}</div></section>`;
+}
+module.exports = { connections, logo };

@@ -178,6 +178,8 @@ async function ownerPost(key,action,id,s,b,file) {
     case 'connectors/integrations/rotate': return plugins.endpoints.rotate(s,id,{owner:true});
     case 'connectors/integrations/remove': await plugins.endpoints.remove(s,id,{owner:true}); break;
     case 'connectors/integrations/save': await platform.integrations.save(s,id,b); break;
+    // GoHighLevel has no Disconnect: its keys change only through Save, as before.
+    case 'connectors/integrations/disconnect': if (id === 'ghl') fail(404); await platform.integrations.disconnect(s,id); break;
     case 'connectors/integrations/enable': case 'connectors/integrations/disable': await platform.integrations.toggle(s,id,action === 'enable'); break;
     case 'connectors/integrations/app': await plugins.apps.create(s,b); break;
     case 'connectors/integrations/webhook': return {secret:(await plugins.endpoints.create(s,b)).secret};
@@ -202,7 +204,7 @@ async function admin(s,u,csrf,body,file) {
   if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,u.searchParams,csrf,body); if (r) return r; }
   let secret;
   if (body) {
-    const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl)\/)?([a-z-]+)$/.exec(tail);
+    const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
     if (r.location) return {location:r.location};

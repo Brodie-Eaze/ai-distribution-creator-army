@@ -1,0 +1,84 @@
+// Settings page data and save: business details, the apply form questions and the alert switches.
+// Everything lives in platform_settings and application_questions, so the classic pages and the apply form read the same values.
+const { rows, first, fail } = require('./store');
+const { transaction } = require('./db');
+const rules = require('./rules');
+const team = require('./team');
+const hub = require('./hub');
+
+const MAX_QUESTIONS = 30, EMAIL = /^\S+@\S+\.\S+$/;
+const STRINGS = { business_name: 200, program_name: 80 };
+const NOTIFY = ['applications', 'payouts', 'connections'];
+
+async function load(s) {
+  const set = Object.fromEntries((await rows(s.pool, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value]));
+  return {
+    business_name: set.business_name || '', program_name: set.program_name || '', timezone: set.timezone || 'Australia/Brisbane', interview_url: set.interview_url || '',
+    owner_notify_email: set.owner_notify_email || '', notify: Object.fromEntries(NOTIFY.map(k => [k, set['notify_' + k] !== 'off'])),
+    questions: (await hub.questions(s.pool)).map(q => ({ id: String(q.id), label: q.label, required: q.required })),
+    commission: { percent: rules.RATE_BP / 100, windowDays: rules.WINDOW / 86400000, holdDays: rules.COMMISSION_HOLD_DAYS }, seatPriceCents: rules.SEAT_PRICE_CENTS
+  };
+}
+
+const put = (db, key, value) => value
+  ? db.query('INSERT INTO platform_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=$2,updated_at=now()', [key, value])
+  : db.query('DELETE FROM platform_settings WHERE key=$1', [key]);
+
+// Questions arrive as the whole ordered list. Known ids are updated in place, new ones inserted, and any left out are removed (old answers are kept).
+async function saveQuestions(db, list) {
+  if (!Array.isArray(list) || list.length > MAX_QUESTIONS) fail(400, `The apply form can have up to ${MAX_QUESTIONS} questions.`);
+  const keep = new Set(), live = await rows(db, 'SELECT id,label FROM application_questions WHERE deleted_at IS NULL FOR UPDATE');
+  const have = new Set(live.map(q => String(q.id)));
+  let position = 0;
+  for (const q of list) {
+    const label = String(q?.label ?? '').trim();
+    if (!label || label.length > 200) fail(400, 'Write each question in up to 200 characters.');
+    const required = q.required === true || q.required === 'on';
+    position++;
+    if (q.id) {
+      if (!have.has(String(q.id))) fail(409, 'The apply form changed. Reload the page and try again.');
+      await db.query('UPDATE application_questions SET label=$2,required=$3,position=$4 WHERE id=$1', [q.id, label, required, position]); keep.add(String(q.id));
+    } else {
+      // A retry of the same save must not add the question twice.
+      const dup = live.find(x => x.label === label && !keep.has(String(x.id)));
+      if (dup) { await db.query('UPDATE application_questions SET required=$2,position=$3 WHERE id=$1', [dup.id, required, position]); keep.add(String(dup.id)); }
+      else keep.add(String((await first(db, 'INSERT INTO application_questions(label,required,position) VALUES($1,$2,$3) RETURNING id', [label, required, position])).id));
+    }
+  }
+  const gone = [...have].filter(id => !keep.has(id));
+  if (gone.length) await db.query('UPDATE application_questions SET deleted_at=now() WHERE id=ANY($1::bigint[]) AND deleted_at IS NULL', [gone]);
+}
+
+async function save(s, who, b) {
+  const changes = [];
+  await transaction(s.pool, async db => {
+    for (const [k, max] of Object.entries(STRINGS)) if (k in b) {
+      const v = String(b[k]).trim();
+      if (v.length > max) fail(400, `Keep it to ${max} characters.`);
+      await put(db, k, v); changes.push(k);
+    }
+    if ('timezone' in b) {
+      if (!team.ZONES.some(([z]) => z === b.timezone)) fail(400, 'Choose a time zone from the list.');
+      await put(db, 'timezone', b.timezone); changes.push('timezone');
+    }
+    if ('interview_url' in b) {
+      const v = String(b.interview_url).trim();
+      if (v && !/^https:\/\/[^\s<>"]{4,490}$/.test(v)) fail(400, 'Use a full link starting with https://');
+      await put(db, 'interview_url', v); changes.push('interview_url');
+    }
+    if ('owner_notify_email' in b) {
+      const v = String(b.owner_notify_email).trim();
+      if (v && (!EMAIL.test(v) || v.length > 200)) fail(400, 'That email address is not valid.');
+      await put(db, 'owner_notify_email', v); changes.push('owner_notify_email');
+    }
+    for (const k of NOTIFY) if ('notify_' + k in b) { await put(db, 'notify_' + k, ['on', 'true', '1'].includes(String(b['notify_' + k])) ? 'on' : 'off'); changes.push('notify_' + k); }
+    if ('questions' in b) {
+      let list = b.questions; if (typeof list === 'string') try { list = JSON.parse(list); } catch { fail(400, 'The questions could not be read.'); }
+      await saveQuestions(db, list); changes.push('questions');
+    }
+    await team.audit(db, who, 'settings saved', '', changes.join(','));
+  });
+  return load(s);
+}
+
+module.exports = { load, save, NOTIFY };

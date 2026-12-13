@@ -105,7 +105,9 @@ const INTEGRATIONS = {
     { key: 'messaging_service_sid', label: 'Messaging service SID' }, { key: 'from_number', label: 'From number' }] },
   ghl: { label: 'GoHighLevel', fields: [
     { key: 'token', label: 'Private Integration Token', secret: true, required: true }, { key: 'location_id', label: 'Location ID', required: true },
-    { key: 'form_ids', label: 'Form IDs to import' }, { key: 'pipeline_id', label: 'Pipeline ID' }, { key: 'sync_minutes', label: 'Sync interval in minutes', integer: true }] }
+    { key: 'form_ids', label: 'Form IDs to import' }, { key: 'pipeline_id', label: 'Pipeline ID' }, { key: 'sync_minutes', label: 'Sync interval in minutes', integer: true }] },
+  // Staff sign-in. GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the environment take priority over this.
+  google: { label: 'Google sign-in', fields: [{ key: 'client_id', label: 'Client ID', required: true }, { key: 'client_secret', label: 'Client secret', secret: true, required: true }] }
 };
 const ICTX = id => `integrations.config:${id}`;
 const integration = id => INTEGRATIONS[id] || fail(404);
@@ -160,6 +162,14 @@ async function toggleIntegration(system, id, on) {
     await audit(db, on ? 'integration enable' : 'integration disable', id);
   });
 }
+// Removes every saved key and turns the integration off. Repeating it changes nothing.
+async function disconnectIntegration(system, id) {
+  integration(id);
+  await transaction(system.pool, async db => {
+    await first(db, "UPDATE integrations SET config_enc=NULL,enabled=false,status='unconfigured',last_error=NULL,updated_at=now() WHERE id=$1 RETURNING id", [id]) || fail(404);
+    await audit(db, 'integration disconnect', id);
+  });
+}
 // Result of a test or a live call. error must already be safe (no secret, no PII, no response body).
 async function markIntegration(system, id, ok, error = null) {
   integration(id);
@@ -169,6 +179,8 @@ async function markIntegration(system, id, ok, error = null) {
     [id, ok, ok ? null : String(error || 'The request failed').slice(0, 300)]);
     await audit(db, ok ? 'integration ok' : 'integration error', id);
   });
+  // At most one alert an hour per connection; an alert that cannot be queued never hides the failure it reports.
+  if (!ok) await require('./team').notify(system, 'connections', `${id}:${Math.floor(Date.now() / 3600000)}`).catch(() => {});
 }
 
 // ---------- Contacts ----------
@@ -567,7 +579,7 @@ async function pass(system, { senders, jobHandlers } = {}) {
 module.exports = {
   TICK_MS, CLAIM_BATCH, REAPER_MINUTES, BACKOFF_MINUTES, MAX_ATTEMPTS,
   settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl, KEYS: Object.keys(SETTINGS) },
-  integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, mark: markIntegration },
+  integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, disconnect: disconnectIntegration, mark: markIntegration },
   contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, backfill: backfillContacts, attribution, GHL_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },
   outbox: { MERGE_FIELDS, CONTACT_BUILTINS, checkTemplate, checkTemplateRefs, render, mergeContext, queue, drain, quietUntil, optOut, unsubscribeToken, readUnsubscribe },

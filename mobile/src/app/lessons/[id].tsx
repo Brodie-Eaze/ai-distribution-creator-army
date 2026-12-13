@@ -1,9 +1,10 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
+import { Eyebrow, GlowCard, Press } from '../../components/glow';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
-import { Button, EmptyState, LoadError, Markdown, Screen, Skeleton, space, T, useToast } from '../../ui';
+import { Button, EmptyState, Icon, LoadError, Markdown, Screen, Skeleton, space, T, useToast } from '../../ui';
 import type { Lessons } from '../../lib/types';
 
 export default function Lesson() {
@@ -26,13 +27,18 @@ export default function Lesson() {
 
   return (
     <Screen title={l.title} onRefresh={lessons.refresh} refreshing={lessons.refreshing}>
-      <T v="small" muted>{l.section}</T>
+      <Eyebrow>{l.section}</Eyebrow>
       {l.video && (
-        <View style={{ marginTop: space.lg, alignSelf: 'flex-start' }}>
-          <Button label="Watch the video" onPress={() => WebBrowser.openBrowserAsync(l.video!.embed_url)} />
-        </View>
+        <Press accessibilityRole="button" accessibilityLabel="Watch the video" onPress={() => WebBrowser.openBrowserAsync(l.video!.embed_url)} style={{ marginTop: space.lg }}>
+          <GlowCard style={{ height: 190, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 }}>
+              <Icon name="play.fill" size={24} color="#0a0a0a" />
+            </View>
+            <T v="sub" muted>Watch the video</T>
+          </GlowCard>
+        </Press>
       )}
-      <View style={{ marginTop: space.lg }}>
+      <View style={{ marginTop: space.xl }}>
         <Markdown text={l.body_markdown} />
       </View>
       {!!act.error && <T style={{ marginTop: space.md }}>{act.error.message}</T>}

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Eyebrow, GlowCard } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
 import { ago } from '../../lib/format';
 import { useAction, useApi } from '../../lib/hooks';
@@ -72,13 +73,36 @@ export default function Campaign() {
         <Skeleton hero lines={5} />
       ) : (
         <>
-          <Section title="Campaign">
-            {JOINED.includes(d.cta.kind) && <Row first title="Status" right="Joined"/>}
-            {!!commission && !/%/.test(commission) && <Row title="Commission" right={commission}/>}
-            {!!cap && !/%/.test(cap) && <Row title="Maximum per post" right={cap}/>}
-            {!!ends && <Row title="Submit window" subtitle={ends}/>}
-            {!!platforms.length && <Row title="Platforms" subtitle={platforms.map(platformLabel).join(', ')}/>}
-            <Row title="Rules" onPress={()=>router.push({pathname:'/campaign-rules',params:{id}})}/>
+          <GlowCard style={{ marginBottom: 18 }}>
+            <Eyebrow>{JOINED.includes(d.cta.kind) ? 'Joined' : 'Commission'}</Eyebrow>
+            {!!commission && !/%/.test(commission) ? (
+              <>
+                <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>{commission.split(' ')[0]}</T>
+                <T v="sub" muted>{commission.split(' ').slice(1).join(' ')}</T>
+              </>
+            ) : (
+              <T style={[styles.figure, { fontSize: 32, lineHeight: 40 }]} numberOfLines={2}>{d.title}</T>
+            )}
+            {(!!cap && !/%/.test(cap)) || !!ends ? (
+              <View style={styles.stats}>
+                {!!cap && !/%/.test(cap) && (
+                  <View>
+                    <T style={styles.stat}>{cap}</T>
+                    <T v="caption" muted>max per post</T>
+                  </View>
+                )}
+                {!!ends && (
+                  <View>
+                    <T style={styles.stat}>{ends.replace(/^Ends /i, '')}</T>
+                    <T v="caption" muted>{/^Ends /i.test(ends) ? 'last day' : 'dates'}</T>
+                  </View>
+                )}
+              </View>
+            ) : null}
+          </GlowCard>
+          <Section>
+            {!!platforms.length && <Row first title="Platforms" right={<T v="sub" muted>{platforms.map(platformLabel).join(', ')}</T>} />}
+            <Row first={!platforms.length} title="Rules" onPress={() => router.push({ pathname: '/campaign-rules', params: { id } })} />
           </Section>
           {!!d.declined_reason && <Banner text={d.declined_reason} tone="danger"/>}
           {d.posts.length > 0 && (
@@ -90,7 +114,7 @@ export default function Campaign() {
                   title={p.platform === 'instagram' ? 'Instagram post' : p.platform === 'tiktok' ? 'TikTok clip' : platformLabel(p.platform) + ' post'}
                   subtitle={p.status === 'pending' ? `Sent ${ago(p.submitted_at)} ago` : `${p.views.toLocaleString('en-AU')} views`}
                   right={
-                    p.on_hold ? <Badge label="On hold" /> : p.status === 'pending' ? <Badge label="Waiting on account" /> : p.status === 'rejected' ? <Badge label="Removed" tone="danger" /> : <T v="row" style={{ fontSize: 16, fontVariant: ['tabular-nums'] }}>+{money(p.earned).amount}</T>
+                    p.on_hold ? <Badge label="On hold" /> : p.status === 'pending' ? <Badge label="Waiting on account" /> : p.status === 'rejected' ? <Badge label="Removed" tone="danger" /> : <T style={styles.earned}>+{money(p.earned).amount}</T>
                   }
                   onPress={() => router.push(`/posts/campaign/${p.id}`)}
                   chevron={false}
@@ -124,3 +148,10 @@ export default function Campaign() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  figure: { fontSize: 56, lineHeight: 64, fontWeight: '200', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 8 },
+  stats: { flexDirection: 'row', gap: 32, marginTop: 20 },
+  stat: { fontSize: 24, lineHeight: 30, fontWeight: '200', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
+  earned: { fontSize: 22, lineHeight: 26, fontWeight: '300', color: colors.ink, fontVariant: ['tabular-nums'] },
+});

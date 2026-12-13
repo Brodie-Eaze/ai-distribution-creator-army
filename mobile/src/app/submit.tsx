@@ -76,7 +76,7 @@ export default function Submit() {
 
   return <Screen sheet edges={['bottom']}>
     <View style={{ gap: space.md, paddingTop: 0 }}>
-      <T v="h2" accessibilityRole="header">Submit post</T>
+      <T v="title" accessibilityRole="header">Submit post</T>
       <Input value={value} onChangeText={edit} onClear={() => edit('')} editable={!act.busy} placeholder="Paste the link to your post" accessibilityLabel="Post link" keyboardType="url" textContentType="URL" autoCapitalize="none" autoCorrect={false} error={error || act.error?.message} />
       {!params.campaign && !params.for && targets.length > 1 && <Chips label="Submit to" options={targets} value={target ?? null} onChange={id => { setTarget(id); setAccount(undefined); }} />}
       {accounts.length > 1 && <Chips label="Account" options={accounts.map(a => ({ key: a.id, label: '@' + a.handle }))} value={account ?? null} onChange={setAccount} />}

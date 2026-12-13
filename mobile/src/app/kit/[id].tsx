@@ -1,11 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Image, Linking, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Linking, StyleSheet, View } from 'react-native';
+import { Bar, Eyebrow, GradButton, Mark, Press } from '../../components/glow';
 import { platformLabel } from '../../components/kit';
 import { useReminders } from '../../components/reminders';
-import { LinkRow } from '../../components/link-row';
+import { bareLink } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import type { KitItem } from '../../lib/types';
-import { Button, colors, EmptyState, IconButton, LoadError, Screen, shareText, Skeleton, space, T, useCopy } from '../../ui';
+import { colors, ContentMenu, EmptyState, Icon, IconButton, LoadError, Screen, shareText, Skeleton, space, T, useCopy } from '../../ui';
 
 export default function KitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -13,43 +15,86 @@ export default function KitDetail() {
   const kit = useApi<{ items: KitItem[] }>('/content/kit');
   const copy = useCopy();
   const reminders = useReminders();
+  const [ratio, setRatio] = useState(4 / 5);
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
   if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
   const link = item.copy_text.slice(item.body.length).trim();
   const paras = item.body.split(/\n{2,}/).filter(Boolean);
+  const image = item.media_kind === 'image' ? item.media_url : !item.media_url ? item.image_url : null;
+  const copyPost = async () => { if (await copy(item.copy_text, 'Copied with your link')) reminders.copied(id); };
   return (
     <Screen
       title="Post"
       edges={['bottom']}
       footer={
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button style={{ flex: 1 }} variant="primary" icon="doc.on.doc" label="Copy caption" onPress={async () => { if (await copy(item.copy_text, 'Copied with your link')) reminders.copied(id); }} />
-          <IconButton name="square.and.arrow.up" size={22} label="Share" onPress={() => shareText(item.copy_text)} />
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <GradButton label="Copy post" icon={<Icon name="doc.on.doc" size={17} color="#0a0a0a" />} onPress={copyPost} />
+          </View>
+          <View style={styles.round}>
+            <IconButton name="square.and.arrow.up" size={20} label="Share" onPress={() => shareText(item.copy_text)} />
+          </View>
         </View>
       }
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
-        <T v="small" muted>{platformLabel(item.platform)} · {item.type}</T>
+      <Eyebrow>{`${platformLabel(item.platform)} · ${item.type}`}</Eyebrow>
+      <View style={{ marginTop: 12 }}>
+        {image ? (
+          <Image source={{ uri: image }} resizeMode="cover" accessibilityLabel={`Image for ${item.title}`}
+            onLoad={(e) => { const { width, height } = e.nativeEvent.source; if (width && height) setRatio(width / height); }}
+            style={[styles.media, { aspectRatio: ratio }]} />
+        ) : item.media_kind === 'video' && item.media_url ? (
+          <Press accessibilityRole="button" accessibilityLabel="Open the reel to save it" onPress={() => Linking.openURL(item.media_url!)} style={[styles.cover, { alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={styles.play}><Icon name="play.fill" size={24} color="#0a0a0a" /></View>
+          </Press>
+        ) : (
+          <View style={styles.cover}>
+            <Mark size={22} ink="#fff" />
+            <T style={styles.coverText}>{item.title}</T>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' }}><Bar pct={1} /></View>
+              <T v="caption" muted>#ad</T>
+            </View>
+          </View>
+        )}
+        {item.media_kind === 'image' && !!item.media_url && (
+          <Press accessibilityRole="button" accessibilityLabel="Open the image to save it" onPress={() => Linking.openURL(item.media_url!)} style={styles.save}>
+            <Icon name="arrow.down.circle" size={17} color={colors.ink} />
+            <T v="sub" style={{ fontWeight: '600' }}>Save image</T>
+          </Press>
+        )}
       </View>
-
-      <T v="title" style={{marginTop:12}}>{item.title}</T>
-      {!!item.media_url && (
-        <View style={{ marginTop: space.lg, gap: 10 }}>
-          {item.media_kind === 'image' && <Image source={{ uri: item.media_url }} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: 12, backgroundColor: colors.raised }} accessibilityLabel={`Image for ${item.title}`} />}
-          <Button variant="secondary" icon={item.media_kind === 'video' ? 'play.fill' : 'arrow.down.circle'} label={item.media_kind === 'video' ? 'Open the reel to save it' : 'Open the image to save it'} onPress={() => Linking.openURL(item.media_url!)} />
-        </View>
-      )}
-      {!item.media_url && !!item.image_url && (
-        <Image source={{ uri: item.image_url }} style={{ width: '100%', aspectRatio: 1, borderRadius: 12, marginTop: space.lg, backgroundColor: colors.raised }} accessibilityLabel={`Image for ${item.title}`} />
-      )}
-      <View style={{ marginTop: 16, gap: 12 }}>
+      <View style={{ marginTop: 22, gap: 14 }}>
         {paras.map((p, i) => (
-          <T key={i} selectable style={{ fontSize: 16, lineHeight: 24 }}>{p}</T>
+          <T key={i} selectable style={styles.body}>{p}</T>
         ))}
-        {/^https?:\/\/\S+$/.test(link) && <LinkRow url={link}/>}
       </View>
+      {/^https?:\/\/\S+$/.test(link) && (
+        <ContentMenu href={link} text={link} label="Your tracking link">
+          <View style={styles.link}>
+            <View style={styles.linkIcon}><Icon name="link" size={17} color={colors.ink} /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T v="callout" style={{ fontWeight: '600' }}>Your tracking link</T>
+              <T v="small" muted numberOfLines={1}>{bareLink(link).split('?')[0]}</T>
+            </View>
+            <IconButton name="doc.on.doc" label="Copy link" onPress={() => copy(link)} />
+          </View>
+        </ContentMenu>
+      )}
       {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: space.md }}>Too long for {platformLabel(item.platform)} with your link.</T>}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  media: { width: '100%', borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.card },
+  cover: { minHeight: 300, padding: 22, gap: 18, justifyContent: 'space-between', borderRadius: 20, borderCurve: 'continuous', backgroundColor: '#0c0c0c', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  coverText: { fontSize: 32, lineHeight: 38, fontWeight: '300', letterSpacing: -0.8, color: colors.ink },
+  play: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 4 },
+  save: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 12 },
+  body: { fontSize: 18, lineHeight: 27, color: colors.ink },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
+  linkIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center' },
+  round: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.32)', alignItems: 'center', justifyContent: 'center' },
+});

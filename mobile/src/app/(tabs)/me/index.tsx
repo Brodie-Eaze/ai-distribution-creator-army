@@ -68,17 +68,17 @@ export default function MeTab() {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>
-                  <T style={{ fontWeight: '300', fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '–' : n.toLocaleString('en-AU')}</T>
+                  <T style={{ fontWeight: '200', fontSize: 28, lineHeight: 34, letterSpacing: -0.6, color: colors.ink, fontVariant: ['tabular-nums'] }}>{(n ?? 0).toLocaleString('en-AU')}</T>
                   <T v="caption" muted>{l}</T>
                 </View>
               ))}
             </View>
           </View>
-          <T v="h2" style={{ fontWeight: '700' }}>{m.display_name}</T>
+          <T style={{ fontSize: 26, lineHeight: 32, fontWeight: '300', letterSpacing: -0.5 }}>{m.display_name}</T>
           <T v="sub" muted>@{m.code} · Level {level}{goal ? ` · ${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}</T>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 24 }}>
-            <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Edit profile</T></Press>
-            <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Leaderboard</T></Press>
+            <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '600' }}>Edit profile</T></Press>
+            <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '600' }}>Leaderboard</T></Press>
           </View>
           <Section title="Account">
             <Row first icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
@@ -162,4 +162,4 @@ export default function MeTab() {
   );
 }
 
-const styles = StyleSheet.create({ pill: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' } });
+const styles = StyleSheet.create({ pill: { flex: 1, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.32)' } });

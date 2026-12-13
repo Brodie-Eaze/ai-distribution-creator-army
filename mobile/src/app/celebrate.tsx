@@ -1,7 +1,8 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Eyebrow, ProgressRing } from '../components/glow';
 import { useReducedMotion } from 'react-native-reanimated';
 import { readyLine, shortDate } from '../lib/format';
 import { useApi } from '../lib/hooks';
@@ -16,6 +17,15 @@ export default function Celebrate() {
     ? sales?.find((s) => s.id === id)
     : sales?.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
   const reduce = useReducedMotion();
+  const nav = useNavigation();
+  // Celebrate only ever sits on the tabs. If a push or link opened it over another screen, clear the stack and show it alone.
+  useEffect(() => {
+    const routes = nav.getState()?.routes ?? [];
+    if (routes.length > 2 || (routes.length === 2 && routes[0].name !== '(tabs)')) {
+      router.dismissAll();
+      router.navigate({ pathname: '/celebrate', params: { sale: id ?? '' } });
+    }
+  }, [nav, id]);
   const saleKey = sale?.id ?? sale?.date;
   useEffect(() => {
     if (saleKey) haptic.success();
@@ -25,15 +35,18 @@ export default function Celebrate() {
       <LoadError error={e.error} updatedAt={e.updatedAt} onRetry={e.reload} />
       {sale ? (
         <View style={{ alignItems: 'center', gap: 8, paddingVertical: 16 }}>
-          <SymbolView
-            name="checkmark.circle.fill"
-            tintColor={colors.accent}
-            size={54}
-            style={{ width: 54, height: 54, marginBottom: 8 }}
-            animationSpec={reduce ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
-          />
-          <T v="h2">Commission earned</T>
-          <T v="large">+{money(sale.amount).amount}</T>
+          <ProgressRing pct={1} size={84} stroke={3}>
+            <SymbolView
+              name="checkmark"
+              tintColor={colors.accent}
+              size={34}
+              style={{ width: 34, height: 34 }}
+              animationSpec={reduce ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
+            />
+          </ProgressRing>
+          <View style={{ height: 14 }} />
+          <Eyebrow>Commission earned</Eyebrow>
+          <T style={styles.figure} numberOfLines={1} adjustsFontSizeToFit>+{money(sale.amount).amount}</T>
           <T v="sub" muted>
             {sale.available_on && /^pending/i.test(sale.state)
               ? 'Ready to pay out on ' + shortDate(sale.available_on)
@@ -49,7 +62,7 @@ export default function Celebrate() {
       )}
       <Button
         variant="primary"
-        style={{ marginTop: 12 }}
+        style={{ marginTop: 20 }}
         label="View earnings"
         onPress={() => router.dismissTo('/earnings')}
       />
@@ -61,3 +74,7 @@ export default function Celebrate() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  figure: { fontSize: 72, lineHeight: 80, fontWeight: '200', letterSpacing: -3, color: colors.ink, fontVariant: ['tabular-nums'] },
+});

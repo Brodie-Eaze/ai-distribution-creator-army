@@ -107,29 +107,35 @@ function changeLog(log, all = false, names = {}) {
 function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registrations: 0, attended: 0, partners: 0 }, daily: [], attention: [] }) {
   const dollars = v => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v / 100);
   // One row per job, the row is the link; creators who need a nudge are grouped by reason.
-  const row = (href, title, cta) => `<a class="lrow" href="${href}"><span class="ltext"><b>${title}</b></span><span class="btn outline small">${cta}</span></a>`;
+  const row = (href, title, cta) => `<a class="irow" href="${href}"><span class="itext">${title}</span><span class="istate">${cta}</span></a>`;
   const REASON = [['agreement not accepted', 'agreement', 'yet to sign the agreement'], ['no password set', 'nopassword', 'without a password'], ['no clicks yet', '', 'with no clicks yet'], ['no clicks in 7 days', '', 'with no clicks in 7 days']];
   const nudges = REASON.map(([why, st, text]) => [st, text, x.attention.filter(c => c.why.includes(why)).length]).filter(([, , n]) => n)
     // Agreement and password nudges really email the creators (a fresh welcome with new links); the rest just open the list.
-    .map(([st, text, n]) => st ? `<div class="lrow"><span class="ltext"><b>${n} creator${n === 1 ? '' : 's'} ${text}</b></span>${act(`/admin/creators/nudge/${st}`, 'Send reminder', csrf, 'outline small', `Email ${n === 1 ? 'this creator' : 'these ' + n + ' creators'} a fresh welcome with new sign-in and agreement links. Their old links stop working.`)}</div>`
+    .map(([st, text, n]) => st ? `<div class="irow"><span class="itext">${n} creator${n === 1 ? '' : 's'} ${text}</span>${act(`/admin/creators/nudge/${st}`, 'Send reminder', csrf, 'ghost small', `Email ${n === 1 ? 'this creator' : 'these ' + n + ' creators'} a fresh welcome with new sign-in and agreement links. Their old links stop working.`)}</div>`
       : row('/admin/creators', `${n} creator${n === 1 ? '' : 's'} ${text}`, 'View'));
   const attention = [
     ...(x.tasks ? [row('/admin/tasks', `${x.tasks} open task${x.tasks === 1 ? '' : 's'} and approval items`, 'Open')] : []),
-    ...(x.alerts || []).map(a => `<div class="lrow"><span class="ltext"><b>${escape(a.text)}</b></span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'outline small')}</div>`),
+    ...(x.alerts || []).map(a => `<div class="irow"><span class="itext">${escape(a.text)}</span>${act(`/admin/tasks/${a.id}/read-alert`, 'Mark read', csrf, 'ghost small')}</div>`),
     ...(x.content || []).map(([href, title]) => row(href, title, 'Open')), ...(x.sync ? [row('/admin/queues', `${x.sync} record${x.sync === 1 ? '' : 's'} not sent to GHL`, 'Review and resend')] : []), ...nudges];
   // Today: one row per thing waiting on the owner, oldest first. Each row has the one button that finishes it; the row leaves when it is done.
   const td = x.today || { apps: [], payouts: [], sales: [], stuck: [] }, nm = a => escape([a.data?.first_name, a.data?.last_name].filter(Boolean).join(' ') || a.data?.name || 'Applicant');
-  const trow = (when, text, btn) => ({ when: +new Date(when || 0), html: `<div class="trow"><span class="ttext">${text}</span><span class="twhen" title="${escape(new Date(when || Date.now()).toLocaleString('en-AU'))}">${ago(when)}</span>${btn}</div>` });
-  const open = (href, label) => `<a class="btn small" href="${href}">${label}</a>`;
-  const today = [
-    ...td.apps.filter(a => !a.interview_status).map(a => trow(a.created_at, `${nm(a)} applied`, open(`/admin/applications/${a.id}`, 'Review'))),
-    ...td.apps.filter(a => a.interview_status === 'done').map(a => trow(a.interview_updated_at, `${nm(a)} was interviewed. Approve or decline.`, open(`/admin/applications/${a.id}`, 'Decide'))),
-    ...td.apps.filter(a => a.interview_status === 'booked').map(a => trow(a.interview_updated_at, `${nm(a)} has an interview booked`, open(`/admin/applications/${a.id}`, 'Open'))),
-    ...td.apps.filter(a => a.interview_status === 'no_show').map(a => trow(a.interview_updated_at, `${nm(a)} missed their interview`, open(`/admin/applications/${a.id}`, 'Follow up'))),
-    ...td.sales.map(p => trow(p.ts, `A ${dollars(Number(p.gross))} sale has no creator`, open('/admin/unattributed', 'Assign creator'))),
-    ...td.payouts.map(r => trow(r.requested_at, `${escape(x.names?.creators?.[String(r.creator_id)] || 'A creator')} asked to be paid ${dollars(Number(r.amount_cents))}`, open(`/admin/creators/${r.creator_id}`, 'Pay'))),
-  ].sort((a, b) => a.when - b.when).map(r => r.html);
-  const todayList = today.length || attention.length ? `<div class="rows">${today.join('')}${attention.join('')}</div>` : '<p class="lempty">Nothing needs you. New applications, interviews, sales and payout requests show here.</p>';
+  // Needs you: grouped by kind, oldest first inside each group. Every row is a link to the place that finishes it.
+  const irow = (href, text, state, when, need = false) => ({ when: +new Date(when || 0), html: `<a class="irow" href="${href}"><span class="itext">${text}</span><span class="istate${need ? ' need' : ''}">${state}</span>${when ? `<span class="iwhen" title="${escape(new Date(when).toLocaleString('en-AU'))}">${ago(when)}</span>` : ''}</a>` });
+  const sorted = list => list.sort((a, b) => a.when - b.when).map(r => r.html).join('');
+  const people = sorted([
+    ...td.apps.filter(a => !a.interview_status).map(a => irow(`/admin/applications/${a.id}`, nm(a), 'New', a.created_at, true)),
+    ...td.apps.filter(a => a.interview_status === 'done').map(a => irow(`/admin/applications/${a.id}`, nm(a), 'Decide', a.interview_updated_at, true)),
+    ...td.apps.filter(a => a.interview_status === 'booked').map(a => irow(`/admin/applications/${a.id}`, nm(a), 'Interview booked', a.interview_updated_at)),
+    ...td.apps.filter(a => a.interview_status === 'no_show').map(a => irow(`/admin/applications/${a.id}`, nm(a), 'No show', a.interview_updated_at, true)),
+    ...td.apps.filter(a => a.interview_status === 'link_sent').map(a => irow(`/admin/applications/${a.id}`, nm(a), 'Link sent', a.interview_updated_at))]);
+  const money = sorted([
+    ...td.payouts.map(r => irow(`/admin/creators/${r.creator_id}`, `${escape(x.names?.creators?.[String(r.creator_id)] || 'A creator')} asked for ${dollars(Number(r.amount_cents))}`, 'Pay', r.requested_at, true)),
+    ...td.sales.map(p => irow('/admin/unattributed', `${dollars(Number(p.gross))} sale with no creator`, 'Assign', p.ts, true))]);
+  const group = (label, n, body, all = '') => body ? `<div class="igroup"><div class="ihead"><span>${label}</span><span class="icount">${n}</span>${all}</div>${body}</div>` : '';
+  const nApps = td.apps.length, nMoney = td.payouts.length + td.sales.length, nOther = attention.length;
+  const total = nApps + nMoney + nOther;
+  const todayList = total ? group('Applications', nApps, people, `<a class="iall" href="/admin/applications">All</a>`) + group('Money', nMoney, money, `<a class="iall" href="/admin/payouts">Payouts</a>`) + group('Creators and setup', nOther, attention.join(''))
+    : '<p class="iempty">Nothing needs you right now. New applications, interviews, sales and payout requests land here.</p>';
   // Home is the creator scoreboard: what the army produced in the range, who produced it, what just happened, what needs you.
   const range = ['7', '30', '90', '365'].includes(String(x.range)) ? String(x.range) : '30', rangeName = range === '365' ? 'Last 12 months' : `Last ${range} days`;
   const t = x.total, n = v => new Intl.NumberFormat('en-AU').format(v), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '';
@@ -152,11 +158,16 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
   const head = tab === 'sales' ? '<th>Creator</th><th>Event</th><th>Date</th><th class="num">Commission</th><th class="end">Status</th>' : '<th>Creator</th><th>Event</th><th>Date</th><th class="end">Status</th>';
   const empty = tab === 'sales' ? 'No sales yet. A sale shows here when someone a creator sent buys a partner seat.' : 'No workshop sign-ups yet. They show here as people register through a creator link.';
   const nudged = x.nudged ? `<p class="lnote2" role="status">Reminder sent to ${plural(x.nudged, 'creator')}.</p>` : '';
-  return shell('Home', `<section class="today" id="attention-list"><h2>Today</h2>${todayList}</section><section class="lbal" data-live><div><p class="lcur">${rangeName} <span class="live" aria-label="Updates live"><i></i>Live</span></p><p class="lbig">${n(t.partners)}</p><p class="lsub">${t.partners === 1 ? 'partner' : 'partners'} from ${plural(t.clicks, 'click')}, ${plural(t.registrations, 'sign-up')} and ${n(t.attended)} attended · ${plural(board.length, 'active creator')}</p></div>${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</section>${nudged}
-<section class="lpanel"><h2>Clicks and sign-ups</h2>${areaChart(x.daily, `Clicks and sign-ups, ${rangeName.toLowerCase()}`)}</section>
-<section class="lpanel"><div class="lhead"><h2>Creators</h2><a class="tlink" href="/admin/creators">All creators</a></div>${creatorsTable}</section>
-<section class="lpanel"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, lbl]) => `<a href="/admin?activity=${k}&amp;range=${range}"${k === tab ? ' aria-current="page"' : ''}>${lbl}</a>`).join('')}</nav>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
-${x.logAll ? `<section class="lpanel" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a class="btn" href="/admin?log=all#log">Change log</a></p>'}`, 'overview', csrf);
+  const pc = (a, b) => b ? ` <span class="fpct">${Math.round(a / b * 100)}%</span>` : '';
+  const funnel = `<ol class="funnel"><li><b>${n(t.clicks)}</b> clicks</li><li><b>${n(t.registrations)}</b> sign-ups${pc(t.registrations, t.clicks)}</li><li><b>${n(t.attended)}</b> attended${pc(t.attended, t.registrations)}</li><li><b>${n(t.partners)}</b> partners${pc(t.partners, t.attended || t.registrations)}</li></ol>`;
+  return shell('Home', `<header class="ph"><div><h1>Home</h1><p class="purpose">What needs you, and how your creators are doing.</p></div><div class="phact">${rpills('/admin', range, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']])}</div></header>${nudged}
+<div class="home"><div class="hmain">
+<section class="hero" data-live><p class="hlabel">Partners, ${rangeName.toLowerCase()}</p><p class="hbig">${n(t.partners)}</p>${funnel}<p class="hnote">${plural(board.length, 'active creator')}</p></section>
+<section class="hsec"><h2>Clicks and sign-ups</h2>${areaChart(x.daily, `Clicks and sign-ups, ${rangeName.toLowerCase()}`)}</section>
+<section class="hsec"><div class="lhead"><h2>Creators</h2><a class="tlink" href="/admin/creators">All creators</a></div>${creatorsTable}</section>
+<section class="hsec"><div class="lhead"><h2>Recent activity</h2><nav class="lseg">${tabs.map(([k, lbl]) => `<a href="/admin?activity=${k}&amp;range=${range}"${k === tab ? ' aria-current="page"' : ''}>${lbl}</a>`).join('')}</nav></div>${rows.length ? `<div class="table-wrap lwrap"><table class="ltable"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager}` : `<p class="lempty">${empty}</p>`}</section>
+${x.logAll ? `<section class="hsec" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a class="tlink" href="/admin?log=all#log">Change log</a></p>'}
+</div><aside class="hside"><section class="inbox" id="attention-list"><div class="ibar"><h2>Needs you</h2><span class="icount">${total}</span></div>${todayList}</section></aside></div>`, 'overview', csrf);
 }
 const ASHOW = { open: ['Waiting and interviewing', a => a.status === 'pending'], waiting: ['Waiting', a => a.status === 'pending' && !a.interview_status], interviewing: ['Interviewing', a => a.status === 'pending' && !!a.interview_status], approved: ['Approved', a => a.status === 'approved'], declined: ['Declined', a => a.status === 'declined'], all: ['Everyone', () => true] };
 function applications(list, csrf, questions = [], p = new URLSearchParams()) {
@@ -341,7 +352,10 @@ function itemsPage(kind, list, editing, csrf, usage = null, p = new URLSearchPar
     const niche = p.get('niche') || '', niches = [...new Set(list.map(i => i.section || 'Anyone'))], vis = shown.filter(i => !niche || (i.section || 'Anyone') === niche);
     const uc = o => qs(kindPath[kind], { status, platform: plat, niche, ...o });
     const cmenus = fmenu('Niche', niche, [['', 'All', uc({ niche: '' })], ...niches.map(x => [x, escape(x), uc({ niche: x })])]) + fmenu('Platform', plat, [['', 'All', uc({ platform: '' })], ...platforms.map(x => [x, escape(pname[x]), uc({ platform: x })])]) + fmenu('Status', status, [['', 'All', uc({ status: '' })], ['live', 'Live', uc({ status: 'live' })], ['hidden', 'Hidden', uc({ status: 'hidden' })]]);
-    return shell(kindName[kind], `${h1(kindName[kind], add)}${list.length ? toolbar(cmenus) : ''}<section class="sect">${vis.length ? `<div class="kgrid">${vis.map(thumb).join('')}</div>` : list.length ? emptyState('Nothing matches', 'Try another filter.') : emptyState('No images or reels yet', 'Add one and every creator sees it in their app.')}</section>`, kind, csrf);
+    // One row per item: what it looks like, what it is, who it is for, and whether creators use it.
+    const krow = i => `<tr data-href="${kindPath[kind]}?edit=${i.id}"${i.published ? '' : ' class="muted"'}><td><span class="kcell"><span class="kmini">${i.media_kind === 'video' ? `<video src="${escape(i.media_url)}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${escape(i.media_url)}" alt="" loading="lazy">`}</span><span><a href="${kindPath[kind]}?edit=${i.id}">${escape(i.title)}</a><span class="sub2">${escape(typeName(i))} · ${escape(pname[i.platform])}</span></span></span></td><td>${escape(i.section || 'Anyone')}</td>${usage ? `<td class="num">${usage[i.id] || 0}</td>` : ''}<td>${pill(i.published ? 'Live' : 'Hidden')}</td><td class="end" title="${date(i.created_at)}">${ago(i.created_at)}</td></tr>`;
+    const ktable = `<div class="table-wrap"><table class="ptable"><thead><tr><th>Item</th><th>Niche</th>${usage ? '<th class="num">Times posted</th>' : ''}<th>Status</th><th class="end">Added</th></tr></thead><tbody>${vis.map(krow).join('')}</tbody></table></div>`;
+    return shell(kindName[kind], `${h1(kindName[kind], add)}${list.length ? toolbar(cmenus, '', '', { end: `<span class="rcount">${vis.length} item${vis.length === 1 ? '' : 's'}</span>` }) : ''}<section class="sect">${vis.length ? ktable : list.length ? emptyState('Nothing matches', 'Try another filter.') : emptyState('No images or reels yet', 'Add one and every creator sees it in their app.')}</section>`, kind, csrf);
   }
   return shell(kindName[kind], `${h1(kindName[kind], add)}${list.length ? tiles : ''}${list.length ? toolbar(menus) : ''}<section class="sect">${shown.length ? `<div class="table-wrap"><table><thead>${head}</thead><tbody>${shown.map(row).join('')}</tbody></table></div>${tfoot(shown.length, 'item')}` : list.length ? emptyState('Nothing matches', 'Try another filter.') : emptyState('Nothing yet', 'Add the first one with the Add button.')}</section>`, kind, csrf);
 }

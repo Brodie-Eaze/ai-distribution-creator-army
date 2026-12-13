@@ -1175,3 +1175,70 @@ body.admin details.racts .pop .mi{display:block;width:100%;height:auto;text-alig
 body.admin details.racts .pop .mi:hover{background:rgba(255,255,255,.06)}
 body.admin tr:has(details[open]){position:relative;z-index:40}
 body.admin .empty h3,body.admin .lempty{font-size:16px;line-height:24px;font-weight:400;color:#a1a1aa}
+
+/* ===== Console v2 ===== */
+body.admin .main>*{max-width:1280px}
+body.admin .ph{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin:0 0 24px}
+body.admin h1{font-size:24px;line-height:32px;font-weight:500}
+/* Tabs: grey words, the current one white with a bar under it, a hairline under the row. */
+body.admin .utabs{display:flex;gap:24px;margin:0 0 24px;border-bottom:1px solid #1f1f23}
+body.admin .utabs a{padding:0 0 10px;margin-bottom:-1px;font-size:14px;color:#71717a;text-decoration:none;border-bottom:2px solid transparent}
+body.admin .utabs a:hover{color:#d4d4d8}body.admin .utabs a[aria-current]{color:#fafafa;border-bottom-color:#fafafa}
+/* Data surface: every list sits in one panel with its header row. */
+body.admin .table-wrap{background:#0a0a0b;border:1px solid #1c1c1f;border-radius:12px;overflow:hidden}
+body.admin .table-wrap table{width:100%;border-collapse:collapse}
+body.admin .table-wrap thead th{background:#0e0e10;color:#71717a;font-size:12px;font-weight:500;text-align:left;padding:10px 16px;border-bottom:1px solid #1c1c1f;white-space:nowrap}
+body.admin .table-wrap tbody td{padding:12px 16px;border-bottom:1px solid #161618;font-size:14px;vertical-align:middle}
+body.admin .table-wrap tbody tr:last-child td{border-bottom:0}
+body.admin .table-wrap tbody tr:hover td{background:#101012}
+body.admin .table-wrap td.num,body.admin .table-wrap th.num{text-align:right;font-variant-numeric:tabular-nums}
+body.admin .table-wrap td.end,body.admin .table-wrap th.end{text-align:right}
+body.admin .sub2{display:block;font-size:13px;color:#71717a;margin-top:2px}
+/* Row buttons are quiet: no fill, grey until hovered. */
+body.admin .table-wrap td .btn:not(.primary),body.admin .table-wrap td summary.btn{background:transparent;border:1px solid #27272a;color:#d4d4d8;height:30px;padding:0 12px;font-size:13px}
+body.admin .table-wrap td .btn:not(.primary):hover,body.admin .table-wrap td summary.btn:hover{background:#18181b;color:#fff}
+body.admin .table-wrap td .btn.primary{height:30px;padding:0 12px;font-size:13px}
+body.admin .toolbar{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+body.admin .toolbar .rcount,body.admin .rcount{margin-left:auto;font-size:13px;color:#71717a}
+body.admin .empty{background:#0a0a0b;border:1px solid #1c1c1f;border-radius:12px;padding:48px 24px;text-align:center}
+body.admin .empty h3{margin:0 0 16px}
+/* Content kit rows: a small preview, then the title over what it is. */
+.kcell{display:flex;align-items:center;gap:12px}.kmini{flex:none;width:40px;height:52px;border-radius:8px;overflow:hidden;background:#18181b}.kmini img,.kmini video{width:100%;height:100%;object-fit:cover;display:block}
+.kcell a{color:#fafafa;text-decoration:none}
+/* Home: work on the left, the Needs you inbox on the right. */
+.home{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start}
+@media (max-width:1180px){.home{grid-template-columns:1fr}.hside{order:-1}}
+.hside{position:sticky;top:72px}
+.hero{margin:0 0 32px}.hlabel{margin:0;font-size:13px;color:#a1a1aa}.hbig{margin:4px 0 12px;font-size:40px;line-height:48px;font-weight:300;color:#fafafa;font-variant-numeric:tabular-nums}
+.funnel{display:flex;flex-wrap:wrap;gap:8px 28px;list-style:none;margin:0;padding:0;font-size:14px;color:#a1a1aa}.funnel b{color:#fafafa;font-weight:500;margin-right:4px}.fpct{color:#71717a;margin-left:4px}
+.hnote{margin:12px 0 0;font-size:13px;color:#71717a}
+.hsec{margin:0 0 36px}.hsec h2,.ibar h2{margin:0;font-size:14px;font-weight:500;color:#fafafa}
+.hsec>h2{margin-bottom:12px}.hsec .lhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px;padding:0;border:0}
+.hsec .lhead h2{padding:0;border:0;color:#fafafa;font-size:14px}
+.tlink{font-size:13px;color:#a1a1aa;text-decoration:none}.tlink:hover{color:#fff}
+.inbox{background:#0a0a0b;border:1px solid #1c1c1f;border-radius:12px;overflow:hidden}
+.ibar{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #1c1c1f}
+.icount{font-size:12px;color:#a1a1aa;font-variant-numeric:tabular-nums}
+.igroup+.igroup{border-top:1px solid #1c1c1f}
+.ihead{display:flex;align-items:center;gap:8px;padding:12px 16px 4px;font-size:12px;color:#71717a}.iall{margin-left:auto;font-size:12px;color:#71717a;text-decoration:none}.iall:hover{color:#fff}
+.irow{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 16px;color:#e4e4e7;text-decoration:none;font-size:14px}
+a.irow:hover{background:#111113}
+.itext{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.istate{font-size:13px;color:#a1a1aa;white-space:nowrap}.istate.need{color:#ff3d77}
+.iwhen{font-size:12px;color:#52525b;white-space:nowrap;min-width:44px;text-align:right}
+.irow form{margin:0}.irow .btn{height:28px;padding:0 10px;font-size:13px;background:transparent;border:1px solid #27272a}
+.iempty{margin:0;padding:24px 16px;font-size:14px;color:#a1a1aa}
+body.admin .hsec .lhead>h2{border:0;padding:0;margin:0;color:#fafafa;font-size:14px}
+body.admin .hsec .table-wrap.lwrap{background:#0a0a0b;border:1px solid #1c1c1f;border-radius:12px}
+body.admin .bhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+body.admin .bhead h2,body.admin .sect>h2,body.admin .subh{margin:0;padding:0;border:0;font-size:14px;font-weight:500;color:#fafafa}
+body.admin .sect{margin:0 0 32px}
+body.admin .tname{font-weight:500;color:#fafafa}
+body.app.admin .utabs{border-bottom:1px solid #1f1f23!important}
+body.app.admin .utabs a{border-bottom:2px solid transparent!important;color:#71717a;font-weight:400}
+body.app.admin .utabs a[aria-current]{border-bottom-color:#fafafa!important;color:#fafafa;font-weight:500}
+body.admin .sect>.bhead:not(:has(h2)):not(:has(.bact)){display:none}
+/* No flash between pages: the canvas is dark before anything paints, and the browser carries the old page over to the new one. */
+html{background:#000;color-scheme:dark}
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:0s}

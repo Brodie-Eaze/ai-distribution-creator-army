@@ -25,9 +25,11 @@ const select = (key, label, pairs, value) => `<label class="field">${label}<sele
 const options = list => list.map(x => [x, x]);
 // Empty: a light title and one action. No icon tile, no explaining sentence (ic and reason stay in the call sites as notes).
 const blank = ([, title, , cta = '']) => `<div class="empty"><h3>${e(title)}</h3>${cta}</div>`;
-const table = (heads, rows, empty = 'Nothing here yet') => rows.length ? `<div class="table-wrap"><table><thead><tr>${heads.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : blank(Array.isArray(empty) ? empty : ['dots', empty]);
+const table = (heads, rows, empty = 'Nothing here yet') => rows.length ? `<div class="table-wrap"><table><thead><tr>${heads.map((x, i) => `<th scope="col"${typeof rows[0][i] === 'number' ? ' class="num"' : ''}>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td${typeof x === 'number' ? ' class="num"' : ''}>${x ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : blank(Array.isArray(empty) ? empty : ['dots', empty]);
 // One titled block per list, with its own action on the right.
 const sect = (title, inner, action = '') => `<section class="sect"><div class="bhead"><h2>${e(title)}</h2>${action ? `<div class="bact">${action}</div>` : ''}</div>${inner}</section>`;
+// Money is always $6,997.00.
+const aud = c => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(c) / 100);
 const pretty = x => JSON.stringify(x, null, 2);
 const code = x => `<pre>${e(pretty(x))}</pre>`;
 const heading = t => `<h2 class="subh">${e(t)}</h2>`;
@@ -68,7 +70,7 @@ function owner(key, d, csrf) {
     // A template needs a workshop type to point at; with none, send the owner to make one instead of a form that can only fail.
     const noType = !(d.types || []).some(t => t.status === 'active'), create = noType ? `<a class="btn primary" href="/admin/workshops">Add a workshop type first</a>` : form('save','Create template',fields(),false,'primary');
     actions = create;
-    body = sect('Templates',table(['Template','Workshop type','Partner links','Status',''],d.list.map(r => [e(r.name),e(r.workshop_type),r.partner_links,pill(r.status),
+    body = sect('Templates',table(['Template','Sends people to','Partner links','Status',''],d.list.map(r => [`<b class="tname">${e(r.name)}</b><span class="sub2">${e(r.workshop_type || 'Any workshop')}</span>`,r.destination === 'url' && r.destination_url ? e(String(r.destination_url).replace(/^https?:\/\//,'').slice(0,48)) : 'Workshop page',r.partner_links,pill(r.status),
       form('save','Edit',fields(r)) + form(`${r.id}/reassign`,'Reassign',hidden('rev',r.rev) + type(r.workshop_type_id) + select('session_id','Session',[['','Next session of this type'],...d.sessions.filter(w => !['ended','cancelled'].includes(w.status)).map(w => [w.id,w.title])],r.session_id)) +
       `<form method="get" class="inline">${hidden('override',r.id)}${person()}<button class="btn">Partner fields</button></form>` + link(`${path}?preview=${r.id}`,'Remove')]),
       ['link','No link templates yet','A template is the link every partner gets. Point it at a workshop type and every partner link follows when dates change.',create]));
@@ -164,9 +166,10 @@ function owner(key, d, csrf) {
   }
   if (key === 'unattributed') {
     actions = form('record','Record a sale',field('gross_cents','Sale in cents','','number') + field('fee_cents','Fee in cents','0','number') + field('sold_on','Sale date','','date') + field('note','Evidence note'),false,'primary');
-    body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),e(`${r.currency} ${(r.gross/100).toFixed(2)}`),e((r.fee/100).toFixed(2)),e((r.net/100).toFixed(2)),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]),
+    body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),aud(r.gross),aud(r.fee),aud(r.net),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]),
       ['inbox','Nothing to assign','Seat sales no partner link can claim land here, so you can credit the right creator by hand.']));
   }
+  if ((body.match(/<section class="sect">/g) || []).length === 1) body = body.replace(/(<section class="sect"><div class="bhead">)<h2>[^<]*<\/h2>/, '$1');
   return shell(title,h1(title,actions) + `<div class="engine">${body}</div>`,key,csrf);
 }
 function workshopHub(d, csrf, nonce, opts) {

@@ -1,14 +1,12 @@
-// Connections page: one logo tile per real service in groups, setup in a sheet, and a link straight to the vendor to get keys.
+// Connections page, modelled on Vercel's Integrations list: one hairline row per real service in groups, a monochrome mark, setup in a sheet,
+// and a link straight to the vendor to get keys.
 // Secrets are never printed: a saved key shows only "Set. Leave blank to keep it".
 const { escape: e, hidden } = require('../../../backend/lib/portal-views');
 const { st } = require('./console-shell');
 const LOGO = require('./logos');
 
-const MARK = { ghl: 'HL', apify: 'A', manual: 'S' };
-function logo(id) {
-  const g = LOGO[id], hex = g ? g.hex : '27272A';
-  return `<span class="cx-lg"${st({ '--hx': '#' + hex })}>${g ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="${g.path}"/></svg>` : `<b>${e(MARK[id] || id.slice(0, 2).toUpperCase())}</b>`}</span>`;
-}
+// Monochrome: the brand glyph in ink, no brand colour and no tile. A service without a glyph gets a plain ring, never initials.
+const logo = (id, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${LOGO[id] ? `<path fill="#fafafa" d="${LOGO[id].path}"/>` : '<circle cx="12" cy="12" r="9.25" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/>'}</svg>`;
 const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com', apify: 'https://console.apify.com/settings/integrations',
   youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download', stripe: 'https://dashboard.stripe.com/apikeys',
   google: 'https://console.cloud.google.com/apis/credentials', postmark: 'https://account.postmarkapp.com/servers', tiktok: 'https://developers.tiktok.com' };
@@ -23,13 +21,13 @@ const clearBox = f => f.secret && f.set ? `<label class="cx-chk"><input type="ch
 
 // One tile and its sheet. c: { id, name, tag, state: 'on'|'off'|'none'|'error', group, body, soon }
 const tile = c => {
-  const label = c.state === 'on' ? '<i class="cx-dot"></i>Connected' : c.state === 'error' ? '<i class="cx-dot cx-bad"></i>Needs attention' : c.state === 'off' ? 'Off · keys kept' : e(c.tag);
+  const label = c.state === 'on' ? 'Connected' : c.state === 'error' ? 'Needs attention' : c.state === 'off' ? 'Off · keys kept' : e(c.tag);
   if (c.soon) return `<div class="cx-t" aria-label="${e(c.name)}">${logo(c.logo || c.id)}<div class="cx-tx"><b>${e(c.name)}</b><span>${e(c.tag)}</span></div><span class="cx-soon">Soon</span></div>`;
-  return `<div class="cx-t go${c.state === 'on' ? ' on' : ''}${c.id === 'ghl' ? ' wide' : ''}" data-open="cx-${e(c.id)}" role="button" tabindex="0" aria-label="${e(c.name)}">${logo(c.logo || c.id)}<div class="cx-tx"><b>${e(c.name)}</b><span>${label}</span></div><span class="kb ${c.state === 'none' ? 'kb-p' : 'kb-g'}">${c.state === 'none' ? 'Connect' : 'Manage'}</span></div>`;
+  return `<div class="cx-t go${c.state === 'on' ? ' on' : ''}" data-open="cx-${e(c.id)}" role="button" tabindex="0" aria-label="${e(c.name)}">${logo(c.logo || c.id)}<div class="cx-tx"><b>${e(c.name)}</b><span>${label}</span></div><span class="kb ${c.state === 'none' ? 'kb-p' : 'kb-g'}">${c.state === 'none' ? 'Connect' : 'Manage'}</span></div>`;
 };
 const sheet = (c, inner) => `<dialog id="cx-${e(c.id)}" class="v-sheet cx-sheet" aria-labelledby="cx-${e(c.id)}-t"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button>
-<p class="v-k">Connections · ${e(c.group)}</p><div class="cx-hd">${logo(c.logo || c.id)}<div><h2 id="cx-${e(c.id)}-t">${e(c.name)}</h2><p class="cx-st">${c.state === 'on' ? '<i class="cx-dot"></i>Connected' : c.state === 'error' ? '<i class="cx-dot cx-bad"></i>Needs attention' : c.state === 'off' ? 'Off. Keys kept, nothing runs.' : 'Not connected'}</p></div></div>
-<p class="v-shsub">${e(c.tag)}.</p>${inner}</div></dialog>`;
+<div class="cx-hd">${logo(c.logo || c.id, 32)}<div><h2 id="cx-${e(c.id)}-t">${e(c.name)}</h2><p class="cx-st">${c.state === 'on' ? 'Connected' : c.state === 'error' ? 'Needs attention' : c.state === 'off' ? 'Off. Keys kept, nothing runs.' : 'Not connected'}</p></div></div>
+${inner}</div></dialog>`;
 
 const events = (list = []) => list.length ? `<div class="cx-log"><p class="v-k">Recent events</p><ul>${list.slice(0, 5).map(x => `<li><span>${e(when(x.ts))}</span><span>${e(EVENT[x.action] || x.action)}</span></li>`).join('')}</ul></div>` : '';
 const disconnect = (action, name, csrf) => `<details class="cx-dis"><summary class="kb kb-t">Disconnect</summary><p>Disconnect ${e(name)}? It stops now and the saved keys are removed.</p><form method="post" action="${action}">${hidden('csrf', csrf)}<button class="kb kb-red kb-s" type="submit">Disconnect</button></form></details>`;
@@ -82,11 +80,11 @@ function connections(d, csrf, said = '', shown = null) {
   }
 
   const order = ['AI', 'Workshops and messages', 'Payments', 'View counts', 'Optional'];
-  const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid">${list.map(tile).join('')}</div></section>` : ''; }).join('');
+  const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid"${st({ 'grid-template-columns': 'minmax(0,1fr)' })}>${list.map(tile).join('')}</div></section>` : ''; }).join('');
   return `<section class="screen" id="s-connections"><div class="wrap">${require('./console-team').tabs('connections')}
 <div class="ph"><div><h1>Connections</h1></div></div>
 ${said ? `<p class="v-said" id="cxSaid" role="status"><span>${e(said)}</span></p>` : '<p class="v-said" id="cxSaid" role="status" hidden></p>'}${shown ? `<div class="v-said" id="token" role="status"><span>New token. This is the only time it is shown.</span><div class="cx-url"><code>${e(shown)}</code><button class="kb kb-g kb-s" type="button" data-copy="${e(shown)}">Copy</button></div></div>` : ''}
-${groups}<p class="cx-dev"><a href="${P}?view=classic">Developer tools</a><span>Partner apps, webhooks, inbound hooks and the GoHighLevel import.</span></p>
+${groups}<p class="cx-dev"><a href="${P}?view=classic">Developer tools</a></p>
 ${sheets.join('')}</div></section>`;
 }
 module.exports = { connections, logo };

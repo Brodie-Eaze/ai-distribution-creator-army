@@ -112,10 +112,16 @@ async function adminPost(system, u, b, who) {
   if (p === '/admin/agreement/business') { await saveBusiness(system, b); return { location: '/admin/agreement', line: 'Business details saved.' }; }
   if (p === '/admin/agreement/save') { await agreement.saveDraft(system.pool, b.body, by); return { location: '/admin/agreement', line: 'Draft saved. Creators do not see it until you publish.' }; }
   if (p === '/admin/agreement/publish') {
-    if (b.approved !== 'on') fail(400, 'Tick the box to confirm this text is approved for creators.');
-    const effective = b.effective_at ? new Date(`${String(b.effective_at).slice(0, 10)}T00:00:00+10:00`) : null;
-    const r = await agreement.publish(system, { by, summary: b.change_summary, material: b.material === 'on', effectiveAt: effective });
-    return { location: '/admin/agreement', line: `Published version ${r.version}.` };
+    // A refused publish lands back on the page with the reason in the result line, not on an error page. Anything else still throws.
+    try {
+      if (b.approved !== 'on') fail(400, 'Tick the box to confirm this text is approved for creators.');
+      const effective = b.effective_at ? new Date(`${String(b.effective_at).slice(0, 10)}T00:00:00+10:00`) : null;
+      const r = await agreement.publish(system, { by, summary: b.change_summary, material: b.material === 'on', effectiveAt: effective });
+      return { location: '/admin/agreement', line: `Published version ${r.version}.` };
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500 && err.publicMessage) return { location: '/admin/agreement', line: err.publicMessage };
+      throw err;
+    }
   }
   return null;
 }

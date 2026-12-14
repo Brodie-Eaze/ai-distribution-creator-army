@@ -11,6 +11,16 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
   const mails = async like => (await pool.query("SELECT * FROM messages WHERE idempotency_key LIKE $1 ORDER BY id", [like])).rows.map(m => ({ ...m, payload: JSON.parse(p.decrypt(m.payload_enc, 'messages.payload_enc')) }));
   const adminPost = (route, body = {}) => request(route, { csrf: admin.key, ...body }, { Cookie: admin.cookie });
+  // A refused publish comes back to /admin/agreement with the reason as the page's result line, never an error page.
+  const refused = async (body, reason) => {
+    const r = await adminPost('/admin/agreement/publish', body);
+    assert.equal(r.status, 303); assert.equal(r.headers.get('location'), '/admin/agreement');
+    const said = /ca_said=([^;]+)/.exec(r.headers.get('set-cookie') || '')?.[1];
+    assert.match(decodeURIComponent(said || ''), reason);
+    const html = await (await request('/admin/agreement', undefined, { Cookie: `${admin.cookie}; ca_said=${said}` })).text();
+    assert.match(html, /<p class="v-said" role="status"><span>/); assert.match(html.replace(/&#39;/g, "'"), reason);
+    assert.doesNotMatch(html, /We could not complete that request/, "no error page");
+  };
   const PRICE = /\$\s?6,?997|699700|\bseats?\b|\bbought\b/i, DASH = /[–—]/;
   const visible = html => html.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   let c, session, key, onboardingUrl, api;
@@ -64,20 +74,20 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
   });
 
   await t.test('admin: publishing needs the business details and an approval tick, and never invents them', async () => {
-    const early = await adminPost('/admin/agreement/publish', { approved: 'on', change_summary: 'x' });
-    assert.equal(early.status, 409, 'business details missing');
+    await refused({ approved: 'on', change_summary: 'x' }, /in the business details before publishing/);
     assert.equal((await adminPost('/admin/agreement/business', { legal_entity_name: 'Test Pty Ltd', business_abn: '12345678901', business_address: '1 Test St, Brisbane QLD 4000', business_contact_email: 'legal@example.test' })).status, 400, 'bad ABN check digit');
     assert.equal((await adminPost('/admin/agreement/business', { legal_entity_name: 'Test Pty Ltd', business_abn: '51 824 753 556', business_address: '1 Test St, Brisbane QLD 4000', business_contact_email: 'legal@example.test' })).status, 303);
-    assert.equal((await adminPost('/admin/agreement/publish', { change_summary: '' })).status, 400, 'approval tick required');
+    await refused({ change_summary: '' }, /Tick the box to confirm/);
     const page = await (await request('/admin/agreement', undefined, { Cookie: admin.cookie })).text();
     assert.match(page, /Needs a lawyer's review/); assert.match(page, /Ready to publish/);
+    assert.doesNotMatch(page, /<h1>Creator agreement<\/h1><p>|<p class="v-said" role="note">|Creators must accept again before|<label class="st-r"><span><b>[^<]*<\/b><small>/, 'no subtitle, the draft note is one plain line, rows carry a label only');
     assert.equal((await adminPost('/admin/agreement/publish', { approved: 'on' })).status, 303);
     const v = await row('SELECT * FROM agreement_versions');
     assert.equal(v.material, true); assert.equal(v.body_sha256, crypto.createHash('sha256').update(v.body).digest('hex'));
     assert.match(v.body, /Test Pty Ltd \(ABN 51 824 753 556\)/); assert.doesNotMatch(v.body, /\{\{/); assert.match(v.body, /Queensland, Australia/);
     assert.doesNotMatch(v.body, DASH); assert.doesNotMatch(v.body, PRICE);
     for (let n = 1; n <= 21; n++) assert.match(v.body, new RegExp(`## ${n}\\. `), `clause ${n}`);
-    assert.equal((await adminPost('/admin/agreement/publish', { approved: 'on', change_summary: 'same' })).status, 409, 'identical text is refused');
+    await refused({ approved: 'on', change_summary: 'same' }, /The text is the same as the published version/);
   });
 
   await t.test('agreement page: branded, summary on top, no draft note, separate unticked boxes, honest accept', async () => {
@@ -224,7 +234,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const std = await require('../backend/lib/agreement').standing(pool, c.id);
     assert.equal(std.ok, true, 'a non material change does not lock links'); assert.equal(std.onCurrent, false);
     assert.equal((await adminPost('/admin/agreement/save', { body: draft.replace('Queensland, Australia', 'Queensland, Australia (updated)') })).status, 303);
-    assert.equal((await adminPost('/admin/agreement/publish', { approved: 'on', material: 'on', change_summary: 'Governing law wording.', effective_at: '2020-01-01' })).status, 400, 'material changes need notice');
+    await refused({ approved: 'on', material: 'on', change_summary: 'Governing law wording.', effective_at: '2020-01-01' }, /A material change needs at least \d+ days' notice/);
     const soon = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
     assert.equal((await adminPost('/admin/agreement/publish', { approved: 'on', material: 'on', change_summary: 'Governing law wording.', effective_at: soon })).status, 303);
     const s2 = await require('../backend/lib/agreement').standing(pool, c.id);
@@ -238,6 +248,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.match(list, /creator\.approved/); assert.match(list, /registrant\.confirmed/); assert.match(list, /owner\.zoom_registration_failed/);
     const page = await (await request('/admin/emails/creator.approved', undefined, { Cookie: admin.cookie })).text();
     assert.match(page, /Send test to me/); assert.match(page, /preview\.html/);
+    assert.doesNotMatch(page, /<h1>[^<]*<\/h1><p>|Test sends are switched off|An account email\. It cannot|Has an unsubscribe line/, 'the template page has no subtitle or demo line');
     // The whole row opens the preview, the key is secondary text, and nothing is inline (CSP style-src 'self').
     assert.match(list, /<a class="v-row v-em go" href="\/admin\/emails\/creator\.approved">/); assert.doesNotMatch(list, /<table/);
     for (const html of [list, page, await (await request('/admin/agreement', undefined, { Cookie: admin.cookie })).text()]) assert.doesNotMatch(html, /\sstyle="/);

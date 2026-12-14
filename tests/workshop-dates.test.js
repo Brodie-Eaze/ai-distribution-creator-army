@@ -206,3 +206,16 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
       await assert.rejects(dates.reschedule(system, id, bad), e => e.status === 400, JSON.stringify(bad));
   });
 });
+
+test('workshop views: the reschedule page has no section explainers, and the GHL values are a copy table with no explainer line', () => {
+  const V = require('../apps/admin-portal/backend/workshop-dates-views');
+  const w = { id: 7, title: 'Free live workshop' }, f = { date: '2030-01-02', time: '19:00', timezone: 'Australia/Brisbane' };
+  const preview = { changed: true, old: 'Thu 1 Jan', new: 'Fri 2 Jan', registrants: 3, creators: 2, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
+  const page = V.reschedulePage(w, f, preview, 'c');
+  assert.doesNotMatch(page, /Pick the new date and time|<div class="st-h"><h2>[^<]*<\/h2><p>|<b>[^<]*<\/b><small>/);
+  assert.match(page, /<p class="v-ghln">Zoom may send its own update email/, 'the Zoom note is one plain line');
+  const ghl = V.ghlPage(w, [{ key: 'masterclass_event_date', value: 'December 18th' }], new Set(), 'c', false);
+  assert.doesNotMatch(ghl, /never writes to GHL|class="st-chk"/);
+  assert.match(ghl, /<div class="v-row v-gv v-hd"><span>Field<\/span><span>Value<\/span>/);
+  assert.match(ghl, /data-copy="December 18th">Copy<\/button><form[^>]*class="inl"/, 'Copy and Pasted sit on one line');
+});

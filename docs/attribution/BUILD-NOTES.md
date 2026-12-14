@@ -89,7 +89,7 @@ Where the design was open or ambiguous, this build took the smallest correct opt
 - `click.js` and the signed `ca_vid` cookie (phase A). `ids.js` is built and unit-callable, but no route uses it.
 - `stripe.js` re-fetch (R-55, R-56), `lock.js` (R-52), `clawback.js` (R-57) and the owner void (R-58). These decide money, so they belong to phase F. In shadow, actions only mirror legacy.
 - R-53a payout block on a red reconcile. It changes payout behaviour, so it belongs to phase F.
-- The R-90 lint test (`tests/attribution-read-only.test.js`). It fails today by design, because about ten legacy screens still read `commissions` and `registrations` until phase E moves them.
+- The R-90 lint test. Built in phase E, see below.
 - An owner "accept this diff" action on the parity page. Diffs are resolved automatically when they converge. An owner acceptance needs a POST route and a reason, which section 21 leaves to the owner's process.
 - STRIPE_REF and CUSTOMER matching (phase G). `sale.js` records them as tried, and they match nothing.
 
@@ -100,3 +100,44 @@ Migrations 045 to 052 applied at boot on `creator-army-demo`. The backfill impor
 Open diffs: 2 tagged problem 5 (creator screen counts for sign-ups and attended), 2 tagged problem 15 (registrations credited to a creator who should not earn), and 4 with no tag.
 
 The 4 untagged diffs are payment `state` on payments 1 to 4. Legacy says APPROVED and the engine says PENDING with the hold `same_ip_as_creator`. The cause is the demo seed. It wrote all 146 registrations straight into the table from one IP hash, which also equals every creator's agreement IP, and left `flags` empty. A real `store.register` runs the same query (`store.js:79-80`) and would have flagged them. The engine runs that rule again during backfill and holds the sale, as R-81 says. On real data this diff appears only where the legacy flag was missed. None of the 15 problems covers it, so it stays untagged and the parity page shows it as unexplained. The owner should look at it there.
+
+## Phase E: read cutover, 14 Dec 2026
+
+Every screen that shows attribution numbers can read from `read.js`. Each has its own flag, `read_api_<screen>` in `platform_settings` (migration 053, values `on` or `off`, missing means off). `backend/engine/attribution/screens.js` reads the flags and gives a screen either `groupedMetrics` or the same shape built from `read.js`. The owner switches each screen on the parity page. Every switch writes an `admin_audit` row (`attribution/read-api`).
+
+| Flag | Screen | On the read API |
+|---|---|---|
+| `home` | Console Home, classic Home | Funnel, top creators, daily series, sign-up feed |
+| `creators` | Creators list and profile, classic too | All-time counts, profile report and series, earned total |
+| `workshops` | Workshops | Session counts, guest list, by-creator split |
+| `links` | Links | Clicks and sign-ups per link. The sparkline, devices and sources stay raw click facts |
+| `sales` | Sales, Payouts "on hold" | Creator, commission and state from the sale action, hold until `lock_at` |
+| `kit` | Content kit stats | Clicks and sign-ups per piece |
+| `tasks` | Tasks badge | "Sale has no creator" from seat sales with no live action |
+| `portal_home` | Creator home | Week counts. No sale celebration (it names an amount) |
+| `portal_results` | Creator Results and Links | Counts only. No commission column, no person-level events |
+| `portal_leaderboard` | Creator leaderboard | Counts |
+| `mobile` | Mobile API | Home month, results (no amounts), leaderboard, links, creative and team stats |
+| `partner` | Partner API stats | Counts, and money for apps with `commissions:read` |
+
+What stays legacy on purpose: money owed and the pay list on Payouts, the creator Earnings page, the portal money badge and bell amounts, and mobile `home.earnings`. They are payout features and move in phase H (section 22 item 12).
+
+`tests/attribution-read-only.test.js` is the R-90 lint. Files that still select from `commissions`, `counted_*` or `attr_` are listed with a count and the flag or phase that retires them, so the count can only go down. `tests/attribution-read-cutover.test.js` covers flag off and on per screen, the owner switch and its audit row, and counts only on creator routes over HTTP.
+
+### Demo, every flag on
+
+All 12 flags are on on `creator-army-demo`. Every console page, classic page, creator portal page and mobile route returned 200. Side by side before the switch:
+
+| Screen | Figure | Legacy | Read API |
+|---|---|---|---|
+| Home, last 30 days | Sign-ups / Attended | 146 / 52 | 144 / 50 |
+| Creators, all time | Sign-ups | 146 | 144 |
+| Links, last 30 days | Sign-ups | 146 | 144 |
+| Creator results, leaderboard, mobile, 30 days | Sign-ups | 146 | 144 |
+| Partner API, all time | Sign-ups / Attended | 146 / 52 | 144 / 50 |
+
+Every other figure agreed: clicks 1,969 (1,972 all time), 8 new partners, $2,750 commission, 8 credited sales with 4 on hold and 2 payable, 61 sign-ups for the next session, 11 tasks, creator home week 585 clicks, 43 sign-ups, 2 partners.
+
+The 2 sign-ups and 2 attended are the two registrations tagged problem 15 on the parity page: credited to a creator who should not earn, so the engine does not count them. They are older than 7 days, which is why the creator home week agrees.
+
+On the read API a creator's per-link Partners column shows 0. In shadow the sale actions are LEGACY mirrors with no `lead_id`, so a sale cannot be traced to a link. Engine-decided actions carry the lead, so this clears in phase G.

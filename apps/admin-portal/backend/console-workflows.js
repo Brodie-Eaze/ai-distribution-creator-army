@@ -38,16 +38,18 @@ function flow(def) {
 }
 const label = s => s.name || wf.STEPS[s.type]?.label || s.type;
 
+// When a commission clears its hold: its own payable_at (the hold in force at the sale); rows from before versioned terms used the fixed hold.
+const DUE = `COALESCE(c.payable_at, p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days')`;
 async function stats(s) {
   const [runs, last, sale, hold, money] = await Promise.all([
     rows(s.pool, "SELECT workflow_id,(started_at AT TIME ZONE 'UTC')::date AS d,count(*)::int n FROM workflow_runs WHERE started_at>now()-interval '30 days' GROUP BY 1,2"),
     rows(s.pool, 'SELECT workflow_id,max(started_at) AS at FROM workflow_runs GROUP BY 1'),
     first(s.pool, `SELECT count(*) FILTER (WHERE p.ts>now()-interval '30 days')::int n, max(p.ts) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`),
-    first(s.pool, `SELECT count(*) FILTER (WHERE p.ts BETWEEN now()-interval '${rules.COMMISSION_HOLD_DAYS + 30} days' AND now()-interval '${rules.COMMISSION_HOLD_DAYS} days')::int n,
-      max(p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') FILTER (WHERE p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days' <= now()) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`),
+    first(s.pool, `SELECT count(*) FILTER (WHERE ${DUE} BETWEEN now()-interval '30 days' AND now())::int n,
+      max(${DUE}) FILTER (WHERE ${DUE} <= now()) AS at FROM commissions c JOIN payments p ON p.id=c.payment_id`),
     rows(s.pool, `SELECT 'sale' AS workflow_id,(p.ts AT TIME ZONE 'UTC')::date AS d,count(*)::int n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.ts>now()-interval '30 days' GROUP BY 2
-      UNION ALL SELECT 'hold',((p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') AT TIME ZONE 'UTC')::date,count(*)::int FROM commissions c JOIN payments p ON p.id=c.payment_id
-      WHERE p.ts BETWEEN now()-interval '${rules.COMMISSION_HOLD_DAYS + 30} days' AND now()-interval '${rules.COMMISSION_HOLD_DAYS} days' GROUP BY 2`)
+      UNION ALL SELECT 'hold',(${DUE} AT TIME ZONE 'UTC')::date,count(*)::int FROM commissions c JOIN payments p ON p.id=c.payment_id
+      WHERE ${DUE} BETWEEN now()-interval '30 days' AND now() GROUP BY 2`)
   ]);
   const t = await require('../../../backend/engine/attribution/terms').at(s.pool);
   return { runs: [...runs, ...money], last: new Map(last.map(r => [String(r.workflow_id), r.at])), sale, hold, terms: { pct: t.bp / 100, hold: t.holdMs / 864e5 } };
@@ -179,4 +181,4 @@ async function post(s, u, b) {
   return ok({ trail: r.trail, errors: r.errors });
 }
 
-module.exports = { listPage, builderPage, post, TEMPLATES, EDITABLE };
+module.exports = { listPage, builderPage, post, stats, TEMPLATES, EDITABLE };

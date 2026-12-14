@@ -4,7 +4,6 @@ const metrics = require('./metrics');
 const hub = require('./hub');
 const payouts = require('./payouts');
 const portal = require('./portal');
-const { HOLD } = require('./rules');
 const d = require('./console-data');
 const screens = require('../engine/attribution/screens');
 const attrRead = require('../engine/attribution/read');
@@ -154,7 +153,7 @@ async function linksPage(s, range, who, read) {
 // Who gets credit: the last creator link a new partner clicked before buying, read from the sale's own touch.
 async function creditChain(s, who, by) {
   const q = String(who || '').trim().toLowerCase().slice(0, 120);
-  const recent = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.touch_method,p.contact_id,k.profile_enc,k.forgotten_at,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,t.url,t.ts AS touch_ts,p.email_hmac
+  const recent = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.touch_method,p.contact_id,k.profile_enc,k.forgotten_at,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,c.payable_at,t.url,t.ts AS touch_ts,p.email_hmac
     FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN touches t ON t.id=p.last_touch_id
     WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT 60`);
   const named = recent.map(r => ({ ...r, buyer: contactName(s, r.profile_enc, r.forgotten_at) }));
@@ -164,7 +163,7 @@ async function creditChain(s, who, by) {
   const c = hit.creator_id ? by.get(String(hit.creator_id)) : null;
   return { q, found: true, buyer: hit.buyer || 'A new partner', paymentId: String(hit.id), at: hit.ts, gross: num(hit.gross), currency: hit.currency, method: hit.touch_method, url: hit.url || '', touchAt: hit.touch_ts,
     creator: c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null, commission: num(hit.commission), status: hit.status, requested: !!hit.payout_request_id,
-    available: hit.creator_id ? new Date(+new Date(hit.ts) + HOLD) : null, days: hit.touch_ts ? Math.max(0, Math.round((+new Date(hit.ts) - +new Date(hit.touch_ts)) / DAY)) : null };
+    available: hit.creator_id ? payouts.availableOn({ payable_at: hit.payable_at, payment_ts: hit.ts }) : null, days: hit.touch_ts ? Math.max(0, Math.round((+new Date(hit.ts) - +new Date(hit.touch_ts)) / DAY)) : null };
 }
 
 // ---- Payouts: what to pay now (requests, then payable), what is on hold, and what has been paid.
@@ -207,17 +206,19 @@ const ENGINE_STATE = (a, now) => !a?.creator_id ? 'none' : a.state === 'REVERSED
 async function salesPage(s, read) {
   read = await screens.on(s.pool, 'sales', read);
   const [{ by }, list] = await Promise.all([creatorsById(s), rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.refunded_amount,k.profile_enc,k.forgotten_at,
-      c.creator_id,c.amount-c.reversed_amount AS commission,c.status AS cstatus,c.payout_request_id,c.review_status,
+      c.creator_id,c.amount-c.reversed_amount AS commission,c.status AS cstatus,c.payout_request_id,c.review_status,c.payable_at,
       (SELECT w.starts_at FROM workshop_registrants r JOIN workshops w ON w.id=r.workshop_id WHERE p.contact_id IS NOT NULL AND r.contact_id=p.contact_id AND w.starts_at<=p.ts ORDER BY w.starts_at DESC LIMIT 1) AS workshop_at
     FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status IN ('pending','paid','reversed')
     WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT 500`)]);
-  const state = r => !r.creator_id ? 'none' : r.cstatus === 'reversed' ? 'reversed' : r.cstatus === 'paid' ? 'paid' : r.payout_request_id ? 'requested' : +new Date(r.ts) + HOLD > Date.now() ? 'hold' : 'payable';
+  // Payable on the commission's own date (fixed from the hold in force at the sale), as Payouts and the calendar read it.
+  const due = r => payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.ts });
+  const state = r => !r.creator_id ? 'none' : r.cstatus === 'reversed' ? 'reversed' : r.cstatus === 'paid' ? 'paid' : r.payout_request_id ? 'requested' : +due(r) > Date.now() ? 'hold' : 'payable';
   // A commission held for review is never payable, whichever side the figures come from (payouts.commissionState).
   const reviewed = (r, st) => r.cstatus === 'pending' && r.review_status === 'held' && ['hold', 'payable'].includes(st) ? 'review' : st;
   const act = read ? new Map((await attrRead.adminSales(s.pool)).map(a => [a.payment_id, a])) : null, now = Date.now();
   return { people: by, sales: list.map(r => { const a = act?.get(String(r.id)), base = { id: String(r.id), at: r.ts, amount: num(r.gross) - num(r.refunded_amount), currency: r.currency, buyer: contactName(s, r.profile_enc, r.forgotten_at), workshopAt: r.workshop_at };
-    return read ? { ...base, creatorId: a?.creator_id || '', commission: num(a?.current_amount_cents), state: reviewed(r, ENGINE_STATE(a, now)), payableOn: a?.lock_at ? new Date(a.lock_at) : new Date(+new Date(r.ts) + HOLD) }
-      : { ...base, creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: reviewed(r, state(r)), payableOn: new Date(+new Date(r.ts) + HOLD) }; }) };
+    return read ? { ...base, creatorId: a?.creator_id || '', commission: num(a?.current_amount_cents), state: reviewed(r, ENGINE_STATE(a, now)), payableOn: a?.lock_at ? new Date(a.lock_at) : due(r) }
+      : { ...base, creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: reviewed(r, state(r)), payableOn: due(r) }; }) };
 }
 
 // CSV dates are the business day in Brisbane, not the UTC day, so an early-morning sale or payout lands on the right day in the books.

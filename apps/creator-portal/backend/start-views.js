@@ -81,7 +81,7 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const open = s.items.filter(i => !i.done && ACTION[i.key]), done = s.items.filter(i => i.done);
   const first = String(x.who?.name || '').trim().split(/\s+/)[0];
   const art = {
-    app: () => getApp.stores(system.env).ios || getApp.stores(system.env).android ? `<span class="fin-qr">${getApp.qr(system.env)}</span>` : '<span class="fin-phone"><span class="fin-scr"><img src="/brand/apple-touch-icon.png" width="60" height="60" alt=""><small>AI Distribution</small></span></span>',
+    app: () => getApp.stores(system.env).ios || getApp.stores(system.env).android ? `<span class="fin-qr">${getApp.qr(system.env)}</span>` : '<span class="fin-store"><img src="/brand/apple-touch-icon.png" width="88" height="88" alt=""><span><b>AI Distribution</b><small>Creator Army</small><em>iPhone &middot; Android</em></span></span>',
     profile: () => x.who?.photo ? `<img class="fin-ph" src="${e(x.who.photo)}" alt="">` : `<span class="fin-word">${e(first || 'You')}</span>`,
     social: () => `<span class="fin-logos">${['instagram', 'tiktok', 'youtube'].map(k => `<span class="fin-lg fin-${k}" title="${k === 'tiktok' ? 'TikTok' : k === 'youtube' ? 'YouTube' : 'Instagram'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${LOGO[k].path}"/></svg></span>`).join('')}</span>`,
     password: () => '<span class="fin-word fin-dots" aria-hidden="true">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>',

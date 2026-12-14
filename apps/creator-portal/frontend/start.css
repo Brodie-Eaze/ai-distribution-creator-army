@@ -106,3 +106,10 @@ body.stp main{max-width:720px;margin:0 auto;padding:40px 24px}
 .cxp .fin-scr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;border-radius:19px;background:radial-gradient(100% 70% at 50% 30%,#1c1e21,#000)}
 .cxp .fin-scr img{width:60px;height:60px;border-radius:14px;box-shadow:0 8px 20px rgba(0,0,0,.6)}
 .cxp .fin-scr small{font-size:10px;color:var(--t2)}
+/* Get the app tile: the icon as an App Store listing shows it. */
+.cxp .fin-store{display:flex;align-items:center;gap:18px}
+.cxp .fin-store img{width:88px;height:88px;border-radius:20px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 14px 32px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+.cxp .fin-store span{display:flex;flex-direction:column;gap:2px}
+.cxp .fin-store b{font-size:17px;font-weight:500;color:#fff}
+.cxp .fin-store small{font-size:13px;color:var(--t2)}
+.cxp .fin-store em{margin-top:8px;font-style:normal;font-size:12px;color:var(--t3)}

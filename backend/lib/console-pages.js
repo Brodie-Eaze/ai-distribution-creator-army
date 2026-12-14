@@ -213,19 +213,21 @@ async function salesPage(s, read) {
       : { ...base, creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: reviewed(r, state(r)), payableOn: new Date(+new Date(r.ts) + HOLD) }; }) };
 }
 
+// CSV dates are the business day in Brisbane, not the UTC day, so an early-morning sale or payout lands on the right day in the books.
+const bizDay = t => t ? new Date(t).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }) : '';
 // Sales export for the owner's books. No buyer names or emails leave in the file; the payment id ties a row back to Stripe.
 const CSV_STATE = { none: 'No creator', review: 'Held for review', hold: 'On hold', payable: 'Payable', requested: 'Requested', paid: 'Paid', reversed: 'Reversed' };
 function salesCsv({ sales: list, people }) {
   const cell = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const head = ['sale_id', 'date', 'creator', 'commission_cents', 'commission_status', 'amount_cents', 'currency'];
-  return [head, ...list.map(x => [x.id, new Date(x.at).toISOString().slice(0, 10), x.creatorId ? people.get(x.creatorId)?.display_name || 'Creator' : '', x.creatorId ? x.commission : '', CSV_STATE[x.state], x.amount, x.currency])]
+  return [head, ...list.map(x => [x.id, bizDay(x.at), x.creatorId ? people.get(x.creatorId)?.display_name || 'Creator' : '', x.creatorId ? x.commission : '', CSV_STATE[x.state], x.amount, x.currency])]
     .map(r => r.map(cell).join(',')).join('\n') + '\n';
 }
 
 // Payouts tab export. No buyer names leave in the file.
 function payoutsCsv(d, tab) {
   const cell = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const iso = t => t ? new Date(t).toISOString().slice(0, 10) : '';
+  const iso = bizDay;
   const out = tab === 'paid' ? [['payout_id', 'creator', 'paid_on', 'reference', 'amount_cents', 'currency'], ...d.paid.map(p => [p.id, p.name, iso(p.paidAt), p.reference, p.amount, p.currency])]
     : [['creator', 'sold_on', 'payable_from', 'status', 'amount_cents'], ...d.hold.map(h => [h.name, iso(h.soldAt), iso(h.on), { review: 'Held for review', fees: 'Waiting on Stripe fees', date: 'On hold' }[h.why], h.amount])];
   return out.map(r => r.map(cell).join(',')).join('\n') + '\n';

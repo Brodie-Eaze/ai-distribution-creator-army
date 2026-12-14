@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { salesPage } = require('../apps/admin-portal/backend/console-views-more');
-const { salesCsv } = require('../backend/lib/console-pages');
+const { salesCsv, payoutsCsv } = require('../backend/lib/console-pages');
 
 const people = new Map([['7', { id: '7', display_name: 'Maya Reid', photo_url: '' }]]);
 const at = new Date('2026-12-10T02:00:00Z'), on = new Date('2026-12-24T02:00:00Z');
@@ -36,4 +36,13 @@ test('the CSV has one row per sale and no buyer names', () => {
   assert.equal(lines[1], '1,2026-12-10,Maya Reid,34459,On hold,699700,aud');
   assert.equal(lines[2], '2,2026-12-10,,,No creator,699700,aud');
   assert.ok(!/Hannah|Chris|cmd/.test(csv));
+});
+
+test('CSV dates are the Brisbane business day: 7:00 on 15 Dec in Brisbane is not written as 14 Dec', () => {
+  const at = '2026-12-14T21:00:00.000Z';
+  assert.match(salesCsv({ sales: [{ ...sales[0], at }], people }).split('\n')[1], /^1,2026-12-15,/);
+  const csv = payoutsCsv({ paid: [{ id: 9, name: 'Maya Reid', paidAt: at, reference: 'TX', amount: 100, currency: 'aud' }], hold: [] }, 'paid');
+  assert.equal(csv.split('\n')[1], '9,Maya Reid,2026-12-15,TX,100,aud');
+  const hold = payoutsCsv({ paid: [], hold: [{ name: 'Maya Reid', soldAt: at, on: '2026-12-28T20:30:00.000Z', why: 'date', amount: 5 }] }, 'hold');
+  assert.equal(hold.split('\n')[1], 'Maya Reid,2026-12-15,2026-12-29,On hold,5');
 });

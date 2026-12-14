@@ -256,7 +256,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // One lookup per request: the owner password cookie or an active staff session.
         const who = /^\/(?:admin\/|join\/profile$)/.test(u.pathname) ? await team.principal(system, c) : null;
         const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && who && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/media|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);

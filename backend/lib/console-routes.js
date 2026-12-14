@@ -93,7 +93,12 @@ async function post(s, u, b, form, who = null) {
     await require('./push').queueCreative(pool, id);
     return { json: { ok: true, id: String(id) } };
   }
-  let m = /^\/admin\/kit\/(\d{1,18})\/(save|delete|restore)$/.exec(p);
+  let m = /^\/admin\/kit\/(\d{1,18})\/media$/.exec(p);
+  if (m) {
+    const file = form?.files?.media; if (!file?.length) fail(400, 'Choose a photo or video to upload.');
+    return kitJson(await hub.kitMedia(pool, m[1], await uploads.saveMedia(s.env, file)));
+  }
+  m = /^\/admin\/kit\/(\d{1,18})\/(save|delete|restore)$/.exec(p);
   if (m) {
     if (m[2] === 'delete') { await hub.deleteItem(pool, 'content', m[1]); return { json: { ok: true } }; }
     if (m[2] === 'restore') { await hub.kitRestore(pool, m[1]); return { json: { ok: true } }; }

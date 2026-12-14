@@ -111,10 +111,9 @@ function creatorsPage(d, csrf, flash, view) {
     ${creators.length ? `<div class="v-row v-cr v-crk v-tot"><span></span><span>Total, ${plural(creators.length, 'creator')}</span><span></span><span class="r">${n0(sum('clicks'))}</span><span class="r">${n0(sum('signups'))}</span><span class="r">${n0(sum('partners'))}</span><span class="r">${e(money(sum('earned'), 'aud'))}</span><span></span></div>` : ''}`;
   const empty = !d.people.length ? '<p class="v-more crs-empty">No creators or applications yet. Share the apply link to get the first one.</p>' : '';
   return `<section class="screen" id="s-creators"><div class="wrap"><nav class="ptabs"><a href="/admin/creators" class="on">Creators</a><a href="/admin/applications">Applications <span class="v-appn">${d.applications}</span></a></nav>
-<div class="ph"><div><h1>Creators</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
-<button class="mi" type="button" data-copy="/#apply">Copy apply link</button><a class="mi" href="/admin/applications">Applications</a><a class="mi" href="/admin/creators?view=classic">Classic list and export</a></div></details><button class="kb kb-p" type="button" data-open="sh-add">Invite creator</button></div></div>
+<div class="ph"><div><h1>Creators</h1></div><div class="acts"><button class="kb kb-p" type="button" data-open="sh-add">Invite creator</button></div></div>
 ${said(flash)}<div class="v-pipe" id="crPipe" aria-label="Pipeline">${pipe}</div>
-<div class="v-tools"><label class="v-srch"><input id="crQ" placeholder="Search creators" aria-label="Search creators" autocomplete="off"><kbd>/</kbd></label><div class="v-tr2"><span class="v-count" id="crCount"></span>
+<div class="v-tools"><label class="v-srch"><input id="crQ" placeholder="Search creators" aria-label="Search creators" autocomplete="off"></label><div class="v-tr2"><span class="v-count" id="crCount"></span>
 <nav class="v-seg" id="crView" aria-label="View"><button type="button" data-v="list"${view === 'list' ? ' class="on"' : ''}>List</button><button type="button" data-v="gallery"${view !== 'list' ? ' class="on"' : ''}>Gallery</button></nav></div></div>
 ${empty}<p class="v-more crs-empty" id="crNone" hidden>Nobody matches that.</p><div class="v-crs" id="crGal"${view === 'list' ? ' hidden' : ''}><div class="v-gal">${order.map(tile).join('')}</div></div><div class="v-crs" id="crList"${view !== 'list' ? ' hidden' : ''}>${list}</div>
 <form class="v-fbar" id="vbar" method="post" action="/admin/creators/bulk" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}${hidden('back', '')}<span><b id="vbarN">0 selected</b></span><input type="hidden" name="ids" id="vbarIds"><button class="kb kb-g" type="submit" name="action" value="remind">Send reminder</button><button class="kb kb-g" type="submit" name="action" value="pause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="v-fx" type="button" id="vbarX" aria-label="Clear selection">×</button></form>
@@ -206,7 +205,7 @@ function tasksPage(list, csrf, flash) {
     <div class="v-acts">${action(t.act, csrf, 'kb-p')}${action(t.alt, csrf, 'kb-g')}${t.href ? `<a class="kb kb-t" href="${e(t.href)}">Open</a>` : ''}</div></div>`).join('');
   return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1></div></div>${said(flash)}
 <div class="v-inbox"><div class="v-tl" id="tList" aria-label="Tasks">${rows}</div><div id="tPane">${panes}</div></div>
-<p class="v-keys"><span><kbd>J</kbd><kbd>K</kbd>Move</span><span><kbd>Enter</kbd>Open the page</span></p></div></section>`;
+</div></section>`;
 }
 
 module.exports = { markerRows, homePage, creatorsPage, profilePage, tasksPage, mono, pts, f1, said, action, sentence, money0 };

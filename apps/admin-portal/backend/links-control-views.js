@@ -21,7 +21,7 @@ const name = l => `${l.slug || ''}${l.is_default ? '' : '/' + l.campaign}`;
 
 function controlPage(d, q, csrf, msg, templates) {
   const filtered = q.search || q.status || q.health || q.template;
-  const filters = `<form method="get" action="/admin/links/control" class="v-lcf" role="search"><label class="v-srch"><input id="lcQ" name="search" value="${e(q.search || '')}" placeholder="Search name or campaign" aria-label="Search name or campaign" autocomplete="off"><kbd>/</kbd></label>
+  const filters = `<form method="get" action="/admin/links/control" class="v-lcf" role="search"><label class="v-srch"><input id="lcQ" name="search" value="${e(q.search || '')}" placeholder="Search name or campaign" aria-label="Search name or campaign" autocomplete="off"></label>
 ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 'Paused'], ['archived', 'Archived']], 'v-sel', 'v-selw', 'Status')}${sel('health', q.health, [['', 'Any health'], ['failing', 'Failing']], 'v-sel', 'v-selw', 'Health')}${sel('template', q.template, [['', 'Any template'], ...templates.map(t => [t.id, t.name])], 'v-sel', 'v-selw', 'Template')}${filtered ? '<a class="v-clr" href="/admin/links/control">Clear</a>' : ''}</form>`;
   const rows = d.rows.map(l => { const k = state(l), [, label] = STATE[k];
     return `<label class="v-row v-lc go"><span><input type="checkbox" data-lk value="${e(l.id)}" aria-label="Select ${e(name(l))}"></span><span><a class="v-lkn" href="/admin/links/control/${l.id}">${e(name(l))}</a><small>${e(l.display_name)}${l.paused_at ? ', creator paused' : ''}</small></span>

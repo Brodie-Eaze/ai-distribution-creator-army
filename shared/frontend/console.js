@@ -158,7 +158,7 @@
     const panel = (x, i) => {
       const p = document.createElement('div'); p.className = 'kpanel'; css(p, x); const sel = (name, map, cur) => `<div class="kseg" role="radiogroup" aria-label="${name}">${Object.entries(map).map(([k, v]) => `<label><input type="radio" name="${name}" value="${k}"${k === cur ? ' checked' : ''}><span>${esc(v)}</span></label>`).join('')}</div>`;
       const vid = x.kind === 'video' && !x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? x.media : '';
-      const art = `<div class="kp-art">${vid && !x.isNew ? `<video class="kp-v" src="${vid}" autoplay muted loop playsinline aria-hidden="true"></video>` : ''}${x.isNew ? '<label class="kp-drop"><i>+</i>Drop a video or image<small>or click to choose a file</small><input type="file" name="media" form="kform" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" hidden></label>' : '<span class="kf-play"></span>'}<span class="kp-lb">${esc(label(x))}</span><span class="kfr" aria-hidden="true"></span></div>`;
+      const art = `<div class="kp-art">${vid && !x.isNew ? `<video class="kp-v" src="${vid}" autoplay muted loop playsinline aria-hidden="true"></video>` : ''}${x.isNew ? '<label class="kp-drop"><i>+</i>Drop a video or image<small>or click to choose a file</small><input type="file" name="media" form="kform" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" hidden></label>' : '<span class="kf-play"></span>'}<span class="kp-lb">${esc(label(x))}</span>${x.isNew ? '' : '<label class="kp-swap">Replace photo or video<input type="file" name="kswap" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime" hidden></label>'}<span class="kfr" aria-hidden="true"></span></div>`;
       p.innerHTML = `<div class="kp-bg">${vid ? `<video src="${vid}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}</div>` + (editing ? `<form class="kp-l kp-ed" id="kform"><div><input class="kp-ti" name="title" value="${esc(x.title)}" maxlength="140" placeholder="Give it a title" aria-label="Title" autocomplete="off">
         <div class="kf2"><span class="kf2-l">Caption creators copy</span><textarea class="kp-cp" name="body" rows="2" maxlength="2200" placeholder="Write the caption creators paste with their link">${esc(x.caption)}</textarea><span class="kp-cc">${x.caption.length} of 2200</span></div>
         <div class="kf2"><span class="kf2-l">Type</span>${sel('item_type', data.types, x.type)}</div><div class="kf2"><span class="kf2-l">Platform</span>${sel('platform', data.platforms, x.platform)}</div>
@@ -211,6 +211,16 @@
       if (!e.target.closest('.kpanel,.kt,.kaddm') && open >= 0) close();
     });
     document.addEventListener('input', e => { if (e.target.classList.contains('kp-cp')) e.target.parentNode.querySelector('.kp-cc').textContent = e.target.value.length + ' of 2200'; });
+    // Replace an existing piece's photo or video: pick a file or drop one on the preview. It saves straight away.
+    const swap = async file => { const x = KIT[open]; if (!x || x.isNew || !file) return; const art = $('.kpanel .kp-art'); art?.classList.add('busy');
+      try { const fd = new FormData(); fd.set('media', file); const it = (await post(`/admin/kit/${x.id}/media`, {}, fd)).item;
+        Object.assign(x, { media: it.media_url, kind: it.media_kind, image: it.image_url, type: it.item_type }); draw(); ksay(`Updated. “${esc(x.title)}” now uses ${it.media_kind === 'video' ? 'the new video' : 'the new photo'}.`);
+      } catch (er) { art?.classList.remove('busy'); fail(er); } };
+    document.addEventListener('change', e => { if (e.target.name === 'kswap') swap(e.target.files[0]); });
+    grid.addEventListener('dragover', e => { const a = e.target.closest('.kpanel .kp-art'); if (a && !dragId && e.dataTransfer.types.includes('Files')) { e.preventDefault(); a.classList.add('over'); } });
+    grid.addEventListener('dragleave', e => e.target.closest('.kp-art')?.classList.remove('over'));
+    grid.addEventListener('drop', e => { const a = e.target.closest('.kpanel .kp-art'); if (!a || dragId || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); a.classList.remove('over');
+      const inp = a.querySelector('input[name=media]'); if (inp) { inp.files = e.dataTransfer.files; inp.dispatchEvent(new Event('change', { bubbles: true })); } else swap(e.dataTransfer.files[0]); }, true);
     document.addEventListener('change', e => { if (e.target.name === 'media') { const f = e.target.files[0], pic = e.target.closest('.kp-art'); if (f) { pic.querySelector('.kp-drop small').textContent = f.name; if (f.type.startsWith('image/')) pic.style.setProperty('--img', `url(${URL.createObjectURL(f)})`); } } });
     document.addEventListener('submit', async e => {
       if (e.target.id !== 'kform') return; e.preventDefault(); const x = KIT[open], f = new FormData(e.target), p = e.target.closest('.kpanel');

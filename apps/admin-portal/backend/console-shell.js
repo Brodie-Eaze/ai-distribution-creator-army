@@ -75,7 +75,7 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
 <nav class="rail" aria-label="Pages">${NAV.filter(n => may(n[0])).map(link).join('')}</nav>${strip}
 <nav class="rail rfoot" aria-label="Settings">${may('settings') ? link(SETTINGS) : ''}</nav></aside>
 <div class="main"><header class="top"><nav class="crumb" aria-label="Breadcrumb">${trail}</nav>
-<button class="search" id="searchBtn" type="button" aria-haspopup="dialog" aria-controls="pal">${icon('search', 14)}<span>Search or jump to…</span><kbd>⌘K</kbd></button>
+<button class="search" id="searchBtn" type="button" aria-haspopup="dialog" aria-controls="pal">${icon('search', 14)}<span>Search or jump to…</span></button>
 <div class="tright">${require('../../../backend/lib/demo').tag()}<div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Recent activity" aria-haspopup="true" aria-expanded="false" data-newest="${e(newest)}">${icon('bell', 16)}<i class="bdot" hidden></i></button>
 <div class="tpop" id="bellPop" hidden><p class="v-k">Recent activity</p><div>${feed}</div><a class="tpl" href="/admin">See all on Home</a></div></div>
 <div class="tm"><button class="owner" id="ownBtn" type="button" aria-controls="ownPop" aria-haspopup="true" aria-expanded="false"><span class="omark"${who?.photo ? st({ 'background-image': url(who.photo) }) : ''}>${who?.photo ? '' : OMARK}</span><b>${e(who?.kind === 'staff' ? who.name || 'Team' : 'Owner')}</b><span class="chev">▾</span></button>

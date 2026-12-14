@@ -127,6 +127,15 @@ async function kitPatch(pool, id, b) {
   await rows(pool, 'UPDATE hub_items SET title=$1,body=$2,item_type=$3,platform=$4,published=$5,banner=$6,updated_at=now() WHERE id=$7', [next.title, next.body, next.item_type, next.platform, next.published, next.banner, id]);
   return { ...cur, ...next };
 }
+// Swap a piece's photo or video. A photo becomes the picture; a video makes it a reel and clears the old still.
+async function kitMedia(pool, id, media) {
+  if (!/^\d{1,18}$/.test(String(id))) fail(404);
+  const r = await first(pool, `UPDATE hub_items SET media_url=$2,media_kind=$3,image_url=CASE WHEN $3='video' THEN '' ELSE image_url END,
+    item_type=CASE WHEN $3='video' THEN 'reel' WHEN item_type='reel' THEN 'image' ELSE item_type END,updated_at=now()
+    WHERE id=$1 AND kind='content' AND deleted_at IS NULL RETURNING *`, [id, media.url, media.kind]);
+  if (!r) fail(404);
+  return r;
+}
 // ids: the whole gallery in its new order. Anything the list leaves out keeps its relative place after the listed ones.
 async function kitReorder(pool, ids) {
   const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
@@ -469,4 +478,4 @@ async function seed2(pool) {
 }
 
 module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };

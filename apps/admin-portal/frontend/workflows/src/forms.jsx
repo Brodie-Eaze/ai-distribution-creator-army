@@ -47,6 +47,8 @@ function Template({ c, setC, channel, cat, can }) {
       {channel === 'email' && <Field label="Subject"><input aria-label="Subject" disabled={!can} value={c.subject ?? ''} maxLength={200} onChange={e => setC({ subject: e.target.value })} /></Field>}
       <Message label="Message" can={can} value={c.body} max={5000} set={v => setC({ body: v })} />
     </>}
+    <div className="wf-two"><Field label="Kind"><Pick label="Kind" can={can} none={null} value={c.class || 'marketing'} set={v => setC({ class: v })} pairs={[['marketing', 'Marketing'], ['transactional', 'Transactional']]} /></Field>
+      <Field label="Skip if later than, minutes"><Num label="Skip if later than, minutes" can={can} value={c.stale_after_minutes} set={v => setC({ stale_after_minutes: v })} /></Field></div>
   </>;
 }
 
@@ -83,6 +85,7 @@ function Config({ s, def, cat, can, setC, stepName, workflowId }) {
       <Field label="Contact field"><Pick label="Contact field" can={can} value={c.field} set={v => setC({ field: v })} pairs={[['first_name', 'First name'], ['last_name', 'Last name']]} /></Field>
       <Message label="New value" can={can} value={c.value} max={200} set={v => setC({ value: v })} />
     </>;
+    case 'handover': return null;
     case 'opt_out': return <Field label="Stop messages by"><Checks can={can} on={c.channels} set={v => setC({ channels: v })} pairs={CHANNEL.filter(([k]) => k !== 'in_app')} /></Field>;
     case 'wait': {
       const set = c.offset_minutes !== '' && c.offset_minutes != null, off = +c.offset_minutes || 0, side = !set ? '' : off < 0 ? 'before' : off > 0 ? 'after' : 'at';
@@ -98,6 +101,7 @@ function Config({ s, def, cat, can, setC, stepName, workflowId }) {
     }
     case 'wait_event': return <>
       <Field label="Wait for"><Pick label="Wait for" can={can} value={c.event_type} set={v => setC({ event_type: v })} pairs={events} /></Field>
+      <Field label="Or for"><Pick label="Or for" can={can} none="Nothing else" value={c.or_event_type} set={v => setC({ or_event_type: v })} pairs={events} /></Field>
       <div className="wf-two"><Field label="Give up after"><Num label="Give up after" can={can} value={c.timeout_amount} set={v => setC({ timeout_amount: v })} /></Field><Field label="Unit"><Pick label="Unit" can={can} none={null} value={c.timeout_unit} set={v => setC({ timeout_unit: v })} pairs={UNIT} /></Field></div>
     </>;
     case 'send_email': return <Template c={c} setC={setC} channel="email" cat={cat} can={can} />;

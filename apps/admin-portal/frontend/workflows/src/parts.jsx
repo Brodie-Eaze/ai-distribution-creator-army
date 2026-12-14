@@ -1,4 +1,4 @@
-import { Bell, BellRing, CalendarMinus, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon, ArrowRight, ListPlus, ListMinus, Droplets, ListTodo, StickyNote, ShieldCheck, Ban } from 'lucide-react';
+import { Bell, BellRing, CalendarMinus, CalendarPlus, CircleStop, Clock, Flag, GitBranch, GitFork, Hash, Hourglass, Mail, MessageSquare, PencilLine, Send, Tag, TagsIcon, ArrowRight, ListPlus, ListMinus, Droplets, ListTodo, StickyNote, ShieldCheck, Ban, UserCheck } from 'lucide-react';
 
 // AI Distribution wording for what the engine calls facts, filters and topics.
 export const FACT = {
@@ -6,7 +6,7 @@ export const FACT = {
   'contact.last_outcome': 'Last workshop outcome', 'contact.bought': 'Has bought a seat', 'contact.sms_consent': 'Agreed to SMS',
   'contact.first_source': 'First source', 'contact.last_source': 'Latest source', 'event.workshop_id': 'Workshop on this event',
   'event.utm_source': 'Source on this event', 'event.creator_code': 'Creator on this event', 'event.amount': 'Amount in cents',
-  'creator.code': 'Creator', 'now.hour': 'Hour now', 'now.weekday': 'Day today'
+  'creator.code': 'Creator', 'now.hour': 'Hour now', 'now.weekday': 'Day today', 'event.has_replay': 'Replay is ready'
 };
 export const FILTER = { creator: 'Creator', link_campaign: 'Link campaign', utm_source: 'Source', workshop: 'Workshop', funnel: 'Funnel', hook: 'Inbound hook', label: 'Label', tag: 'Tag', action: 'Tag change', first_only: 'First registration only' };
 export const TOPIC = { welcome: 'Welcome', sale: 'Sale made', commission_reversed: 'Commission reversed', commission_available: 'Commission available', payout_paid: 'Payout paid', registration: 'Workshop registration', attendance: 'Workshop attendance' };
@@ -17,7 +17,7 @@ export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MERGE = [['first_name', 'First name'], ['creator_name', 'Creator name'], ['creator_link', 'Creator link'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['join_url', 'Join link'], ['replay_url', 'Replay link'], ['commission_amount', 'Commission'], ['hub_url', 'Hub link']];
 export const SLACK_MERGE = [['creator_name', 'Creator name'], ['workflow_name', 'Workflow name'], ['workshop_title', 'Workshop'], ['workshop_start', 'Workshop start'], ['replay_url', 'Replay link']];
 
-export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, remove_from_workshop: CalendarMinus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag, goto: ArrowRight, add_workflow: ListPlus, remove_workflow: ListMinus, drip: Droplets, task: ListTodo, note: StickyNote, approval: ShieldCheck, slack: Send, team_email: Mail, update_field: PencilLine, opt_out: Ban };
+export const ICON = { if_else: GitBranch, wait: Clock, wait_event: Hourglass, split: GitFork, end: CircleStop, send_email: Mail, send_sms: MessageSquare, add_tag: Tag, remove_tag: TagsIcon, add_to_workshop: CalendarPlus, remove_from_workshop: CalendarMinus, notify_creator: Bell, notify_owner: BellRing, webhook: Send, update_custom_value: PencilLine, workflow_goal: Flag, goto: ArrowRight, add_workflow: ListPlus, remove_workflow: ListMinus, drip: Droplets, task: ListTodo, note: StickyNote, approval: ShieldCheck, slack: Send, team_email: Mail, update_field: PencilLine, opt_out: Ban, handover: UserCheck };
 export const iconFor = t => ICON[t] || Hash;
 
 // Values a condition can pick from, so the owner chooses rather than types ids.
@@ -47,6 +47,7 @@ export function summary(s, cat, stepName) {
     case 'team_email': return String(c.subject || '');
     case 'update_field': return `${c.field === 'last_name' ? 'Last name' : 'First name'}: ${c.value || ''}`;
     case 'opt_out': return (c.channels || []).map(x => x === 'sms' ? 'SMS' : 'Email').join(' and ');
+    case 'handover': return 'Sales queue';
     case 'wait':
       if (c.kind === 'until_workshop') { const m = +c.offset_minutes || 0; return m === 0 ? 'At the workshop start' : `${unitWord(Math.abs(m), 'minutes')} ${m < 0 ? 'before' : 'after'} the workshop`; }
       if (c.kind === 'until_date') return c.at ? `Until ${String(c.at).replace('T', ' at ')}` : '';

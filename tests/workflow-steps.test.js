@@ -437,6 +437,9 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
       update_custom_value: { config:{custom_value_id:String(value.id),value:'changed'}, bad:{config:{custom_value_id:'',value:'x'}}, msg:'Choose a custom value',
         check: async r => { assert.equal((await row('SELECT value FROM custom_values WHERE id=$1',[value.id])).value,'changed');
           assert.equal(await n('SELECT count(*) AS n FROM config_changes WHERE actor=$1',['workflow:'+r.id]),1); } },
+      handover: { config:{}, bad:{config:{}}, badTrigger:'creator_approved', msg:'This trigger has no contact to act on',
+        check: async (r,key) => { assert.equal(await n("SELECT count(*) AS n FROM events WHERE type='handover.ready' AND contact_id=$1",[r.contact_id]),1);
+          assert.equal(await count('owner_tasks',key),1); } },
       workflow_goal: { config:{event_types:['sale.created'],fallback:'continue'}, bad:{config:{event_types:[],fallback:'continue'}}, msg:'Choose the goal events', logic:true }
     };
     assert.deepEqual(Object.keys(T).sort(),Object.keys(wf.STEPS).sort(),'every step type is covered');

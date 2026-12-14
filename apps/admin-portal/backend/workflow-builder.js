@@ -23,6 +23,7 @@ function page(csrf, w) {
 async function catalog(s) {
   const { pool } = s, events = new Map();
   for (const t of Object.values(wf.TRIGGERS)) if (!events.has(t.event)) events.set(t.event, t.label);
+  events.set('zoom.connected', 'Join link ready');
   const [templates, endpoints, workshops, customValues, creators, workflows] = await Promise.all([
     rows(pool, 'SELECT id::text,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name'),
     rows(pool, "SELECT id::text,name FROM webhook_endpoints WHERE partner_app_id IS NULL AND status='active' ORDER BY name"),

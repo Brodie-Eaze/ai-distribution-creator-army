@@ -87,6 +87,8 @@ const APPOINTMENT_STATUS = { showed: 'attended', noshow: 'no_show' };
 // A rescheduled session re-enrols the registered trigger as a new booking (GHL events.md W1 step 9).
 const ALSO = { 'workshop.rescheduled': 'registered' };
 const EVENT_TRIGGERS = [...new Set(Object.values(TRIGGERS).map(t => t.event))];
+// A wait can also end on events no trigger starts from: zoom.connected (the join link exists, R-F30).
+const WAIT_EVENTS = [...EVENT_TRIGGERS, 'zoom.connected'];
 // GHL attendance outcome names (events.md 2.3): showed and noshow.
 const OUTCOME = { attended: 'showed', no_show: 'noshow' };
 const eq = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
@@ -155,7 +157,9 @@ const STEPS = dict({
   webhook: { group: 'Connect', label: 'Send webhook' },
   slack: { group: 'Connect', label: 'Send to Slack' },
   update_custom_value: { group: 'Team', label: 'Update custom value' },
-  workflow_goal: { group: 'Logic', label: 'Goal', logic: true }
+  workflow_goal: { group: 'Logic', label: 'Goal', logic: true },
+  // Workshop funnel R-F45: emits handover.ready (ids only) and puts the guest in the console queue for sales.
+  handover: { group: 'Team', label: 'Hand over to sales', contact: true }
 });
 // GHL action keys stored as ours by cleanDef. GHL has no separate wait-for-event action: its wait step in event mode is our wait_event.
 const STEP_ALIAS = { email: 'send_email', sms: 'send_sms', add_contact_tag: 'add_tag', remove_contact_tag: 'remove_tag', internal_notification: 'notify_owner',
@@ -164,7 +168,7 @@ const STEP_ALIAS = { email: 'send_email', sms: 'send_sms', add_contact_tag: 'add
 const REASON = { end: 'end_of_workflow', goal: 'goal_action', deleted: 'deleted_workflow', past: 'wait_step_window_in_past', contact: 'contact_deleted',
   appointment: 'appointment-change', reply: 'contact_reply_stop_response' };
 const TOPICS = ['welcome', 'sale', 'commission_reversed', 'commission_available', 'payout_paid', 'registration', 'attendance'];
-const FACTS = ['contact.tags', 'contact.registrations', 'contact.attended_any', 'contact.last_outcome', 'contact.bought', 'contact.sms_consent',
+const FACTS = ['event.has_replay', 'contact.tags', 'contact.registrations', 'contact.attended_any', 'contact.last_outcome', 'contact.bought', 'contact.sms_consent',
   'contact.first_source', 'contact.last_source', 'event.workshop_id', 'event.utm_source', 'event.creator_code', 'event.amount', 'creator.code', 'now.hour', 'now.weekday'];
 const OPS = { is: 'is', is_not: 'is not', more_than: 'is more than', less_than: 'is less than', at_least: 'is at least', at_most: 'is at most', contains: 'contains',
   not_contains: 'does not contain', any_of: 'is any of', none_of: 'is none of', has_value: 'has a value', is_empty: 'is empty' };
@@ -274,7 +278,7 @@ const SLACK_FIELDS = ['creator_name', 'workflow_name', 'workshop_title', 'worksh
 const slackTextOk = text => tagsOk(text) && [...String(text).matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)]
   .every(([raw, k]) => SLACK_FIELDS.includes(k.trim()) || require('./custom-values').parse(raw)[0]?.ns === 'custom_values');
 const CONTACT_FIELDS = ['first_name', 'last_name']; // The remaining contact columns are identity, consent or attribution.
-const EFFECT_STEPS = new Set(['add_workflow', 'remove_workflow', 'task', 'note', 'notify_owner', 'slack', 'team_email', 'update_field', 'opt_out', 'remove_from_workshop']);
+const EFFECT_STEPS = new Set(['add_workflow', 'remove_workflow', 'task', 'note', 'notify_owner', 'slack', 'team_email', 'update_field', 'opt_out', 'remove_from_workshop', 'handover']);
 const claimEffect = async (db, run, s) => !!(await db.query('INSERT INTO workflow_step_effects(key,run_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [`wf:${run.id}:${s.id}`, run.id])).rowCount;
 
 // ctx: { templates: {id: {channel, text}}, endpoints: {id: status}, timezone, confirm }. Returns [{step, msg}], empty when publishable.
@@ -377,10 +381,15 @@ function validate(raw, ctx = {}) {
         if (c.window != null && !ghlWindow(c.window)) err(s.id, 'The wait window needs a start, an end and at least one day');
         break;
       case 'wait_event':
-        if (!EVENT_TRIGGERS.includes(c.event_type)) err(s.id, 'Choose the event to wait for');
+        if (!WAIT_EVENTS.includes(c.event_type) || (c.or_event_type != null && c.or_event_type !== '' && !WAIT_EVENTS.includes(c.or_event_type))) err(s.id, 'Choose the event to wait for');
         if (!withinWait(c.timeout_amount, c.timeout_unit)) err(s.id, `Time out between 1 minute and ${MAX_WAIT_DAYS} days`);
         break;
-      case 'send_email': case 'send_sms': template(c.template_id, M.sends); break;
+      case 'send_email': case 'send_sms':
+        template(c.template_id, M.sends);
+        // R-F43: transactional (join link, reminders) or marketing. Absent means marketing, as every older workflow is.
+        if (c.class != null && !['transactional', 'marketing'].includes(c.class)) err(s.id, 'Choose transactional or marketing');
+        if (c.stale_after_minutes != null && c.stale_after_minutes !== '' && !whole(c.stale_after_minutes, 1, 43200)) err(s.id, 'Enter stale after minutes between 1 and 43200, or leave blank');
+        break;
       case 'add_tag': case 'remove_tag': if (!/^[a-z0-9][a-z0-9 _-]{0,39}$/.test(String(c.tag || ''))) err(s.id, 'Enter a tag in lower case, up to 40 characters'); break;
       case 'add_to_workshop': if (!(c.workshop === 'next_open' || /^[1-9]\d{0,17}$/.test(String(c.workshop || '')))) err(s.id, 'Choose a workshop'); break;
       case 'remove_from_workshop':
@@ -439,13 +448,15 @@ async function facts(db, run, ev, now, tz) {
     FROM contacts c WHERE c.id=$1`, [run.contact_id]) : null;
   const code = async id => id ? (await first(db, 'SELECT code FROM creators WHERE id=$1', [id]))?.code || '' : '';
   const p = localParts(now, tz);
+  const w = /^\d{1,18}$/.test(String(ev.data?.workshop_id ?? '')) ? await first(db, 'SELECT replay_url,replay_expires_at FROM workshops WHERE id=$1', [ev.data.workshop_id]) : null;
   return {
     'contact.tags': c?.tags || [], 'contact.registrations': c?.registrations || 0, 'contact.attended_any': !!c?.attended_any,
     'contact.last_outcome': c?.last_outcome || '', 'contact.bought': !!c?.bought, 'contact.sms_consent': !!c?.sms_consent_at,
     'contact.first_source': c?.first_source || '', 'contact.last_source': c?.last_source || '',
     'event.workshop_id': ev.data?.workshop_id ?? '', 'event.utm_source': ev.data?.utm_source ?? '', 'event.creator_code': await code(ev.creator_id),
     'event.amount': Number.isSafeInteger(ev.data?.amount) ? ev.data.amount : '', 'creator.code': await code(run.creator_id),
-    'now.hour': p.hour, 'now.weekday': String(weekday(p))
+    'now.hour': p.hour, 'now.weekday': String(weekday(p)),
+    'event.has_replay': !!w?.replay_url && (!w.replay_expires_at || new Date(w.replay_expires_at) > now)
   };
 }
 
@@ -457,7 +468,6 @@ async function contactRow(db, system, id) {
   return { ...c, ...JSON.parse(system.privacy.decrypt(c.profile_enc, PROFILE_CTX)) };
 }
 const toHmac = (system, channel, to) => channel === 'email' ? system.privacy.email(to) : platform.phoneHmac(system.env, to);
-const suppressed = async (db, system, channel, to) => !!await first(db, 'SELECT 1 AS x FROM suppressions WHERE channel=$1 AND to_hmac=$2', [channel, toHmac(system, channel, to)]);
 const template = async (db, id, channel) => await first(db, 'SELECT * FROM message_templates WHERE id=$1 AND channel=$2 AND deleted_at IS NULL',
   [/^\d{1,18}$/.test(String(id)) ? id : 0, channel]) || (() => { throw safe('The template is missing'); })();
 const money = (cents, currency) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: String(currency || 'aud').toUpperCase() }).format(cents / 100);
@@ -489,7 +499,7 @@ async function creatorContact(db, system, creatorId, channel) {
 }
 
 // Performs one action step inside the step transaction. Returns { outcome: 'ok'|'skipped', detail, sent? }.
-async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
+async function perform(db, system, { run, s, ev, fx, tz, wfName, now, def }) {
   const c = s.config || {}, key = `wf:${run.id}:${s.id}`, skip = detail => ({ outcome: 'skipped', detail });
   if (STEPS[s.type].contact && !run.contact_id) return skip('No contact');
   const values = async () => ({ ...await mergeValues(db, system, run, ev, fx, tz), workflow_name: wfName });
@@ -572,14 +582,20 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
       const channel = STEPS[s.type].sends, p = await contactRow(db, system, run.contact_id);
       const t = (c.template_id == null || c.template_id === '') && c.body ? { subject: c.subject, body: c.body } : await template(db, c.template_id, channel);
       if (!p) return skip('Contact was forgotten');
+      // R-F43: transactional email needs only a deliverable address; SMS always needs the SMS box ticked and no STOP.
+      const transactional = c.class === 'transactional';
       if (channel === 'sms' && !p.sms_consent_at) return skip('No SMS consent');
-      if (channel === 'email' && !p.email_consent_at) return skip('No email consent');
+      if (channel === 'sms' && p.sms_opted_out_at) return skip('Recipient replied STOP');
+      if (channel === 'email' && !transactional && !p.email_consent_at) return skip('No email consent');
       const to = channel === 'email' ? p.email : p.phone;
       if (!to) return skip('No phone number');
-      if (await suppressed(db, system, channel, to)) return skip('Recipient opted out');
-      // Workflow messages to contacts are marketing: consent, quiet hours and the unsubscribe link all apply.
+      const supp = await platform.outbox.suppressionOf(db, channel, toHmac(system, channel, to));
+      if (supp && !(transactional && supp === 'unsubscribed')) return skip('Recipient opted out');
+      // R-F41: past its stale time the step is not sent; the drain also drops it if it waits too long in the queue.
+      const staleAt = c.stale_after_minutes && run.due_at ? new Date(+new Date(run.due_at) + +c.stale_after_minutes * 60e3) : null;
+      // Marketing: consent, quiet hours and the unsubscribe link all apply. Links are tracked through /mt/ (R-F48).
       const id = await platform.outbox.queue(db, system, { channel, audience: 'contact', contactId: run.contact_id, to, subject: t.subject, body: t.body,
-        values: await values(), workshopTypeId, marketing: true, idempotencyKey: key, source: 'workflow' });
+        values: await values(), workshopTypeId, marketing: !transactional, transactional, staleAt, trackLinks: !!def?.settings?.journey, idempotencyKey: key, source: 'workflow' });
       return { outcome: 'ok', detail: id ? `Message ${id} queued` : 'Message already queued', sent: true };
     }
     // A real change emits contact.tag_changed, so contact_tag workflows can react (GHL contact_tag trigger).
@@ -644,6 +660,15 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now }) {
       if (to) await platform.outbox.queue(db, system, { channel: 'email', audience: 'owner', to, subject: 'Workflow: {{workflow_name}}', body: c.text,
         values: await values(), mergeContactId: run.contact_id, workshopTypeId, marketing: false, idempotencyKey: key, source: 'workflow' });
       return { outcome: 'ok', detail: to ? 'Owner alerted and emailed' : 'Owner alerted in the console' };
+    }
+    case 'handover': {
+      const sessionKey = ev.data?.workshop_id != null ? `w:${ev.data.workshop_id}` : 'none';
+      await platform.events.emit(db, { type: 'handover.ready', dedupeKey: `handover:${run.contact_id}:${sessionKey}`, contactId: run.contact_id, creatorId: run.creator_id,
+        occurredAt: now, data: { session_key: sessionKey, run_id: Number(run.id) } });
+      await db.query(`INSERT INTO owner_tasks(run_id,step,idempotency_key,kind,title_enc,contact_id,creator_id) VALUES($1,$2,$3,'task',$4,$5,$6) ON CONFLICT(idempotency_key) DO NOTHING`,
+        [run.id, s.id, key, system.privacy.encrypt('Ready for sales: a workshop guest attended. Open the contact and follow up.', 'owner_tasks.title'), run.contact_id, run.creator_id]);
+      await require('./team').notify(system, 'handover', `${run.contact_id}:${sessionKey}`).catch(() => system.log?.('notify: handover alert not queued'));
+      return { outcome: 'ok', detail: 'Handed over to sales' };
     }
     case 'webhook': {
       const e = await first(db, 'SELECT id,status FROM webhook_endpoints WHERE id=$1 AND partner_app_id IS NULL', [/^\d{1,18}$/.test(String(c.endpoint_id)) ? c.endpoint_id : 0]);
@@ -723,9 +748,9 @@ async function advance(system, runId, now, fx = {}) {
         }
         current = { run, s };
         const ev = await first(db, 'SELECT * FROM events WHERE id=$1', [run.event_id]), c = s.config || {}, attempt = run.attempts + 1;
-        const go = async (to, outcome, detail) => {
+        const go = async (to, outcome, detail, dueAt) => {
           await log(db, system, run.id, s, outcome, { attempt, detail, now });
-          await db.query('UPDATE workflow_runs SET step=$2,waiting=NULL,attempts=0,updated_at=now() WHERE id=$1', [run.id, to || null]);
+          await db.query('UPDATE workflow_runs SET step=$2,waiting=NULL,attempts=0,due_at=COALESCE($3,due_at),updated_at=now() WHERE id=$1', [run.id, to || null, dueAt || null]);
           return true;
         };
         const park = async (at, waiting, detail) => {
@@ -780,7 +805,7 @@ async function advance(system, runId, now, fx = {}) {
           }
           case 'wait': {
             const woke = run.waiting?.step === s.id;
-            if (woke && (c.kind !== 'until_workshop' || run.waiting.skip)) return go(s.next, 'woke', 'Wait over');
+            if (woke && (c.kind !== 'until_workshop' || run.waiting.skip)) return go(s.next, 'woke', 'Wait over', run.waiting.at && new Date(run.waiting.at));
             // until_workshop re-reads the workshop on waking: a reschedule parks it again, a cancel ends the run.
             let at = await waitUntil(db, c, ev, now, tz, fx);
             // Optional GHL wait window: the wait ends at the first moment inside it.
@@ -792,27 +817,39 @@ async function advance(system, runId, now, fx = {}) {
               return false;
             }
             if (at > now) return park(at, { step: s.id, at: at.toISOString() }, `Waiting until ${at.toISOString()}`);
-            if (woke && (!run.waiting.at || +at === +new Date(run.waiting.at))) return go(s.next, 'woke', 'Wait over');
-            if (c.if_past === 'specific_step') return go(c.target_step, 'ok', 'Time had passed, went to the chosen step');
-            if (c.if_past !== 'end') return go(s.next, 'ok', 'Time had passed, carried on');
+            if (woke && (!run.waiting.at || +at === +new Date(run.waiting.at))) return go(s.next, 'woke', 'Wait over', at);
+            if (c.if_past === 'specific_step') return go(c.target_step, 'ok', 'Time had passed, went to the chosen step', at);
+            if (c.if_past !== 'end') return go(s.next, 'ok', 'Time had passed, carried on', at);
             await log(db, system, run.id, s, 'ok', { detail: 'Time had passed, ended', now });
             await finish(db, system, run, REASON.past, now);
             return false;
           }
           case 'wait_event': {
             if (run.waiting?.step === s.id) return go(s.timeoutNext, 'woke', 'Timed out');
-            return park(new Date(+now + +c.timeout_amount * UNIT[c.timeout_unit]), { step: s.id, event_type: c.event_type, next: s.next || null }, `Waiting for ${c.event_type}`);
+            const types = [c.event_type, c.or_event_type].filter(Boolean);
+            // The event may have happened before the run got here (a Zoom link made inline at sign-up): look first.
+            const seen = run.contact_id && await first(db, `SELECT 1 AS x FROM events WHERE type=ANY($1) AND contact_id=$2 AND id>$3
+              AND ($4::text IS NULL OR data->>'workshop_id'=$4) LIMIT 1`, [types, run.contact_id, run.event_id, ev.data?.workshop_id == null ? null : String(ev.data.workshop_id)]);
+            if (seen) return go(s.next, 'ok', 'Event had already happened');
+            return park(new Date(+now + +c.timeout_amount * UNIT[c.timeout_unit]), { step: s.id, event_type: c.event_type, or_event_type: c.or_event_type || null, next: s.next || null }, `Waiting for ${types.join(' or ')}`);
           }
         }
         const st = def.settings || {};
-        if (STEPS[s.type].sends && run.contact_id) {
+        // R-F41: a send step reached after its due time plus stale_after is logged skipped_stale and not sent.
+        if (STEPS[s.type].sends && c.stale_after_minutes && run.due_at && +now > +new Date(run.due_at) + +c.stale_after_minutes * 60e3) {
+          await log(db, system, run.id, s, 'skipped_stale', { attempt, detail: 'Too late to send', now });
+          await db.query('UPDATE workflow_runs SET step=$2,attempts=0,updated_at=now() WHERE id=$1', [run.id, s.next || null]);
+          return true;
+        }
+        // R-F43: the send window and daily cap hold marketing steps only, so a reminder is never held past its session.
+        if (STEPS[s.type].sends && run.contact_id && c.class !== 'transactional') {
           const at = st.send_window && nextWindow(now, st.send_window, tz);
           if (at) return park(at, null, 'Held for the send window');
           if (st.daily_cap && Number((await first(db, `SELECT count(*) AS n FROM workflow_log l JOIN workflow_runs r ON r.id=l.run_id
               WHERE r.contact_id=$1 AND l.sent AND l.ts >= $2`, [run.contact_id, dayStart(now, tz)])).n) >= +st.daily_cap)
             return park(nextDay(now, tz), null, 'Held for the daily cap');
         }
-        const res = await perform(db, system, { run, s, ev, fx, tz, wfName: run.wf_name, now });
+        const res = await perform(db, system, { run, s, ev, fx, tz, wfName: run.wf_name, now, def });
         await fx.afterAction?.(s); // test hook: a crash between action and pointer
         await log(db, system, run.id, s, res.outcome, { attempt, detail: res.detail, sent: !!res.sent && res.outcome === 'ok', now });
         await db.query('UPDATE workflow_runs SET step=$2,attempts=0,updated_at=now() WHERE id=$1', [run.id, s.next || null]);
@@ -892,8 +929,10 @@ async function onEvent(db, system, e, published, now) {
           AND r.status IN ('waiting','running') AND r.contact_id=$1 AND EXISTS (SELECT 1 FROM workflow_log l WHERE l.run_id=r.id AND l.sent) RETURNING r.id`, [e.contact_id, REASON.reply]))
       await log(db, system, r.id, null, 'stopped', { detail: 'Contact replied', now });
     // A rescheduled session is a new booking: runs started by the old booking end with appointment-change and the trigger enrols again below.
+    // A journey run (settings.journey) is not stopped: its until_workshop wait re-reads the new time (WORKSHOP-FUNNEL R-F33).
     if (e.type === 'workshop.rescheduled' && e.contact_id) for (const r of await rows(db, `UPDATE workflow_runs r SET status='stopped',why=$3,ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now()
-        FROM events o WHERE o.id=r.event_id AND r.contact_id=$1 AND r.status IN ('waiting','running') AND o.type IN ('registration.created','workshop.rescheduled')
+        FROM events o, workflow_versions v WHERE o.id=r.event_id AND v.workflow_id=r.workflow_id AND v.version=r.version AND NOT COALESCE((v.def->'settings'->>'journey')::boolean, false)
+          AND r.contact_id=$1 AND r.status IN ('waiting','running') AND o.type IN ('registration.created','workshop.rescheduled')
           AND o.data->>'workshop_id'=$2 AND r.event_id<$4 RETURNING r.id`, [e.contact_id, String(e.data?.workshop_id ?? ''), REASON.appointment, e.id]))
       await log(db, system, r.id, null, 'stopped', { detail: 'The session moved', now });
     // A cancelled registration ends the runs its booking started, except the run that cancelled it.
@@ -903,7 +942,7 @@ async function onEvent(db, system, e, published, now) {
       [e.contact_id, String(e.data?.workshop_id ?? ''), REASON.appointment, e.id, e.data?.run_id ?? null]))
       await log(db, system, r.id, null, 'stopped', { detail: 'The registration was cancelled', now });
     for (const r of await rows(db, `WITH t AS (SELECT r.id, r.waiting FROM workflow_runs r
-        WHERE r.status='waiting' AND r.waiting->>'event_type'=$1 AND ${subj[0]} AND r.event_id<$3 FOR UPDATE OF r)
+        WHERE r.status='waiting' AND (r.waiting->>'event_type'=$1 OR r.waiting->>'or_event_type'=$1) AND ${subj[0]} AND r.event_id<$3 FOR UPDATE OF r)
       UPDATE workflow_runs r SET step=t.waiting->>'next',waiting=NULL,wake_at=$4,attempts=0,updated_at=now() FROM t WHERE r.id=t.id RETURNING r.id, t.waiting`,
     [e.type, subj[1], e.id, now]))
       await log(db, system, r.id, { id: r.waiting.step, type: 'wait_event' }, 'woke', { detail: 'Event happened', now });
@@ -913,6 +952,9 @@ async function onEvent(db, system, e, published, now) {
     const def = w.def, T = TRIGGERS[def.trigger?.type];
     const again = ALSO[e.type] === def.trigger?.type;
     if (!T || (T.event !== e.type && !again) || new Date(e.occurred_at) < new Date(w.first_published_at) || !await fits(def.trigger, e, db)) continue;
+    // The workshop journey runs only for sessions it is switched on for (F4), and a reschedule does not start it twice.
+    if (def.settings?.journey && (again || !/^\d{1,18}$/.test(String(e.data?.workshop_id ?? ''))
+      || !(await first(db, 'SELECT journey FROM workshops WHERE id=$1', [e.data.workshop_id]))?.journey)) continue;
     n += await enrol(db, system, w, e, now, again);
   }
   return n;
@@ -1372,6 +1414,37 @@ const catalogue = () => ({
 // ---------- System seeds (drafts; the owner reviews, fills templates and timings, then publishes) ----------
 // No timing, template or re-entry choice is filled in: those are owner decisions with no default.
 const step = (id, type, config, extra = {}) => ({ id, type, config, ...extra });
+// Workshop funnel §6. Runs only for sessions with the journey switched on. Timings are OWNER-DECISIONS M5 option 1 (day before,
+// hour before, starting now); stale times are R-F41 defaults. Copy is a starting point for the owner and counsel to edit.
+const tx = (id, type, body, next, extra = {}) => step(id, type, { template_id: '', class: 'transactional', body, ...(type === 'send_email' ? { subject: extra.subject } : {}),
+  ...(extra.stale ? { stale_after_minutes: extra.stale } : {}) }, { next });
+const mk = (id, type, subject, body, next) => step(id, type, { template_id: '', class: 'marketing', subject, body }, { next });
+const viaSms = (id, sms, email, next) => step(id, 'if_else', {}, { branches: [{ label: 'Has SMS', when: { match: 'all', rules: [{ field: 'contact.sms_consent', op: 'is', value: true }] }, next: sms }], elseNext: email });
+const JOURNEY = { trigger: { type: 'registered', filters: {} }, settings: { reenter: true, journey: true }, start: 'linked', steps: {
+  linked: step('linked', 'wait_event', { event_type: 'zoom.connected', timeout_amount: '30', timeout_unit: 'minutes' }, { next: 'confirm', timeoutNext: 'confirm_later' }),
+  confirm: tx('confirm', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}.\n\nYour join link: {{join_url}}', 'confirm_text', { subject: 'You are booked in: {{workshop_title}}' }),
+  confirm_text: viaSms('confirm_text', 'confirm_sms', 'day_wait'),
+  confirm_sms: tx('confirm_sms', 'send_sms', 'You are booked in for {{workshop_title}}, {{workshop_start}}. Join link: {{join_url}}', 'day_wait'),
+  confirm_later: tx('confirm_later', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}. Your join link will follow in a separate email.', 'day_wait', { subject: 'You are booked in: {{workshop_title}}' }),
+  day_wait: step('day_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-1440', if_past: 'specific_step', target_step: 'hour_wait' }, { next: 'day_before' }),
+  day_before: tx('day_before', 'send_email', 'Hi {{first_name}}, {{workshop_title}} is tomorrow, {{workshop_start}}.\n\nYour join link: {{join_url}}', 'hour_wait', { subject: 'Tomorrow: {{workshop_title}}', stale: '720' }),
+  hour_wait: step('hour_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-60', if_past: 'specific_step', target_step: 'now_wait' }, { next: 'hour_pick' }),
+  hour_pick: viaSms('hour_pick', 'hour_sms', 'hour_email', null),
+  hour_sms: tx('hour_sms', 'send_sms', '{{workshop_title}} starts in an hour. Join: {{join_url}}', 'now_wait', { stale: '120' }),
+  hour_email: tx('hour_email', 'send_email', 'Hi {{first_name}}, {{workshop_title}} starts in an hour.\n\nYour join link: {{join_url}}', 'now_wait', { subject: 'Starting in an hour', stale: '120' }),
+  now_wait: step('now_wait', 'wait', { kind: 'until_workshop', offset_minutes: '0', if_past: 'continue' }, { next: 'now_pick' }),
+  now_pick: viaSms('now_pick', 'now_sms', 'now_email', null),
+  now_sms: tx('now_sms', 'send_sms', '{{workshop_title}} is starting now. Join: {{join_url}}', 'outcome', { stale: '15' }),
+  now_email: tx('now_email', 'send_email', '{{workshop_title}} is starting now.\n\nYour join link: {{join_url}}', 'outcome', { subject: 'Starting now', stale: '15' }),
+  outcome: step('outcome', 'wait_event', { event_type: 'attendance.recorded', or_event_type: 'attendance.no_show', timeout_amount: '2', timeout_unit: 'days' }, { next: 'which', timeoutNext: 'no_report' }),
+  which: step('which', 'if_else', {}, { branches: [{ label: 'Attended', when: { match: 'all', rules: [{ field: 'contact.last_outcome', op: 'is', value: 'showed' }] }, next: 'replay_kept' }], elseNext: 'replay_missed' }),
+  replay_kept: step('replay_kept', 'if_else', {}, { branches: [{ label: 'Replay ready', when: { match: 'all', rules: [{ field: 'event.has_replay', op: 'is', value: true }] }, next: 'thanks' }], elseNext: 'handover' }),
+  thanks: mk('thanks', 'send_email', 'Thanks for coming to {{workshop_title}}', 'Hi {{first_name}}, thanks for joining {{workshop_title}}. Here is the replay: {{replay_url}}', 'handover'),
+  handover: step('handover', 'handover', {}),
+  replay_missed: step('replay_missed', 'if_else', {}, { branches: [{ label: 'Replay ready', when: { match: 'all', rules: [{ field: 'event.has_replay', op: 'is', value: true }] }, next: 'missed' }] }),
+  missed: mk('missed', 'send_email', 'Sorry we missed you at {{workshop_title}}', 'Hi {{first_name}}, we missed you at {{workshop_title}}. You can watch the replay here: {{replay_url}}', null),
+  no_report: step('no_report', 'notify_owner', { text: 'No attendance came back for {{workshop_title}} two days after it started. Re-run the attendance import from the session.' })
+} };
 const SEEDS = [
   { sys: 'welcome_creator', name: 'Welcome a new creator', folder: 'Creators', def: { trigger: { type: 'creator_approved', filters: {} }, settings: {}, start: 'welcome',
     steps: { welcome: step('welcome', 'notify_creator', { topic: 'welcome', channels: ['in_app', 'email'], templates: {} }) } } },
@@ -1380,7 +1453,8 @@ const SEEDS = [
   { sys: 'no_show_recovery', name: 'No show recovery', folder: 'Workshops', def: { trigger: { type: 'no_show', filters: {} }, settings: { goal: { event_type: 'sale.created' } }, start: 'follow_up',
     steps: { follow_up: step('follow_up', 'send_email', { template_id: '' }) } } },
   { sys: 'notify_sale', name: 'Sale alert to creator', folder: 'Creators', def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'alert',
-    steps: { alert: step('alert', 'notify_creator', { topic: 'sale', channels: ['in_app', 'email'], templates: {} }) } } }
+    steps: { alert: step('alert', 'notify_creator', { topic: 'sale', channels: ['in_app', 'email'], templates: {} }) } } },
+  { sys: 'workshop_journey', name: 'Workshop journey', folder: 'Workshops', def: JOURNEY }
 ];
 // Boot: inserts missing seeds as drafts and rewrites untouched draft seeds. Never publishes; an owner save takes it over for good.
 async function seedSystem(pool) {
@@ -1412,7 +1486,7 @@ async function pass(system, { fx, send, now = new Date() } = {}) {
 
 module.exports = {
   MAX_STEPS, ENROL_BATCH, PAUSED_MINUTES, MAX_WAIT_DAYS, ENDPOINT_PAUSE_AFTER, HTTP_TIMEOUT_MS,
-  TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS,
+  TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS, WAIT_EVENTS, JOURNEY,
   cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue, laterSteps,
   publishContext, create, saveDraft, publish, setStatus, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
   taskList, taskAction, attentionCount, ownerAttention, readAlert,

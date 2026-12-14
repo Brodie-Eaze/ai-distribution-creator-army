@@ -229,7 +229,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   await t.test('seeds are drafts, rewritten until the owner saves', async () => {
     await wf.seedSystem(pool); await wf.seedSystem(pool);
     const seeded = (await pool.query("SELECT sys,status,version FROM workflows WHERE sys IS NOT NULL ORDER BY sys")).rows;
-    assert.deepEqual(seeded.map(s => s.sys), ['no_show_recovery', 'notify_sale', 'welcome_creator', 'workshop_reminders']);
+    assert.deepEqual(seeded.map(s => s.sys), ['no_show_recovery', 'notify_sale', 'welcome_creator', 'workshop_journey', 'workshop_reminders']);
     assert.ok(seeded.every(s => s.status === 'draft' && s.version === 0));
     assert.equal(await count('SELECT count(*) AS n FROM workflow_versions'), 0);
     const w = await row("SELECT * FROM workflows WHERE sys='welcome_creator'");
@@ -242,7 +242,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await wf.seedSystem(pool);
     const after = await row('SELECT draft,sys_taken_over FROM workflows WHERE id=$1', [w.id]);
     assert.equal(after.sys_taken_over, true); assert.equal(after.draft.settings.reenter, false);
-    assert.ok(await count("SELECT count(*) AS n FROM admin_audit WHERE action='workflow seeded'") === 4);
+    assert.ok(await count("SELECT count(*) AS n FROM admin_audit WHERE action='workflow seeded'") === 5);
   });
 
   await t.test('enrolment: idempotent under parallel passes, re-entry off holds, history never enrols', async () => {
@@ -602,7 +602,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
         step('no', 'note', { text: 'Reviewed' }), step('te', 'team_email', { to: 'team@example.test', subject: 'Sale', body: 'Review' }),
         step('sl', 'slack', { text: '{{workflow_name}}' }), step('up', 'update_field', { field: 'last_name', value: 'Updated' }),
         step('oo', 'opt_out', { channels: ['email','sms'] }), step('ap', 'approval', { text: 'Continue?' }),
-        step('go', 'goto', { target_step: 'e' }), step('e', 'end')];
+        step('ho', 'handover', {}), step('go', 'goto', { target_step: 'e' }), step('e', 'end')];
       assert.deepEqual(Object.keys(wf.STEPS).filter(k => !steps.some(s => s.type === k)), []);
       const wid = await live(def('sale_made', steps, { reenter: true }), 'Test', [target]);
       const c = await contact();
@@ -717,7 +717,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const c = wf.catalogue();
     assert.deepEqual(c.triggers.map(x => x.type), ['creator_approved', 'link_clicked', 'registered', 'attended', 'no_show', 'sale_made', 'commission_available', 'payout_marked',
       'inbound_webhook', 'contact_tag']);
-    assert.ok(c.steps.length === 27 && c.facts.includes('now.weekday'));
+    assert.ok(c.steps.length === 28 && c.facts.includes('now.weekday'));
     assert.doesNotMatch(JSON.stringify(c), /[–—]/);
   });
 });

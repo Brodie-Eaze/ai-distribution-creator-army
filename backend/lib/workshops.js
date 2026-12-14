@@ -57,11 +57,13 @@ function clean(b, current = {}) {
   if ('attended_min_minutes' in b) v.attended_min_minutes = intOrNull(b.attended_min_minutes, 'Attended threshold in minutes', 0, 1440);
   if ('zoom_sends_emails' in b) { const s = str(b.zoom_sends_emails); if (!['', 'yes', 'no'].includes(s)) fail(400, 'Zoom sends its own emails must be yes or no.'); v.zoom_sends_emails = s ? s === 'yes' : null; }
   if ('confirmation_template_id' in b) v.confirmation_template_id = intOrNull(b.confirmation_template_id, 'Confirmation template', 1, 99999);
+  // Workshop funnel F4: the session's messages come from the Workshop journey workflow, and GHL and Zoom send nothing.
+  if ('journey' in b) { const s = str(b.journey); if (!['yes', 'no'].includes(s)) fail(400, 'Journey must be yes or no.'); v.journey = s === 'yes'; }
   return v;
 }
 const REQUIRED = { starts_at: 'Start date and time', timezone: 'Timezone', duration_minutes: 'Duration', zoom_sends_emails: 'Zoom sends its own emails' };
 const missing = w => Object.entries(REQUIRED).filter(([k]) => w[k] == null).map(([, label]) => label);
-const COLS = ['title', 'agenda', 'zoom_kind', 'starts_at', 'timezone', 'display_zones', 'duration_minutes', 'capacity', 'attended_min_minutes', 'zoom_sends_emails', 'confirmation_template_id'];
+const COLS = ['title', 'agenda', 'zoom_kind', 'starts_at', 'timezone', 'display_zones', 'duration_minutes', 'capacity', 'attended_min_minutes', 'zoom_sends_emails', 'confirmation_template_id', 'journey'];
 const zoomFail = (e, what) => { if (e?.status) throw e; fail(502, `Zoom did not ${what} (${e?.safe || 'request failed'}).`); };
 const template = (db, id) => id ? first(db, 'SELECT * FROM message_templates WHERE id=$1 AND deleted_at IS NULL', [id]) : null;
 
@@ -166,9 +168,12 @@ async function cancel(system, id, b = {}) {
     if (['ended', 'cancelled'].includes(w.status)) fail(409, 'This workshop can no longer be cancelled.');
     if (w.status === 'scheduled') { try { await zoom.cancelWorkshop(system, w); } catch (e) { zoomFail(e, 'cancel the session'); } }
     await emitPerRegistrant(db, id, 'workshop.cancelled', `wsc:${id}`);
+    const guests = w.journey ? await rows(db, "SELECT id,contact_id FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('pending','registered')", [id]) : [];
     await db.query("UPDATE workshops SET status='cancelled',registration_open=false,updated_at=now() WHERE id=$1", [id]);
     await db.query("UPDATE workshop_registrants SET status='cancelled',join_url_enc=NULL,updated_at=now() WHERE workshop_id=$1 AND status IN ('pending','registered')", [id]);
     await cancelQueued(db, id);
+    for (const g of guests) await notice(db, system, w, g, `ws:${id}:cancel:${g.id}`, 'Cancelled: {{workshop_title}}',
+      'Hi {{first_name}}, {{workshop_title}} on {{workshop_start}} has been cancelled. We will let you know when the next session is on.');
     await wakeWorkshopWaits(db, id);
     await audit(db, 'workshop cancelled', String(id));
   });
@@ -224,7 +229,21 @@ async function message(db, system, w, g, templateId, key, joinUrl) {
   return platform.outbox.queue(db, system, { channel: t.channel, audience: 'contact', contactId: Number(g.contact_id), to, subject: t.subject, body: t.body,
     values: { first_name: p.first_name, workshop_title: w.title, workshop_start: startText(w), join_url: join, replay_url: replayFor(w) },
     workshopTypeId: w.workshop_type_id ?? null, // {{custom_values.*}} resolve with this session's workshop type (custom-values-spec 8.3)
-    marketing: false, source: 'workshop', idempotencyKey: key });
+    // Confirmation, reminders and the new-time notice are transactional (OWNER-DECISIONS M3): a marketing unsubscribe does not stop them.
+    marketing: false, transactional: true, source: 'workshop', idempotencyKey: key });
+}
+
+// Workshop funnel (journey sessions): one transactional notice by email, and by SMS when the guest ticked the SMS box and
+// has not replied STOP (R-F43). key gets ':e' / ':s'. Returns the number queued.
+async function notice(db, system, w, g, key, subject, text) {
+  const c = await first(db, 'SELECT profile_enc,forgotten_at,sms_consent_at,sms_opted_out_at FROM contacts WHERE id=$1', [g.contact_id]);
+  if (!c || c.forgotten_at) return 0;
+  const p = JSON.parse(system.privacy.decrypt(c.profile_enc, PROFILE_CTX)), values = { first_name: p.first_name, workshop_title: w.title, workshop_start: startText(w) };
+  const base = { audience: 'contact', contactId: Number(g.contact_id), values, workshopTypeId: w.workshop_type_id ?? null, marketing: false, transactional: true, source: 'workshop' };
+  let n = 0;
+  if (p.email && await platform.outbox.queue(db, system, { ...base, channel: 'email', to: p.email, subject, body: text, idempotencyKey: `${key}:e` })) n++;
+  if (p.phone && c.sms_consent_at && !c.sms_opted_out_at && await platform.outbox.queue(db, system, { ...base, channel: 'sms', to: p.phone, body: text, idempotencyKey: `${key}:s` })) n++;
+  return n;
 }
 
 // ---------- Registration ----------
@@ -305,7 +324,13 @@ async function connect(system, registrantId, person, timeoutMs) {
     const done = await first(db, `UPDATE workshop_registrants SET status='registered',zoom_registrant_id=$2,join_url_enc=$3,zoom_error=NULL,updated_at=now()
       WHERE id=$1 AND status='pending' RETURNING *`, [g.id, z.registrant_id, system.privacy.encrypt(z.join_url, JOIN_CTX)]);
     if (!done) return { status: 'pending', registrant_id: Number(g.id) };
-    await message(db, system, w, done, w.confirmation_template_id, `ws:${w.id}:confirm:${g.id}`, z.join_url);
+    // R-F30: the journey's confirmation waits on this. Ids only; the link stays encrypted on the row.
+    await platform.events.emit(db, { type: 'zoom.connected', dedupeKey: `zoom:reg:${w.id}:${g.contact_id}`, contactId: g.contact_id, creatorId: g.last_creator_id,
+      data: { workshop_id: Number(w.id), registrant_id: Number(g.id) } });
+    if (!w.journey) await message(db, system, w, done, w.confirmation_template_id, `ws:${w.id}:confirm:${g.id}`, z.join_url);
+    // Past the journey's 30 minute wait the confirmation went without a link: the link follows on its own.
+    else if (+new Date() - +new Date(g.created_at) > 30 * 60000) await notice(db, system, w, done, `ws:${w.id}:link:${g.id}`, 'Your join link: {{workshop_title}}',
+      `Hi {{first_name}}, here is your link for {{workshop_title}} on {{workshop_start}}: ${z.join_url}`);
     await audit(db, 'workshop registrant registered', String(g.id));
     return { status: 'registered', registrant_id: Number(g.id), join_url: z.join_url };
   });
@@ -362,7 +387,7 @@ async function reminders(system, now = new Date()) {
     FROM workshop_reminders r JOIN workshops w ON w.id=r.workshop_id JOIN workshop_registrants g ON g.workshop_id=w.id AND g.status='registered'
       JOIN message_templates t ON t.id=r.template_id AND t.deleted_at IS NULL
       JOIN contacts c ON c.id=g.contact_id AND c.forgotten_at IS NULL AND (t.channel<>'sms' OR c.phone_hmac IS NOT NULL)
-    WHERE w.status='scheduled' AND w.started_at IS NULL AND w.starts_at > $1 AND w.starts_at - r.minutes_before * interval '1 minute' <= $1
+    WHERE w.status='scheduled' AND NOT w.journey AND w.started_at IS NULL AND w.starts_at > $1 AND w.starts_at - r.minutes_before * interval '1 minute' <= $1
       AND g.created_at <= w.starts_at - r.minutes_before * interval '1 minute'
       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.idempotency_key='ws:'||w.id||':rem:'||r.id||':'||g.id||':'||extract(epoch FROM w.starts_at)::bigint)
     ORDER BY w.starts_at,g.id LIMIT $2`, [now, platform.CLAIM_BATCH * 10]);
@@ -443,6 +468,8 @@ async function registerJob(job, system) {
       await db.query(`UPDATE workshop_registrants SET zoom_error=$2,status=CASE WHEN $3 THEN status ELSE 'failed' END,updated_at=now() WHERE id=$1 AND status='pending'`,
         [job.data.registrant_id, String(e?.safe || 'Zoom request failed').slice(0, 300), retry]);
       await audit(db, 'workshop registrant zoom error', String(job.data.registrant_id), e?.safe || 'Zoom request failed');
+      if (!retry) await platform.alerts.owner(db, system, { key: `zoom-gaveup:${job.data.registrant_id}`, severity: 'business',
+        text: 'Zoom refused a guest after every retry. Open the session and retry them, or send the room link by hand.' });
     });
     if (e?.retryable) throw e;
   }

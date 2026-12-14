@@ -20,7 +20,7 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     const before = (await row('SELECT count(*)::int n FROM hub_items')).n; await hub.seed(pool);
     assert.equal((await row('SELECT count(*)::int n FROM hub_items')).n, before);
     for (const route of ['/hub', '/hub/content', '/hub/training', '/hub/leaderboard', '/hub/results', '/hub/payouts', '/hub/settings']) {
-      const r = await page(route, aCookie); assert.equal(r.status, 200, route); assert.match(r.html, /(hub|portal)\.css/);
+      const r = await page(route, aCookie); assert.equal(r.status, 200, route); assert.match(r.html, /(hub|portal|creator)\.css/);
       assert.equal((await request(route)).status, 302, route);
     }
     const content = await page('/hub/content?platform=tiktok', aCookie);
@@ -55,7 +55,7 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     assert.equal((await request(`/hub/lessons/${lesson.id}/complete`, { csrf: aKey }, { Cookie: bCookie })).status, 403);
     assert.equal((await request(`/hub/lessons/${lesson.id}/complete`, { csrf: bKey }, { Cookie: bCookie })).status, 303);
     assert.equal((await row('SELECT count(*)::int n FROM lesson_progress WHERE creator_id=$1', [a.creator.id])).n, 0);
-    assert.match((await page('/hub/training', bCookie)).html, /1 of 6 lessons done/);
+    assert.match((await page('/hub/training', bCookie)).html, /1<small>of 6 lessons done/);
     assert.equal((await request('/hub/lessons/999999/complete', { csrf: bKey }, { Cookie: bCookie })).status, 404);
     assert.equal((await request('/hub/settings', { csrf: aKey, display_name: 'Alpha Hidden' }, { Cookie: aCookie })).status, 303);
     const seenByB = (await page('/hub/leaderboard', bCookie)).html, seenByA = (await page('/hub/leaderboard', aCookie)).html;

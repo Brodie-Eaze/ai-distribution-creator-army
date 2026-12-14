@@ -62,8 +62,8 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
   });
 
   await t.test('the bell lists the latest five updates in plain words with no one else\'s names', async () => {
-    const html = await get('/hub', ws), bell = /<div class="tdrop tnote"[^>]*>[\s\S]*?<div class="tdrop tmenu"/.exec(html)?.[0] || '';
-    assert.match(bell, /Updates/); assert.ok((bell.match(/<small>/g) || []).length <= 5);
+    const html = await get('/hub', ws), bell = /<div class="tpop" id="bellPop"[^>]*>[\s\S]*?<button class="owner"/.exec(html)?.[0] || '';
+    assert.match(bell, /Updates/); assert.ok((bell.match(/class="v-fe"/g) || []).length <= 5);
     assert.doesNotMatch(bell, /redesign-|@example|redesign-buyer/);
     assert.match(html, /Partner · #\d+ of \d+/);
   });
@@ -75,6 +75,26 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.match(html, /data-copy="https?:\/\/[^"\/]+\/c\/[\w-]+">Copy my link/, 'Copy my link still holds the full URL with its host');
     assert.match(html, /data-copy="[^"]*https?:\/\/[^"\s]*\/c\/[\w-]+\?[^"]*utm_content=k\d+[^"]*">Copy caption/, 'the caption copies with the full tracked URL');
   });
+  await t.test('the portal is on the console shell; Home has the clicks chart and no From the team', async () => {
+    const html = await get('/hub', ws);
+    assert.match(html, /<body class="cx cxp"/); assert.match(html, /console\.css/); assert.match(html, /creator\.css/); assert.doesNotMatch(html, /portal\.css"/);
+    assert.match(html, /<nav class="rail" aria-label="Pages"><a class="ri" href="\/hub" aria-current="page">/); assert.match(html, /id="bellBtn"/); assert.match(html, /id="ownBtn"/);
+    assert.match(html, /<div class="v-chart" id="lChart" data-series=/); assert.match(html, /class="mh"/);
+    assert.doesNotMatch(html, /From the team/); assert.doesNotMatch(html, /\bstyle="/);
+  });
+
+  await t.test('a video kit piece shows its reel on the tile and on its page', async () => {
+    const file = '/media/' + 'b'.repeat(40) + '.mp4', id = await hub.saveItem(pool, 'content', { title: 'Reel tile test', body: 'Reel body', platform: 'instagram', item_type: 'reel', published: 'on' }, { url: file, kind: 'video' });
+    const kit = await get('/hub/content', ws);
+    assert.ok(kit.includes(`<a class="kt" href="/hub/content/${id}"`)); assert.ok(kit.includes(`<video class="kt-v" src="${file}#t=0.5"`), 'the tile carries the playable reel');
+    const one = await get(`/hub/content/${id}`, ws); assert.ok(one.includes(`<video class="kp-v" src="${file}"`)); assert.match(one, new RegExp(`href="${file}" download>Download video`));
+    const { piece, mediaPath, videoPath } = require('../apps/creator-portal/backend/portal-data');
+    const p = piece({ id: 1, title: 't', body: 'b', platform: 'any', item_type: 'reel', media_url: file, media_kind: 'video' }, { PUBLIC_URL: 'https://x.test' }, { slug: 's' }, {}, { byItem: {} });
+    assert.equal(p.video, file); assert.equal(p.download, file); assert.equal(p.art, '');
+    assert.equal(videoPath('/media/../x.mp4'), ''); assert.equal(mediaPath(file), ''); assert.equal(videoPath('/media/' + 'c'.repeat(40) + '.mov'), '/media/' + 'c'.repeat(40) + '.mov');
+    await pool.query('UPDATE hub_items SET deleted_at=now() WHERE id=$1', [id]);
+  });
+
   await t.test("today's pick is never a banner", async () => {
     const ban = await hub.saveItem(pool, 'content', { title: 'Pick test banner', body: 'Banner body', platform: 'any', published: 'on' }, { url: '/media/' + 'a'.repeat(40) + '.jpg', kind: 'image' });
     await hub.kitPatch(pool, ban, { banner: 'on' });

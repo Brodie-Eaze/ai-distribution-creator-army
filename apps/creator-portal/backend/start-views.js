@@ -59,10 +59,10 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const pct = Math.round(s.done_count / s.total * 100);
   const list = s.items.map(i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n${i.done ? ' ok' : ''}">${i.done ? '&#10003;' : i.n}</span><span class="st-t">${e(i.title)}${i.required ? '' : '<small>Recommended</small>'}</span><em${i.status === 'unavailable' ? ' class="st-na"' : ''}>${e(i.badge)}</em></a></li>`).join('');
   const body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1></div></header>
-<div class="st-prog" role="group" aria-label="Setup progress"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${s.done_count}"><i data-w="${pct}"></i></div></div>
+<div class="st-prog" role="group" aria-label="Setup progress"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-pb" role="progressbar" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${s.done_count}"><i data-w="${pct}"></i></div></div>
 ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
 <div class="st-grid"><ol class="st-list" aria-label="Setup steps">${list}</ol><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err })}</section></div></div></div>`;
-  return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
+  return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
 }
 
 // ---- The agreement page ----
@@ -83,7 +83,7 @@ ${accepted ? `<section class="st-acc"><p class="st-done">You accepted this versi
     : post(`${base}/hub/agreement`, csrf, `<h2>Accept the agreement</h2><input type="hidden" name="version" value="${e(v.version)}">${consents}${field('typed_name', 'Type your full name', input('typed_name', { max: 100, req: 1, auto: 'name' }), 'This is your signature. We record the time and your device with it.')}${submit('Accept the agreement')}`)}
 ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class="st-parts">${history.map(h => `<li><span>Version ${e(h.version)}</span><b>${e(date(h.accepted_at))}</b></li>`).join('')}</ul></section>` : ''}</div></div>`;
   }
-  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, extra: '<link rel="stylesheet" href="/start.css"><script src="/start.js" defer></script>' });
+  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
 }
 
 // Light, print-first page for "Save as PDF". Standalone: no portal shell, no script.
@@ -99,8 +99,8 @@ ${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Acc
 function banner(s, hasCommission, base = '', home = false) {
   const n = s && onboarding.nudge(s, hasCommission, home);
   if (!n) return '';
-  const progress = home ? `<div class="st-sl"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-bar"><i data-w="${Math.round(s.done_count / s.total * 100)}"></i></div></div>` : '';
-  return `<div class="st-strip">${progress}<p class="st-nx">${e(n.text)}</p><a class="kb kb-p kb-s" href="${base}/hub/start?step=${n.key}">${e(n.cta)}</a></div>`;
+  const progress = home ? `<div class="st-sl"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-pb"><i data-w="${Math.round(s.done_count / s.total * 100)}"></i></div></div>` : '';
+  return `<div class="v-setup st-strip">${progress}<p>${e(n.text)}</p><a class="kb kb-p kb-s" href="${base}/hub/start?step=${n.key}">${e(n.cta)}</a></div>`;
 }
 
 module.exports = { startPage, agreementPage, printPage, banner };

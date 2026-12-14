@@ -439,7 +439,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const { dashboard } = await store.reissue(F.creator.id, { signOut: true }), jarCookie = jar(await fetch(`${base}/me/${dashboard}`, { redirect: 'manual' }));
     const res = await fetch(`${base}/hub/links`, { headers: { Cookie: jarCookie } }), html = await res.text();
     assert.equal(res.status, 200);
-    assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/); assert.ok(html.includes(`Your link <b>/c/${F.slug}</b>`), 'the sidebar link uses the link name');
+    assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/); assert.ok(html.includes(`/c/${F.slug}">Copy my link`), 'the top bar copies the link with the link name');
     assert.match(html, /Use a different sub-ID for each post to see which one worked\./);
     const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, ' ');
     assert.doesNotMatch(text, /6,997|\bseat\b/i); assert.doesNotMatch(text, /[–—]/);

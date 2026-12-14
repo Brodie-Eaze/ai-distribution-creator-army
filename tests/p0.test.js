@@ -13,7 +13,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const page = async (route, cookie) => (await request(route, undefined, { Cookie: cookie })).text();
-  const bell = html => /<div class="tdrop tnote" id="tnote"[\s\S]*?(?=<div class="tdrop tmenu")/.exec(html)?.[0] || '';
+  const bell = html => /<div class="tpop" id="bellPop"[\s\S]*?(?=<div class="tm"><button class="owner")/.exec(html)?.[0] || '';
   const a = await make('p0-a@example.test'), b = await make('p0-b@example.test');
   const as = await session(a), bs = await session(b);
   const post = (s, route, body = {}) => request(route, { csrf: s.key, ...body }, { Cookie: s.cookie });
@@ -107,6 +107,13 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     // The admin's read-only view has no link to a ledger that would use the browser's own creator session.
     const view = await page(`/admin/creators/${a.creator.id}/view/hub/payouts`, cookie);
     assert.match(view, /new partner/); assert.doesNotMatch(view, /ledger\.csv/);
+    // Every creator page still renders in the owner's read-only view, on the console shell, with its forms switched off and links kept inside the view.
+    for (const route of ['', '/content', '/results', '/training', '/leaderboard', '/payouts', '/settings', '/rules', '/links', '/workshops']) {
+      const html = await page(`/admin/creators/${a.creator.id}/view/hub${route}`, cookie);
+      assert.match(html, /<body class="cx cxp"/, route); assert.match(html, /<div class="readonly">/, route); assert.match(html, /Read only\./, route);
+      assert.ok(html.includes(`href="/admin/creators/${a.creator.id}/view/hub/content"`), route + ': the rail stays inside the view');
+      assert.doesNotMatch(html, /action="\/me\/signout"/, route);
+    }
   });
 
   await t.test('a creator can hold one open payout request, for available AUD only', async () => {
@@ -194,7 +201,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const claw = await row("SELECT c.* FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.stripe_charge_id='ch_p0_old' AND c.status='clawback_owed'");
     assert.equal(Number(claw.amount), -485); assert.equal(claw.settled_at, null);
     const ledger = await page('/hub/payouts', as.cookie);
-    assert.match(ledger, /A refund on a new partner<\/span><span class="m hm">Owed back<\/span><span class="n">-\$4\.85/); assert.match(ledger, /owed back/i);
+    assert.match(ledger, /A refund on a new partner<\/span><span class="m">Owed back<\/span><span class="r">-\$4\.85/); assert.match(ledger, /owed back/i);
     await sale(a, 'ch_p0_a3', 'buyer-seven@example.test', 20);
     const short = await post(as, '/hub/payouts/request');
     assert.equal(short.status, 409); assert.match(await short.text(), /owe back/);
@@ -229,7 +236,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal(Number(old.amount), 485); assert.equal(Number(old.reversed_amount), 243);
     // The reversal shows as its own negative line beside the original sale.
     const ledger = await page('/hub/payouts', bs.cookie);
-    assert.match(ledger, /\$4\.85/); assert.match(ledger, /A refund on a new partner<\/span><span class="m hm">Reversed<\/span><span class="n">-\$2\.43/);
+    assert.match(ledger, /\$4\.85/); assert.match(ledger, /A refund on a new partner<\/span><span class="m">Reversed<\/span><span class="r">-\$2\.43/);
     assert.equal((await request(`/admin/creators/${b.creator.id}/rate`, { csrf: key, rate: '' }, { Cookie: cookie })).status, 303);
     assert.equal((await row('SELECT commission_rate_bp FROM creators WHERE id=$1', [b.creator.id])).commission_rate_bp, null);
   });

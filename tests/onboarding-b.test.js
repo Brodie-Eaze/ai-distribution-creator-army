@@ -42,7 +42,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal(res.status, 200);
     session = cookies(res);
     const html = await res.text(); key = csrf(html);
-    assert.match(html, /class="px"/); assert.match(html, /Setup: 0 of 8/); assert.match(html, /start\.css|portal\.css/);
+    assert.match(html, /class="cx cxp"/); assert.match(html, /Setup: 0 of 8/); assert.match(html, /start\.css/); assert.match(html, /console\.css/);
     // The page opens on the next step the creator can act on, so step 1 shows only when they choose it.
     assert.match(await (await request('/hub/start?step=agreement', undefined, { Cookie: session })).text(), /The creator agreement is not available yet/);
     assert.doesNotMatch(html, /lawyer|DRAFT|legal review/i, 'the review note is for the owner only');
@@ -55,7 +55,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><em>Required<\/em>/);
     assert.match(html, /<div class="wrap"><div class="st">/, 'the page has the portal side padding');
     const home = await (await request('/hub', undefined, { Cookie: session })).text();
-    assert.match(home, /class="st-strip"/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
+    assert.match(home, /class="v-setup st-strip"/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
     const accept = await request('/hub/agreement', { csrf: key, version: '2026-01-01', typed_name: 'Pat Creator', read: 'on', age: 'on', disclosure: 'on', claims: 'on' }, { Cookie: session });
     assert.equal(accept.status, 303); assert.match(accept.headers.get('location'), /err=/, 'nothing to accept yet');
   });
@@ -79,7 +79,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
 
   await t.test('agreement page: branded, summary on top, no draft note, separate unticked boxes, honest accept', async () => {
     const html = await (await request('/hub/agreement', undefined, { Cookie: session })).text();
-    assert.match(html, /class="px"/); assert.match(html, /In short/); assert.ok(html.indexOf('In short') < html.indexOf('The full agreement'));
+    assert.match(html, /class="cx cxp"/); assert.match(html, /In short/); assert.ok(html.indexOf('In short') < html.indexOf('The full agreement'));
     assert.doesNotMatch(html, /lawyer|DRAFT|legal review/i); assert.doesNotMatch(visible(html), PRICE);
     const boxes = [...html.matchAll(/<input type="checkbox" name="(\w+)" required>/g)].map(m => m[1]);
     assert.deepEqual(boxes, ['read', 'age', 'disclosure', 'claims']); assert.doesNotMatch(html, /type="checkbox"[^>]*checked/);

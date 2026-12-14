@@ -21,7 +21,11 @@ async function render(system, name, cr, params, opts, extra = {}) {
   }
   if (name === 'home') {
     const d = await data.today(pool, cr, items);
-    return pages.home(cr, { ...d, more: items.filter(i => i.id !== d.pick?.id && !i.posted).slice(0, 4), announcements: await hub.items(pool, 'announcement'), celebration: await data.celebration(pool, cr) }, x, csrf, opts);
+    // The chart on Home is the Results report for 7 or 30 days. Announcements live in the bell, not on the page.
+    const report = await portal.report(pool, cr.id, new URLSearchParams({ range: params.get('range') === '7' ? '7' : '30' }));
+    // On the read API (read_api_portal_home) Home shows counts only, so the money block stays on Earnings (T-K5).
+    const countsOnly = await require('../../../backend/engine/attribution/screens').on(pool, 'portal_home');
+    return pages.home(cr, { ...d, report, countsOnly, more: items.filter(i => i.id !== d.pick?.id && !i.posted && !i.banner).slice(0, 4), celebration: await data.celebration(pool, cr) }, x, csrf, opts);
   }
   if (name === 'content' && extra.id) {
     const i = items.find(k => String(k.id) === String(extra.id));
@@ -40,6 +44,6 @@ async function render(system, name, cr, params, opts, extra = {}) {
 const SHELF = { rules: 'training', links: 'results', drop: 'content', hooks: 'content', offer: 'content' };
 async function bridge(system, cr, opts) {
   const x = await data.context(system, cr, await data.kit(system, cr, await hub.postStats(system.pool, cr.id)));
-  return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || '', crumb: title, body, x, opts, legacy: true }) };
+  return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || active, crumb: title, body, x, opts, legacy: true, wrap: active !== 'settings' }) };
 }
 module.exports = { NAMES, render, bridge };

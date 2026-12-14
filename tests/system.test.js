@@ -204,7 +204,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // The accept flow itself is covered in onboarding-b.test.js. Later tests here need a signed creator, so record the older mirror columns.
     await pool.query("UPDATE creators SET agreement_accepted_at=now(),agreement_version='test',agreement_ip_hmac=$1", ['0'.repeat(64)]);
     const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.checklist.first_post, true);
-    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /Welcome in/);
+    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /id="bellPop"/); assert.doesNotMatch(html, /From the team|Welcome in\./, 'announcements live in the bell, not on Home');
   });
   await t.test('late expanded fees correct provisional commissions without duplicate payments', async () => {
     await stripe('evt_fee_correction', 'charge.succeeded', { ...charge, id: 'ch_two' });

@@ -101,7 +101,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(data.links[0].campaign, '');
     const consolePage = await request('/hub/results?range=7&sort=earned&dir=desc', undefined, { Cookie: cookie });
     const consoleHtml = await consolePage.text();
-    assert.match(consoleHtml, /<svg/); assert.match(consoleHtml, /class="sh2">Activity</); assert.match(consoleHtml, /portal\.js/);
+    assert.match(consoleHtml, /<svg/); assert.match(consoleHtml, /<span class="v-t">Activity</); assert.match(consoleHtml, /portal\.js/);
     const ids = [...consoleHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(ids).size, ids.length);
     assert.doesNotMatch(consolePage.headers.get('content-security-policy'), /unsafe-inline/);
     assert.doesNotMatch(consoleHtml, /private-customer|main@example|portal-other|ch_portal_private|[\u2013\u2014]/);
@@ -145,7 +145,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
   await t.test('copy buttons on the older pages point at their input, and the shared portal script copies that input\'s value', async () => {
     const html = await (await request('/hub/links', undefined, { Cookie: cookie })).text();
     assert.match(html, /<input id="link-main"[^>]*readonly>/); assert.match(html, /data-copy="link-main"/);
-    const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/creator-portal/frontend/portal.js'), 'utf8');
+    const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../shared/frontend/console.js'), 'utf8');
     assert.match(js, /getElementById\(cp\.dataset\.copy\)/); assert.match(js, /Copy is blocked here\. Select the text and copy it\./);
   });
   await t.test('settings encrypt a trimmed display name and sign out clears only the device cookie', async () => {

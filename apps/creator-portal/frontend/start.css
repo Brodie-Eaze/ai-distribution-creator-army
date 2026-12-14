@@ -1,46 +1,46 @@
-/* Setup flow and agreement page. Black, Inter, pink progress, hairlines. No boxed cards. Tokens come from portal.css. */
-.px .st{max-width:1000px}
-.px .st-prog{display:flex;align-items:center;gap:18px;margin:4px 0 32px}
-.px .st-prog b{font-weight:500;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.px .st-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:56px;align-items:start}
-.px .st-list{list-style:none;border-top:1px solid var(--line)}
-.px .st-list a{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--t2);transition:color .15s}
-.px .st-list a:hover,.px .st-list .on a{color:var(--t1)}
-.px .st-list .on a{box-shadow:inset 2px 0 0 var(--pink);padding-left:14px}
-.px .st-n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.px .st-n.ok{background:#fff;color:#000;box-shadow:none}
-.px .st-t{font-size:14px;line-height:1.35}.px .st-t small{display:block;margin-top:2px;font-size:12px;color:var(--faint)}
-.px .st-list em{font-style:normal;font-size:12px;color:var(--t3);white-space:nowrap}.px .st-list em.st-na{color:var(--faint)}
-.px .st-panel h2{font-size:24px;font-weight:300;letter-spacing:-.02em;margin-bottom:8px}
-.px .st-why{color:var(--t2);margin:0 0 24px;max-width:56ch}
-.px .st-done{color:var(--t1);margin:0 0 20px}
-.px .st-note,.px .st-lock{color:var(--t2);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 20px}
-.px .st-err{color:#ff8fae;border-left:2px solid var(--pink);padding:6px 0 6px 12px;margin:0 0 20px}
-.px .st-form{display:grid;gap:18px;max-width:440px}
-.px .st-fld{display:grid;gap:6px}.px .st-fld label{font-size:13px;color:var(--t2)}.px .st-fld small{font-size:12px;color:var(--faint)}
-.px .st-fld input,.px .st-fld select,.px .st-fld textarea{width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2);color:var(--t1);font-size:15px}
-.px .st-fld textarea{resize:vertical}
-.px .st-fld input:focus,.px .st-fld select:focus,.px .st-fld textarea:focus{outline:none;border-color:rgba(255,255,255,.4)}
-.px .st-tick{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--t1);line-height:1.45;cursor:pointer}
-.px .st-tick input{flex:none;width:18px;height:18px;margin-top:2px;accent-color:#ff3d77}
-.px .st-link{display:flex;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:16px}
-.px .st-link code{flex:1;min-width:0;overflow-wrap:anywhere;font:500 15px/1.4 Inter,sans-serif;color:var(--t1)}
-.px .st-parts{list-style:none;margin:0 0 24px;border-top:1px solid var(--line)}
-.px .st-parts li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
-.px .st-parts span{color:var(--t2)}.px .st-parts b{font-weight:500}
-.px .st-sum{margin:0 0 24px;color:var(--t2)}.px .st-sum ul{margin:0 0 0 18px;display:grid;gap:8px}
-.px .st-meta{color:var(--t3);font-size:13px;margin:0 0 24px}
-.px .st-acts{display:flex;gap:8px}
-.px .st-ag{max-width:760px}
-.px .st-ag h2{font-size:20px;font-weight:400;letter-spacing:-.01em;margin:36px 0 12px}
-.px .st-ag .st-full h2{font-size:17px;margin:28px 0 8px}
-.px .st-ag p,.px .st-ag li{color:var(--t2);line-height:1.65}
-.px .st-ag ul{margin:8px 0 8px 20px;display:grid;gap:6px}
-.px .st-ag .st-sum{padding:4px 0 8px;border-top:1px solid var(--line)}
-.px .st-ag .st-sum ul{color:var(--t1)}
-.px .st-ag .st-form{max-width:none;margin-top:12px}
-.px .st-ag .st-form h2{margin-top:36px}
-@media(max-width:860px){.px .st-grid{grid-template-columns:1fr;gap:28px}.px .st-link{flex-wrap:wrap}}
+/* Setup flow and agreement page. Black, Inter, pink progress, hairlines. No boxed cards. Tokens come from console.css. */
+.cxp .st{display:block;max-width:1000px;white-space:normal}
+.cxp .st-prog{display:flex;align-items:center;gap:18px;margin:4px 0 32px}
+.cxp .st-prog b{font-weight:500;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cxp .st-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:56px;align-items:start}
+.cxp .st-list{list-style:none;border-top:1px solid var(--line)}
+.cxp .st-list a{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--t2);transition:color .15s}
+.cxp .st-list a:hover,.cxp .st-list .on a{color:var(--t1)}
+.cxp .st-list .on a{box-shadow:inset 2px 0 0 var(--pink);padding-left:14px}
+.cxp .st-n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.cxp .st-n.ok{background:#fff;color:#000;box-shadow:none}
+.cxp .st-t{font-size:14px;line-height:1.35}.cxp .st-t small{display:block;margin-top:2px;font-size:12px;color:var(--faint)}
+.cxp .st-list em{font-style:normal;font-size:12px;color:var(--t3);white-space:nowrap}.cxp .st-list em.st-na{color:var(--faint)}
+.cxp .st-panel h2{font-size:24px;font-weight:300;letter-spacing:-.02em;margin-bottom:8px}
+.cxp .st-why{color:var(--t2);margin:0 0 24px;max-width:56ch}
+.cxp .st-done{color:var(--t1);margin:0 0 20px;border-left:0;padding-left:0}
+.cxp .st-note,.cxp .st-lock{color:var(--t2);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 20px;border-left:0;padding-left:0}
+.cxp .st-err{color:#ff8fae;border-left:2px solid var(--pink);padding:6px 0 6px 12px;margin:0 0 20px;border-left:0;padding-left:0}
+.cxp .st-form{display:grid;gap:18px;max-width:440px}
+.cxp .st-fld{display:grid;gap:6px}.cxp .st-fld label{font-size:13px;color:var(--t2)}.cxp .st-fld small{font-size:12px;color:var(--faint)}
+.cxp .st-fld input,.cxp .st-fld select,.cxp .st-fld textarea{width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2);color:var(--t1);font-size:15px}
+.cxp .st-fld textarea{resize:vertical}
+.cxp .st-fld input:focus,.cxp .st-fld select:focus,.cxp .st-fld textarea:focus{outline:none;border-color:rgba(255,255,255,.4)}
+.cxp .st-tick{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--t1);line-height:1.45;cursor:pointer}
+.cxp .st-tick input{flex:none;width:18px;height:18px;margin-top:2px;accent-color:#ff3d77}
+.cxp .st-link{display:flex;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:16px}
+.cxp .st-link code{flex:1;min-width:0;overflow-wrap:anywhere;font:500 15px/1.4 Inter,sans-serif;color:var(--t1)}
+.cxp .st-parts{list-style:none;margin:0 0 24px;border-top:1px solid var(--line)}
+.cxp .st-parts li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cxp .st-parts span{color:var(--t2)}.cxp .st-parts b{font-weight:500}
+.cxp .st-sum{margin:0 0 24px;color:var(--t2)}.cxp .st-sum ul{margin:0 0 0 18px;display:grid;gap:8px}
+.cxp .st-meta{color:var(--t3);font-size:13px;margin:0 0 24px}
+.cxp .st-acts{display:flex;gap:8px}
+.cxp .st-ag{max-width:760px}
+.cxp .st-ag h2{font-size:20px;font-weight:400;letter-spacing:-.01em;margin:36px 0 12px}
+.cxp .st-ag .st-full h2{font-size:17px;margin:28px 0 8px}
+.cxp .st-ag p,.cxp .st-ag li{color:var(--t2);line-height:1.65}
+.cxp .st-ag ul{margin:8px 0 8px 20px;display:grid;gap:6px}
+.cxp .st-ag .st-sum{padding:4px 0 8px;border-top:1px solid var(--line)}
+.cxp .st-ag .st-sum ul{color:var(--t1)}
+.cxp .st-ag .st-form{max-width:none;margin-top:12px}
+.cxp .st-ag .st-form h2{margin-top:36px}
+@media(max-width:860px){.cxp .st-grid{grid-template-columns:1fr;gap:28px}.cxp .st-link{flex-wrap:wrap}}
 /* Printable agreement: light, plain, no shell. */
 body.stp{margin:0;background:#fff;color:#111;font:400 14px/1.6 Inter,system-ui,sans-serif}
 body.stp main{max-width:720px;margin:0 auto;padding:40px 24px}

@@ -90,7 +90,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
 
   await t.test('journey onboarding: the setup page is on the portal shell, the checklist saves, and agreement acceptance needs its own page', async () => {
     const page = await (await request(`/start/${fresh.onboarding}`, undefined, { Cookie: fs.cookie })).text();
-    assert.match(page, /class="px"/); assert.match(page, /Setup: \d of 8/); assert.doesNotMatch(page, /Open console/);
+    assert.match(page, /class="cx cxp"/); assert.match(page, /Setup: \d of 8/); assert.doesNotMatch(page, /Open console/);
     const key = csrf(page);
     assert.equal((await request('/start/', { link_copied: 'on' }, { Cookie: fs.cookie })).status, 403, 'CSRF is required');
     assert.equal((await request('/start/', { csrf: key, agreement: 'on', agreement_version: 'x' }, { Cookie: fs.cookie })).status, 400);
@@ -104,10 +104,10 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
 
   await t.test('journey portal: every page sits on the one portal shell, the older ones included', async () => {
     for (const route of ['/hub', '/hub/content', '/hub/results', '/hub/training', '/hub/leaderboard', '/hub/payouts']) {
-      const html = await get(route, fs); assert.match(html, /<body class="px">/, route); assert.doesNotMatch(html, /class="sb-wrap"/, route);
+      const html = await get(route, fs); assert.match(html, /<body class="cx cxp"/, route); assert.match(html, /console\.css/, route); assert.match(html, /<nav class="rail"/, route); assert.doesNotMatch(html, /class="sb-wrap"/, route);
     }
     for (const route of ['/hub/settings', '/hub/rules', '/hub/links', '/hub/workshops', '/hub/campaigns', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/campaign-posts', '/hub/accounts']) {
-      const html = await get(route, fs); assert.match(html, /<body class="px">/, route); assert.match(html, /<div class="lg">/, route); assert.match(html, /portal-legacy\.css/, route);
+      const html = await get(route, fs); assert.match(html, /<body class="cx cxp"/, route); assert.match(html, route === '/hub/settings' ? /id="s-settings"/ : /<div class="lg">/, route); assert.match(html, /portal-legacy\.css/, route);
       assert.doesNotMatch(html, /class="sb-wrap"|class="avatar"/, route); assert.doesNotMatch(visible(html), PRICE, route);
     }
     const css = await request('/portal-legacy.css'); assert.equal(css.status, 200); assert.match(css.headers.get('content-type'), /text\/css/);
@@ -117,8 +117,8 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
   await t.test('journey portal: a brand-new creator sees plain empty states, not blanks or errors', async () => {
     assert.match(await get('/hub', os), /This week your link got 0 clicks, 0 workshop sign-ups and 0 new partners\./);
     const earn = await get('/hub/payouts', fs); assert.match(earn, /Nothing pending right now\./); assert.match(earn, /Add payout details to request a payout\./);
-    assert.match(earn, /5% of the cash collected, net of fees/);
-    assert.match(await get('/hub/results', fs), /Results and links/);
+    assert.match(earn, /you earn a commission on what they pay/); assert.doesNotMatch(earn.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' '), /\d\s?%/, 'the commission rate never shows');
+    assert.match(await get('/hub/results', fs), /<h1>Results<\/h1>/);
     const none = await request('/hub/payouts/request', { csrf: fs.key }, { Cookie: fs.cookie });
     assert.ok(none.status >= 400 && none.status < 500, 'a payout with nothing ready or no details is refused, not a 500');
     assert.equal((await pool.query('SELECT count(*)::int n FROM payout_requests WHERE creator_id=$1', [fresh.creator.id])).rows[0].n, 0);

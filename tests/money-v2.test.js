@@ -199,7 +199,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.deepEqual([e.totals.available, e.totals.requested], [0, 970]); assert.ok(e.lines.filter(x => x.kind === 'sale').every(x => x.state === 'requested'));
     const cc = { ...c, payout_details_enc: 'v2:x' }, x = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cc, []);
     const html = require('../apps/creator-portal/backend/portal-pages').earnings(cc, e, x, 'x', {}, 'ready');
-    assert.match(html, /<p class="lab">Payout requested<\/p>/); assert.doesNotMatch(html, /Ready to request/);
+    assert.match(html, /<p class="v-k">Payout requested<\/p>/); assert.doesNotMatch(html, /Ready to request/);
     // M2: Home "ready" equals the Payouts "To pay" total, open requests included.
     const S = { pool, store, privacy: p, env: {} }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
     const pp = await cp.payoutsPage(S, false), o = await cd.owed(S);
@@ -266,7 +266,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     // Review 15 Dec, finding 3: the creator Earnings page, the bell and the classic profile state the terms in force, not the fixed 5%, 90 and 14.
     const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cx, []);
     const earnHtml = require('../apps/creator-portal/backend/portal-pages').earnings(cx, en, px, 'x', {}, 'pending');
-    assert.match(earnHtml, /you earn 8% of the cash/); assert.match(earnHtml, /For 90 days, a new partner/); assert.match(earnHtml, /refund period ends, 7 days/);
+    assert.doesNotMatch(earnHtml.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' '), /\d\s?%|\bnet of\b|\bfees?\b/, 'the rate is never shown to creators'); assert.match(earnHtml, /you earn a commission on what they pay/); assert.match(earnHtml, /For 90 days, a new partner/); assert.match(earnHtml, /refund period ends, 7 days/);
     const joined = px.bell.find(b => b.kind === 'joined');
     assert.equal(+joined.until, +new Date(+joined.ts + 7 * DAY), 'the bell dates the newest commission from its own hold');
     const classic = require('../apps/admin-portal/backend/admin-views').creator(cx, '', await require('../backend/lib/portal').report(pool, c.id, new URLSearchParams('range=30')), 'x', { PUBLIC_URL: 'https://x.test' }, undefined, { ...en, life: { registrations: 0, partners: 0, paid: 0 } }, new URLSearchParams('tab=settings'));

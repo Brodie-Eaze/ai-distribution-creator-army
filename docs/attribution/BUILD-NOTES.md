@@ -92,3 +92,11 @@ Where the design was open or ambiguous, this build took the smallest correct opt
 - The R-90 lint test (`tests/attribution-read-only.test.js`). It fails today by design, because about ten legacy screens still read `commissions` and `registrations` until phase E moves them.
 - An owner "accept this diff" action on the parity page. Diffs are resolved automatically when they converge. An owner acceptance needs a POST route and a reason, which section 21 leaves to the owner's process.
 - STRIPE_REF and CUSTOMER matching (phase G). `sale.js` records them as tried, and they match nothing.
+
+## Demo shadow run, 14 Dec 2026
+
+Migrations 045 to 052 applied at boot on `creator-army-demo`. The backfill imported 146 sign-ups, 144 live leads, 85 attendances and 8 payments in one batch, then set `attribution_mode` to `shadow`. The ledger holds 545 rows. One reconcile run passed checks 1 to 7. Check 8 was skipped because no Stripe client was passed. Check 9 failed on 4 unexplained diffs.
+
+Open diffs: 2 tagged problem 5 (creator screen counts for sign-ups and attended), 2 tagged problem 15 (registrations credited to a creator who should not earn), and 4 with no tag.
+
+The 4 untagged diffs are payment `state` on payments 1 to 4. Legacy says APPROVED and the engine says PENDING with the hold `same_ip_as_creator`. The cause is the demo seed. It wrote all 146 registrations straight into the table from one IP hash, which also equals every creator's agreement IP, and left `flags` empty. A real `store.register` runs the same query (`store.js:79-80`) and would have flagged them. The engine runs that rule again during backfill and holds the sale, as R-81 says. On real data this diff appears only where the legacy flag was missed. None of the 15 problems covers it, so it stays untagged and the parity page shows it as unexplained. The owner should look at it there.

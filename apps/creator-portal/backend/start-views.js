@@ -54,12 +54,18 @@ ${field('gst_registered', 'Registered for GST?', `<select id="gst_registered" na
 }
 
 // ---- The setup page ----
-// Two quiet groups, Required and Optional. Status shows once per row: a pink dot when done, muted words only when a step cannot be done yet.
-function steps(s, current, base) {
-  const row = i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n">${i.n}</span><span class="st-t">${e(i.title)}</span>${i.done ? '<i class="st-dot" aria-hidden="true"></i><span class="sr">Done</span>' : ['unavailable', 'locked'].includes(i.status) ? `<em class="st-na">${e(i.badge)}</em>` : ''}</a></li>`;
-  const group = (label, list) => `<h2 class="st-gh">${label}</h2><ol class="st-list">${list.map(row).join('')}</ol>`;
-  return group('Required', s.items.filter(i => i.required)) + group('Optional', s.items.filter(i => !i.required));
+// Two groups, Required and Optional. A done step shows a quiet check and a dimmed label; an open required step keeps its number in full ink;
+// muted words only when a step cannot be done yet.
+function steps(s, current, base, only) {
+  const cls = i => [i.key === current && 'on', i.done && 'ok', !i.done && i.required && 'req'].filter(Boolean).join(' ');
+  const row = i => `<li${cls(i) ? ` class="${cls(i)}"` : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n">${i.done ? '&#10003;<span class="sr"> Done:</span>' : i.n}</span><span class="st-t">${e(i.title)}</span>${!i.done && ['unavailable', 'locked'].includes(i.status) ? `<em class="st-na">${e(i.badge)}</em>` : ''}</a></li>`;
+  const list = items => `<ol class="st-list">${items.map(row).join('')}</ol>`;
+  if (only) return list(only);
+  return `<h2 class="st-gh">Required</h2>${list(s.items.filter(i => i.required))}<h2 class="st-gh">Optional</h2>${list(s.items.filter(i => !i.required))}`;
 }
+// The direct action for each optional step on the completed page.
+const ACTION = { password: ['Set a password', '/hub/start?step=password'], profile: ['Add your profile', '/hub/start?step=profile'], social: ['Connect', '/hub/settings#accounts'], app: ['Download the app', '/get-app'] };
+const actionHref = (key, base) => key === 'app' ? ACTION.app[1] : base + ACTION[key][1];
 function startPage(system, cr, s, std, csrf, opts, x, params) {
   const base = opts.base || '', origin = system.env.PUBLIC_URL, link = x.link;
   const want = params.get('step'), chosen = s.items.find(i => i.key === want);
@@ -69,10 +75,12 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const home = `<a class="kb kb-p" href="${base}/hub">Go to Home</a>`;
   const alert = err ? `<p class="st-err" role="alert">${e(err)}</p>` : '';
   const grid = `<div class="st-grid"><nav class="st-side" aria-label="Setup steps">${steps(s, current, base)}</nav><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err, env: system.env })}</section></div>`;
-  // Complete: lead with that and the one next action. The steps fold into a list the creator can still open.
+  // Complete: the one next action, then every optional step still open with its own action. Done steps fold into one line.
+  const open = s.items.filter(i => !i.done && ACTION[i.key]), done = s.items.filter(i => i.done);
+  const todo = open.length ? `<h2 class="st-gh">Optional</h2><ul class="st-todo">${open.map(i => `<li><a class="st-t" href="${base}/hub/start?step=${i.key}">${e(i.title)}</a><a class="kb kb-g kb-s" href="${e(actionHref(i.key, base))}">${e(ACTION[i.key][0])}</a></li>`).join('')}</ul>` : '';
   const body = s.complete && !chosen
     ? `<div class="wrap"><div class="st st-fin"><header class="ph"><div><h1>Setup complete</h1></div></header>${alert}<div class="st-next">${home}</div>
-<details class="st-all"><summary>All steps<span>${s.done_count} of ${s.total}</span></summary><div class="st-side">${steps(s, '', base)}</div></details></div></div>`
+${todo}<details class="st-all"><summary>${done.length} of ${s.total} steps done</summary><div class="st-side">${steps(s, '', base, done)}</div></details></div></div>`
     : `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1>${s.complete ? '' : `<p class="st-prog">${reqDone} of ${req.length} required</p>`}</div>${s.complete ? `<div class="st-acts">${home}</div>` : ''}</header>
 ${alert}${grid}</div></div>`;
   return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
@@ -116,7 +124,8 @@ const termsPending = () => `<!DOCTYPE html><html lang="en"><head><meta charset="
 function banner(s, hasCommission, base = '', home = false) {
   const n = s && onboarding.nudge(s, hasCommission, home);
   if (!n) return '';
-  const progress = home ? `<div class="st-sl"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-pb"><i data-w="${Math.round(s.done_count / s.total * 100)}"></i></div></div>` : '';
+  const req = s.items.filter(i => i.required);
+  const progress = home ? `<b class="st-sl">${req.filter(i => i.done).length} of ${req.length} required</b>` : '';
   return `<div class="v-setup st-strip">${progress}<p>${e(n.text)}</p><a class="kb kb-p kb-s" href="${base}/hub/start?step=${n.key}">${e(n.cta)}</a></div>`;
 }
 

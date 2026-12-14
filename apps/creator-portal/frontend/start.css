@@ -3,23 +3,28 @@
 .cxp .st .ph h1{font-size:32px;line-height:40px;font-weight:400;letter-spacing:-.025em}
 .cxp .st-prog{margin-top:6px;font-size:14px;color:var(--t3);font-variant-numeric:tabular-nums}
 .cxp .st-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:64px;align-items:start;margin-top:8px}
-.cxp .st-gh{margin:0 0 6px;font-size:12px;font-weight:400;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.cxp .st-gh{margin:0 0 6px;font-size:13px;font-weight:400;color:var(--t3)}
 .cxp .st-gh~.st-gh{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
-.cxp .st-list{list-style:none;margin:0;padding:0}
-.cxp .st-list a{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 0;color:var(--t2);transition:color .15s}
-.cxp .st-list a:hover,.cxp .st-list .on a{color:var(--t1)}
-.cxp .st-n{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
-.cxp .st-list .on .st-n{color:var(--pink)}
+.cxp .st-list{list-style:none;margin:0 -10px;padding:0}
+.cxp .st-list a{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--t2);transition:color .15s,background .15s}
+.cxp .st-list a:hover{color:var(--t1);background:rgba(255,255,255,.03)}
+.cxp .st-list .on a{color:var(--t1);background:rgba(255,255,255,.07)}
+.cxp .st-n{font-size:12px;color:var(--t3);font-variant-numeric:tabular-nums}
+.cxp .st-list .req .st-n{color:var(--t1)}
+.cxp .st-list .ok .st-n{color:var(--faint)}
+.cxp .st-list .ok:not(.on) .st-t{color:var(--t3)}
 .cxp .st-t{font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cxp .st-dot{width:6px;height:6px;border-radius:50%;background:var(--pink);box-shadow:0 0 8px rgba(255,61,119,.7)}
 .cxp .st-list em{font-style:normal;font-size:12px;color:var(--faint);white-space:nowrap}
 .cxp .st-next{margin:8px 0 40px}
-.cxp .st-all{max-width:420px;border-top:1px solid var(--line)}
-.cxp .st-all summary{display:flex;justify-content:space-between;gap:16px;padding:14px 0;font-size:14px;color:var(--t2);cursor:pointer;list-style:none}
+.cxp .st-fin .st-gh{margin-bottom:0}
+.cxp .st-todo{list-style:none;margin:0 0 32px;padding:0;max-width:560px}
+.cxp .st-todo li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;border-bottom:1px solid var(--line)}
+.cxp .st-todo .st-t{color:var(--t1)}.cxp .st-todo .st-t:hover{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.cxp .st-all{max-width:560px}
+.cxp .st-all summary{display:inline-block;padding:6px 0;font-size:13px;color:var(--t3);cursor:pointer;list-style:none}
 .cxp .st-all summary::-webkit-details-marker{display:none}
 .cxp .st-all summary:hover,.cxp .st-all[open] summary{color:var(--t1)}
-.cxp .st-all summary span{color:var(--faint);font-variant-numeric:tabular-nums}
-.cxp .st-all .st-side{padding:4px 0 16px}
+.cxp .st-all .st-side{padding:8px 0 16px}
 .cxp .st-app{display:flex;align-items:flex-start;gap:40px;flex-wrap:wrap}
 .cxp .st-qr{width:148px;padding:8px;border-radius:12px;background:#fff}.cxp .st-qr svg{display:block;width:100%;height:auto}
 .cxp .st-panel h2{font-size:24px;font-weight:400;letter-spacing:-.02em;margin-bottom:20px}

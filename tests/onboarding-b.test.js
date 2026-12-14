@@ -58,7 +58,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.match(html, /<h2 class="st-gh">Required<\/h2>[\s\S]*<h2 class="st-gh">Optional<\/h2>/); assert.doesNotMatch(html, /Recommended|st-pb/);
     assert.match(html, /<div class="wrap"><div class="st">/, 'the page has the portal side padding');
     const home = await (await request('/hub', undefined, { Cookie: session })).text();
-    assert.match(home, /class="v-setup st-strip"/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
+    assert.match(home, /class="v-setup st-strip"/); assert.match(home, /<b class="st-sl">0 of 4 required<\/b>/, 'Home says progress the way the setup page does'); assert.doesNotMatch(home, /Setup: \d of 8/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
     const accept = await request('/hub/agreement', { csrf: key, version: '2026-01-01', typed_name: 'Pat Creator', read: 'on', age: 'on', disclosure: 'on', claims: 'on' }, { Cookie: session });
     assert.equal(accept.status, 303); assert.match(accept.headers.get('location'), /err=/, 'nothing to accept yet');
   });
@@ -139,7 +139,10 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal(all.length, 1, 'one You are all set email'); assert.equal(all[0].payload.subject, "You're all set"); assert.match(all[0].payload.body, /#ad/);
     assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     html = await (await request('/hub/start', undefined, { Cookie: session })).text();
-    assert.match(html, /Setup complete/); assert.match(html, /href="\/hub">Go to Home</); assert.match(html, /<details class="st-all">/);
+    assert.match(html, /Setup complete/); assert.match(html, /href="\/hub">Go to Home</); assert.match(html, /<details class="st-all"><summary>\d of 8 steps done<\/summary>/);
+    // Optional steps still open are listed with their own action, not hidden: Get the app goes straight to /get-app.
+    assert.match(html, /<h2 class="st-gh">Optional<\/h2><ul class="st-todo">/); assert.match(html, />Get the app<\/a><a class="kb kb-g kb-s" href="\/get-app">Download the app<\/a>/);
+    assert.doesNotMatch(html, /st-dot/);
     // Step 8 is optional: setup is complete with it still open, and its one button goes to /get-app, never the /app/ preview build.
     const app = await (await request('/hub/start?step=app', undefined, { Cookie: session })).text();
     assert.match(app, /Setup complete/); assert.match(app, /<a class="kb kb-p" href="\/get-app">Download the app<\/a>/);
@@ -176,7 +179,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     api = (path, body, method) => fetch(`http://127.0.0.1:${server.address().port}/api/m/v1${path}`, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { authorization: 'Bearer ' + tokenValue, 'content-type': 'application/json', 'x-real-ip': '192.0.2.77' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const ob = await (await api('/onboarding')).json();
     assert.equal(ob.complete, true); assert.equal(ob.total, 8); assert.deepEqual(ob.steps.slice(0, 4).map(s => s.key), ['agreement', 'rules', 'links', 'payout']);
-    assert.equal(ob.done, (await (await request('/hub/start', undefined, { Cookie: session })).text()).match(/All steps<span>(\d) of 8/)[1] * 1, 'portal and app agree');
+    assert.equal(ob.done, (await (await request('/hub/start', undefined, { Cookie: session })).text()).match(/(\d) of 8 steps done/)[1] * 1, 'portal and app agree');
     const me = await (await api('/me')).json();
     assert.deepEqual(me.path.steps.map(s => [s.key, s.title, s.done]), ob.steps.map(s => [s.key, s.title, s.done]), 'GET /me path is the same setup model');
     assert.equal(me.path.done, ob.done); assert.equal(me.path.of, ob.total);

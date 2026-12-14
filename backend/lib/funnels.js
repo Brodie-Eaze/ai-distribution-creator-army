@@ -366,9 +366,11 @@ const liveKey = async (db, funnelId) => (await rows(db, `SELECT v.published_vers
   WHERE s.funnel_id=$1 AND v.archived_at IS NULL AND v.published_version_id IS NOT NULL ORDER BY v.published_version_id`, [funnelId])).map(r => r.id).join(',');
 // The variants the latest publish changed, each with the version before it. Every version one publish makes shares its
 // published_at (one transaction), and a version already rolled back is skipped, so each press goes back one publish.
+// A variant's first version has nothing before it, so it never decides which publish is the latest.
 async function rollbackPlan(db, funnelId) {
   const versions = `SELECT pv.*,v.published_version_id AS live_id FROM funnel_versions pv JOIN funnel_variants v ON v.id=pv.variant_id AND v.archived_at IS NULL
-    JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL WHERE s.funnel_id=$1 AND pv.rolled_back_at IS NULL`;
+    JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL WHERE s.funnel_id=$1 AND pv.rolled_back_at IS NULL
+    AND EXISTS (SELECT 1 FROM funnel_versions p WHERE p.variant_id=pv.variant_id AND p.id<pv.id AND p.rolled_back_at IS NULL)`;
   const latest = await rows(db, `SELECT * FROM (${versions}) x WHERE published_at=(SELECT max(published_at) FROM (${versions}) y) ORDER BY id`, [funnelId]), plan = [];
   for (const x of latest) {
     if (String(x.live_id) !== String(x.id)) continue;
@@ -386,8 +388,10 @@ async function rollback(pool, funnelId, { live, by = 'owner' } = {}) {
     const plan = await rollbackPlan(db, f.id);
     if (!plan.length) fail(409, 'There is no earlier version to go back to.');
     for (const m of plan) {
-      await db.query(`UPDATE funnel_variants SET published_version_id=$2,updated_at=now(),
-        draft=CASE WHEN draft=(SELECT content FROM funnel_versions WHERE id=$3) THEN (SELECT content FROM funnel_versions WHERE id=$2) ELSE draft END WHERE id=$1`, [m.variant, m.to, m.from]);
+      // Only if the variant still shows what the plan saw: an html page publish takes no funnel lock, so it may have landed since.
+      const moved = await db.query(`UPDATE funnel_variants SET published_version_id=$2,updated_at=now(),
+        draft=CASE WHEN draft=(SELECT content FROM funnel_versions WHERE id=$3) THEN (SELECT content FROM funnel_versions WHERE id=$2) ELSE draft END WHERE id=$1 AND published_version_id=$3`, [m.variant, m.to, m.from]);
+      if (!moved.rowCount) fail(409, 'The page changed since you opened this screen. Reload it and try again.');
       await db.query('UPDATE funnel_versions SET rolled_back_at=now() WHERE id=$1', [m.from]);
     }
     await audit(db, 'funnel rolled back', f.id, `${plan.map(m => `${m.variant}:${m.from}>${m.to}`).join(',')} by ${by}`);

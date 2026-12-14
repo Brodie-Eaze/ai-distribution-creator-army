@@ -182,6 +182,23 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     assert.equal(await post(`/admin/funnels/${B.id}/publish`), 'Published. The new version is live.', 'a page that is not the workshop page does not claim every link');
   });
 
+  await t.test('a variant first published by the latest publish does not stop rollback going further back', async () => {
+    const C = await funnels.create(pool, { name: 'Grown', slug: 'grown-c' });
+    await funnels.addStep(pool, C.id, { slug: 'start', kind: 'page' });
+    const stepId = (await funnels.get(pool, C.id)).steps[0].id, [a] = (await funnels.get(pool, C.id)).steps[0].variants;
+    const draft = (v, h) => funnels.saveDraft(pool, C.id, v.id, page('Free workshop', [{ id: 'h', type: 'hero', heading: h, subheading: 'Hi', button_label: 'Go', button_target: 'form' }, form]));
+    const heading = async v => (await row('SELECT pv.content FROM funnel_variants x JOIN funnel_versions pv ON pv.id=x.published_version_id WHERE x.id=$1', [v.id])).content.blocks[0].heading;
+    const back = async () => funnels.rollback(pool, C.id, { live: await funnels.liveKey(pool, C.id) });
+    await draft(a, 'A1'); await funnels.publish(pool, C.id);
+    await draft(a, 'A2'); await funnels.publish(pool, C.id);
+    await funnels.addVariant(pool, C.id, stepId, { name: 'New' });
+    const b = (await funnels.get(pool, C.id)).steps[0].variants.find(v => v.id !== a.id);
+    await draft(a, 'A3'); await draft(b, 'B1'); await funnels.publish(pool, C.id);
+    assert.equal(await back(), 1); assert.equal(await heading(a), 'A2');
+    assert.equal(await back(), 1, 'the second press still goes back'); assert.equal(await heading(a), 'A1');
+    assert.equal(await heading(b), 'B1', 'a first version has nothing before it and stays');
+  });
+
   await t.test('credit and the creator name survive the page: a click then a sign-up on the workshop page credits the creator', async () => {
     const v = await visit('/c/ann-new');
     assert.match(v.html, /Ann Creator sent you here/);

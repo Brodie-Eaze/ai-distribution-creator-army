@@ -82,7 +82,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   const page = async route => (await get(route, cookie)).text();
 
   await t.test('palette: every page entry is [group, title, href] so Enter opens the page', async () => {
-    const data = JSON.parse(/id="cx-pages">([^<]*)</.exec(await page('/admin'))[1].replace(/\\u003c/g, '<'));
+    const data = JSON.parse(/id="cx-pages"[^>]*>([^<]*)</.exec(await page('/admin'))[1].replace(/\\u003c/g, '<'));
     assert.deepEqual(data[0].slice(0, 1), ['Pages']);
     for (const [group, title, href] of data) { assert.equal(group, 'Pages'); assert.ok(title); assert.match(href, /^\/admin/); }
     assert.ok(data.some(d => d[2] === '/admin/payouts'));

@@ -84,7 +84,7 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
 <main id="content">${body}</main></div></div>
 <dialog id="pal" aria-label="Command palette"><div class="pal"><input id="palIn" placeholder="Search or jump to…" aria-label="Search or jump to" autocomplete="off"><div class="list" id="palList"></div>
 <footer><span>↑ ↓ to move</span><span>↵ to open</span><span>esc to close</span></footer></div></dialog>
-<script type="application/json" id="cx-pages">${json(PAGES.filter(p => !who || who.perms.areas[p[3]]?.v).map(p => p.slice(0, 3)))}</script>${extra}<script src="${ADMIN_JS}" defer></script><script src="${JS}" defer></script></body></html>`;
+<script type="application/json" id="cx-pages" data-search="/admin/search.json">${json(PAGES.filter(p => !who || who.perms.areas[p[3]]?.v).map(p => p.slice(0, 3)))}</script>${extra}<script src="${ADMIN_JS}" defer></script><script src="${JS}" defer></script></body></html>`;
 }
 
-module.exports = { frame, ASSET: { css: CSS, js: JS, admin: ADMIN_JS }, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };
+module.exports = { frame, MARK, OMARK, ASSET: { css: CSS, js: JS, admin: ADMIN_JS }, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };

@@ -27,13 +27,14 @@
   const pal = $('#pal'), palIn = $('#palIn'), palList = $('#palList'); let items = [], sel = 0, loaded = false;
   const drawPal = () => {
     const q = palIn.value.trim().toLowerCase(), shown = items.filter(i => !q || (i[1] + ' ' + (i[3] || '')).toLowerCase().includes(q)).slice(0, 40); sel = Math.min(sel, Math.max(0, shown.length - 1));
-    let last = ''; palList.innerHTML = shown.map((i, k) => (i[0] !== last ? `<p class="pg-h">${esc(last = i[0])}</p>` : '') + `<a class="pi${k === sel ? ' on' : ''}" href="${esc(i[2])}"><b>${esc(i[1])}</b><span>${esc(i[3] || '')}</span></a>`).join('') || '<p class="pg-h">No matches</p>';
+    // A fifth field makes the row an action: it copies that text instead of opening a page (the creator portal's Copy my link).
+    let last = ''; palList.innerHTML = shown.map((i, k) => (i[0] !== last ? `<p class="pg-h">${esc(last = i[0])}</p>` : '') + `<a class="pi${k === sel ? ' on' : ''}" href="${esc(i[2])}"${i[4] ? ` data-copy="${esc(i[4])}"` : ''}><b>${esc(i[1])}</b><span>${esc(i[3] || '')}</span></a>`).join('') || '<p class="pg-h">No matches</p>';
   };
   const openPal = async () => { closePops(); pal.showModal(); palIn.value = ''; sel = 0; items = JSON.parse($('#cx-pages').textContent); drawPal();
-    if (!loaded) { loaded = true; try { items = items.concat(await (await fetch('/admin/search.json', { credentials: 'same-origin' })).json()); drawPal(); } catch { /* pages still work */ } } palIn.focus(); };
+    const more = $('#cx-pages').dataset.search; if (more && !loaded) { loaded = true; try { items = items.concat(await (await fetch(more, { credentials: 'same-origin' })).json()); drawPal(); } catch { /* pages still work */ } } palIn.focus(); };
   $('#searchBtn')?.addEventListener('click', openPal);
   palIn?.addEventListener('input', () => { sel = 0; drawPal(); });
-  pal?.addEventListener('keydown', e => { const n = $$('.pi', palList).length; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % (n || 1); drawPal(); } else if (e.key === 'Enter') { const a = $$('.pi', palList)[sel]; if (a) location.href = a.getAttribute('href'); } });
+  pal?.addEventListener('keydown', e => { const n = $$('.pi', palList).length; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % (n || 1); drawPal(); } else if (e.key === 'Enter') { const a = $$('.pi', palList)[sel]; if (a?.dataset.copy) { e.preventDefault(); a.click(); } else if (a) location.href = a.getAttribute('href'); } });
   pal?.addEventListener('click', e => { if (e.target === pal) pal.close(); });
   addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); } if (e.key === 'Escape') closePops(); });
 
@@ -43,7 +44,8 @@
 
   // Generic: copy, dialogs, toggles, tabs, inline confirms.
   document.addEventListener('click', async e => {
-    const cp = e.target.closest('[data-copy]'); if (cp) { const v = cp.dataset.copy.startsWith('/') ? location.origin + cp.dataset.copy : cp.dataset.copy; try { await navigator.clipboard.writeText(v); say('Copied.'); const t = cp.textContent; cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = t; }, 1500); } catch { say('Copy is blocked here. Select the text and copy it.'); } return; }
+    // data-copy holds the text, or on the older creator pages the id of the input that holds it.
+    const cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); const src = document.getElementById(cp.dataset.copy), v = src ? (src.value ?? src.textContent).trim() : cp.dataset.copy.startsWith('/') ? location.origin + cp.dataset.copy : cp.dataset.copy; try { await navigator.clipboard.writeText(v); say('Copied.'); if (cp.closest('#pal')) setTimeout(() => pal.close(), 600); const t = cp.textContent; cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = t; }, 1500); } catch { say('Copy is blocked here. Select the text and copy it.'); } return; }
     const op = e.target.closest('[data-open]'); if (op && !op.closest('.kt,.khero')) { const d = document.getElementById(op.dataset.open); if (d?.showModal) { d.showModal(); return; } }
     if (e.target.closest('[data-close]')) { e.target.closest('dialog')?.close(); return; }
     if (e.target.matches('dialog.v-sheet')) { e.target.close(); return; }

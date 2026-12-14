@@ -160,7 +160,7 @@ async function readReport(pool, creatorId, o) {
   const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
     share = { slug, host: set.link_host, max: set.max_active_links, canChangeSlug: await L.slugChangesLeft(pool, creatorId, set) > 0 };
   // Admin views keep the commission list (money is admin scope); creator screens get none.
-  return { range, sort: o.sort, dir: o.dir, status: o.status, type: o.type, current, previous, share, links: [main, ...sorted(links, o.sort, o.dir)], platforms: sorted([...bySource.values()], o.sort, o.dir), daily,
+  return { countsOnly: !o.admin, range, sort: o.sort, dir: o.dir, status: o.status, type: o.type, current, previous, share, links: [main, ...sorted(links, o.sort, o.dir)], platforms: sorted([...bySource.values()], o.sort, o.dir), daily,
     events: [], ledger: o.admin ? await ledger(pool, creatorId, range, o.status) : [] };
 }
 module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

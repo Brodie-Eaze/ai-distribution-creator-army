@@ -152,11 +152,13 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
   // Creator surfaces with every flag on: counts only. T-K3 keys, T-K5 HTTP level, T-K8 no partner split by payment state.
   const MONEY_KEY = /"[^"]*(amount|cents|net|gross|rate|fee|price|email|name|phone|earned)[^"]*":/i;
   await t.test('creator portal: Home, Results and Leaderboard show counts only (T-K5)', async () => {
+    await pool.query('UPDATE creators SET quiz_passed_at=now(),agreement_accepted_at=COALESCE(agreement_accepted_at,now()) WHERE id=$1', [c.id]);
     const portal = cookieOf(await get(`/me/${A.dashboard}`));
     const main = html => (/<main id="content"[^>]*>([\s\S]*?)<\/main>/.exec(html) || [])[1] || '';
     for (const route of ['/hub', '/hub/results', '/hub/leaderboard', '/hub/links']) {
       const res = await get(route, portal); assert.equal(res.status, 200, route);
       const body = main(await res.text()); assert.ok(body.length, route);
+      if (route === '/hub/links') assert.match(body, /Sign-ups/, 'the link table renders');
       assert.doesNotMatch(body, /\$\s?\d|\bAUD\b|\bUSD\b|commission|earned/i, route);
       assert.doesNotMatch(body, /Guest 1|guest1@/, route + ': no guest identities');
     }
@@ -164,7 +166,6 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
 
   await t.test('mobile API: results, leaderboard, links, kit stats and home counts carry no money (T-K3, T-K5, T-K8)', async () => {
     const value = crypto.randomBytes(32).toString('base64url');
-    await pool.query('UPDATE creators SET quiz_passed_at=now(),agreement_accepted_at=COALESCE(agreement_accepted_at,now()) WHERE id=$1', [c.id]);
     const cr = await row('SELECT * FROM creators WHERE id=$1', [c.id]);
     await pool.query("INSERT INTO mobile_sessions(creator_id,token_hash,binding,device_label) VALUES($1,$2,$3,'test')", [c.id, tokenHash(value), cr.dashboard_token_hash]);
     const api = async route => { const r = await fetch(`${base}/api/m/v1${route}`, { headers: { authorization: `Bearer ${value}`, 'x-real-ip': 'ip-' + crypto.randomBytes(4).toString('hex') } }); assert.equal(r.status, 200, route); return r.json(); };

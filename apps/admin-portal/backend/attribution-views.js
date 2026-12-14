@@ -22,7 +22,7 @@ function screenBlock(x, csrf) {
 <noscript><button class="kb kb-g kb-s" type="submit">${x.on ? 'Back to legacy' : 'Use read API'}</button></noscript></form>`;
   const row = r => { const d = r.new - r.old;
     return `<div class="v-row v-par-f"><span>${e(r.label)}</span><span class="r m">${fig(r.old, r.cents)}</span><span class="r">${fig(r.new, r.cents)}</span><span class="r${d ? '' : ' f'}">${d ? `<span class="v-dot am"></span>${r.cents ? (d > 0 ? '+$' : '-$') + n0(Math.abs(Math.round(d / 100))) : signed(d)}` : 'Same'}</span></div>`; };
-  return `<div class="v-par-s" id="read-${e(x.key)}"><div class="v-par-h"><div><b>${e(x.label)}</b><small>${e(SCOPE[x.scope])} · ${moved ? plural(moved, 'figure') + ' differ' : 'All figures agree'} · flag read_api_${e(x.key)}</small></div>${sw}</div>
+  return `<div class="v-par-s" id="read-${e(x.key)}"><div class="v-par-h"><div><b>${e(x.label)}</b><small>${e(SCOPE[x.scope])} · ${moved === 1 ? 'One figure differs' : moved ? plural(moved, 'figure') + ' differ' : 'All figures agree'} · flag read_api_${e(x.key)}</small></div>${sw}</div>
 <div class="v-row v-par-f v-hd"><span>${e(x.window)}</span><span class="r">Legacy</span><span class="r">Read API</span><span class="r">Difference</span></div>${x.rows.map(row).join('')}</div>`;
 }
 

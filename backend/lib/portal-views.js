@@ -168,15 +168,18 @@ function headlines(data) {
   const number = (label, key) => [label, data.current[key], [rate(key), change(data.current[key], data.previous?.[key])].filter(Boolean).join('. ')];
   const currencies = [...new Set([...Object.keys(data.current.money), ...Object.keys(data.previous?.money || {})])].sort();
   const monetary = (label, key, full) => [label, currencies.length ? currencies.map(currency => escape(money(data.current.money[currency]?.[key] || 0, currency))).join('<br>') : '0', [full, ...currencies.map(currency => change(data.current.money[currency]?.[key] || 0, data.previous?.money[currency]?.[key] || 0, n => money(n, currency))).filter(Boolean)].join('. ')];
-  return `${figTable([number('Link clicks', 'clicks'), number('Sign-ups', 'registrations'), number('Attended', 'attended'), number('Partners', 'partners'), monetary('Earned', 'earned', 'Commission earned'), monetary('Pending', 'pending', 'Commission pending'), monetary('Paid', 'paid', 'Commission paid')], 'Results')}${Object.values(data.current.money).some(m => m.fee_pending) ? '<p class="meta">Some commission amounts are awaiting confirmation. These amounts are provisional.</p>' : ''}`;
+  return `${figTable([number('Link clicks', 'clicks'), number('Sign-ups', 'registrations'), number('Attended', 'attended'), number('Partners', 'partners'), ...data.countsOnly ? [] : [monetary('Earned', 'earned', 'Commission earned'), monetary('Pending', 'pending', 'Commission pending'), monetary('Paid', 'paid', 'Commission paid')]], 'Results')}${Object.values(data.current.money).some(m => m.fee_pending) ? '<p class="meta">Some commission amounts are awaiting confirmation. These amounts are provisional.</p>' : ''}`;
 }
 const labels = ['Link', 'Clicks', 'Sign-ups', 'Attended', 'Partners', 'Commission earned', 'Conversion'];
 function performance(title, id, items, data, path = '/hub/results') {
+  // countsOnly (read API, creator scope): no commission column (ADR-0010).
+  const keep = i => !(data.countsOnly && columns[i] === 'earned');
   const headings = labels.map((label, i) => {
+    if (!keep(i)) return '';
     const col = columns[i], selected = data.sort === col, direction = selected && data.dir === 'asc' ? 'desc' : 'asc';
     return `<th scope="col"${i ? ' class="num"' : ''}${selected ? ` aria-sort="${data.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><a href="${path}${query(data, { sort: col, dir: direction })}#${id}">${i === 0 && id === 'platforms' ? 'Platform' : label}</a></th>`;
   }).join('');
-  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td><td class="num">${moneyList(r.money)}</td><td class="num">${escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion))} per 100 clicks</td></tr>`).join('')}</tbody></table></div>`;
+  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td>${data.countsOnly ? '' : `<td class="num">${moneyList(r.money)}</td>`}<td class="num">${escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion))} per 100 clicks</td></tr>`).join('')}</tbody></table></div>`;
   const active = items.filter(r => !r.archived_at), archived = items.filter(r => r.archived_at);
   return `<section class="card" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${active.length ? table(active) : '<p>No activity in this period.</p>'}${archived.length ? `<details><summary>Archived</summary>${table(archived)}</details>` : ''}</section>`;
 }

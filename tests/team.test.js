@@ -164,6 +164,10 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.doesNotThrow(() => team.authorize(p('owner'), 'POST', '/admin/payouts/3/paid'));
     assert.doesNotThrow(() => team.authorize(p('admin'), 'POST', '/admin/payouts/3/paid'));
     for (const r of ['member', 'read_only']) assert.throws(() => team.authorize(p(r), 'POST', '/admin/payouts/3/paid'), { status: 403 });
+    // Payouts edit without Record payouts: approving a payment as a seat is refused on both routes (classic Queues and Commissions).
+    const noRec = { perms: team.normalize({ areas: { payouts: { e: true } }, rec: false }) };
+    for (const path of ['/admin/payments/3/approve', '/admin/commissions/payments/3/approve']) assert.throws(() => team.authorize(noRec, 'POST', path), { status: 403 }, path);
+    assert.doesNotThrow(() => team.authorize({ perms: team.normalize({ areas: { payouts: { e: true } }, rec: true }) }, 'POST', '/admin/payments/3/approve'));
     assert.doesNotThrow(() => team.authorize(p('admin'), 'GET', '/admin/team'), 'Admin can view settings');
     assert.throws(() => team.authorize(p('admin'), 'POST', '/admin/team/domain'), { status: 403 });
     assert.doesNotThrow(() => team.authorize(p('read_only'), 'POST', '/admin/profile'), 'everyone manages their own profile');

@@ -139,6 +139,22 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await pool.query('UPDATE creator_pages SET enabled=true WHERE creator_id=$1', [early.id]);
   });
 
+  let wfId;
+  await t.test('F4 journey switch: refused until a published journey workflow exists; that workflow cannot be paused while a session uses it', async () => {
+    const e = await workshops.save(system, null, { title: 'AI intro', zoom_kind: 'meeting', ...local(DAY), duration_minutes: '60', zoom_sends_emails: 'no', journey: 'yes' }).catch(x => x);
+    assert.equal(e.status, 409); assert.match(e.publicMessage || e.message, /Publish the Workshop journey workflow first/);
+    const plain = await workshops.save(system, null, { title: 'AI intro', zoom_kind: 'meeting', ...local(DAY), duration_minutes: '60', zoom_sends_emails: 'no' });
+    assert.equal((await workshops.save(system, plain, { journey: 'yes' }).catch(x => x)).status, 409, 'switching an existing session on is refused too');
+    await wf.seedSystem(pool);
+    wfId = Number((await row("SELECT id FROM workflows WHERE sys='workshop_journey'")).id);
+    assert.equal((await workshops.save(system, plain, { journey: 'yes' }).catch(x => x)).status, 409, 'a draft journey workflow is not enough');
+    assert.deepEqual((await wf.publish(pool, wfId, { confirm: true })).errors, []);
+    await workshops.save(system, plain, { journey: 'yes' });
+    assert.equal((await wf.setStatus(pool, wfId, 'pause').catch(x => x)).status, 409, 'pausing would leave the session silent');
+    await pool.query("UPDATE workshops SET status='cancelled' WHERE id=$1", [plain]);
+    await wf.setStatus(pool, wfId, 'pause'); await wf.setStatus(pool, wfId, 'resume');
+  });
+
   await t.test('T-F10..F16 render: name and sessions from the schedule, escaped, session zone and datetime, notify form when empty', async () => {
     const slug = await links.liveSlug(pool, early.id);
     let out = await funnel.render(system, { creatorRef: slug, record: false });
@@ -190,11 +206,8 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.equal(await n('SELECT count(*) AS n FROM registrations'), 0, 'nothing saved for a refused form');
   });
 
-  let wfId, kimContact;
+  let kimContact;
   await t.test('T-F20 T-F30 registration: Zoom registrant once, link encrypted, consent per channel, ledger source funnel, never GHL', async () => {
-    await wf.seedSystem(pool);
-    wfId = Number((await row("SELECT id FROM workflows WHERE sys='workshop_journey'")).id);
-    assert.deepEqual((await wf.publish(pool, wfId, { confirm: true })).errors, []);
     const out = await submit(ann, {});
     assert.equal(out.status, 200); assert.match(out.html, /booked in/);
     const g = await row('SELECT * FROM workshop_registrants WHERE workshop_id=$1', [sess]);

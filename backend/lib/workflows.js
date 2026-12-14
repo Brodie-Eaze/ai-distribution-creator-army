@@ -1250,6 +1250,10 @@ async function setStatus(pool, id, action) {
   const m = MOVES[action] || fail(400);
   await transaction(pool, async db => {
     await first(db, `UPDATE workflows SET status=$2,updated_at=now() WHERE id=$1 AND status<>'archived' AND ($3::text IS NULL OR status=$3) RETURNING id`, [id, m[1], m[0]]) || fail(409, 'The workflow cannot do that now.');
+    // Journey sessions send nothing themselves: the last published journey workflow stays on while one is still to run.
+    if (m[1] !== 'published' && !await first(db, `SELECT 1 AS x FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
+        WHERE w.status='published' AND COALESCE((v.def->'settings'->>'journey')::boolean, false) LIMIT 1`)
+      && await first(db, "SELECT 1 AS x FROM workshops WHERE journey AND status IN ('draft','scheduled') LIMIT 1")) fail(409, 'A workshop session still uses the Workshop journey. Switch its journey off first.');
     await audit(db, `workflow ${action}`, String(id));
   });
 }

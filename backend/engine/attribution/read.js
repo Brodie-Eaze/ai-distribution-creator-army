@@ -66,22 +66,62 @@ async function creatorCredits(db, creatorId) {
 }
 
 // ---- admin scope
+// Commission per state in cents, plus the legacy-shaped totals the console shows (earned, paid, reversed, clawback owed).
 const MONEY = `SELECT a.creator_id,a.currency,sum(CASE WHEN a.kind='sale' AND a.state<>'REVERSED' THEN p.net-COALESCE(round(p.net::numeric*LEAST(p.gross,p.refunded_amount+p.disputed_amount)/NULLIF(p.gross,0)),0) ELSE 0 END) cash_net_cents,
     sum(a.current_amount_cents) FILTER (WHERE a.state='PENDING') pending,sum(a.current_amount_cents) FILTER (WHERE a.state='APPROVED') approved,
-    sum(a.current_amount_cents) FILTER (WHERE a.state='REVERSED') reversed,sum(a.current_amount_cents) FILTER (WHERE a.kind='adjustment' AND a.cleared_at IS NULL) open_adjustments
+    sum(a.current_amount_cents) FILTER (WHERE a.state='REVERSED') reversed,sum(a.current_amount_cents) FILTER (WHERE a.kind='adjustment' AND a.cleared_at IS NULL) open_adjustments,
+    sum(a.current_amount_cents) FILTER (WHERE a.kind='sale') earned,sum(a.current_amount_cents) FILTER (WHERE a.kind='sale' AND a.cleared_at IS NOT NULL) paid,
+    sum(CASE WHEN a.kind='sale' THEN a.intended_amount_cents-a.current_amount_cents ELSE -a.current_amount_cents END) reversed_total,
+    count(*) FILTER (WHERE a.kind='sale' AND p.fee_pending)::int fee_pending
   FROM attr_actions a JOIN payments p ON p.id=a.payment_id`;
-async function adminCreators(db, range) {
-  const ids = (await rows(db, `SELECT creator_id::text id FROM clicks WHERE counted AND ts>=$1 AND ts<$2 UNION SELECT l.creator_id::text FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id
-    WHERE s.signed_up_at>=$1 AND s.signed_up_at<$2 UNION SELECT creator_id::text FROM attr_actions WHERE event_at>=$1 AND event_at<$2`, [range.since, range.until])).map(r => r.id);
-  const money = await rows(db, `${MONEY} WHERE a.event_at>=$1 AND a.event_at<$2 GROUP BY 1,2`, [range.since, range.until]);
+// creatorId narrows to one creator (admin profile, partner API). Rows carry the creatorSummary counts plus money per currency.
+async function adminCreators(db, range, creatorId = null) {
+  const ids = creatorId != null ? [String(creatorId)] : await boardIds(db, range);
+  const money = await rows(db, `${MONEY} WHERE a.event_at>=$1 AND a.event_at<$2 AND ($3::bigint IS NULL OR a.creator_id=$3) GROUP BY 1,2`, [range.since, range.until, creatorId]);
   const out = [];
   for (const id of ids) {
     const m = {};
     for (const r of money.filter(r => String(r.creator_id) === id))
-      m[r.currency] = { cash_net_cents: n(r.cash_net_cents), commission_cents: { pending: n(r.pending), approved: n(r.approved), reversed: n(r.reversed), open_adjustments: n(r.open_adjustments) } };
+      m[r.currency] = { cash_net_cents: n(r.cash_net_cents), fee_pending: n(r.fee_pending), commission_cents: { pending: n(r.pending), approved: n(r.approved), reversed: n(r.reversed), open_adjustments: n(r.open_adjustments),
+        earned: n(r.earned), paid: n(r.paid), reversed_total: n(r.reversed_total) } };
     out.push({ creator_id: id, ...await creatorSummary(db, id, range), money: m });
   }
   return out;
+}
+const boardIds = async (db, range) => (await rows(db, `SELECT creator_id::text id FROM clicks WHERE counted AND creator_id IS NOT NULL AND ts>=$1 AND ts<$2 UNION SELECT l.creator_id::text FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id
+    WHERE l.creator_id IS NOT NULL AND ((s.signed_up_at>=$1 AND s.signed_up_at<$2) OR (s.outcome_at>=$1 AND s.outcome_at<$2)) UNION SELECT creator_id::text FROM attr_actions WHERE creator_id IS NOT NULL AND event_at>=$1 AND event_at<$2`, [range.since, range.until])).map(r => r.id);
+// Leaderboard (creator surfaces): every creator's counts, no money.
+async function creatorBoard(db, range) {
+  const out = [];
+  for (const id of await boardIds(db, range)) { const s = await creatorSummary(db, id, range); out.push({ creator_id: id, clicks: s.clicks, signups: s.signups, partners: s.partners }); }
+  return out;
+}
+// Clicks and sign-ups per Brisbane day (R-95: both may be shown by day; attended and partners never are). creatorId null is every creator (admin chart).
+const DAY_OF = col => `(${col} AT TIME ZONE 'Australia/Brisbane')::date::text`;
+async function daily(db, creatorId, { since, until }) {
+  const c = await rows(db, `SELECT ${DAY_OF('ts')} d,count(*)::int n FROM clicks WHERE counted AND creator_id IS NOT NULL AND ($1::bigint IS NULL OR creator_id=$1) AND ts>=$2 AND ts<$3 GROUP BY 1`, [creatorId, since, until]);
+  const s = await rows(db, `SELECT ${DAY_OF('s.signed_up_at')} d,count(DISTINCT (s.contact_id,s.session_key))::int n FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id
+    WHERE ${COUNTED} AND ($1::bigint IS NULL OR l.creator_id=$1) AND s.signed_up_at>=$2 AND s.signed_up_at<$3 GROUP BY 1`, [creatorId, since, until]);
+  const out = {}; for (const [list, k] of [[c, 'clicks'], [s, 'signups']]) for (const r of list) (out[r.d] ||= { day: r.d, clicks: 0, signups: 0 })[k] = r.n;
+  return Object.values(out).sort((a, b) => a.day < b.day ? -1 : 1);
+}
+const creatorDaily = (db, creatorId, range) => daily(db, creatorId, range);
+// Admin home chart: every creator's clicks and sign-ups by day, and AUD commission by the sale's day.
+async function adminDaily(db, range) {
+  const out = await daily(db, null, range);
+  for (const r of await rows(db, `SELECT ${DAY_OF('event_at')} d,sum(current_amount_cents)::bigint n FROM attr_actions WHERE kind='sale' AND currency='aud' AND event_at>=$1 AND event_at<$2 GROUP BY 1`, [range.since, range.until])) {
+    const row = out.find(x => x.day === r.d); if (row) row.earned = n(r.n); else out.push({ day: r.d, clicks: 0, signups: 0, earned: n(r.n) });
+  }
+  return out.sort((a, b) => a.day < b.day ? -1 : 1);
+}
+// Every kit creative across creators: clicks, sign-ups, partners. A sign-up belongs to the creative of the click that won its lead.
+async function adminCreatives(db, { since, until }) {
+  return rows(db, `SELECT substring(k.tag FROM 2) item_id,count(*)::int clicks,
+      (SELECT count(DISTINCT (s.contact_id,s.session_key)) FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE ${COUNTED} AND c.utm->>'utm_content'=k.tag AND s.signed_up_at>=$1 AND s.signed_up_at<$2)::int signups,
+      (SELECT count(DISTINCT ${person}) FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE ${PARTNER} AND c.utm->>'utm_content'=k.tag AND a.event_at>=$1 AND a.event_at<$2)::int partners
+    FROM (SELECT utm->>'utm_content' tag FROM clicks WHERE counted AND creator_id IS NOT NULL AND utm->>'utm_content' ~ '^k[0-9]+$' AND ts>=$1 AND ts<$2) k GROUP BY k.tag ORDER BY 2 DESC`, [since, until]);
 }
 async function adminSession(db, sessionKey) {
   return rows(db, `WITH s AS (SELECT s.contact_id,s.outcome,CASE WHEN ${COUNTED} THEN l.creator_id END creator_id FROM attr_signups s LEFT JOIN attr_leads l ON l.id=s.lead_id WHERE s.session_key=$1)
@@ -100,6 +140,32 @@ async function adminActivity(db, { since, until }, limit = 100) {
       COALESCE('self_referral'=ANY(ld.hold_reasons),false) self_referral FROM attr_ledger l LEFT JOIN attr_leads ld ON ld.id=l.lead_id
     WHERE l.kind IN ('signup.received','sale.matched','sale.unmatched') AND l.occurred_at>=$1 AND l.occurred_at<$2 ORDER BY l.occurred_at DESC,l.id DESC LIMIT $3`, [since, until, limit]);
 }
+// Sign-ups for one session (or every session when key is null), newest first. Admin only: contact ids for the owner's guest list, creator only when the sign-up counts for one.
+async function adminSessionSignups(db, sessionKey, limit = 500) {
+  return rows(db, `SELECT s.id::text,s.contact_id::text,s.session_key,s.signed_up_at,s.outcome,CASE WHEN ${COUNTED} THEN l.creator_id::text END creator_id,
+      EXISTS(SELECT 1 FROM attr_actions a WHERE a.kind='sale' AND a.state<>'REVERSED' AND a.contact_id=s.contact_id) bought
+    FROM attr_signups s LEFT JOIN attr_leads l ON l.id=s.lead_id WHERE ($1::text IS NULL OR s.session_key=$1) AND s.forgotten_at IS NULL ORDER BY s.signed_up_at DESC,s.id DESC LIMIT $2`, [sessionKey, limit]);
+}
+// Sign-ups per session key, every sign-up counted (creator or not): the console's session tiles.
+async function adminSessionCounts(db, keys) {
+  return Object.fromEntries((await rows(db, `SELECT session_key,count(DISTINCT contact_id)::int n FROM attr_signups WHERE session_key=ANY($1::text[]) GROUP BY 1`, [keys])).map(r => [r.session_key, r.n]));
+}
+// Seat sales with the action that decides their commission. lock_at, not payment time plus hold, says when a pending commission is payable.
+async function adminSales(db, limit = 500) {
+  return rows(db, `SELECT p.id::text payment_id,a.creator_id::text,a.state,a.current_amount_cents,a.lock_at,a.cleared_at,a.hold_reasons,a.review,
+      (SELECT k.payout_request_id FROM commissions k WHERE k.id=a.commission_id)::text payout_request_id
+    FROM payments p LEFT JOIN attr_actions a ON a.payment_id=p.id AND a.kind='sale' WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT $1`, [limit]);
+}
+// Seat sales the engine has no live sale action for: the owner's "assign a creator" list.
+async function adminUnplaced(db) {
+  return rows(db, `SELECT p.id,p.ts,p.gross,p.currency,p.fee_pending FROM payments p WHERE p.status='seat'
+    AND NOT EXISTS (SELECT 1 FROM attr_actions a WHERE a.payment_id=p.id AND a.kind='sale' AND a.state<>'REVERSED') ORDER BY p.ts DESC,p.id DESC LIMIT 200`);
+}
+// Commission pending now and paid in the range, per currency (classic home money line).
+async function adminMoney(db, { since, until }) {
+  return (await rows(db, `SELECT currency,COALESCE(sum(current_amount_cents) FILTER (WHERE state='PENDING'),0)::bigint pending,
+      COALESCE(sum(current_amount_cents) FILTER (WHERE cleared_at>=$1 AND cleared_at<$2),0)::bigint paid FROM attr_actions WHERE kind='sale' GROUP BY 1`, [since, until])).map(r => ({ currency: r.currency, pending: n(r.pending), paid: n(r.paid) }));
+}
 async function adminOwed(db, now = new Date()) {
   const [r] = await rows(db, `SELECT COALESCE(sum(a.current_amount_cents) FILTER (WHERE a.kind='sale' AND a.state='APPROVED' AND a.cleared_at IS NULL),0)::bigint payable,
       COALESCE(sum(a.current_amount_cents) FILTER (WHERE a.kind='sale' AND a.state='PENDING' AND (cardinality(a.hold_reasons)>0 AND a.review<>'approved')),0)::bigint held,
@@ -109,5 +175,6 @@ async function adminOwed(db, now = new Date()) {
     FROM attr_actions a JOIN payments p ON p.id=a.payment_id`, [now]);
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, n(v)]));
 }
-module.exports = { creatorSummary, creatorWorkshops, creatorLinks, creatorCreatives, creatorCredits, adminCreators, adminSession, adminSessions, adminActivity, adminOwed,
+module.exports = { creatorSummary, creatorWorkshops, creatorLinks, creatorCreatives, creatorCredits, creatorDaily, creatorBoard, adminCreators, adminSession, adminSessions, adminActivity, adminOwed,
+  adminDaily, adminCreatives, adminSessionSignups, adminSessionCounts, adminSales, adminUnplaced, adminMoney,
   explain: (...a) => require('./explain').explain(...a) };

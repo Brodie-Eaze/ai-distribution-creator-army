@@ -1,9 +1,8 @@
-const { page, escape, hidden, money, day, emptyState, ptile } = require('../../../backend/lib/portal-views');
+const { page, escape, hidden, money, day } = require('../../../backend/lib/portal-views');
 const { markdown } = require('./hub-views');
-const { platforms, REJECT_REASONS, PASS_MARK, quizRule } = require('../../../backend/lib/hub');
+const { PASS_MARK, quizRule } = require('../../../backend/lib/hub');
 const metrics = require('../../../backend/lib/metrics');
 
-const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
 const date = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
 
 // Why a payout cannot be requested right now, or what is already on its way.
@@ -33,34 +32,40 @@ const postingRules = [['Disclose every post', 'Put #ad or the platform\'s paid p
     ['No cold messaging', 'No mass DMs and no texts to anyone who did not choose to hear from you.'],
     ['No ads on our name', 'Do not run paid ads on AI Distribution\'s name.'],
     ['No made-up urgency', 'Never invent deadlines, spot counts or countdowns.']];
+// Linear's plain settings rows: the result, the rules as one line each, the full rules folded, then the check. No numbered circles.
+const screen = (id, inner) => `<section class="screen" id="${id}"><div class="wrap">${inner}</div></section>`;
+const ph = title => `<div class="ph"><div><h1>${title}</h1></div></div>`;
+const h2 = (title, side = '') => `<h2 class="v-h2"><span class="v-t">${title}</span>${side ? `<span>${side}</span>` : ''}</h2>`;
+const empty = text => `<p class="v-more">${text}</p>`;
 function rules(c, disclosure, result, csrf, quiz, nonce, opts) {
-  const passed = !!c.quiz_passed_at;
-  const form = `<form class="quiz" action="/hub/rules" method="post">${hidden('csrf', csrf)}${quiz.map((x, n) => `<fieldset><legend><span class="qn">${n + 1}</span>${escape(x.q)}</legend><label><input type="radio" name="q${x.i}" value="yes" required> Allowed</label><label><input type="radio" name="q${x.i}" value="no"> Not allowed</label></fieldset>`).join('')}<button class="btn primary" type="submit">Check my answers</button></form>`;
-  const res = result ? `<section class="block ${result.passed ? 'pass' : 'fail'}"><h2>${result.passed ? 'Passed.' : 'Not yet.'} ${result.score} of ${result.total}</h2><p>${result.passed ? 'Your links are unlocked.' : `You need ${PASS_MARK} right. Read why below and try again.`}</p><ol class="answers">${result.results.map(r => `<li class="${r.right ? 'right' : 'wrong'}"><p>${escape(r.q)}</p><p class="meta">${r.ok ? 'Allowed' : 'Not allowed'}. ${escape(r.why)}</p></li>`).join('')}</ol>${result.passed ? `<a class="btn primary" href="${opts.base || ''}/hub/links">Go to your links</a>` : ''}</section>` : '';
-  return page('Rules check', `${head('Rules check')}${res}
-<section class="block"><ol class="rules8">${postingRules.map(([t, why], i) => `<li><span class="num">${i + 1}</span><div><h3>${escape(t)}</h3><p>${escape(why)}</p></div></li>`).join('')}</ol></section>
-<section class="block"><h2>The full disclosure rules</h2><div class="prose">${markdown(disclosure.replace(/^# .*\n/, ''))}</div></section>
-<section class="block"><div class="bhead"><h2>Rules check</h2><span class="meta">${passed ? 'Passed ' + date(c.quiz_passed_at) : quizRule()}</span></div><p class="muted">Is each post allowed? ${passed ? 'You have passed. Take it again any time.' : 'Pass to unlock your links.'}</p>${form}</section>`, 'rules', nonce, opts);
+  const passed = !!c.quiz_passed_at, base = opts.base || '';
+  const form = `<form class="v-quiz" action="/hub/rules" method="post">${hidden('csrf', csrf)}<div class="v-list">${quiz.map(x => `<fieldset class="v-row v-qr"><legend>${escape(x.q)}</legend><span class="v-qa"><label><input type="radio" name="q${x.i}" value="yes" required><span>Allowed</span></label><label><input type="radio" name="q${x.i}" value="no"><span>Not allowed</span></label></span></fieldset>`).join('')}</div><div class="v-acts"><button class="kb kb-p" type="submit">Check my answers</button></div></form>`;
+  const res = result ? `<div class="v-sum"><div class="v-big">${result.score}<small>of ${result.total} right</small></div><p>${result.passed ? 'Passed. Your links are unlocked.' : `Not yet. You need ${PASS_MARK} right.`}</p></div>
+<div class="v-list">${result.results.map(r => `<div class="v-row v-ar"><span><b class="fw5">${escape(r.q)}</b><small>${r.ok ? 'Allowed' : 'Not allowed'}. ${escape(r.why)}</small></span><span class="m">${r.right ? 'Right' : 'Wrong'}</span></div>`).join('')}</div>${result.passed ? `<div class="v-acts"><a class="kb kb-p" href="${base}/hub/links">Go to your links</a></div>` : ''}` : '';
+  return page('Rules check', screen('s-rules', `${ph('Rules check')}${res}
+${h2('Posting rules')}<div class="v-list">${postingRules.map(([t]) => `<div class="v-row"><span>${escape(t)}</span></div>`).join('')}</div>
+<details class="v-ls v-full"><summary><span>The full disclosure rules</span></summary><div class="v-ld v-prose">${markdown(disclosure.replace(/^# .*\n/, ''))}</div></details>
+${h2('Rules check', passed ? 'Passed ' + date(c.quiz_passed_at) : quizRule())}${form}`), 'rules', nonce, opts);
 }
 
-function dropItem(i) {
-  return `<article class="post drop" id="drop-card-${i.id}"><div class="thumb" aria-hidden="true">${ptile('drop', 'ct')}</div><div class="thead">${ptile('drop')}<span class="tkind"><span>Weekly drop</span><b>${escape(i.section || 'Anyone')}</b></span><button class="btn primary small" type="button" data-copy="drop-${i.id}" data-toast="Script copied">Copy script</button></div><h3>${escape(i.title)}</h3><pre class="script" id="drop-${i.id}">${escape(i.body)}</pre><button class="tbtn" type="button" data-more="drop-${i.id}" data-label="Show script">Show script</button><p class="status" role="status"></p><div class="posted"><span class="meta">Script</span>${i.link_url ? `<a class="btn ghost push" href="${escape(i.link_url)}" target="_blank" rel="noopener noreferrer">Open the asset</a>` : ''}</div></article>`;
-}
+// Weekly drop: one row per script that opens in place, like a Training lesson, with Copy on the row. No placeholder art.
 function drop(list, nonce, opts) {
-  return page('Weekly drop', `${head('Content')}${list.length ? `<div class="posts">${list.map(dropItem).join('')}</div>` : emptyState('No drop this week yet', 'The next drop lands on Monday.')}`, 'drop', nonce, opts);
+  const row = i => `<details class="v-ls"><summary><span>${escape(i.title)}</span><span class="v-lr"><span class="m">${escape(i.section || 'Anyone')}</span><button class="kb kb-g kb-s" type="button" data-copy="drop-${i.id}">Copy script</button></span></summary><div class="v-ld"><pre class="v-script" id="drop-${i.id}">${escape(i.body)}</pre>${i.link_url ? `<div class="v-acts"><a class="kb kb-g" href="${escape(i.link_url)}" target="_blank" rel="noopener noreferrer">Open the asset</a></div>` : ''}</div></details>`;
+  return page('Weekly drop', screen('s-drop', `${ph('Weekly drop')}${list.length ? `<div class="v-list">${list.map(row).join('')}</div>` : empty('No drop yet this week.')}`), 'drop', nonce, opts);
 }
 function hooks(list, nonce, opts) {
   const groups = [...new Set(list.map(h => h.section || 'Anyone'))];
-  return page('Hooks', `${head('Content')}${groups.map(g => `<section class="block"><h2>${escape(g)}</h2><ol class="hooks">${list.filter(h => (h.section || 'Anyone') === g).map(h => `<li><span id="hook-${h.id}">${escape(h.title)}</span><button class="btn small" type="button" data-copy="hook-${h.id}">Copy</button><p class="status" role="status"></p></li>`).join('')}</ol></section>`).join('')}`, 'hooks', nonce, opts);
+  return page('Hooks', screen('s-hooks', `${ph('Hooks')}${groups.map(g => `${h2(escape(g))}<div class="v-list">${list.filter(h => (h.section || 'Anyone') === g).map(h => `<div class="v-row v-hk"><span>${escape(h.title)}</span><button class="kb kb-g kb-s" type="button" data-copy="${escape(h.title)}">Copy</button></div>`).join('')}</div>`).join('') || empty('No hooks yet.')}`), 'hooks', nonce, opts);
 }
-  const agents = [['Prospector', 'Finds the leads.'], ['IG Setter', 'Books the calls.'], ['Content Engine', 'Writes the posts.'], ['Inbox Closer', 'Follows up.'], ['Social Media Manager', ''], ['Full-Stack Media', ''], ['Executive', ''], ['Mentor', ''], ['Sales Trainer', '']];
+  const agents = [['Prospector', 'Finds the leads.'], ['IG Setter', 'Books the calls.'], ['Content Engine', 'Writes the posts.'], ['Inbox Closer', 'Follows up.'], ['Social Media Manager', ''], ['Full-Stack Media', ''], ['Executive', ''], ['Mentor', ''], ['Trainer', '']];
   const faq = [['Is the workshop free?', 'Yes. It is free and live on Zoom. People get the Zoom link and a reminder by email.'], ['What does becoming a partner mean?', 'Partners resell the AI Distribution products to their own customers. The live workshop explains it in full.'], ['How much does it cost to become a partner?', 'Say the workshop covers it. Do not quote prices or figures in posts or replies.'], ['How much can I make?', 'Never answer with figures. Say the workshop explains how partners are paid, and nobody can promise results.'], ['Who is it for?', 'People curious about running a business with AI agents doing the legwork. Point them to the workshop to decide for themselves.']];
 function offer(nonce, opts) {
-  return page('Know the offer', `${head('Content')}
-<section class="block"><h2>AI Distribution in one line</h2><p class="big">Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.</p></section>
-<section class="block"><h2>The model</h2><ol class="model"><li><b>Find.</b><p>The AI agents find leads, make content and book calls.</p></li><li><b>Close.</b><p>The partner talks to the business and closes the deal.</p></li><li><b>Deliver.</b><p>The team installs, onboards, trains and supports every customer.</p></li></ol><p class="muted">The workshop also covers how partners are paid on the software they resell and on the payment processing and financing each business uses.</p></section>
-<section class="block"><h2>The agents people will see</h2><ul class="agents">${agents.map(([a, d]) => `<li><span class="dot" aria-hidden="true"></span><b>${a}</b>${d ? `<span>${d}</span>` : ''}</li>`).join('')}</ul></section>
-<section class="block"><h2>The workshop, start to finish</h2><ol class="model"><li><b>1</b><p>The AI agents working, live on screen.</p></li><li><b>2</b><p>The software partners resell and who buys it.</p></li><li><b>3</b><p>How partners get paid.</p></li><li><b>4</b><p>How to start, then open questions.</p></li></ol></section>
-<section class="block"><h2>Replying to comments</h2><dl class="faq">${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></section>`, 'offer', nonce, opts);
+  const rows = list => `<div class="v-list">${list.map(([a, b]) => `<div class="v-row v-of"><span class="fw5">${a}</span><span class="m">${b}</span></div>`).join('')}</div>`;
+  return page('Know the offer', screen('s-offer', `${ph('Know the offer')}
+<p class="v-one">Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.</p>
+${h2('The model')}${rows([['Find', 'The AI agents find leads, make content and book calls.'], ['Close', 'The partner talks to the business and closes the deal.'], ['Deliver', 'The team installs, onboards, trains and supports every customer.']])}
+${h2('The agents people will see')}${rows(agents)}
+${h2('The workshop, start to finish')}${rows([['1', 'The AI agents working, live on screen.'], ['2', 'The software partners resell and who buys it.'], ['3', 'How partners get paid.'], ['4', 'How to start, then open questions.']])}
+${h2('Replying to comments')}<div class="v-list">${faq.map(([q, a]) => `<details class="v-ls"><summary><span>${q}</span></summary><div class="v-ld"><p>${a}</p></div></details>`).join('')}</div>`), 'offer', nonce, opts);
 }
 module.exports = { postingRules, agents, faq, earnedSeries, payoutWhy, rules, drop, hooks, offer };

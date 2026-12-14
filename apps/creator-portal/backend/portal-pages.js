@@ -20,6 +20,8 @@ const sheet = (id, name, inner) => `<dialog class="v-sheet" id="${id}" aria-labe
 const screen = (id, inner) => `<section class="screen" id="${id}"><div class="wrap">${inner}</div></section>`;
 const seg = (list, cur, href) => `<nav class="v-seg" aria-label="Date range">${list.map(([k, t]) => `<a class="seg${k === cur ? ' on' : ''}" href="${href}${k}"${k === cur ? ' aria-current="true"' : ''}>${t}</a>`).join('')}</nav>`;
 const empty = text => `<p class="v-more">${text}</p>`;
+// A creator with no photo: a neutral silhouette in the same chrome ring, never initials and never a blank gap (Strava, Higgsfield).
+const SIL = '<span class="v-av v-sil" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="14" r="6"/><path d="M6 33c1.2-7 6-10.5 12-10.5S28.8 26 30 33z"/></svg></span>';
 
 // Tile media: the reel itself (paused on its first frame, plays on hover) or the photo. Never an empty black card.
 const media = (i, cls) => i.video ? `<video class="${cls}" src="${e(i.video)}#t=0.5"${i.art ? ` poster="${e(i.art)}"` : ''} muted loop playsinline preload="metadata" aria-hidden="true"></video>`
@@ -64,29 +66,35 @@ ${[0.33, 0.66].map(f => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stro
 ${dots}<div class="v-xh"></div><div class="v-pd"></div><div class="v-tip"></div><div class="v-axis"><span>${e(lab(0))}</span><span>${e(lab(Math.floor(n / 2)))}</span><span>${e(lab(n - 1))}</span></div></div><div class="v-lg"><span><i></i>Clicks</span><span><i class="pk"></i>Days with a workshop sign-up</span></div>`;
 }
 
+// ---- One piece, Higgsfield's detail: the media in its chrome frame on the left, the caption open on the right. No box.
+// The caption already carries the link, so the address is not repeated; a count shows only when the caption is too long for the platform.
+function detail(i, kind, h, art, status, buttons) {
+  const lim = LIMITS[i.platform], len = i.copy.length;
+  // A caption with no image or video has nothing to frame, so the caption stands alone: never an empty placeholder box.
+  return `<div class="cd${i.video || i.art ? '' : ' cd-t'}">${i.video || i.art ? art(`<span class="kfr" aria-hidden="true"></span><span class="kfr-tab" aria-hidden="true"><span>${e(i.reel ? 'Reel' : cap(i.type))}</span></span>`) : ''}
+<div class="cd-c"><p class="kp-k">${kind}</p><${h}>${e(i.title)}</${h}><p class="cd-cap">${e(i.body)}</p>${lim && len > lim ? `<p class="cd-n">${len.toLocaleString('en-AU')} / ${lim.toLocaleString('en-AU')}</p>` : ''}
+<p class="kp-st">${e(status)}</p><div class="kp-a">${buttons}</div></div></div>`;
+}
+
 // ---- HOME
 function home(c, d, x, csrf, opts) {
   const base = opts.base || '', pick = d.pick, w = d.week, ws = x.workshop, r = d.report, m = r.current, days = r.range.range;
-  const gate = !c.agreement_accepted_at ? ['Read and sign the creator agreement before you post.', '/start/', 'Open the agreement'] : !c.quiz_passed_at ? ['Pass the rules check to unlock your links.', base + '/hub/rules', 'Take the rules check'] : null;
-  const setup = gate ? `<div class="v-setup"><p>${e(gate[0])}</p>${opts.readonly ? '' : `<a class="kb kb-p kb-s" href="${e(gate[1])}">${e(gate[2])}</a>`}</div>` : '';
+  // Setup (agreement, rules check) is the one strip above Home from start-views.banner, so Home adds no gate of its own.
   const next = d.postedToday ? 'Posted today. Come back tomorrow for the next pick.' : d.lastPosted ? `You last posted ${day(d.lastPosted + 'T12:00:00+10:00')}.` : 'You have not posted yet.';
   const balance = `<div class="mh"><form class="balance" method="get" action="${base}/hub"><div><div class="label">Your link, last ${days} days</div><a class="figure" href="${base}/hub/results?range=${days}">${n0(m.clicks)}</a>
 <div class="sub v-fun"><a href="${base}/hub/results?range=${days}">${plural(m.clicks, 'click')}</a> → <a href="${base}/hub/results?range=${days}">${plural(m.registrations, 'workshop sign-up')}</a> → <a href="${base}/hub/payouts">${plural(m.partners, 'new partner')}</a></div></div>
 <div class="v-per"><nav class="range" aria-label="Period"><button type="submit" name="range" value="7"${days === '7' ? ' class="on"' : ''}>7 days</button><button type="submit" name="range" value="30"${days === '30' ? ' class="on"' : ''}>30 days</button></nav></div></form>${chart(r.daily)}</div>`;
   const week = `<p class="v-why">This week your link got ${plural(w.clicks, 'click')}, ${plural(w.signups, 'workshop sign-up')} and ${plural(w.partners, 'new partner')}. <a href="${base}/hub/results">See results</a></p>`;
-  const today = pick ? `<h2 class="home-h">Today's pick <a href="${base}/hub/content">Content kit</a></h2><div class="kpanel"><div class="kp-bg">${pick.video ? `<video src="${e(pick.video)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}</div>
-<div class="kp-l"><div><p class="kp-k">Today's pick · ${e(label(pick))}</p><h2>${e(pick.title)}</h2><p class="kp-cap">${e(pick.body)}<span class="lnk">${e(path(pick.link).replace(/\?.*/, ''))}</span></p></div>
-<div><p class="kp-st">${e(next)}</p><div class="kp-a">${copyBtn(pick.copy, 'kb-p', 'Copy caption')}${copyBtn(x.link, 'kb-g', 'Copy my link')}${postForm(pick, csrf, opts, 'home', d.postedToday)}</div></div></div>
-<a class="kp-art" href="${base}/hub/content/${pick.id}" aria-label="Open ${e(pick.title)}">${media(pick, 'kp-v')}<span class="kp-lb">${e(pick.reel ? 'Reel' : cap(pick.type))}</span></a></div>`
-    : `<h2 class="home-h">Today's pick</h2>${empty('Nothing in the kit yet.')}`;
+  const today = pick ? `<h2 class="home-h">Today's pick <a href="${base}/hub/content">Content kit</a></h2>${detail(pick, `Today's pick · ${e(label(pick))}`, 'h2', fr => `<a class="cd-m" href="${base}/hub/content/${pick.id}" aria-label="Open ${e(pick.title)}">${media(pick, 'kp-v')}${fr}</a>`, next,
+    `${copyBtn(pick.copy, 'kb-p', 'Copy caption')}${copyBtn(x.link, 'kb-g', 'Copy my link')}${postForm(pick, csrf, opts, 'home', d.postedToday)}`)}` : '';
   const banner = ws ? `<h2 class="home-h">Next workshop <a href="${base}/hub/workshops">All sessions</a></h2><a class="v-photo v-slim" href="${base}/hub/workshops" aria-label="Next workshop"${st({ '--img': 'url(/img/editorial.jpg)' })}><span class="v-pimg"></span><div class="v-pc"><div><p class="v-k">Next workshop · Free${ws.zoom ? ' live on Zoom' : ''}</p><h3 class="v-name">${e(day(ws.at))}, ${e(clock(ws.at))}</h3><p class="v-ln">Brisbane time</p></div><div class="v-cd" data-at="${e(ws.at)}" aria-label="Time until the session">${countdown(ws.at)}</div></div></a><div class="v-acts">${copyBtn(invite(x), 'kb-g', 'Share the invite')}</div>` : '';
   const t = x.earnings.totals, owed = t.pending + t.available, pct = v => (v / owed * 100).toFixed(3) + '%';
   const money = d.countsOnly ? '' : `<h2 class="home-h">Earnings <a href="${base}/hub/payouts">See earnings</a></h2><div class="v-money"><div class="mo-l"><p class="mo-k">Owed to you</p><p class="mo-f">${e(dollars(owed))}</p>
 ${owed ? `<div class="mo-bar" role="img" aria-label="${e(dollars(t.available))} ready, ${e(dollars(t.pending))} on hold">${t.available ? `<i class="mo-rd"${st({ width: pct(t.available) })}></i>` : ''}${t.pending ? `<i class="mo-oh"${st({ width: pct(t.pending) })}></i>` : ''}</div>` : ''}
 <p class="mo-lg">${t.available ? `<span><i class="mo-rd"></i>${e(dollars(t.available))} ready</span>` : ''}${t.pending ? `<span><i class="mo-oh"></i>${e(dollars(t.pending))} on hold</span>` : ''}<span>${e(dollars(t.paid))} paid so far</span></p></div>
-<div class="mo-r">${t.available > 0 ? `<a class="kb kb-p" href="${base}/hub/payouts">Request ${e(dollars(t.available))}</a><a class="mo-a" href="${base}/hub/payouts">See earnings</a>` : `<a class="kb kb-g" href="${base}/hub/payouts">See earnings</a><span class="mo-s">${t.next ? 'Next ready on ' + e(day(t.next)) : 'Nothing ready yet.'}</span>`}</div></div>`;
+<div class="mo-r">${t.available > 0 ? `<a class="kb kb-p" href="${base}/hub/payouts">Request ${e(dollars(t.available))}</a><a class="mo-a" href="${base}/hub/payouts">See earnings</a>` : `<a class="kb kb-g" href="${base}/hub/payouts">See earnings</a><span class="mo-s">${t.next ? 'Next ready on ' + e(day(t.next)) : ''}</span>`}</div></div>`;
   const rest = d.more.length ? `<h2 class="home-h">More from the kit <a href="${base}/hub/content">See all</a></h2><div class="kgrid">${d.more.map(i => tile({ ...i, banner: false }, base)).join('')}</div>` : '';
-  const body = screen('s-home', `${ph('Home')}${setup}${balance}${week}${today}${banner}${money}${rest}`);
+  const body = screen('s-home', `${ph('Home')}${balance}${week}${today}${banner}${money}${rest}`);
   return shell({ title: 'Home', active: 'home', crumb: 'Home', body, x, opts, extra: opts.readonly ? '' : celebrate(d.celebration, { ...x, base }) });
 }
 
@@ -102,14 +110,12 @@ ${shown.length ? `<div class="kgrid" id="kgrid">${shown.map(i => tile(i, base)).
   return shell({ title: 'Content kit', active: 'content', crumb: 'Content kit', body, x, opts });
 }
 function item(c, i, csrf, postedToday, x, opts) {
-  const base = opts.base || '', lim = LIMITS[i.platform], len = i.copy.length;
+  const base = opts.base || '';
   const art = i.video ? `<video class="kp-v" src="${e(i.video)}"${i.art ? ` poster="${e(i.art)}"` : ''} controls playsinline preload="metadata"></video>` : media(i, 'kp-v');
   const status = i.posted ? `You posted it ${plural(i.posted, 'time')}` : 'Not posted yet';
-  const body = screen('s-item', `<div class="kpanel"><div class="kp-bg">${i.video ? `<video src="${e(i.video)}#t=0.5" muted playsinline preload="metadata" aria-hidden="true"></video>` : ''}</div><div class="kp-l"><div><p class="kp-k">${e(label(i))}</p><h1>${e(i.title)}</h1>
-<p class="kp-cap">${e(i.body)}<span class="lnk">${e(i.link)}</span></p><p class="kp-capl v-k${lim && len > lim ? ' over' : ''}">${lim ? `${len.toLocaleString('en-AU')} of ${lim.toLocaleString('en-AU')} characters with your link${len > lim ? `. Too long for ${e(pname[i.platform])}` : ''}` : `${len.toLocaleString('en-AU')} characters with your link`} · opens with #ad so the post is disclosed</p></div>
-<div><p class="kp-st">${status}</p><div class="kp-a">${copyBtn(i.copy, 'kb-p', 'Copy caption')}${copyBtn(i.link, 'kb-g', 'Copy link')}${i.download ? `<a class="kb kb-g" href="${e(i.download)}" download>Download ${i.reel ? 'video' : 'image'}</a>` : ''}${postForm(i, csrf, opts, base + '/hub/content/' + i.id, postedToday)}</div></div></div>
-<div class="kp-art">${art}<span class="kp-lb">${e(i.reel ? 'Reel' : cap(i.type))}</span></div><a class="kp-x" href="${base}/hub/content" aria-label="Back to the kit">×</a></div>`);
-  return shell({ title: i.title, active: 'content', crumb: i.title, body, x, opts, extra: '' });
+  const body = screen('s-item', detail(i, e(label(i)), 'h1', fr => `<div class="cd-m">${art}${fr}</div>`, status,
+    `${copyBtn(i.copy, 'kb-p', 'Copy caption')}${copyBtn(i.link, 'kb-g', 'Copy link')}${i.download ? `<a class="kb kb-g" href="${e(i.download)}" download>Download ${i.reel ? 'video' : 'image'}</a>` : ''}${postForm(i, csrf, opts, base + '/hub/content/' + i.id, postedToday)}`));
+  return shell({ title: i.title, active: 'content', crumb: i.title, parent: ['Content kit', '/hub/content'], body, x, opts, extra: '' });
 }
 
 // ---- RESULTS: the owner's Links page for one creator. Range, big figure, chart, a row per tracking link, then activity.
@@ -150,7 +156,7 @@ function results(c, r, x, opts) {
 <div class="v-lbar"><div class="v-fl"></div><div class="v-fl v-lr">${seg([['7', '7d'], ['30', '30d'], ['90', '90d'], ['all', 'All']], range, `${base}/hub/results?range=`)}</div></div>
 <div class="v-sum"><div class="v-big">${n0(m.clicks)}<small>${m.clicks === 1 ? 'click' : 'clicks'}</small></div><p>${plural(m.registrations, 'workshop sign-up')} and ${plural(m.partners, 'new partner')}. ${name}.</p></div>${chart(r.daily)}
 <h2 class="v-h2"><span class="v-t">Tracking links</span></h2><div class="v-list">${rows || empty('No tracking links yet.')}</div>
-<h2 class="v-h2"><span class="v-t">Activity</span><span>${name}</span></h2><div class="v-list">${events || empty('Nothing in this period yet. Share a post from the kit to get your first click.')}</div>`);
+<h2 class="v-h2"><span class="v-t">Activity</span><span>${name}</span></h2><div class="v-list">${events || empty('Nothing in this period.')}</div>`);
   return shell({ title: 'Results', active: 'results', crumb: 'Results', body, x, opts });
 }
 
@@ -171,10 +177,10 @@ function leaderboard(list, range, x, opts) {
   const pass = above ? (above.partners > me.partners ? `${plural(above.partners - me.partners, 'new partner')} more to pass ${above.name}` : `Level with ${above.name} on new partners`) : '';
   const you = me ? (me.rank === 1 ? `Number 1 of ${list.length}` : `Number ${me.rank} of ${list.length}. ${pass}`) : '';
   const sum = me ? `<div class="v-sum"><div class="v-big">#${me.rank}<small>of ${list.length} creators</small></div><p>${plural(me.partners, 'new partner')}, ${plural(me.registrations, 'sign-up')} and ${plural(me.clicks, 'click')} from your link.${above ? ` ${e(pass)}.` : ''}</p></div>` : '';
-  const rows = list.map(r => `<div class="v-row v-lbr${r.me ? ' mine' : ''}"><span class="k">${r.rank}</span><span class="v-who">${av(r.photo)}<span><b class="fw5">${e(r.name)}${r.me ? `<span class="sr"> (you, ${e(you)})</span>` : ''}</b>${r.me ? '<small aria-hidden="true">You</small>' : ''}</span></span><span class="r">${n0(r.partners)}</span><span class="r">${n0(r.registrations)}</span><span class="r">${n0(r.clicks)}</span></div>`).join('');
+  const rows = list.map(r => `<div class="v-row v-lbr${r.me ? ' mine' : ''}"><span class="k">${r.rank}</span><span class="v-who">${av(r.photo) || SIL}<span><b class="fw5">${e(r.name)}${r.me ? `<span class="sr"> (you, ${e(you)})</span>` : ''}</b>${r.me ? '<small aria-hidden="true">You</small>' : ''}</span></span><span class="r">${n0(r.partners)}</span><span class="r">${n0(r.registrations)}</span><span class="r">${n0(r.clicks)}</span></div>`).join('');
   const body = screen('s-lb', `${ph('Leaderboard', seg([['30', '30 days'], ['all', 'All time']], range, `${base}/hub/leaderboard?range=`))}${sum}
 <div class="v-list">${list.length ? `<div class="v-row v-lbr v-hd"><span>Rank</span><span>Creator</span><span class="r">New partners</span><span class="r">Sign-ups</span><span class="r">Clicks</span></div>${rows}` : empty('Nobody is on the board yet.')}</div>
-<p class="v-legal">Creators disclose every paid post. No results are promised or implied.</p>`);
+`);
   return shell({ title: 'Leaderboard', active: 'leaderboard', crumb: 'Leaderboard', body, x, opts });
 }
 
@@ -186,12 +192,12 @@ function earnings(c, en, x, csrf, opts, show) {
   const hold = en.open ? ['Payout requested', Number(en.open.amount_cents)] : t.available > 0 ? ['Ready to request', t.available] : ['On hold', t.pending];
   const from = t.next ? day(t.next) : '';
   const why = en.open ? `You asked for ${dollars(Number(en.open.amount_cents))} on ${day(en.open.requested_at)}. It shows as paid here once the transfer is sent.`
-    : !en.details ? 'Add payout details to request a payout.' : t.available > 0 ? (t.owed >= t.available ? 'What you owe back from refunds is more than what is ready.' : en.short || `To your ${detailsLabel(c).toLowerCase()}.`)
-    : t.pending > 0 ? (from ? `You can request this from ${from}.` : t.review ? 'A new partner is being checked by the team. You can request it once that is done.' : 'You can request this once the payment settles.') : 'Nothing to request yet.';
+    : !en.details ? '' : t.available > 0 ? (t.owed >= t.available ? 'What you owe back from refunds is more than what is ready.' : en.short || `To your ${detailsLabel(c).toLowerCase()}.`)
+    : t.pending > 0 ? (from ? `You can request this from ${from}.` : t.review ? 'A new partner is being checked by the team. You can request it once that is done.' : 'You can request this once the payment settles.') : '';
   const can = en.canRequest && !opts.readonly;
   const part = (v, l) => v ? `<span><b>${e(dollars(v))}</b> ${l}</span>` : '';
   const fig = `<div class="v-pbig"><p class="v-k">${hold[0]}</p><span class="v-big">${e(dollars(hold[1]))}</span><p class="v-pbl">${part(t.pending, 'on hold')}${part(t.available, 'ready')}${part(t.paid, 'paid')}${part(t.owed, 'owed back')}</p>
-<div class="v-acts">${can ? '<button class="kb kb-p" type="button" data-open="reqsheet">Request payout</button>' : '<button class="kb kb-p" type="button" disabled>Request payout</button>'}<span class="v-why">${e(why)}${!en.details && !opts.readonly ? ` <a href="${base}/hub/settings#payout">Add payout details</a>` : ''}</span></div></div>`;
+<div class="v-acts">${can ? '<button class="kb kb-p" type="button" data-open="reqsheet">Request payout</button>' : '<button class="kb kb-p" type="button" disabled>Request payout</button>'}${why ? `<span class="v-why">${e(why)}</span>` : ''}${!en.details && !opts.readonly ? `<a class="kb kb-g" href="${base}/hub/settings#payout">Add payout details</a>` : ''}</div></div>`;
   // Coming up: today and the next 14 Brisbane days, from each commission's payable date.
   const due = pending.filter(l => !l.content && l.available_on).map(l => ({ on: l.available_on, creatorId: c.id, name: '', amount: l.amount }));
   const bris = (at, o) => new Date(at).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', ...o });
@@ -202,22 +208,18 @@ ${due.length ? `<p class="v-soonl">${e(dollars(due.reduce((a, y) => a + y.amount
   const line = l => `<div class="v-row v-cer"><span class="m">${e(day(l.date))}</span><span>${l.content ? `<a href="${base}/hub/campaign-posts/${l.submission_id}">${e(l.campaign)}</a>` : 'New partner through your link'}</span><span class="m">${e(state(l))}</span><span class="r">${e(dollars(l.amount))}</span></div>`;
   const head = `<div class="v-row v-cer v-hd"><span>Date</span><span>What</span><span>Status</span><span class="r">Amount</span></div>`;
   const tabs = { pending, ready, paid }, current = Object.hasOwn(tabs, show) ? show : 'pending', view = tabs[current];
-  const none = { pending: 'Nothing pending right now.', ready: 'Nothing ready to request.', paid: 'Nothing paid yet. Paid payouts show here with the transfer reference.' }[current];
+  const none = { pending: 'Nothing pending.', ready: 'Nothing ready.', paid: 'Nothing paid yet.' }[current];
   const tb = (k, name, n) => `<a class="tab${current === k ? ' on' : ''}" href="${base}/hub/payouts?show=${k}"${current === k ? ' aria-current="true"' : ''}>${name}<span class="n">${n}</span></a>`;
   const status = { paid: 'Paid', cancelled: 'Cancelled' };
-  const sheetBody = `<p class="v-k">Request payout</p><h2>${e(dollars(t.available - t.owed))}</h2><p class="v-why">To your ${e(detailsLabel(c).toLowerCase() || 'payout details')}. The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p><form action="/hub/payouts/request" method="post">${hidden('csrf', csrf)}<div class="v-acts"><button class="kb kb-p" type="submit">Request ${e(dollars(t.available - t.owed))}</button><button class="kb kb-g" type="button" data-close>Cancel</button></div></form>`;
+  const sheetBody = `<p class="v-k">Request payout</p><h2>${e(dollars(t.available - t.owed))}</h2><p class="v-why">To your ${e(detailsLabel(c).toLowerCase() || 'payout details')}.</p><form action="/hub/payouts/request" method="post">${hidden('csrf', csrf)}<div class="v-acts"><button class="kb kb-p" type="submit">Request ${e(dollars(t.available - t.owed))}</button><button class="kb kb-g" type="button" data-close>Cancel</button></div></form>`;
   const csv = (paid.length || ready.length || pending.length) && !opts.readonly ? '<a class="kb kb-g" href="/me/ledger.csv">Download CSV</a>' : '';
   const body = screen('s-payouts', `${ph('Earnings', csv)}${fig}${soon}
 <nav class="tabs v-track" aria-label="Show">${tb('pending', 'Pending', pending.length)}${tb('ready', 'Ready', ready.length)}${tb('paid', 'Paid', paid.length)}</nav>
 <div class="v-list">${view.length ? head + view.map(line).join('') : empty(none)}</div>
 ${reversed.length ? `<h2 class="v-h2"><span class="v-t">Reversed by refunds</span></h2><div class="v-list">${head}${reversed.map(l => `<div class="v-row v-cer"><span class="m">${e(day(l.date))}</span><span>${l.content ? e(l.campaign) : 'A refund on a new partner'}</span><span class="m">${l.owed ? 'Owed back' : 'Reversed'}</span><span class="r">${e(dollars(l.amount))}</span></div>`).join('')}</div>` : ''}
 ${en.history.length ? `<h2 class="v-h2"><span class="v-t">Payout history</span></h2><div class="v-list"><div class="v-row v-phr v-hd"><span>Requested</span><span class="r">Amount</span><span>Status</span><span>Reference</span></div>${en.history.map(r => `<div class="v-row v-phr"><span class="m">${e(day(r.requested_at))}</span><span class="r">${e(dollars(Number(r.amount_cents)))}</span><span>${status[r.status] || cap(r.status)}${r.paid_at ? ' ' + e(day(r.paid_at)) : ''}</span><span class="m">${e(r.reference || r.cancel_reason || '')}</span></div>`).join('')}</div>` : ''}
-<h2 class="v-h2"><span class="v-t">Payout details</span></h2><div class="v-list"><div class="v-row v-pdr"><span>Payout account</span><span class="m">${en.details ? e(detailsLabel(c)) + '. Stored encrypted.' : 'Not set'}</span><span class="r">${opts.readonly ? '' : `<a class="kb kb-g kb-s" href="${base}/hub/settings#payout">${en.details ? 'Replace' : 'Add'}</a>`}</span></div></div>
-<h2 class="v-h2"><span class="v-t">How commission works</span></h2><div class="v-how">
-<div><b>1</b><p>Someone clicks your link. For ${Math.round(en.terms.windowMs / 86400000)} days, a new partner from that click is credited to you.</p></div>
-<div><b>2</b><p>If they join as a partner, you earn a commission on what they pay. We work out the split for you.</p></div>
-<div><b>3</b><p>Each commission is held until the refund period ends, ${Math.round(en.terms.holdMs / 86400000)} days, then it is ready to request. A refund reverses it.</p></div>
-<div><b>4</b><p>You request a payout. The team pays you by bank transfer and records it here.</p></div></div>${can ? sheet('reqsheet', 'Request payout', sheetBody) : ''}`);
+<h2 class="v-h2"><span class="v-t">Payout details</span></h2><div class="v-list"><div class="v-row v-pdr"><span>Payout account</span><span class="m">${en.details ? e(detailsLabel(c)) : 'Not set'}</span><span class="r">${opts.readonly ? '' : `<a class="kb kb-g kb-s" href="${base}/hub/settings#payout">${en.details ? 'Replace' : 'Add'}</a>`}</span></div></div>
+${can ? sheet('reqsheet', 'Request payout', sheetBody) : ''}`);
   return shell({ title: 'Earnings', active: 'payouts', crumb: 'Earnings', body, x, opts });
 }
 

@@ -42,9 +42,11 @@ async function render(system, name, cr, params, opts, extra = {}) {
 }
 // The older pages (settings, rules, links, workshops, campaigns...) build their own body and call page() in portal-views.
 // opts.px hands that body to the new shell, so they look and behave like the rest of the portal.
-const SHELF = { rules: 'training', drop: 'content', hooks: 'content', offer: 'content' };
+const SHELF = { rules: 'training', drop: 'content', hooks: 'content', offer: 'content', workshops: 'home', 'campaign-posts': 'campaigns' };
+// Pages already rebuilt in console markup skip the scoped legacy sheet. Settings keeps it for the Connected accounts section it embeds.
+const MODERN = ['rules', 'drop', 'hooks', 'offer', 'workshops'];
 async function bridge(system, cr, opts) {
   const x = await data.context(system, cr, await data.kit(system, cr, await hub.postStats(system.pool, cr.id)));
-  return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || active, crumb: title, body, x, opts, legacy: true, wrap: active !== 'settings' }) };
+  return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || active, crumb: title, body, x, opts, legacy: !MODERN.includes(active), wrap: active !== 'settings' && !MODERN.includes(active) }) };
 }
 module.exports = { NAMES, render, bridge };

@@ -193,7 +193,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /\d of 4 required|Setup complete|all set/, 'signed in on the setup page');
     assert.equal((await request(`/start/${one.signin}`, {}, { Cookie: opened })).status, 404, 'the second use is refused');
     const spent = await request(`/start/${one.signin}?next=hub`);
-    assert.equal(spent.status, 404); assert.match(await spent.text(), /This link has expired\.<\/h1><p>Sign in, or ask for a new link on the sign in page\./, 'and the spent link says how to get a new one');
+    assert.equal(spent.status, 404); assert.match(await spent.text(), /This link has expired\.<\/h1><a class="er-btn" href="\/login">Sign in<\/a>/, 'and the spent link says how to get a new one: one line, one button, no subtitle');
     assert.equal((await request(welcome)).status, 200, 'the welcome link still works');
     const late = await store.signinLink(fresh.creator.id), lateCookie = cookies(await request(`/start/${late.signin}`));
     await pool.query("UPDATE creators SET signin_expires_at=now()-interval '1 second' WHERE id=$1", [fresh.creator.id]);
@@ -208,7 +208,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
   await t.test('welcome links expire: 14 days, cleared once set up, reissue renews; /me/<token> no longer signs in; sessions survive', async () => {
     const fresh = await make('ja-expiry@example.test'), id = fresh.creator.id, welcome = `/start/${fresh.onboarding}`;
     const expired = async (path, body) => { const r = await request(path, body); const html = await r.text();
-      assert.equal(r.status, 404, path); assert.match(html, /This link has expired\./); assert.match(html, /Sign in, or ask for a new link on the sign in page\./); assert.match(html, /href="\/login"/);
+      assert.equal(r.status, 404, path); assert.match(html, /This link has expired\./); assert.match(html, /<a class="er-btn" href="\/login">Sign in<\/a>/); assert.doesNotMatch(html, /login-box|errbox/);
       assert.doesNotMatch(String(r.headers.get('set-cookie')), /ca_creator=[^;]/, 'no session'); return html.replace(/[\w-]{43}/g, ''); };
     const unknown = await expired(`/me/${fresh.dashboard}`);
     assert.equal(await expired(`/start/${'z'.repeat(43)}`), unknown, 'an unknown link looks the same, so links do not tell who has an account');

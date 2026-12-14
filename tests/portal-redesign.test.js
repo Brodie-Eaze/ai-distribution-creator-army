@@ -68,11 +68,12 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.doesNotMatch(bell, /redesign-|@example|redesign-buyer/);
     assert.match(html, /Partner · #\d+ of \d+/);
   });
-  await t.test('the Home pick shows the short link path; the copy buttons keep the full URLs', async () => {
+  await t.test('the Home pick shows no raw link in its caption and no boxed panel; the copy buttons keep the full URLs', async () => {
     await hub.saveItem(pool, 'content', { title: 'Short path pick', body: 'Pick body', platform: 'any', published: 'on' });
-    const html = await get('/hub', ws), shown = /<p class="kp-cap">[^<]*<span class="lnk">([^<]*)<\/span>/.exec(html)?.[1];
-    assert.ok(shown, 'the pick block has a link line');
-    assert.match(shown, /^\/c\/[\w-]+$/, 'path only: no host, no query');
+    const html = await get('/hub', ws), cap = /<p class="cd-cap">([^<]*)<\/p>/.exec(html)?.[1];
+    assert.ok(cap !== undefined, 'the pick has an open caption');
+    assert.doesNotMatch(cap, /https?:|\/c\//, 'no address in the caption');
+    assert.doesNotMatch(html, /class="kpanel"|class="lnk"|characters with your link/, 'no boxed panel, link line or character helper');
     assert.match(html, /data-copy="https?:\/\/[^"\/]+\/c\/[\w-]+">Copy my link/, 'Copy my link still holds the full URL with its host');
     assert.match(html, /data-copy="[^"]*https?:\/\/[^"\s]*\/c\/[\w-]+\?[^"]*utm_content=k\d+[^"]*">Copy caption/, 'the caption copies with the full tracked URL');
   });
@@ -119,5 +120,33 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     if (html) { assert.match(html, /Level with Ari on new partners/); assert.doesNotMatch(html, /-?\d+ sign-ups? more to pass/); assert.doesNotMatch(html, /Ranked by/); assert.match(html, /class="v-row v-lbr mine"/); assert.doesNotMatch(html, /v-lbr me"/); }
     else assert.fail('leaderboard did not render');
   });
-};
+  // The creator standard (14 Dec): open layout, light type, hairlines, one line per notice. Each check fails on the markup it replaced.
+  await t.test('standard: every creator page drops its old boxes, helper lines and icons', async () => {
+    const item = await hub.saveItem(pool, 'content', { title: 'Standard detail', body: 'Detail body', platform: 'instagram', published: 'on' });
+    const detail = await get('/hub/content/' + item, ws);
+    assert.match(detail, /<div class="cd cd-t">/); assert.doesNotMatch(detail, /<span class="kfr"/, "a caption with no media shows no empty frame");
+    assert.doesNotMatch(detail, /class="kpanel"|class="lnk"|characters with your link|class="kp-x"/, 'Higgsfield detail: no boxed panel, raw URL, character helper or close cross');
+    assert.doesNotMatch(await get('/hub', ws), /Read and sign the creator agreement before you post|Nothing ready yet\./);
+    const lb = await get('/hub/leaderboard', ws);
+    assert.doesNotMatch(lb, /class="v-legal"|No results are promised/); assert.match(lb, /class="v-av v-sil"/, 'a creator without a photo gets the silhouette');
+    const rules = await get('/hub/rules', ws);
+    assert.match(rules, /<h1>Rules check<\/h1>/); assert.doesNotMatch(rules, /class="num"|You have passed\. Take it again any time/);
+    for (const [route, h1] of [['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer']]) {
+      const html = await get(route, ws); assert.match(html, new RegExp('<h1>' + h1 + '</h1>'), route);
+      assert.doesNotMatch(html, /class="(dot|ph-img|ptile|card|btn[ "])/, route);
+    }
+    const offer = await get('/hub/offer', ws); assert.match(offer, />Trainer</); assert.doesNotMatch(offer, /Sales Trainer/);
+    const ws1 = await get('/hub/workshops', ws);
+    assert.match(ws1, /<h1>Workshops<\/h1>/); assert.doesNotMatch(ws1, /<table|<thead|class="lg"/, 'Luma rows, not a table with a filled header');
+    assert.match(ws1, /<a class="ri" href="\/hub" aria-current="page">/, 'Workshops lights Home in the rail');
+    assert.match(await get('/hub', ws), /<a class="ri" href="\/hub\/campaigns">/, 'Campaigns sits in the rail');
+    const legacy = await (await request('/portal-legacy.css')).text(); assert.match(legacy, /\.conn-icon\{display:none\}/, 'Connected accounts carry no brand-colour tiles');
+  });
 
+  await t.test('standard: the landing page uses brand pink, not violet or green, and no glyphs in the phone mockups', async () => {
+    const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../apps/landing');
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), js = fs.readFileSync(path.join(dir, 'apps.js'), 'utf8');
+    assert.doesNotMatch(html, /#a78bfa|#c4b5fd|#ede9fe|167,139,250|139,92,246|#30d158/i); assert.match(html, /--v:#ff3d77/);
+    assert.doesNotMatch(js, /&#9835;|♫/i);
+  });
+};

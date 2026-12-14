@@ -428,14 +428,38 @@ details.rules>summary::after{content:"Show";margin-left:auto;color:var(--t69);fo
 .readonly form{pointer-events:none;opacity:.55}
 
 
-/* Sign in (shadcn login block): centred card, brand mark above */
-body.auth{display:grid;place-items:center;padding:24px;background:var(--background)}
-.login-box{width:min(384px,100%);padding:32px;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg)}
-.auth-mark{display:flex;flex-direction:column;align-items:center;gap:12px;margin:0 0 20px;color:var(--foreground);font-weight:600;font-size:14px}
-.auth-mark{justify-content:center}.auth-mark img{display:block;height:28px;width:auto}
-.login-box h1{margin:0 0 20px;font-size:20px;line-height:28px;text-align:center}
-.login-box .stack .btn{width:100%;height:36px;margin-top:8px}
-.login-box .hint{text-align:center}
+/* Error page (Vercel 404): the /login brand top left, one light line and one silver pill on the open page. No card. */
+body.err{background:#09090b}
+body.err .er{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:40px clamp(24px,6vw,88px)}
+body.err .er-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fafafa}
+body.err .er-brand span{display:flex;flex-direction:column;line-height:1.25}
+body.err .er-brand b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+body.err .er-brand small{font-size:13px;color:rgba(255,255,255,.45)}
+body.err .er-m{margin:auto 0;padding:48px 0;max-width:720px}
+body.err .er-m h1{margin:0 0 32px;font-size:clamp(28px,3.4vw,44px);line-height:1.12;font-weight:300;letter-spacing:-.03em;color:#fafafa}
+body.err .er-btn,body.terms .tm-btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 24px;border-radius:999px;border:1px solid #e4e4e7;color:#09090b;background:linear-gradient(180deg,#fafafa,#d4d4d8);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px rgba(0,0,0,.55);font:500 15px/1 var(--ff);text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s}
+body.err .er-btn:hover,body.terms .tm-btn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 10px 28px rgba(0,0,0,.6),0 0 36px rgba(255,255,255,.16)}
+body.err .er-btn:active,body.terms .tm-btn:active{transform:translateY(1px);filter:brightness(.94)}
+body.err .er-btn:focus-visible,body.terms .tm-btn:focus-visible{outline:2px solid #ff3d77;outline-offset:3px}
+@media (max-width:640px){body.err .er{padding:28px 24px}}
+/* Public /terms: the agreement on the /login page colours. Light headings, hairlines, no white page. Prints black on white. */
+body.terms{background:#09090b;color:#d4d4d8;font-size:15px;line-height:1.65}
+body.terms main{max-width:720px;margin:0 auto;padding:40px 24px 96px}
+body.terms .tm-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 72px}
+body.terms .tm-brand{display:flex;align-items:center;gap:12px;color:#fafafa}
+body.terms .tm-brand span{display:flex;flex-direction:column;line-height:1.25}
+body.terms .tm-brand b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+body.terms .tm-brand small{font-size:13px;color:rgba(255,255,255,.45)}
+body.terms h1{margin:0 0 12px;font-size:clamp(36px,5vw,56px);line-height:1.05;font-weight:300;letter-spacing:-.035em;color:#fafafa}
+body.terms .tm-meta{margin:0;font-size:13px;color:#71717a}
+body.terms section{margin:40px 0 0;padding:32px 0 0;border-top:1px solid #1f1f23}
+body.terms h2{margin:32px 0 10px;font-size:18px;line-height:1.4;font-weight:400;letter-spacing:-.01em;color:#fafafa}
+body.terms section>h2:first-child{margin-top:0}
+body.terms p,body.terms li{color:#d4d4d8;margin:0 0 12px}
+body.terms ul,body.terms ol{margin:0 0 16px;padding-left:20px}
+body.terms .tm-btn{height:36px;padding:0 16px;font-size:13px}
+@media (max-width:640px){body.terms main{padding:28px 20px 72px}body.terms .tm-top{margin-bottom:48px}}
+@media print{body.terms{background:#fff;color:#000;font-size:11pt}body.terms .tm-btn{display:none}body.terms h1,body.terms h2,body.terms p,body.terms li,body.terms .tm-brand{color:#000}body.terms .tm-brand img{filter:invert(1)}body.terms section{border-color:#ccc}body.terms main{padding:0}}
 
 .kebab .pop{width:220px;padding:4px}.kebab .pop>*{display:block;margin:0}
 .pop .dlg{display:block}.pop .dlg>summary,.pop form.inline .btn{width:100%;justify-content:flex-start;background:none;height:32px;box-shadow:none;font-weight:400;border-radius:6px}
@@ -652,11 +676,7 @@ html.modal-open{overflow:hidden}
 .toast{position:relative;padding-right:40px;animation-duration:.2s}.toast.out{transition:opacity .15s,transform .15s}
 .tclose{all:unset;position:absolute;top:12px;right:12px;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;color:var(--muted-foreground);cursor:pointer}.tclose:hover{color:var(--foreground);background:var(--accent)}
 .btn[aria-busy=true]{opacity:.7;cursor:progress}
-/* Sign in and error card: flat background, mark in a tile */
-body.auth{background:var(--background)}
-.auth-mark .sb-logo.lg img{padding:0;width:28px;height:28px;border-radius:0;background:none;box-shadow:none}
 .error:empty{display:none}
-.errbox h1{text-align:left;margin:16px 0 8px}.errbox .sb-logo{margin:0}.erract{display:flex;gap:8px;justify-content:flex-end;margin-top:24px}
 /* Console overview */
 .lead1{margin:0;color:var(--foreground)}
 /* Narrow desktop: icon rail sidebar, shorter search */
@@ -1029,16 +1049,16 @@ body.app .kthumb .ktile{transition:transform .25s cubic-bezier(.16,1,.3,1),box-s
 .admin .ri[aria-current]{position:relative;background:rgba(255,255,255,.05)}
 .admin .ri[aria-current]::before{content:"";position:absolute;left:-6px;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--grad);box-shadow:0 0 12px rgba(255,61,119,.6)}
 .lbig{background:linear-gradient(180deg,#fff 30%,rgba(255,255,255,.55));-webkit-background-clip:text;background-clip:text;color:transparent}
-/* Creator Connected accounts: two columns of app rows, Connect or a quiet Connected. Disconnect shows on hover or focus. */
-.conn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;row-gap:4px}
-@media (max-width:720px){.conn-grid{grid-template-columns:1fr}}
-.conn-row{display:flex;align-items:center;gap:16px;min-height:66px;padding:8px 0}
-.conn-icon{flex:none;width:40px;height:40px}.conn-icon svg{display:block;width:40px;height:40px;border-radius:10px}
-.conn-name{flex:1;min-width:0;display:flex;flex-direction:column;font:500 15px/20px var(--ff);color:var(--foreground);white-space:nowrap}
-.conn-name small{font:400 12px/16px var(--ff);color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis}
+/* Creator Connected accounts, Linear's list: one column of hairline rows, the platform name in plain type (no brand-colour tiles),
+   Connect as the portal's quiet pill or a neutral Connected. Disconnect shows on hover or focus. */
+.conn-grid{display:block;border-top:1px solid #1f1f23}
+.conn-row{display:flex;align-items:center;gap:16px;min-height:64px;padding:8px 0;border-bottom:1px solid #1f1f23}
+.conn-icon{display:none}
+.conn-name{flex:1;min-width:0;display:flex;flex-direction:column;font:400 15px/20px var(--ff);color:var(--foreground);white-space:nowrap}
+.conn-name small{font:400 13px/18px var(--ff);color:#5c5c61;overflow:hidden;text-overflow:ellipsis}
 .conn-act{flex:none;display:grid;justify-items:end;align-items:center}.conn-act>*{grid-area:1/1}
-.conn-act .btn.conn-btn{height:32px;padding:0 24px;border-radius:9px;background:#2a2a2c;border-color:transparent;color:#e4e4e7;box-shadow:none;font-weight:400}
-.conn-act .btn.conn-btn:hover{background:#353538}
+.conn-act .btn.conn-btn{height:34px!important;padding:0 14px!important;border-radius:999px!important;border:0!important;background:rgba(255,255,255,.12)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;color:#fff!important;font:500 13px/1 var(--ff)!important;transform:none!important}
+.conn-act .btn.conn-btn:hover{background:rgba(255,255,255,.2)!important}
 .conn-done{display:inline-flex;align-items:center;gap:6px;height:32px;color:var(--muted-foreground);font:400 14px/20px var(--ff);white-space:nowrap}
 .conn-act .conn-off{opacity:0;pointer-events:none}
 .conn-row:hover .conn-act .conn-off,.conn-act:focus-within .conn-off{opacity:1;pointer-events:auto}

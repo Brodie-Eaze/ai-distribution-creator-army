@@ -1517,3 +1517,5 @@ select option{background:#1c1e21}
   .cx .wrap{padding-bottom:104px}
 }
 @media (max-width:700px){.cx .side .rail.rfoot{display:none}.cx .side .ri .tip{padding:0;font-size:10px;letter-spacing:-.01em}.cx .side .rail .ri{padding:0}}
+/* Phone tab bar holds five; Campaigns and Leaderboard are in the account menu there. */
+@media (max-width:700px){.cx .side .ri:is([href$="/hub/campaigns"],[href$="/hub/leaderboard"]){display:none}}

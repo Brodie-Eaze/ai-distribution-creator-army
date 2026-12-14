@@ -5,9 +5,17 @@ const live = async (db, at) => (await db.query('SELECT * FROM attr_terms WHERE e
 const get = async (db, version) => (await db.query('SELECT * FROM attr_terms WHERE version=$1', [version])).rows[0];
 const days = n => Number(n) * DAY;
 const fail = (status, publicMessage) => { throw Object.assign(new Error('Request could not be completed'), { status, publicMessage }); };
+const bneDate = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+const dayLabel = d => new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Brisbane' });
+const VALUES = ['commission_bp', 'click_window_days', 'sale_window_days', 'hold_days'];
+// Worse for creators: a lower rate, a longer hold, or a shorter window.
+const worse = (next, prev) => next.commission_bp < prev.commission_bp || next.hold_days > prev.hold_days || next.click_window_days < prev.click_window_days || next.sale_window_days < prev.sale_window_days;
+// The first Brisbane day a change that is worse for creators may start, given the notice they were promised.
+const earliestCut = (promisedDays, now = new Date()) => bneDate(+now + days(promisedDays));
 
 // Owner only, reason required, never effective sooner than the live version's notice period. Writes the ledger, config_changes and admin_audit.
-async function publish(db, t, { role, actor = 'owner', now = new Date() } = {}) {
+// promisedDays: the notice the published creator agreement promises; a change worse for creators cannot start sooner.
+async function publish(db, t, { role, actor = 'owner', now = new Date(), promisedDays = 0 } = {}) {
   if (role !== 'owner') fail(403, 'Only the owner can change creator terms.');
   const reason = typeof t.reason === 'string' ? t.reason.trim() : '';
   if (!reason || reason.length > 300) fail(400, 'Give a reason of up to 300 characters.');
@@ -16,7 +24,13 @@ async function publish(db, t, { role, actor = 'owner', now = new Date() } = {}) 
   await db.query('LOCK TABLE attr_terms IN SHARE ROW EXCLUSIVE MODE');
   const current = await live(db, now);
   if (+from < +now + days(current.notice_days)) fail(409, `New terms need ${current.notice_days} days notice.`);
-  const v = { ...current, ...t, reason };
+  const v = { ...current, ...t, reason }, before = await live(db, from);
+  // effective_from is unique: say so instead of failing on the index (review 15 Dec, 6).
+  if (+new Date(before.effective_from) === +from) fail(409, `Terms already start on ${dayLabel(from)}. Pick another day, or publish the old values from a later day to undo it.`);
+  // Nothing would change (a double click on Save, or the same values again): no new version (review 15 Dec, 12).
+  if (VALUES.every(k => Number(v[k]) === Number(before[k]))) fail(409, 'Those terms are already in force from that day. Nothing changed.');
+  // A cut needs the notice the agreement promised, counted in Brisbane days (review 15 Dec, 4). A raise can start at once.
+  if (worse(v, before) && bneDate(from) < earliestCut(promisedDays, now)) fail(409, `Creators were promised ${promisedDays} days notice. Choose a day from ${dayLabel(earliestCut(promisedDays, now) + 'T00:00:00+10:00')}.`);
   const row = (await db.query(`INSERT INTO attr_terms(version,commission_bp,click_window_days,sale_window_days,hold_days,notice_days,credit_policy,effective_from,reason,created_by)
     SELECT max(version)+1,$1,$2,$3,$4,$5,$6,$7,$8,$9 FROM attr_terms RETURNING *`,
   [v.commission_bp, v.click_window_days, v.sale_window_days, v.hold_days, v.notice_days, v.credit_policy, from, reason, actor])).rows[0];
@@ -36,4 +50,4 @@ async function at(db, when = new Date()) {
 }
 // The live version now and any that start later, oldest first (Settings, Commission).
 const schedule = async (db, now = new Date()) => (await db.query('SELECT * FROM attr_terms WHERE effective_from>(SELECT max(effective_from) FROM attr_terms WHERE effective_from<=$1) OR version=(SELECT version FROM attr_terms WHERE effective_from<=$1 ORDER BY effective_from DESC LIMIT 1) ORDER BY effective_from', [now])).rows;
-module.exports = { DAY, days, live, get, publish, at, schedule };
+module.exports = { DAY, days, live, get, publish, at, schedule, earliestCut, dayLabel };

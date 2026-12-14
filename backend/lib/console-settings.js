@@ -11,6 +11,12 @@ const MAX_QUESTIONS = 30, EMAIL = /^\S+@\S+\.\S+$/;
 const STRINGS = { business_name: 200, program_name: 80 };
 const NOTIFY = ['applications', 'payouts', 'connections'];
 
+// The notice the published creator agreement promises before terms change against them (its change_notice_days). None before one is published.
+async function promisedDays(db) {
+  const agreement = require('./agreement');
+  return await agreement.latest(db) ? Number(agreement.terms(await agreement.settingsOf(db)).notice_days) : 0;
+}
+
 async function load(s) {
   const set = Object.fromEntries((await rows(s.pool, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value]));
   return {
@@ -19,7 +25,8 @@ async function load(s) {
     questions: (await hub.questions(s.pool)).map(q => ({ id: String(q.id), label: q.label, required: q.required })),
     // GoHighLevel is read only for us: relays post to it only when switched on; the sign-up hook needs the shared secret unless set to open.
     ghl: { relays: set.funnel_ghl_relays !== 'off', hookAuth: set.ghl_registered_auth === 'open' ? 'open' : 'require', secretSet: !!s.env?.GHL_INBOUND_SECRET },
-    commission: (await terms.schedule(s.pool)).map(t => ({ version: t.version, percent: t.commission_bp / 100, windowDays: t.click_window_days, holdDays: t.hold_days, from: t.effective_from, reason: t.reason })), seatPriceCents: rules.SEAT_PRICE_CENTS
+    commission: (await terms.schedule(s.pool)).map(t => ({ version: t.version, percent: t.commission_bp / 100, windowDays: t.click_window_days, holdDays: t.hold_days, from: t.effective_from, reason: t.reason })), seatPriceCents: rules.SEAT_PRICE_CENTS,
+    cutFrom: terms.dayLabel(terms.earliestCut(await promisedDays(s.pool)) + 'T00:00:00+10:00')
   };
 }
 
@@ -100,8 +107,8 @@ async function commission(s, who, b) {
   const now = new Date(), today = now.toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
   if (date < today) fail(400, 'The start day cannot be in the past.');
   const from = date === today ? now : new Date(date + 'T00:00:00+10:00');
-  return transaction(s.pool, db => terms.publish(db, { commission_bp: Math.round(Number(pct) * 100), click_window_days: +win, sale_window_days: +win, hold_days: +hold, effective_from: from, reason: b.reason },
-    { role: who?.role, actor: who?.staffId ? 'staff ' + who.staffId : 'owner', now }));
+  return transaction(s.pool, async db => terms.publish(db, { commission_bp: Math.round(Number(pct) * 100), click_window_days: +win, sale_window_days: +win, hold_days: +hold, effective_from: from, reason: b.reason },
+    { role: who?.role, actor: who?.staffId ? 'staff ' + who.staffId : 'owner', now, promisedDays: await promisedDays(db) }));
 }
 
 module.exports = { commission, load, save, NOTIFY };

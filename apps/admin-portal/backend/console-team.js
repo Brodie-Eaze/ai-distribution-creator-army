@@ -33,7 +33,7 @@ function settingsPage(d, { csrf, flash, google }) {
     <div class="st-r"><span><b>Credit window</b></span><span class="st-q">${plural(c.windowDays, 'day')}</span></div>
     <div class="st-r"><span><b>Hold</b></span><span class="st-q">${plural(c.holdDays, 'day')}</span></div>
     <div class="st-r"><span><b>In force since</b></span><span class="st-q">${+new Date(c.from) <= 0 ? 'The start' : e(longDay(c.from))} · version ${e(c.version)}</span></div>
-    ${later.map(t => `<div class="st-r"><span><b>From ${e(longDay(t.from))}</b></span><span class="st-q">${e(t.percent)}% · ${plural(t.windowDays, 'day')} window · ${plural(t.holdDays, 'day')} hold · version ${e(t.version)}</span></div>`).join('')}
+    ${later.map(t => `<div class="st-r"><span><b>From ${e(longDay(t.from))}</b></span><span class="st-q">${e(t.percent)}% · ${plural(t.windowDays, 'day')} window · ${plural(t.holdDays, 'day')} hold · version ${e(t.version)}</span></div>`).join('')}${later.length ? '<p class="v-shnote">A scheduled day cannot take a second version. To undo one, publish the old values from a later day.</p>' : ''}
     <div class="st-r"><span><b>New partner price</b></span><span class="st-q">${e(usd(d.seatPriceCents))} AUD</span></div>
   </div></section>
   <section class="st-sec" id="apply"><div class="st-h"><h2>Apply form</h2></div><div class="st-b">
@@ -54,7 +54,7 @@ function settingsPage(d, { csrf, flash, google }) {
   <dialog id="cmSheet" class="v-sheet" aria-labelledby="cmT"><form class="v-sh" method="post" action="/admin/settings/commission"><input type="hidden" name="csrf" value="${e(csrf)}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Commission</p><h2 id="cmT">New commission terms</h2>
     <label class="v-fld">Rate, percent of net<input name="rate" inputmode="decimal" maxlength="5" required value="${e(c.percent)}"></label><label class="v-fld">Credit window, days<input name="window_days" inputmode="numeric" maxlength="3" required value="${e(c.windowDays)}"></label>
     <label class="v-fld">Hold, days<input name="hold_days" inputmode="numeric" maxlength="3" required value="${e(c.holdDays)}"></label><label class="v-fld">Starts<input type="date" name="starts" required min="${new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' })}"></label>
-    <label class="v-fld">Reason<input name="reason" maxlength="300" required autocomplete="off"></label><p class="v-shnote">Sales before the start keep the terms they were made under. Publish a new creator agreement if the rate or hold changes.</p>
+    <label class="v-fld">Reason<input name="reason" maxlength="300" required autocomplete="off"></label><p class="v-shnote">Sales before the start keep the terms they were made under. A raise can start today. A lower rate, a longer hold or a shorter window starts ${e(d.cutFrom)} or later, the notice the creator agreement promises. Publish a new creator agreement if the rate or hold changes.</p>
     <div class="v-acts"><button class="kb kb-p" type="submit">Save new terms</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>
   <section class="st-sec" id="more"><div class="st-h"><h2>Agreement and emails</h2></div><div class="st-b">
     <a class="st-r" href="/admin/agreement"><span><b>Creator agreement</b></span><span class="chev">›</span></a>

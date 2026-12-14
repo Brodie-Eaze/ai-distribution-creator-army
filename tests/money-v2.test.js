@@ -226,7 +226,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const before = await buy('terms-1@example.test', 1);
     assert.deepEqual([before.rate_bp, Number(before.amount), before.hold], [500, 485, 14]);
     // Refused: not the owner, bad values, a day in the past, no reason.
-    const ok = { rate: '8', window_days: '30', hold_days: '7', starts: new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }), reason: 'Launch offer' };
+    const ok = { rate: '8', window_days: '90', hold_days: '7', starts: new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }), reason: 'Launch offer' };
     await assert.rejects(settings.commission(S, { role: 'admin' }, ok), e => e.status === 403);
     for (const bad of [{ rate: '91' }, { rate: 'x' }, { window_days: '0' }, { hold_days: '400' }, { starts: '2020-01-01' }, { reason: '' }]) await assert.rejects(settings.commission(S, owner, { ...ok, ...bad }), e => e.status === 400, JSON.stringify(bad));
     const later = await settings.commission(S, owner, { ...ok, starts: '2099-01-01', rate: '9' });
@@ -238,17 +238,36 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     // Review 15 Dec, finding 3: the creator Earnings page, the bell and the classic profile state the terms in force, not the fixed 5%, 90 and 14.
     const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cx, []);
     const earnHtml = require('../apps/creator-portal/backend/portal-pages').earnings(cx, en, px, 'x', {}, 'pending');
-    assert.match(earnHtml, /you earn 8% of the cash/); assert.match(earnHtml, /For 30 days, a new partner/); assert.match(earnHtml, /refund period ends, 7 days/);
+    assert.match(earnHtml, /you earn 8% of the cash/); assert.match(earnHtml, /For 90 days, a new partner/); assert.match(earnHtml, /refund period ends, 7 days/);
     const joined = px.bell.find(b => b.kind === 'joined');
     assert.equal(+joined.until, +new Date(+joined.ts + 7 * DAY), 'the bell dates the newest commission from its own hold');
     const classic = require('../apps/admin-portal/backend/admin-views').creator(cx, '', await require('../backend/lib/portal').report(pool, c.id, new URLSearchParams('range=30')), 'x', { PUBLIC_URL: 'https://x.test' }, undefined, { ...en, life: { registrations: 0, partners: 0, paid: 0 } }, new URLSearchParams('tab=settings'));
     assert.match(classic, /Standard 8%/); assert.doesNotMatch(classic, /Standard 5%/);
-    assert.equal((await buy('terms-4@example.test', 40)), undefined, 'a click outside the new 30 day window credits nothing');
+    assert.equal((await buy('terms-4@example.test', 100)), undefined, 'a click outside the 90 day window credits nothing');
     const again = await row('SELECT c.rate_bp,c.amount,round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.rate_bp=500 AND c.creator_id=$1 ORDER BY c.id LIMIT 1', [c.id]);
     assert.deepEqual([again.rate_bp, Number(again.amount), again.hold], [500, 485, 14], 'the earlier commission is never rewritten');
     const shown = (await settings.load(S)).commission;
-    assert.deepEqual(shown.map(x => [x.version, x.percent, x.windowDays, x.holdDays]), [[v.version, 8, 30, 7], [later.version, 9, 30, 7]], 'Settings shows the live version and the one scheduled');
+    assert.deepEqual(shown.map(x => [x.version, x.percent, x.windowDays, x.holdDays]), [[v.version, 8, 90, 7], [later.version, 9, 90, 7]], 'Settings shows the live version and the one scheduled');
     const ag = require('../backend/lib/agreement'), at = ag.terms(await ag.settingsOf(pool));
     assert.deepEqual([at.rate, at.hold_days], ['8%', '7'], 'the agreement states the terms in force');
+    // Review 15 Dec, finding 4: once an agreement promising 30 days notice is published, a cut cannot start sooner. A raise can start today.
+    await pool.query("INSERT INTO agreement_versions(version,body,body_sha256,material,effective_at,published_by) VALUES('2026-12-01','x',repeat('b',64),false,now(),'test') ON CONFLICT DO NOTHING");
+    for (const cut of [{ rate: '3' }, { hold_days: '30' }, { window_days: '30' }])
+      await assert.rejects(settings.commission(S, owner, { ...ok, ...cut }), e => e.status === 409 && /promised 30 days notice\. Choose a day from /.test(e.publicMessage), JSON.stringify(cut));
+    const cutDay = new Date(Date.now() + 30 * DAY).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '3', starts: new Date(Date.now() + 29 * DAY).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }) }), e => e.status === 409, 'a day short of the notice');
+    const cut = await settings.commission(S, owner, { ...ok, rate: '3', starts: cutDay });
+    assert.equal(cut.commission_bp, 300, 'a cut from the end of the notice is taken');
+    const sheet = require('../apps/admin-portal/backend/console-team').settingsPage(await settings.load(S), { csrf: 'x' });
+    assert.ok(sheet.includes(`starts ${new Date(cutDay + 'T00:00:00+10:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Brisbane' })} or later`), 'the sheet names the first day a cut can start');
+    assert.match(sheet, /To undo one, publish the old values from a later day/);
+    // Finding 6: a second version on a scheduled day is refused in words, not by the unique index.
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '4', starts: cutDay }), e => e.status === 409 && /^Terms already start on .+ Pick another day, or publish the old values from a later day to undo it\.$/.test(e.publicMessage));
+    // Finding 12: a raise starts today; a double click on Save does not publish it twice.
+    const raise = await settings.commission(S, owner, { ...ok, rate: '10' });
+    assert.equal(raise.commission_bp, 1000);
+    const count = (await row('SELECT count(*)::int n FROM attr_terms')).n;
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), e => e.status === 409 && /Nothing changed/.test(e.publicMessage));
+    assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count, 'no duplicate version');
   });
 });

@@ -45,12 +45,18 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await post('custom-values/save',{name:'Engine city',value:'Brisbane'});
     await post('link-templates/save',{name:'City workshop',slug:'city-workshop',workshop_type_id:type.id,destination:'url',destination_url:'https://example.test/register',params:JSON.stringify([{key:'city',value:'{{custom_values.engine_city}}'}])});
     let visitor = 0; // a second click from the same device inside the repeat window is not a new visit
-    const journey = () => request('/w/city-workshop/'+c.code,undefined,{'x-real-ip':'192.0.2.'+(100+visitor++)});
+    const journey = () => request('/w/city-workshop/'+c.code,undefined,{'x-real-ip':'192.0.2.'+(100+visitor++),'user-agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'});
     assert.equal(new URL((await journey()).headers.get('location')).searchParams.get('city'),'Brisbane');
     const value = await row('SELECT id,'+cv.REV+" FROM custom_values WHERE key='engine_city'");
     await post('custom-values/save',{...value,name:'Engine city',value:'Sydney'});
     const click = await journey();
     assert.equal(new URL(click.headers.get('location')).searchParams.get('city'),'Sydney');
+    // GAPS: a template link runs the same click filters as /c/: a paused creator's click credits no one and sets no cookie.
+    await pool.query('UPDATE creators SET paused_at=now() WHERE id=$1',[c.id]);
+    const pausedClick = await journey();
+    assert.equal(pausedClick.headers.get('location'),'/w'); assert.equal(pausedClick.headers.getSetCookie().length,0);
+    assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC',[c.id])).filter_reason,'creator_paused');
+    await pool.query('UPDATE creators SET paused_at=NULL WHERE id=$1',[c.id]);
     await expect(await request('/api/register',{...registrant,email:'engine-reg@example.test',creator_code:c.code},{Cookie:cookies(click),'x-real-ip':'192.0.2.191'}),200,'registration');
     const reg = await row('SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY id DESC',[server.system.privacy.email('engine-reg@example.test')]);
     assert.equal((await cv.fields.read(pool,server.system.privacy,'registration',reg.id)).preferred_city,'Sydney');
@@ -266,6 +272,11 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await expect(await api('/links/'+link.id+'/restore',{},headers),200,'restore link');
     const other = await row('SELECT id FROM payout_requests WHERE creator_id<>$1 LIMIT 1',[c.id]);
     await expect(await api('/payouts/'+other.id,undefined,headers),404,'payout isolation');
+    // GAPS app-posts: a first-three review post opens in the app.
+    const sub = await row("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@x/video/1','tiktok') RETURNING id",[c.id]);
+    assert.equal(JSON.parse(await expect(await api('/posts/review/'+sub.id,undefined,headers),200,'review post')).kind,'review');
+    const otherSub = await row("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@y/video/2','tiktok') RETURNING id",[other.creator_id || (await row('SELECT id FROM creators WHERE id<>$1 LIMIT 1',[c.id])).id]);
+    await expect(await api('/posts/review/'+otherSub.id,undefined,headers),404,'review post isolation');
     const page1 = JSON.parse(await expect(await api('/posts?limit=1',undefined,headers),200,'first posts page'));
     assert.ok(page1.next_cursor);
     const page2 = JSON.parse(await expect(await api('/posts?limit=1&cursor='+page1.next_cursor,undefined,headers),200,'next posts page'));

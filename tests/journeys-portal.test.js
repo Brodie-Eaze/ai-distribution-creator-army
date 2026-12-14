@@ -45,6 +45,14 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     const page = await request('/login'), res = await request('/login', { csrf: csrf(await page.text()), email: 'nobody@example.test', password: 'definitely-not-it-1' }, { Cookie: cookies(page) });
     assert.ok([401, 429].includes(res.status)); if (res.status === 401) assert.match(await res.text(), /That email and password do not match\./);
     assert.equal((await request('/login', { email: 'a@example.test', password: 'x' })).status, 403, 'CSRF is required');
+    // creator-lifecycle 20: a self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new setup link.
+    const lost = await make('jp-lost@example.test'), before = (await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h;
+    for (const email of ['jp-lost@example.test', 'stranger@example.test']) {
+      const pg = await request('/login'), r = await request('/login/link', { csrf: csrf(await pg.text()), email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) });
+      assert.equal(r.status, 200, email); assert.match(await r.text(), /If that email belongs to a creator, a sign-in link is on its way\./);
+    }
+    assert.notEqual((await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, before, 'a new setup link was made');
+    assert.equal((await request('/login/link', { email: 'jp-fresh@example.test' })).status, 403, 'CSRF is required');
   });
 
   await t.test('journey sign-in: signed out visitors go to sign in, and sign out is a POST that ends the session', async () => {

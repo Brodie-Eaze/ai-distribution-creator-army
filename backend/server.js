@@ -541,6 +541,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (!creator) return send(res, 401, hubViews.login(csrf(c.ca_clogin), 'That email and password do not match.'));
           sessionCookie(creator, res); return redirect(res, '/hub');
         }
+        // Self-serve way back in (creator-lifecycle.md 20): a new setup link by email. Same reply either way, so it does not reveal who is a creator.
+        if (u.pathname === '/login/link') {
+          if (readSession(c.ca_clogin, env.HMAC_KEY)?.role !== 'clogin') fail(403); checkCsrf(b, c.ca_clogin);
+          const email = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 200) : '';
+          if (limited(`clink:${ip}`) || (email && limited(`clink:${p.email(email)}`))) fail(429);
+          const who = email && (await pool.query(`SELECT c.id FROM creators c WHERE c.email_hmac=$1 AND c.status='active'
+            AND NOT EXISTS (SELECT 1 FROM deletion_requests d WHERE d.creator_id=c.id) LIMIT 1`, [p.email(email)])).rows[0];
+          if (who) await issue(await store.reissue(who.id)).catch(() => log('login link: not sent'));
+          return send(res, 200, hubViews.login(csrf(c.ca_clogin), '', 'If that email belongs to a creator, a sign-in link is on its way.'));
+        }
         if (u.pathname.startsWith('/hub/')) {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
@@ -704,6 +714,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (await attrScreens.on(pool, 'creators')) { const lm = (await attrScreens.grouped(pool, 'creators', cr.id, new Date(0), null, true))[cr.id]; earn.life = { ...earn.life, registrations: lm.registrations, partners: lm.partners }; }
           return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
         }
+        // Setup and the agreement are the creator's own forms; the owner sees the same steps on the profile (creator-lifecycle.md 17).
+        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub\/(?:start|agreement)$/.exec(u.pathname);
+        if (a) return redirect(res, `/admin/creators/${a[1]}`);
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
@@ -796,6 +809,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
         return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
       let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|start|agreement)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      // The app's Terms link: the published creator agreement, read only, for anyone (GAPS app-me).
+      if (u.pathname === '/terms' && ['GET', 'HEAD'].includes(req.method)) {
+        const std = await agreement.standing(pool, 0);
+        if (!std.current) fail(404);
+        return send(res, 200, require('../apps/creator-portal/backend/start-views').printPage(null, std.current, ''), 'text/html; charset=utf-8');
+      }
       if (u.pathname === '/hub/agreement/print') {
         const cr = await creatorSession(c);
         if (!cr) return redirect(res, '/login', 302);

@@ -281,7 +281,8 @@ async function deviceTarget(db, link, device) {
 async function destination(system, { creator, slug, link, reason, utm, cid, device, incoming, now = new Date() }) {
   const { pool, env } = system, home = `/w/${slug}`;
   if (reason === 'link_expired') return link?.expired_url || home;
-  if (['link_paused', 'link_archived', 'creator_paused', 'agreement_missing'].includes(reason)) return home;
+  // No slug: /w/<slug> would prefill their referral code and the sign-up would still credit them.
+  if (['link_paused', 'link_archived', 'creator_paused', 'agreement_missing'].includes(reason)) return '/w';
   const ctx = { utm, slug, cid }, rel = u => u.origin === 'http://internal' ? u.pathname + u.search : u.href;
   const url = href => trackedParams(new URL(href, 'http://internal'), ctx);
   const rule = await deviceTarget(pool, link, device);

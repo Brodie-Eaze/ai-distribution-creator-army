@@ -102,6 +102,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     await assert.rejects(() => pool.query('DELETE FROM agreement_versions'), /append-only/);
     const print = await (await request('/hub/agreement/print', undefined, { Cookie: session })).text();
     assert.match(print, /class="stp"/); assert.match(print, /data-print/); assert.match(print, /src="\/start\.js"/); assert.match(print, /Accepted by/); assert.equal((await request('/hub/agreement/print')).status, 302);
+    const terms = await request('/terms'); assert.equal(terms.status, 200); const tt = await terms.text(); assert.match(tt, /Creator Agreement/); assert.doesNotMatch(tt, /Accepted by/);
   });
 
   await t.test('journey: steps tick from real records, links stay locked until steps 1 and 2, and finishing fires onboarded once', async () => {

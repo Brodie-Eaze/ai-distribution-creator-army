@@ -27,6 +27,8 @@ const CATALOGUE: [string, string][] = [
 
 describe('notification routing', () => {
   it('opens the specific sale when a push carries its reference', () => {
+    expect(routeFromNotificationData({deep_link:'creatorarmy://onboarding'})).toBe('/home');
+    expect(routeFromUrl('creatorarmy://onboarding/agreement')).toBe('/onboarding/agreement');
     expect(routeFromNotificationData({key:'sale_made',sale_id:'sale-42'})).toBe('/celebrate?sale=sale-42');
     expect(routeFromNotificationData({key:'sale_made',sale_id:'bad/path'})).toBe('/celebrate');
   });

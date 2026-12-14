@@ -138,7 +138,7 @@ const RENDER = {
     if (b.show_sessions && !sessions.length) return `<p class="${CLASS.note}" id="form">No sessions are open right now. Check back soon.</p>`;
     const input = (name, label, type, auto, max) => `<div class="${CLASS.field}"><label class="${CLASS.label}" for="fn-${name}">${label}</label><input class="${CLASS.input}" id="fn-${name}" name="${name}" type="${type}" autocomplete="${auto}" maxlength="${max}" required></div>`;
     return `<form class="${CLASS.form}" id="form" method="post" action="${stepUrl(ctx, ctx.step.slug)}/register">`
-      + (ctx.formError ? `<p class="${CLASS.error}" role="alert">Please check your details and try again.</p>` : '')
+      + (ctx.formError ? `<p class="${CLASS.error}" role="alert">${esc(typeof ctx.formError === 'string' ? ctx.formError : 'Please check your details and try again.')}</p>` : '')
       + `<input type="hidden" name="variant_id" value="${Number(ctx.variantId) || ''}">`
       + input('first_name', 'First name', 'text', 'given-name', 80) + input('last_name', 'Last name', 'text', 'family-name', 80)
       + input('email', 'Email', 'email', 'email', 200) + input('phone', 'Phone', 'tel', 'tel', 40)

@@ -7,7 +7,7 @@ const pages = require('./html-pages'), serve = require('./html-serve');
 const workflows = require('./workflows'), plugins = require('./plugins');
 const platform = require('./platform'), ghl = require('./ghl-sync'), sales = require('./unattributed');
 const view = require('../../apps/admin-portal/backend/engine-views'), views = require('./views');
-const { token } = require('./security');
+const { token, readSession } = require('./security');
 const { utm, submissionGuard, clientIp, readBody, parseBody } = require('./input');
 
 const idOf = v => /^\d{1,18}$/.test(String(v)) ? String(v) : fail(400,'Choose a valid record.');
@@ -209,7 +209,8 @@ async function admin(s,u,csrf,body,file) {
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
     if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
     if (r.location) return {location:r.location};
-    if (!r.secret) return {location:base + (r.query || '')};
+    // The classic Workshops screen keeps its view after a button, so its panels stay on screen (workshops-links B1).
+    if (!r.secret) return {location:base + (key === 'workshops' ? (r.query ? r.query + '&' : '?') + 'view=classic' : r.query || '')};
     secret = r.secret;
   } else if (tail) fail(404);
   return {html:view.owner(key,{...await ownerData(key,s,u.searchParams),secret},csrf)};
@@ -297,13 +298,17 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
   } else if (get && (m = /^\/w\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path))) {
     const t = await links.bySlug(s.pool,m[1]), cr = await s.store.creator(m[2]); if (!t || !cr) fail(404);
     const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
-    const resolved = await links.resolve(s.pool,t,cr,{base,incoming:Object.fromEntries(u.searchParams),clickId:cid});
-    const dest = new URL(resolved.url);
+    // The same filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
+    const lc = require('./link-click'), set = await require('./links').settings(s.pool);
+    const reason = lc.filterReason({headers:req.headers,creator:cr,link:null,set,session:readSession(c.ca_creator,s.env.HMAC_KEY),previewing:c.ca_preview !== undefined,now:new Date(),
+      agreementOk:set.require_onboarding === 'on' && await lc.agreementOk(s.pool,cr.id)});
+    const resolved = reason ? null : await links.resolve(s.pool,t,cr,{base,incoming:Object.fromEntries(u.searchParams),clickId:cid});
+    const dest = resolved && new URL(resolved.url);
     if (ctx.record) {
-      await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),{url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)});
-      res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',cid,7776000)]);
+      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason});
+      if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',click.cookie_id || cid,7776000)]);
     }
-    redirect(res,dest.href,302);
+    redirect(res,dest ? dest.href : '/w',302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
     send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
@@ -336,7 +341,15 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const guard = submissionGuard(body,`/api/register:${ip}`,limited);
     if (guard) send(res,guard,guard === 200 ? views.thanks() : '');
     else {
-      out = await funnels.register(s,{slug:m[1],step:m[2],body,cookies:c,ip,registerFn});
+      try { out = await funnels.register(s,{slug:m[1],step:m[2],body,cookies:c,ip,registerFn}); }
+      catch (e) {
+        // A mistake in the form comes back on the same page with the reason, not an error page (GAPS public-funnels).
+        if (e.status !== 400 || !e.publicMessage) throw e;
+        const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${zoom.localStart(w.starts_at,w.timezone)} ${w.timezone}`}));
+        const again = await funnels.page(s,{...ctx,record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
+        if (again.status !== 200) throw e;
+        send(res,400,again.html,'text/html; charset=utf-8','',{images:true,frames:true}); return true;
+      }
       res.setHeader('Set-Cookie',join(out.joinCookie));
       if (out.next) redirect(res,out.next); else send(res,200,views.thanks());
     }

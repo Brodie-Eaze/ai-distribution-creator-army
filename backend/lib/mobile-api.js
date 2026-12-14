@@ -48,8 +48,10 @@ async function get(s,c,p,q) {
       return {available:e.available,open_request:e.open_request,blocked_reason:e.open_request ? 'Wait until your open payout request is closed.' : null,explain:['Your links stop working and your hub closes.','Request anything available to pay out first.','The team reviews your request and removes personal details while retaining required financial records.']};
     }
   }
-  const m = /^\/(campaigns|payouts|posts\/campaign)\/(\d{1,18})$/.exec(p);
+  const m = /^\/(campaigns|payouts|posts\/campaign|posts\/review)\/(\d{1,18})$/.exec(p);
   if (!m) fail(404);
+  // The first-three-posts review the app opens from Post (GAPS app-posts).
+  if (m[1] === 'posts/review') return data.reviewPost(await first(pool,'SELECT * FROM submissions WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
   if (m[1] === 'campaigns') return data.campaign(s,c,m[2]);
   if (m[1] === 'posts/campaign') return data.postDetail(s,c,m[2]);
   return data.payout(await first(pool,'SELECT * FROM payout_requests WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));

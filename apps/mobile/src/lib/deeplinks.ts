@@ -74,6 +74,9 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       return ID.test(params.sale ?? '') ? '/celebrate?sale=' + params.sale : '/celebrate';
     case 'workshop':
       return '/workshop';
+    // The setup reminder push: one step if named, else Home, which lists the setup steps.
+    case 'onboarding':
+      return ['agreement', 'rules', 'notifications'].includes(seg[1] ?? '') ? `/onboarding/${seg[1]}` : '/home';
     case 'notifications':
       return '/notifications';
     case 'auth':

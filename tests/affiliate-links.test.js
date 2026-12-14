@@ -241,7 +241,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await links.archiveLink(pool, F.creator.id, (await row('SELECT id FROM creator_links WHERE creator_id=$1 AND NOT is_default', [F.creator.id])).id);
     const arch = await get(`/c/${F.slug}/${camp}`);
     assert.equal((await row('SELECT filter_reason r FROM clicks WHERE creator_id=$1 ORDER BY id DESC', [F.creator.id])).r, 'link_archived', 'C11');
-    assert.doesNotMatch(arch.headers.get('location'), /creator=/); assert.match(arch.headers.get('location'), /^\/w\//);
+    assert.equal(arch.headers.get('location'), '/w', 'no slug, so no prefilled referral code');
     void mine;
     const lk = await links.createLink(pool, F.creator.id, { label: 'Promo', source: 'tiktok' }), promo = await row("SELECT id,campaign FROM creator_links WHERE creator_id=$1 AND label='Promo'", [F.creator.id]);
     await consoleLinks.update(pool, 'owner', promo.id, { expires_at: new Date(Date.now() + 3600000).toISOString(), expired_url: 'https://example.com/ended' });
@@ -254,6 +254,9 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const ck = `ca_ref=${F.creator.code}; ca_cid=${cid()}`, paused = await get(`/c/${F.slug}`, { cookie: ck });
     assert.equal((await row('SELECT filter_reason r FROM clicks WHERE creator_id=$1 ORDER BY id DESC', [F.creator.id])).r, 'creator_paused', 'C13');
     assert.equal(paused.headers.getSetCookie().length, 0, 'an existing cookie is left alone');
+    assert.equal(paused.headers.get('location'), '/w');
+    const typedPaused = await register(buyer(), null, {}, { referral_code: F.slug });
+    assert.ok(!typedPaused.creator, 'a paused creator earns nothing from a typed code');
     await consoleLinks.pauseCreator(pool, 'owner', F.creator.id, '', true);
   });
   await t.test('C14-C16: the old creator code and a retired slug still credit; an iOS device rule redirects and still counts', async () => {
@@ -342,6 +345,10 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await pool.query("UPDATE creator_link_aliases SET expires_at=now()-interval '1 day' WHERE link_id=$1", [l.id]);
     await get(`/c/${F.slug}/${oldName}`, { ip: ipOf() });
     assert.equal((await row('SELECT filter_reason r FROM clicks WHERE link_id=$1 ORDER BY id DESC', [l.id])).r, 'link_archived');
+    // workshops-links B3: undoing the rotation puts the old name back and drops the alias.
+    const ch = await row("SELECT id FROM config_changes WHERE entity='creator_link' AND entity_id=$1 ORDER BY id DESC", [l.id]);
+    assert.equal((await consoleLinks.undo(pool, 'owner', ch.id)).campaign, oldName);
+    assert.equal(await count('SELECT count(*) n FROM creator_link_aliases WHERE link_id=$1 AND campaign=$2', [l.id, oldName]), 0);
   });
   await t.test('L4: a destination that fails twice marks every link using it failing and raises one owner alert', async () => {
     const F = await fresh();

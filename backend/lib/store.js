@@ -62,11 +62,12 @@ class Store {
   async credit(db, a, cookies, emailHmac, ip, now) {
     const links = require('./links'), set = await links.settings(db);
     const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code,c.email_hmac AS own_email FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
-      WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - WINDOW), now]) : null;
+      WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - WINDOW), now]) : null;
     const named = cookies.ca_ref ? (await links.resolveCreator(db, cookies.ca_ref))?.creator : null;
     const clicked = click && named && String(named.id) === String(click.id) ? click : null;
     const typedRef = typeof a.referral_code === 'string' ? await links.resolveCreator(db, a.referral_code.trim()) : null;
-    const typed = typedRef?.creator.status === 'active' ? typedRef.creator : null;
+    // A paused creator earns nothing, whichever way the sign-up names them (GAPS public-creator-link).
+    const typed = typedRef?.creator.status === 'active' && !typedRef.creator.paused_at ? typedRef.creator : null;
     const flags = [];
     let chosen = clicked && { id: clicked.id, own: clicked.own_email }, method = clicked ? (cookies.cid_source === 'form' ? 'click_param' : 'cookie') : null;
     if (typed && String(typed.id) !== String(chosen?.id)) {

@@ -119,20 +119,24 @@ async function workshopsPage(s, sessionId, read) {
 // ---- Links: one row per creator link with clicks, sign-ups and a sparkline. range: '1' (hours), '7', '30' or 'all' (90 days).
 const RANGES = { 1: 1, 7: 7, 30: 30, all: 90 };
 // read: flag read_api_links. Each row's clicks and sign-ups come from read.creatorLinks; the sparkline, devices and sources stay raw click facts.
-async function linksPage(s, range, who, read) {
+// now: one clock read for the window and its buckets, so they cannot disagree when the hour (or day) turns mid-call.
+async function linksPage(s, range, who, read, now = Date.now()) {
   read = await screens.on(s.pool, 'links', read);
-  const days = RANGES[range] || 30, hourly = days === 1, since = hourly ? new Date(Math.floor(Date.now() / 3600000) * 3600000 - 23 * 3600000) : metrics.window(days).since; // 24 hour view: 23 whole hours and this one so far, so no bucket holds yesterday's same hour
+  const days = RANGES[range] || 30, hourly = days === 1, win = metrics.window(days, new Date(now));
+  // 24 hour view: 23 whole hours and this one so far, so no bucket holds yesterday's same hour. It ends with the current hour,
+  // so a click from the next hour cannot wrap round into the oldest bucket (both use the same HH24 key).
+  const hour = Math.floor(now / 3600000) * 3600000, since = hourly ? new Date(hour - 23 * 3600000) : win.since, until = hourly ? new Date(hour + 3600000) : win.until;
   const cut = hourly ? `to_char(ts AT TIME ZONE '${metrics.TZ}','HH24')` : bucket('ts');
   // The 24 hour view runs oldest hour first and ends on the current Brisbane hour, so its last point is now (and partial).
-  const hNow = +new Date().toLocaleString('en-AU', { timeZone: metrics.TZ, hour: '2-digit', hourCycle: 'h23' });
-  const keys = hourly ? Array.from({ length: 24 }, (_, i) => String((hNow + 1 + i) % 24).padStart(2, '0')) : dayKeys(days);
+  const hNow = +new Date(now).toLocaleString('en-AU', { timeZone: metrics.TZ, hour: '2-digit', hourCycle: 'h23' });
+  const keys = hourly ? Array.from({ length: 24 }, (_, i) => String((hNow + 1 + i) % 24).padStart(2, '0')) : dayKeys(days, new Date(now));
   const [clicks, regs, links, cr, devices, sources] = await Promise.all([
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
     rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT k.utm->>'utm_campaign' FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC LIMIT 1),'') AS campaign,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
-      FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 GROUP BY 1,2,3`, [since]),
+      FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 AND r.ts<$2 GROUP BY 1,2,3`, [since, until]),
     rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default FROM creator_links'), creatorsById(s),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since])]);
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
+    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until])]);
   const label = new Map(links.map(l => [`${l.creator_id}:${l.campaign}`, l]));
   const out = new Map();
   const row = (cid, camp) => { const k = `${cid}:${camp}`; if (!out.has(k)) { const c = cr.by.get(String(cid)), l = label.get(k); out.set(k, { key: k, creatorId: String(cid), campaign: camp, path: camp ? `/c/${c?.code || ''}?utm_campaign=${camp}` : `/c/${c?.code || ''}`, title: camp ? (l?.label || camp) : 'Main link', platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} }); } return out.get(k); };
@@ -142,7 +146,7 @@ async function linksPage(s, range, who, read) {
   for (const r of sources) row(r.creator_id, r.campaign).sources[r.source] = r.n;
   if (read) {
     for (const x of out.values()) { x.clicks = 0; x.signups = 0; }
-    const camp = new Map(links.filter(l => l.id).map(l => [String(l.id), l.is_default ? '' : l.campaign])), at = { since, until: hourly ? new Date() : metrics.window(days).until };
+    const camp = new Map(links.filter(l => l.id).map(l => [String(l.id), l.is_default ? '' : l.campaign])), at = { since, until };
     for (const c of cr.list) for (const r of await attrRead.creatorLinks(s.pool, c.id, at)) { const x = row(c.id, camp.get(String(r.link_id)) ?? ''); x.clicks += r.clicks; x.signups += r.signups; }
     for (const [k, x] of out) if (!x.clicks && !x.signups && !x.series.some(Boolean)) out.delete(k);
   }

@@ -332,13 +332,28 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
 
   await t.test('review 15 Dec, findings 9 and 11: the 24 hour chart holds no clicks from this hour yesterday; the 90 day range says 90d', async () => {
     const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), c = await make('money-hours@example.test');
-    // Just inside 24 hours ago: the same Brisbane hour as now, a day earlier.
-    await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [c.id, new Date(Date.now() - DAY + 1000), crypto.randomBytes(32).toString('base64url').slice(0, 43)]);
-    const d = await cp.linksPage(S, '1', null, false), mine = d.links.filter(l => l.creatorId === String(c.id));
+    // Just inside 24 hours ago and the same Brisbane hour as now, a day earlier. "Now" is pinned to half past the hour and handed
+    // to linksPage, so the click cannot slip into the next hour when the test runs in the last second of one.
+    const now = Math.floor(Date.now() / 3600000) * 3600000 + 1800000;
+    await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [c.id, new Date(now - DAY + 1000), crypto.randomBytes(32).toString('base64url').slice(0, 43)]);
+    const d = await cp.linksPage(S, '1', null, false, now), mine = d.links.filter(l => l.creatorId === String(c.id));
     assert.equal(mine.reduce((n, l) => n + l.series.at(-1), 0), 0, 'This hour so far holds no click from yesterday');
     assert.equal(mine.reduce((n, l) => n + l.clicks, 0), 0, 'the click is outside the 24 hours shown');
     const html = require('../apps/admin-portal/backend/console-views-more').linksPage(d, 'x', { PUBLIC_URL: 'https://x.test' }, '', {});
     assert.match(html, />90d<\/a>/); assert.doesNotMatch(html, />All<\/a>/);
+  });
+
+  await t.test('the 24 hour chart at the last millisecond of an hour: window, buckets and totals agree', async () => {
+    const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), c = await make('money-hour-edge@example.test');
+    const now = Math.floor(Date.now() / 3600000) * 3600000 - 1, ago = now - DAY + 1000; // 1 s inside 24 hours, so already in the next hour yesterday
+    const add = (ts) => pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [c.id, new Date(ts), crypto.randomBytes(32).toString('base64url').slice(0, 43)]);
+    await add(ago); await add(now - 1000); await add(now + 2000); // the oldest hour, this hour, and the next hour (after "now")
+    const d = await cp.linksPage(S, '1', null, false, now), mine = d.links.filter(l => l.creatorId === String(c.id));
+    const hourOf = ts => new Date(ts).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', hour: '2-digit', hourCycle: 'h23' });
+    assert.equal(d.keys.at(-1), hourOf(now), 'the last bucket is the hour "now" is in');
+    assert.equal(d.keys[0], hourOf(ago), 'the oldest bucket is the hour after this one, yesterday');
+    assert.deepEqual([mine.reduce((n, l) => n + l.series[0], 0), mine.reduce((n, l) => n + l.series.at(-1), 0)], [1, 1], 'yesterday\'s click is in the oldest bucket, not this hour');
+    assert.equal(mine.reduce((n, l) => n + l.clicks, 0), 2, 'the next hour\'s click is outside the window, so it cannot wrap into the oldest bucket');
   });
 });
 

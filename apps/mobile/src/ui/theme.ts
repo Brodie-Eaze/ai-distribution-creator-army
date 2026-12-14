@@ -2,7 +2,7 @@ import type { TextStyle } from 'react-native';
 
 // Values match the creator comp artifact (docs/comp/creator-comp.html, iPhone app).
 export const colors = {
-  // Same zinc tokens as the creator portal (portal.css --page, --s2, --line).
+  // Same zinc tokens as the creator portal (console.css --page, --s2, --line).
   bg: '#09090b',
   ink: '#ffffff',
   white: '#ffffff',

@@ -5,7 +5,6 @@
   const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
   const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]');
   const money = c => '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  $$('[data-l]').forEach(el => { el.style.left = el.dataset.l + '%'; });
   $$('[data-w]').forEach(el => { el.style.width = el.dataset.w + '%'; });
 
   // Kit tiles: a reel plays while the pointer is on it, then rests on its first frame.

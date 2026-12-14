@@ -101,4 +101,22 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     const html = await get('/hub', ws), pick = /<p class="kp-k">Today's pick[^<]*<\/p><h2>([^<]*)<\/h2>/.exec(html)?.[1];
     assert.ok(pick); assert.notEqual(pick, 'Pick test banner');
   });
+
+  await t.test('review 14 Dec: odd ?show= values fall back to Pending instead of erroring', async () => {
+    for (const show of ['constructor', '__proto__', 'toString']) {
+      const r = await request(`/hub/payouts?show=${show}`, undefined, { Cookie: ws.cookie });
+      assert.equal(r.status, 200, show); const html = await r.text();
+      assert.match(html, /class="tab on"[^>]*>Pending/, show); assert.doesNotMatch(html, />undefined</, show);
+    }
+  });
+
+  await t.test('review 14 Dec: level on new partners says level, never a zero or negative gap', () => {
+    const pages = require('../apps/creator-portal/backend/portal-pages');
+    const list = [{ rank: 1, name: 'Ari', partners: 2, registrations: 1, clicks: 5 }, { rank: 2, name: 'Bo', partners: 2, registrations: 9, clicks: 9, me: true }];
+    const x = { who: { name: 'Bo' }, link: 'https://x.test/c/bo', lessons: { done: 0, of: 0 }, kit: [], bell: [], earnings: { totals: {} } };
+    let html = ''; try { html = pages.leaderboard(list, '30', x, {}); } catch { html = ''; }
+    if (html) { assert.match(html, /Level with Ari on new partners/); assert.doesNotMatch(html, /-?\d+ sign-ups? more to pass/); assert.doesNotMatch(html, /Ranked by/); }
+    else assert.fail('leaderboard did not render');
+  });
 };
+

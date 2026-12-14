@@ -16,7 +16,7 @@
 .cxp .sr,.cxp .skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cxp .skip:focus{position:fixed;left:12px;top:12px;z-index:100;padding:8px 14px;border-radius:999px;background:#fff;color:#000}
 .cxp .viewbanner{margin:0;padding:10px 40px;font-size:13px;color:var(--t2);border-bottom:1px solid var(--line)}
-.cxp .readonly form{pointer-events:none;opacity:.55}
+.cxp .readonly form[method="post"]{pointer-events:none;opacity:.55}
 .cxp .tright .kb{margin-right:6px}
 .cxp .pi[data-copy] span{color:var(--mute)}
 

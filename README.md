@@ -52,7 +52,7 @@ Main screens: Home (earnings, "Your path", open tasks), Content, Campaigns, Trai
 Code:
 
 - `apps/creator-portal/backend/` page renderers (`hub-views.js`, `path-views.js`, `creator-preview.js`)
-- `apps/creator-portal/frontend/` styles (`hub.css`, `portal.css`)
+- `apps/creator-portal/frontend/` styles (`hub.css`, `creator.css`)
 - Business logic in `backend/lib/hub.js`, `portal.js`, `payouts.js`
 
 ### 3. iPhone app
@@ -146,7 +146,7 @@ apps/
     frontend/       Workflow builder source and build (workflows/)
   creator-portal/
     backend/        Creator hub page renderers, path view, creator preview
-    frontend/       hub.css, portal.css
+    frontend/       hub.css, creator.css
   landing/          Public landing page (index.html), its CSS and JS, funnel.css
     app-web/        Expo web build of the iPhone app, served at /app/
   mobile/           iPhone app (Expo, TypeScript), mock API, API contract

@@ -66,7 +66,7 @@ ${dots}<div class="v-xh"></div><div class="v-pd"></div><div class="v-tip"></div>
 function home(c, d, x, csrf, opts) {
   const base = opts.base || '', pick = d.pick, w = d.week, ws = x.workshop, r = d.report, m = r.current, days = r.range.range;
   const gate = !c.agreement_accepted_at ? ['Read and sign the creator agreement before you post.', '/start/', 'Open the agreement'] : !c.quiz_passed_at ? ['Pass the rules check to unlock your links.', base + '/hub/rules', 'Take the rules check'] : null;
-  const setup = gate ? `<div class="v-setup"><p>${e(gate[0])}</p><a class="kb kb-p kb-s" href="${e(gate[1])}">${e(gate[2])}</a></div>` : '';
+  const setup = gate ? `<div class="v-setup"><p>${e(gate[0])}</p>${opts.readonly ? '' : `<a class="kb kb-p kb-s" href="${e(gate[1])}">${e(gate[2])}</a>`}</div>` : '';
   const next = d.postedToday ? 'Posted today. Come back tomorrow for the next pick.' : d.lastPosted ? `You last posted ${day(d.lastPosted + 'T12:00:00+10:00')}.` : 'You have not posted yet.';
   const balance = `<div class="mh"><form class="balance" method="get" action="${base}/hub"><div><div class="label">Your link, last ${days} days</div><a class="figure" href="${base}/hub/results?range=${days}">${n0(m.clicks)}</a>
 <div class="sub v-fun"><a href="${base}/hub/results?range=${days}">${plural(m.clicks, 'click')}</a> → <a href="${base}/hub/results?range=${days}">${plural(m.registrations, 'workshop sign-up')}</a> → <a href="${base}/hub/payouts">${plural(m.partners, 'new partner')}</a></div></div>
@@ -76,7 +76,7 @@ function home(c, d, x, csrf, opts) {
 <div class="kp-l"><div><p class="kp-k">Today's pick · ${e(label(pick))}</p><h2>${e(pick.title)}</h2><p class="kp-cap">${e(pick.body)}<span class="lnk">${e(path(pick.link).replace(/\?.*/, ''))}</span></p></div>
 <div><p class="kp-st">${e(next)}</p><div class="kp-a">${copyBtn(pick.copy, 'kb-p', 'Copy caption')}${copyBtn(x.link, 'kb-g', 'Copy my link')}${postForm(pick, csrf, opts, 'home', d.postedToday)}</div></div></div>
 <a class="kp-art" href="${base}/hub/content/${pick.id}" aria-label="Open ${e(pick.title)}">${media(pick, 'kp-v')}<span class="kp-lb">${e(pick.reel ? 'Reel' : cap(pick.type))}</span></a></div>`
-    : `<h2 class="home-h">Today's pick</h2>${empty('When the team adds posts to the kit, today\'s pick shows here with your link already on it.')}`;
+    : `<h2 class="home-h">Today's pick</h2>${empty('Nothing in the kit yet.')}`;
   const banner = ws ? `<h2 class="home-h">Next workshop <a href="${base}/hub/workshops">All sessions</a></h2><a class="v-photo v-slim" href="${base}/hub/workshops" aria-label="Next workshop"${st({ '--img': 'url(/img/editorial.jpg)' })}><span class="v-pimg"></span><div class="v-pc"><div><p class="v-k">Next workshop · Free${ws.zoom ? ' live on Zoom' : ''}</p><h3 class="v-name">${e(day(ws.at))}, ${e(clock(ws.at))}</h3><p class="v-ln">Brisbane time</p></div><div class="v-cd" data-at="${e(ws.at)}" aria-label="Time until the session">${countdown(ws.at)}</div></div></a><div class="v-acts">${copyBtn(invite(x), 'kb-g', 'Share the invite')}</div>` : '';
   const t = x.earnings.totals, owed = t.pending + t.available, pct = v => (v / owed * 100).toFixed(3) + '%';
   const money = d.countsOnly ? '' : `<h2 class="home-h">Earnings <a href="${base}/hub/payouts">See earnings</a></h2><div class="v-money"><div class="mo-l"><p class="mo-k">Owed to you</p><p class="mo-f">${e(dollars(owed))}</p>
@@ -96,7 +96,7 @@ function content(c, items, q, disclosure, x, opts) {
   const body = screen('s-content', `${ph('Content kit', '<button class="kb kb-g" type="button" data-open="rules">Posting rules</button>')}
 <div class="kbar"><nav class="kfil" id="kfil" aria-label="Show"><button class="on" type="button" data-k="all">All <span>${n.all}</span></button><button type="button" data-k="reel">Reels <span>${n.reel}</span></button><button type="button" data-k="image">Images <span>${n.image}</span></button></nav>
 <label class="ksrch"><input id="kq" placeholder="Search content" aria-label="Search content" autocomplete="off"></label></div>
-${shown.length ? `<div class="kgrid" id="kgrid">${shown.map(i => tile(i, base)).join('')}</div><p class="v-more" id="knone" hidden>Nothing matches that search.</p>` : empty('Nothing here for this filter yet. Try another platform or type.')}${rules}`);
+${shown.length ? `<div class="kgrid" id="kgrid">${shown.map(i => tile(i, base)).join('')}</div><p class="v-more" id="knone" hidden>Nothing matches that search.</p>` : empty('Nothing here for this filter yet.')}${rules}`);
   return shell({ title: 'Content kit', active: 'content', crumb: 'Content kit', body, x, opts });
 }
 function item(c, i, csrf, postedToday, x, opts) {
@@ -139,13 +139,14 @@ ${sections.map(s => { const ls = list.filter(l => (l.section || 'Lessons') === s
 // ---- LEADERBOARD: names, photos and counts only. Never another creator's email or money.
 function leaderboard(list, range, x, opts) {
   const base = opts.base || '', me = list.find(r => r.me), above = me && me.rank > 1 ? list[me.rank - 2] : null;
-  const gap = above ? (above.partners > me.partners ? plural(above.partners - me.partners, 'new partner') : plural(above.registrations - me.registrations + 1, 'sign-up')) : '';
-  const you = me ? (me.rank === 1 ? `Number 1 of ${list.length}` : `Number ${me.rank} of ${list.length}. ${gap} more to pass ${above.name}`) : '';
-  const sum = me ? `<div class="v-sum"><div class="v-big">#${me.rank}<small>of ${list.length} creators</small></div><p>${plural(me.partners, 'new partner')}, ${plural(me.registrations, 'sign-up')} and ${plural(me.clicks, 'click')} from your link.${above ? ` ${e(gap)} more to pass ${e(above.name)}.` : ''}</p></div>` : '';
+  // Partners decide the order first. Level on partners, the board breaks the tie on things a creator cannot count from here, so say level rather than a gap.
+  const pass = above ? (above.partners > me.partners ? `${plural(above.partners - me.partners, 'new partner')} more to pass ${above.name}` : `Level with ${above.name} on new partners`) : '';
+  const you = me ? (me.rank === 1 ? `Number 1 of ${list.length}` : `Number ${me.rank} of ${list.length}. ${pass}`) : '';
+  const sum = me ? `<div class="v-sum"><div class="v-big">#${me.rank}<small>of ${list.length} creators</small></div><p>${plural(me.partners, 'new partner')}, ${plural(me.registrations, 'sign-up')} and ${plural(me.clicks, 'click')} from your link.${above ? ` ${e(pass)}.` : ''}</p></div>` : '';
   const rows = list.map(r => `<div class="v-row v-lbr${r.me ? ' me' : ''}"><span class="k">${r.rank}</span><span class="v-who">${av(r.photo)}<span><b class="fw5">${e(r.name)}${r.me ? `<span class="sr"> (you, ${e(you)})</span>` : ''}</b>${r.me ? '<small aria-hidden="true">You</small>' : ''}</span></span><span class="r">${n0(r.partners)}</span><span class="r">${n0(r.registrations)}</span><span class="r">${n0(r.clicks)}</span></div>`).join('');
   const body = screen('s-lb', `${ph('Leaderboard', seg([['30', '30 days'], ['all', 'All time']], range, `${base}/hub/leaderboard?range=`))}${sum}
 <div class="v-list">${list.length ? `<div class="v-row v-lbr v-hd"><span>Rank</span><span>Creator</span><span class="r">New partners</span><span class="r">Sign-ups</span><span class="r">Clicks</span></div>${rows}` : empty('Nobody is on the board yet.')}</div>
-<p class="v-legal">Ranked by new partners, then sign-ups, then clicks. Creators disclose every paid post. No results are promised or implied.</p>`);
+<p class="v-legal">Creators disclose every paid post. No results are promised or implied.</p>`);
   return shell({ title: 'Leaderboard', active: 'leaderboard', crumb: 'Leaderboard', body, x, opts });
 }
 
@@ -172,7 +173,7 @@ ${due.length ? `<p class="v-soonl">${e(dollars(due.reduce((a, y) => a + y.amount
   const state = l => l.state === 'paid' ? `Paid${l.paid_at ? ' ' + day(l.paid_at) : ''}` : l.state === 'available' ? 'Ready now' : l.state === 'requested' ? 'Requested' : l.held ? (l.content ? 'On hold' : 'Being checked') : l.available_on ? `Ready ${day(l.available_on)}` : 'Waiting on the payment';
   const line = l => `<div class="v-row v-cer"><span class="m">${e(day(l.date))}</span><span>${l.content ? `<a href="${base}/hub/campaign-posts/${l.submission_id}">${e(l.campaign)}</a>` : 'New partner through your link'}</span><span class="m">${e(state(l))}</span><span class="r">${e(dollars(l.amount))}</span></div>`;
   const head = `<div class="v-row v-cer v-hd"><span>Date</span><span>What</span><span>Status</span><span class="r">Amount</span></div>`;
-  const view = { pending, ready, paid }[show] || pending, current = { pending, ready, paid }[show] ? show : 'pending';
+  const tabs = { pending, ready, paid }, current = Object.hasOwn(tabs, show) ? show : 'pending', view = tabs[current];
   const none = { pending: 'Nothing pending right now.', ready: 'Nothing ready to request.', paid: 'Nothing paid yet. Paid payouts show here with the transfer reference.' }[current];
   const tb = (k, name, n) => `<a class="tab${current === k ? ' on' : ''}" href="${base}/hub/payouts?show=${k}"${current === k ? ' aria-current="true"' : ''}>${name}<span class="n">${n}</span></a>`;
   const status = { paid: 'Paid', cancelled: 'Cancelled' };

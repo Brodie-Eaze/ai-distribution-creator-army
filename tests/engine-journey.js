@@ -335,7 +335,19 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       const v = await row('SELECT version,body_sha256 FROM agreement_versions LIMIT 1') || await row("INSERT INTO agreement_versions(version,body,body_sha256,material,effective_at) VALUES('2026-01-01','x',repeat('a',64),false,now()) RETURNING version,body_sha256");
       await pool.query("INSERT INTO agreement_acceptances(creator_id,version,body_sha256,typed_name_enc,ip_hmac,surface) VALUES($1,$2,$3,'v2:typed','ip','portal')",[c.id,v.version,v.body_sha256]);
     }
+    // Review 15 Dec, findings 2 and 10: their outbox rows and post links.
+    const msg = (status,key) => pool.query("INSERT INTO messages(channel,audience,creator_id,to_hmac,payload_enc,marketing,idempotency_key,source,status) VALUES('email','creator',$1,'to-erase','v2:secret',false,$2,'notification',$3)",[c.id,key,status]);
+    await msg('queued','erase-q-'+c.id); await msg('sent','erase-s-'+c.id);
+    await pool.query("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@janesmith/video/1','tiktok')",[c.id]);
+    await pool.query("INSERT INTO content_account_posts(account_id,post_key,url,found_by) VALUES($1::bigint,'instagram:erase-'||$1::text,'https://www.instagram.com/janesmith/p/1','test')",[acct.id]);
     await post('creators/'+c.id+'/erase',{confirm:'on'});
+    const ms = (await pool.query("SELECT status,payload_enc,to_hmac FROM messages WHERE idempotency_key LIKE 'erase-_-'||$1 ORDER BY idempotency_key",[c.id])).rows;
+    assert.deepEqual(ms.map(m=>m.status),['cancelled','sent'],'queued messages to them are cancelled');
+    assert.ok(ms.every(m=>m.payload_enc!=='v2:secret' && m.to_hmac==='erased'),'address, subject and body redacted');
+    assert.equal(JSON.stringify(JSON.parse(server.system.privacy.decrypt(ms[0].payload_enc,'messages.payload_enc'))),'{}');
+    assert.equal((await row("SELECT count(*)::int n FROM messages WHERE creator_id=$1 AND to_hmac<>'erased'",[c.id])).n,0,'no message still holds their address');
+    assert.equal((await row("SELECT count(*)::int n FROM submissions WHERE creator_id=$1 AND url<>'erased'",[c.id])).n,0,'post links blanked');
+    assert.equal((await row("SELECT url FROM content_account_posts WHERE account_id=$1",[acct.id])).url,'erased');
     const gone = await row('SELECT email_hmac,password_hash,payout_details_enc,photo_url,status FROM creators WHERE id=$1',[c.id]);
     assert.deepEqual({...gone},{email_hmac:null,password_hash:null,payout_details_enc:null,photo_url:'',status:'inactive'});
     assert.equal((await row('SELECT code FROM creators WHERE id=$1',[c.id])).code,'erased-'+c.id,'the handle-based code is gone');

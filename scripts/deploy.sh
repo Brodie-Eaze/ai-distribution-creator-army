@@ -51,7 +51,7 @@ deploy() {
   railway up "$dir" --path-as-root -p "$PROJECT" -e "$ENVIRONMENT" -s "$service" --detach -m "git $sha" >/dev/null
   for _ in $(seq 1 90); do
     sleep 10
-    read -r id status < <(railway deployment list -p "$PROJECT" -e "$ENVIRONMENT" -s "$service" --json | jq -r '[.[] | select((.meta.deploymentMessage // .meta.message // "") | contains("'"$sha"'"))][0] | "\(.id) \(.status)"')
+    read -r id status < <(railway deployment list -p "$PROJECT" -e "$ENVIRONMENT" -s "$service" --json | jq -r '[.[] | select((.meta.cliMessage // "") | contains("'"$sha"'"))][0] | "\(.id) \(.status)"')
     case "$status" in
       SUCCESS) echo "PASS  $service deployment $id is SUCCESS"; return 0 ;;
       FAILED|CRASHED|REMOVED) echo "FAIL  $service deployment $id is $status. Logs: railway logs -s $service --deployment $id" >&2; return 1 ;;

@@ -48,7 +48,9 @@ async function checkParamRefs(db, params, workshopTypeId) {
 // ---------- Resolution (3.4 steps 3 to 6) ----------
 const linkUrl = (base, slug, code) => new URL(`/w/${slug}/${code}`, base).href;
 const typeById = (ctx, id) => Object.values(ctx.types).find(t => t.id === String(id)) || null;
+// "Workshop page" templates send people to the workshop page while one is set, so switching it moves every template link too.
 function appUrl(base, type, funnels) {
+  if (funnels?.master) return new URL(`/f/${funnels.master}`, base);
   if (!type) return new URL('/w', base);
   return funnels?.[type.id] ? new URL(`/f/${funnels[type.id]}`, base) : new URL(`/w?type=${type.slug}`, base);
 }
@@ -64,7 +66,7 @@ function resolveWith(ctx, template, creator, { incoming = {}, clickId = null, ov
   const dest = !off && template.destination === 'url' ? new URL(template.destination_url) : appUrl(base, type, funnels);
   if (type && template.session_id && !off) {
     ctx = {...ctx,types:{...ctx.types,[type.slug]:{...type,computed:cv.computedFor(template.session,type.locale)}}};
-    if (template.destination === 'app') {
+    if (template.destination === 'app' && !funnels?.master) {
       dest.pathname = '/w'; dest.searchParams.set('type',type.slug); dest.searchParams.set('session',template.session_id);
     }
   }
@@ -97,7 +99,8 @@ const parseRow = t => t && { ...t, id: String(t.id), workshop_type_id: String(t.
 async function funnelsByType(db) {
   if (!(await first(db, "SELECT to_regclass('funnels') AS t", []))?.t) return {};
   const r = await rows(db, "SELECT DISTINCT ON (workshop_type_id) workshop_type_id, slug FROM funnels WHERE status='published' AND workshop_type_id IS NOT NULL ORDER BY workshop_type_id, id");
-  return Object.fromEntries(r.map(x => [String(x.workshop_type_id), x.slug]));
+  const master = await first(db, "SELECT slug FROM funnels WHERE is_default AND status='published'");
+  return { ...Object.fromEntries(r.map(x => [String(x.workshop_type_id), x.slug])), ...(master ? { master: master.slug } : {}) };
 }
 async function loadState(db) {
   return {

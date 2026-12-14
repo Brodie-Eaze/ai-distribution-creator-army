@@ -54,8 +54,11 @@ async function resolve(db, creatorRef, typeSlug = null) {
     WHERE p.creator_id=$1 AND p.enabled AND ($2::text IS NULL OR t.slug=$2)
     ORDER BY EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.is_default AND f.status='published') DESC, t.id LIMIT 1`, [r.creator.id, typeSlug]);
   if (!page) return null;
-  // The template the page was made from, else the type's current published template (ADR-0011 late binding).
-  const funnel = await first(db, "SELECT * FROM funnels WHERE id=$1 AND status='published'", [page.template_funnel_id])
+  // The workshop page when it is this type's block template, else the template the page was made from, else the type's current
+  // published template (ADR-0011 late binding). So switching the workshop page moves every creator page with it.
+  const master = await require('../../lib/funnels').master(db);
+  const funnel = (master && master.format !== 'html' && String(master.workshop_type_id) === String(page.workshop_type_id) ? master : null)
+    || await first(db, "SELECT * FROM funnels WHERE id=$1 AND status='published'", [page.template_funnel_id])
     || await first(db, "SELECT * FROM funnels WHERE workshop_type_id=$1 AND status='published' ORDER BY is_default DESC, id LIMIT 1", [page.workshop_type_id]);
   if (!funnel) return null;
   return { creator: r.creator, slug: r.slug, page, funnel };

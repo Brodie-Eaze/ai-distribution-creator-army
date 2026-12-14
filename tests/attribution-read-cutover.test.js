@@ -158,7 +158,8 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
     for (const x of screens.SCREENS) assert.match(html, new RegExp(`id="read-${x.key}"`), x.key);
     assert.equal((html.match(/aria-checked="false"/g) || []).length, screens.SCREENS.length, 'every screen starts on legacy');
     assert.match(html, /Legacy<\/span><span class="r">API<\/span><span class="r">Difference/);
-    assert.match(html, /<span class="v-dot am"><\/span>-1/, 'the legacy-only sign-up shows as a difference of one');
+    assert.match(html, /<span class="r">-1<\/span>/, "the legacy-only sign-up shows as a difference of one");
+    assert.doesNotMatch(html, /v-dot/, "differences and results are neutral text, no coloured dots");
     assert.doesNotMatch(html, /[–—]|style="/);
   });
 

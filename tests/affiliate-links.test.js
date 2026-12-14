@@ -523,6 +523,8 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     // Console styling: the control pages sit in the s-lc screen with pill selects and a selection bar, no underlined link names, and nothing inline (CSP).
     assert.match(listHtml, /id="s-lc"/); assert.match(listHtml, /class="v-selw"/); assert.match(listHtml, /id="lbar"/); assert.match(listHtml, /class="v-lkn"/); assert.doesNotMatch(listHtml, /class="lnk"|<select class="st-in"/);
     for (const route of ['/admin/links/control', `/admin/links/control/${l.id}`, '/admin/links/control/settings', '/admin/commissions']) assert.doesNotMatch(await (await page(route)).text(), /\sstyle="|onchange=|onclick=/, route + ' has no inline style or handler');
+    // The standard: Settings rows carry a label only, sections have no explainer under the title, status is neutral text.
+    for (const route of [`/admin/links/control/${l.id}`, '/admin/links/control/settings', '/admin/links/control']) assert.doesNotMatch(await (await page(route)).text(), /<div class="st-h"><h2>[^<]*<\/h2><p>|<label class="st-r"><span><b>[^<]*<\/b><small>|class="v-dot|Applies to every creator/, route + ' meets the standard');
     // Bulk change works on ticked links: preview names the count, apply needs it back, and another link is untouched.
     const other = await row("SELECT id FROM creator_links WHERE creator_id=$1 AND is_default", [F.creator.id]);
     assert.equal((await post('/admin/links/control/bulk/preview', { action: 'pause', reason: 'Bulk check', links: `${l.id},abc,0` })).status, 303);

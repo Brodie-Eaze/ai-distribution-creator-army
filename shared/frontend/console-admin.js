@@ -303,7 +303,7 @@
       const panel = () => {
         const st = def.steps[sel];
         if (sel === 'trigger') return '<p class="v-k">Trigger</p><h3>' + esc(trigName()) + '</h3><label class="v-fld"><span>Starts when</span><select data-wft>' + W.triggers.map(t => '<option value="' + t[0] + '"' + (t[0] === def.trigger.type ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select></label><p class="wf-hint">Changing the trigger clears its filters. Add filters in the full builder.</p>';
-        if (!st) return '<p class="v-k">Builder</p><h3>Pick a step to edit it</h3><p class="wf-hint">Use + between steps to add one. Changes save as you type.</p>' + (W.branched ? '<p class="wf-hint">This workflow has branches or jumps. Open the full builder to change them.</p>' : '') + tr;
+        if (!st) return '<h3>Pick a step to edit it</h3>' +(W.branched ? '<p class="wf-hint">This workflow has branches or jumps. Open the full builder to change them.</p>' : '') + tr;
         const c = st.config || {}, tags = '<div class="wf-tags">' + W.merge.map(m => '<button type="button" data-wftag="{{' + m + '}}">{{' + m + '}}</button>').join('') + '</div>';
         const head = '<p class="v-k">Step ' + (chain().indexOf(st) + 1) + ' · ' + esc(W.labels[st.type] || st.type) + '</p><h3>' + esc(nameOf(st)) + '</h3>';
         if (!EDIT[st.type]) return head + '<p class="wf-hint">This step is edited in the full builder.</p><a class="kb kb-g" href="/admin/workflows?id=' + W.id + '&view=classic">Open the full builder</a>';

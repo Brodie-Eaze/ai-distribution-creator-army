@@ -13,20 +13,20 @@ const usd = c => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2
 
 // ---- Settings
 function settingsPage(d, { csrf, flash, google }) {
-  const [c, ...later] = d.commission, row = (label, hint, control) => `<label class="st-r"><span><b>${e(label)}</b>${hint ? `<small>${e(hint)}</small>` : ''}</span>${control}</label>`;
+  const [c, ...later] = d.commission, row = (label, control) => `<label class="st-r"><span><b>${e(label)}</b></span>${control}</label>`;
   const input = (name, value, label, extra = '') => `<input class="st-in" name="${name}" value="${e(value)}" aria-label="${e(label)}" autocomplete="off"${extra}>`;
   const zones = team.ZONES.map(([z, l]) => `<option value="${e(z)}"${z === d.timezone ? ' selected' : ''}>${e(l)}</option>`).join('');
   const body = `<section class="screen" id="s-settings"><div class="wrap">${tabs('settings')}
   <div class="ph"><div><h1>Settings</h1></div></div>
   <p class="v-said" id="stSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
-  ${google ? '' : '<p class="v-said" role="status"><span>Google sign-in is not set up yet, so no one can join your team. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></span></p>'}
+  ${google ? '' : '<p class="v-ghln">Google sign-in is not set up yet, so no one can join your team. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
   <form id="stF" novalidate data-save="/admin/settings/save">
   <section class="st-sec"><div class="st-h"><h2>Business</h2></div><div class="st-b">
-    ${row('Business name', '', input('business_name', d.business_name, 'Business name', ' maxlength="200"'))}
-    ${row('Program name', '', input('program_name', d.program_name, 'Program name', ' maxlength="80" placeholder="Creator Army"'))}
-    ${row('Time zone', '', `<select class="st-in" name="timezone" aria-label="Time zone">${zones}</select>`)}
-    ${row('Currency', '', '<span class="st-q">AUD</span>')}
-    ${row('Interview booking link', '', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
+    ${row('Business name', input('business_name', d.business_name, 'Business name', ' maxlength="200"'))}
+    ${row('Program name', input('program_name', d.program_name, 'Program name', ' maxlength="80" placeholder="Creator Army"'))}
+    ${row('Time zone', `<select class="st-in" name="timezone" aria-label="Time zone">${zones}</select>`)}
+    ${row('Currency', '<span class="st-q">AUD</span>')}
+    ${row('Interview booking link', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
   </div></section>
   <section class="st-sec" id="commission"><div class="st-h"><h2>Commission</h2><button class="kb kb-g kb-s" type="button" data-open="cmSheet">Change commission</button></div><div class="st-b">
     <div class="st-r"><span><b>Rate</b></span><span class="st-q">${e(c.percent)}% of net</span></div>
@@ -40,14 +40,14 @@ function settingsPage(d, { csrf, flash, google }) {
     <div id="stQ"></div><button class="kb kb-g kb-s st-add" type="button" data-qadd>Add a question</button>
   </div></section>
   <section class="st-sec"><div class="st-h"><h2>Notifications</h2></div><div class="st-b">
-    ${row('Send alerts to', 'Alerts do not send until this is set.', input('owner_notify_email', d.owner_notify_email, 'Send alerts to', ' type="email" inputmode="email" placeholder="you@yourcompany.com"'))}
+    ${row('Send alerts to', input('owner_notify_email', d.owner_notify_email, 'Send alerts to', ' type="email" inputmode="email" placeholder="you@yourcompany.com"'))}
     <label class="st-r"><span><b>Email me when someone applies</b></span>${sw('notify_applications', d.notify.applications, 'Email me when someone applies')}</label>
     <label class="st-r"><span><b>Email me when a payout is requested</b></span>${sw('notify_payouts', d.notify.payouts, 'Email me when a payout is requested')}</label>
     <label class="st-r"><span><b>Email me when a connection fails</b></span>${sw('notify_connections', d.notify.connections, 'Email me when a connection fails')}</label>
   </div></section>
   <section class="st-sec" id="ghl"><div class="st-h"><h2>GoHighLevel</h2></div><div class="st-b">
-    ${d.ghl.hookAuth === 'require' ? `<p class="v-said" role="status"><span>GoHighLevel sign-ups sent without the X-GHL-Secret header are held in Queues until you credit them. A wrong header is refused.</span></p>` : '<p class="v-said" role="status"><span>GoHighLevel sign-ups sent without the X-GHL-Secret header are credited straight away.</span></p>'}
-    ${row('Sign-up hook check', '', `<select class="st-in" name="ghl_registered_auth" aria-label="Sign-up hook check"><option value="require"${d.ghl.hookAuth === 'require' ? ' selected' : ''}>Hold sign-ups without the header for review</option><option value="open"${d.ghl.hookAuth === 'open' ? ' selected' : ''}>Credit sign-ups without the header</option></select>`)}
+    <p class="v-ghln">${d.ghl.hookAuth === 'require' ? 'GoHighLevel sign-ups sent without the X-GHL-Secret header are held in Queues until you credit them. A wrong header is refused.' : 'GoHighLevel sign-ups sent without the X-GHL-Secret header are credited straight away.'}</p>
+    ${row('Sign-up hook check', `<select class="st-in" name="ghl_registered_auth" aria-label="Sign-up hook check"><option value="require"${d.ghl.hookAuth === 'require' ? ' selected' : ''}>Hold sign-ups without the header for review</option><option value="open"${d.ghl.hookAuth === 'open' ? ' selected' : ''}>Credit sign-ups without the header</option></select>`)}
     <label class="st-r"><span><b>Send applications, approvals and sign-ups to GoHighLevel</b></span>${sw('ghl_relays', d.ghl.relays, 'Send applications, approvals and sign-ups to GoHighLevel')}</label>
   </div></section>
   </form>
@@ -78,19 +78,19 @@ function teamRow(r, me) {
   const label = r.name || r.email;
   return `<div class="tm-row${off ? ' off' : ''}" data-tm="${e(r.id)}" data-st="${r.status}" data-q="${e((r.name + ' ' + r.email + ' ' + r.role).toLowerCase())}"><div class="tm-who">${photo}<span>${who}</span></div>
 <span class="tm-rw"><select class="tm-rsel" data-trole aria-label="Role for ${e(label)}"${r.id === me || off ? ' disabled' : ''}>${roles.map(([k, v]) => `<option value="${k}"${k === r.role ? ' selected' : ''}${k === 'custom' ? ' disabled' : ''}>${e(v.label)}</option>`).join('')}</select></span>
-<span class="tm-st ${r.status === 'deactivated' ? 'off' : r.status}"><i></i><span>${STATUS[r.status]}${r.status === 'invited' && r.lastInvited ? `<small>sent ${ago(r.lastInvited)} ago</small>` : ''}</span></span><span class="tm-last">${e(lastSeen(r))}</span>
+<span class="tm-st ${r.status === 'deactivated' ? 'off' : r.status}"><span>${STATUS[r.status]}${r.status === 'invited' && r.lastInvited ? `<small>sent ${ago(r.lastInvited)} ago</small>` : ''}</span></span><span class="tm-last">${e(lastSeen(r))}</span>
 <div class="tm-act"><button class="tm-more" type="button" data-ta="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${e(label)}">⋯</button><div class="tm-menu" role="menu" hidden>${menu}</div></div></div>`;
 }
 function teamPage(d, { csrf, flash, who, google }) {
   const rowsHtml = d.staff.map(r => teamRow(r, who.staffId)).join('');
-  const owner = who.staffId ? '' : `<div class="tm-row" data-tm="owner" data-st="active" data-q="owner password sign in"><div class="tm-who"><span><b>Owner<em>you</em></b><small>Signs in with the owner password</small></span></div><span class="tm-rw"><select class="tm-rsel" aria-label="Role for the owner password" disabled><option>Owner</option></select></span><span class="tm-st active"><i></i><span>Active</span></span><span class="tm-last">Now</span><div class="tm-act"></div></div>`;
+  const owner = who.staffId ? '' : `<div class="tm-row" data-tm="owner" data-st="active" data-q="owner password sign in"><div class="tm-who"><span><b>Owner<em>you</em></b><small>Signs in with the owner password</small></span></div><span class="tm-rw"><select class="tm-rsel" aria-label="Role for the owner password" disabled><option>Owner</option></select></span><span class="tm-st active"><span>Active</span></span><span class="tm-last">Now</span><div class="tm-act"></div></div>`;
   const count = k => d.staff.filter(r => r.status === k).length + (k === 'active' && !who.staffId ? 1 : 0);
   const roles = Object.entries(team.ROLES).filter(([k]) => k !== 'owner' || who.role === 'owner');
   const body = `<section class="screen" id="s-team"><div class="wrap">${tabs('team')}
   <div class="ph"><div><h1>Team</h1></div>
     <div class="acts"><button class="kb kb-p" type="button" data-tminv>Invite people</button></div></div>
   <p class="v-said" id="tmSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
-  ${google ? '' : '<p class="v-said" role="status"><span>Google sign-in is not set up yet, so invited people cannot join. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></span></p>'}
+  ${google ? '' : '<p class="v-ghln">Google sign-in is not set up yet, so invited people cannot join. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
   <p class="tm-domL">People sign in with Google on <b id="tmDomV">${e(d.domain || 'no domain yet')}</b><span aria-hidden="true">·</span><button class="tm-lk" type="button" data-domed>${d.domain ? 'Change' : 'Set it'}</button><span id="tmDomE" hidden><input id="tmDom" value="${e(d.domain)}" spellcheck="false" aria-label="Work domain" placeholder="yourcompany.com"><button class="kb kb-p kb-s" type="button" data-domok>Save</button><button class="kb kb-t kb-s" type="button" data-domx>Cancel</button></span></p>
   <div class="tm-tools"><input id="tmQ" type="search" placeholder="Search team" aria-label="Search team" autocomplete="off"><div class="tm-fc" id="tmN" role="group" aria-label="Filter by status">${[['active', 'active'], ['invited', 'invited'], ['deactivated', 'deactivated']].map(([k, l]) => `<button type="button" data-tf="${k}" aria-pressed="false">${count(k)} ${l}</button>`).join('')}</div></div>
   <div class="tm-head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span><span></span></div>
@@ -99,12 +99,11 @@ function teamPage(d, { csrf, flash, who, google }) {
 <dialog id="tmInv" class="v-sheet" aria-labelledby="tmInvT"><form class="v-sh" id="tmInvF" novalidate>
   <button class="kp-x" type="button" data-close aria-label="Close">×</button>
   <h2 id="tmInvT">Invite people</h2>
-  <p class="v-shsub">Add work emails. Paste a list to add many at once.</p>
   <p class="tm-lab" id="tmChipL">Work emails</p>
   <div class="tm-chips" id="tmChips"><input id="tmChipIn" inputmode="email" autocomplete="off" spellcheck="false" aria-labelledby="tmChipL"></div>
-  <p class="tm-hint">Press Enter or paste a list</p><p class="tm-bad" id="tmBad" role="status" hidden></p>
-  <p class="tm-lab">Role</p><div id="tmRoles" role="radiogroup" aria-label="Role">${roles.map(([k, v]) => `<label class="tm-ro"><input type="radio" name="role" value="${k}"${k === 'member' ? ' checked' : ''}><span><b>${e(v.label)}</b><small>${e(v.blurb)}</small></span></label>`).join('')}</div>
-  <p class="tm-gl" id="tmG">${GOOGLE}<span>${d.domain ? `They join with Google on <b>${e(d.domain)}</b>. No password to set.` : 'Set your work domain first, then invite people.'}</span></p>
+  <p class="tm-bad" id="tmBad" role="status" hidden></p>
+  <p class="tm-lab">Role</p><div id="tmRoles" role="radiogroup" aria-label="Role">${roles.map(([k, v]) => `<label class="tm-ro"><input type="radio" name="role" value="${k}"${k === 'member' ? ' checked' : ''}><span><b>${e(v.label)}</b></span></label>`).join('')}</div>
+  <p class="tm-gl" id="tmG">${GOOGLE}<span>${d.domain ? `They join with Google on <b>${e(d.domain)}</b>` : 'Set your work domain first'}</span></p>
   <a class="tm-prev" href="/admin/team/preview" target="_blank" rel="noopener">Preview what they see</a>
   <div class="v-acts"><button class="kb kb-p" type="submit" id="tmSend" disabled>Send invites</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
 </form></dialog>
@@ -115,7 +114,7 @@ function teamPage(d, { csrf, flash, who, google }) {
   <p class="v-shsub" id="tmEdS"></p>
   <p class="tm-lab">Role</p><div id="tmEdR"></div>
   <p class="tm-lab">What they can do</p><div id="tmEdG"></div>
-  <p class="tm-sens"><i class="pd"></i><span>Record payouts is sensitive. It marks creator commission as paid, so give it only to people who move the money.</span></p>
+  <p class="tm-sens"><span>Record payouts is sensitive. It marks creator commission as paid, so give it only to people who move the money.</span></p>
   <div class="v-acts"><button class="kb kb-p" type="submit">Save changes</button><button class="kb kb-t" type="button" data-close>Cancel</button></div>
 </form></dialog>
 <script type="application/json" id="cx-team">${json({ csrf, areas: team.AREAS, roles: Object.fromEntries(Object.entries(team.ROLES).map(([k, v]) => [k, v.blurb])), labels: Object.fromEntries(Object.entries(team.ROLES).map(([k, v]) => [k, v.label])),
@@ -131,7 +130,7 @@ function profileForm(r, { action, csrf, submit, back = '' }) {
   return `<form id="pfMe" method="post" action="${action}" enctype="multipart/form-data" novalidate>${hidden('csrf', csrf)}
   <div class="pf-ph">${img}<label class="kb kb-g pf-up">${r.photo ? 'Change photo' : 'Upload photo'}<input class="vh" type="file" name="photo" accept="image/png,image/jpeg,image/webp" id="pfFile"></label><span class="pf-note" id="pfNote"></span></div>
   <div class="pf-g"><label class="v-fld">First name<input name="first_name" value="${e(p.first_name || '')}" autocomplete="given-name" maxlength="60"></label><label class="v-fld">Last name<input name="last_name" value="${e(p.last_name || '')}" autocomplete="family-name" maxlength="60"></label>
-  <label class="v-fld">Work email<input value="${e(r.email)}" readonly><small>From your Google account</small></label><label class="v-fld">Phone<input name="phone" type="tel" value="${e(p.phone || '')}" autocomplete="tel" maxlength="30"></label>
+  <label class="v-fld">Work email<input value="${e(r.email)}" readonly></label><label class="v-fld">Phone<input name="phone" type="tel" value="${e(p.phone || '')}" autocomplete="tel" maxlength="30"></label>
   <label class="v-fld">Job title<input name="job_title" value="${e(p.job_title || '')}" autocomplete="organization-title" maxlength="80"></label>
   <label class="v-fld">Time zone<select name="tz">${team.ZONES.map(([z, l]) => `<option value="${e(z)}"${z === zone ? ' selected' : ''}>${e(l)}</option>`).join('')}</select></label>
   <label class="v-fld pf-w">Email signature<textarea name="signature" rows="3" maxlength="500">${e(p.signature || '')}</textarea></label></div>
@@ -142,7 +141,7 @@ function profilePage(r, { csrf, flash }) {
   return `<section class="screen" id="s-profile"><div class="wrap">${tabs('')}
   <div class="ph"><div><h1>My profile</h1></div></div>
   ${flash ? said(flash) : '<p class="v-said" role="status" hidden></p>'}
-  ${r ? profileForm(r, { action: '/admin/team/profile', csrf, submit: 'Save profile' }) : '<p class="tm-none">You sign in with the owner password, so there is no profile to edit. Invite yourself as an Owner in Team to get one.</p>'}
+  ${r ? profileForm(r, { action: '/admin/team/profile', csrf, submit: 'Save profile' }) : '<p class="tm-none">The owner password has no profile.</p><div class="v-acts"><a class="kb kb-g" href="/admin/team">Invite yourself in Team</a></div>'}
 </div></section>`;
 }
 
@@ -153,18 +152,20 @@ function joinShell(title, inner, assets) {
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#000000"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=block"><link rel="stylesheet" href="${assets.css}"></head>
 <body class="cx"><section class="screen" id="s-join"><div class="jn">${inner}</div></section><script src="${assets.js}" defer></script></body></html>`;
 }
-function joinInvite({ program, email, role, domain, google, token, preview }, assets) {
-  const go = google ? `<a class="kb kb-p jn-go" href="/join/${e(token)}/google">Continue with Google</a>` : '<p class="jn-s">Google sign-in is not set up yet. Ask the owner to connect it, then open this link again.</p>';
-  return joinShell("You're invited", `<span class="jn-mk">${MARK}</span><p class="v-k">Step 1 of 3</p><h1>You're invited to AI Distribution · ${e(program)}</h1>
-<p class="jn-s">You've been invited to join as ${e(team.ROLES[role]?.label || 'a team member')}. Sign in with the Google work account for <b>${e(email)}</b>.</p>${preview ? '' : go}
-<p class="jn-f">Only ${e(domain || 'work')} accounts can join.${preview ? ' This is a preview, so nothing is sent and your team does not change.' : ''}</p>`, assets);
+// Modelled on Vercel's join-team page: the mark, one heading, who you join as, one button.
+function joinInvite({ program, email, role, google, token, preview }, assets) {
+  // The preview shows the button the person will get, without a link, so nothing can be sent from it.
+  const go = !google ? '<p class="jn-s">Google sign-in is not set up yet. Ask the owner to connect it, then open this link again.</p>'
+    : preview ? '<span class="kb kb-p jn-go" aria-disabled="true">Continue with Google</span>' : `<a class="kb kb-p jn-go" href="/join/${e(token)}/google">Continue with Google</a>`;
+  return joinShell("You're invited", `<span class="jn-mk">${MARK}</span><h1>You're invited to AI Distribution · ${e(program)}</h1>
+<p class="jn-s">Join as ${e(team.ROLES[role]?.label || 'a team member')} with <b>${e(email)}</b>.</p>${go}`, assets);
 }
 const joinGone = (why, assets) => joinShell('Invite', `<span class="jn-mk">${MARK}</span><h1>${e(why)}</h1><p class="jn-s">Ask the owner to send you a new invite.</p>`, assets);
 function joinProfile(r, csrf, assets) {
-  return joinShell('Set up your profile', `<p class="v-k jn-k0">Step 2 of 3</p><h1>Set up your profile</h1><p class="jn-s">This is how the team sees you.</p><div class="jn-form">${profileForm(r, { action: '/join/profile', csrf, submit: 'Continue' })}</div>`, assets);
+  return joinShell('Set up your profile', `<h1>Set up your profile</h1><div class="jn-form">${profileForm(r, { action: '/join/profile', csrf, submit: 'Continue' })}</div>`, assets);
 }
 function joinDone(name, assets) {
-  return joinShell("You're in", `<span class="jn-mk">${MARK}</span><p class="v-k">Step 3 of 3</p><h1>You're in</h1><p class="jn-s">Welcome${name ? ', ' + e(name) : ''}. Your profile is set up and you can start with Home.</p><div class="v-acts"><a class="kb kb-p" href="/admin">Go to Home</a></div>`, assets);
+  return joinShell("You're in", `<span class="jn-mk">${MARK}</span><h1>You're in${name ? ', ' + e(name) : ''}</h1><div class="v-acts"><a class="kb kb-p" href="/admin">Go to Home</a></div>`, assets);
 }
 
 module.exports = { teamRow, settingsPage, teamPage, profilePage, joinInvite, joinGone, joinProfile, joinDone, tabs, sw };

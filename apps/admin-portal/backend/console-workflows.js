@@ -60,7 +60,9 @@ function series(list, id) {
   return v;
 }
 
-const chips = steps => { const shown = steps.slice(0, 4).map(s => `<span class="wf-c">${e(label(s))}</span>`).join('<span aria-hidden="true">·</span>'); return shown + (steps.length > 4 ? `<span class="wf-lk">+${steps.length - 4} more</span>` : ''); };
+// A plain hairline row, modelled on Linear's automations list: the name, then the sentence it runs in quiet text.
+const line = (name, parts) => `<div class="wf-nt"><b>${e(name)}</b><small>${parts.filter(Boolean).map(e).join(' · ')}</small></div>`;
+const sentence = (trigger, steps) => `When ${trigger}${steps.length ? ' → ' + steps.slice(0, 4).join(' · ') + (steps.length > 4 ? ` · +${steps.length - 4} more` : '') : ''}`;
 const sw = (name, on, text, disabled = false, extra = '') => `<input class="sw" type="checkbox" role="switch" aria-checked="${on}" aria-label="${e(text)}"${on ? ' checked' : ''}${disabled ? ' disabled title="Money rules are fixed"' : ''} ${name}${extra}>`;
 const when = at => at ? `${day(at)}` : 'Never';
 
@@ -70,10 +72,10 @@ async function listPage(s, csrf, said) {
   const defs = new Map((await rows(s.pool, "SELECT id,draft FROM workflows WHERE status<>'archived'")).map(r => [String(r.id), r.draft]));
   const row = w => {
     const id = String(w.id), { steps } = flow(defs.get(id)), on = w.status === 'published', n = series(st.runs, id).reduce((a, b) => a + b, 0);
-    return `<div class="wf-r${on ? '' : ' off'}" data-wf="${id}" data-href="/admin/workflows/${id}"><div class="wf-s">When <span class="wf-c tr">${e(TRIGGER(w.trigger))}</span>${steps.length ? ' →' : ''}${chips(steps)}${w.status === 'draft' ? '<span class="wf-lk">Draft</span>' : ''}</div>
+    return `<div class="wf-r${on ? '' : ' off'}" data-wf="${id}" data-href="/admin/workflows/${id}">${line(w.name, [sentence(TRIGGER(w.trigger).toLowerCase(), steps.map(label)), w.status === 'draft' && 'Draft'])}
 <div class="wf-run">${spark(series(st.runs, id), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(st.last.get(id)))}</div>${sw(`data-wfsw="${id}" data-name="${e(w.name)}" data-sends="${steps.some(x => ['send_email', 'send_sms'].includes(x.type)) ? 1 : 0}"`, on, `${w.name} on`)}</div>`;
   };
-  const fixed = (id, trigger, steps, n, at) => `<div class="wf-r" data-wf="${id}" data-href="/admin/workflows/rule-${id}"><div class="wf-s">When <span class="wf-c tr">${e(trigger)}</span> →${steps.map(x => `<span class="wf-c">${e(x)}</span>`).join('<span aria-hidden="true">·</span>')}<span class="wf-lk">Money rule, fixed</span></div>
+  const fixed = (id, trigger, steps, n, at) => `<div class="wf-r" data-wf="${id}" data-href="/admin/workflows/rule-${id}">${line(trigger, [steps.join(' then '), 'Money rule, fixed'])}
 <div class="wf-run">${spark(series(st.runs, id), 80, 22)}<span>${n}</span></div><div class="wf-last">${e(when(at))}</div>${sw('', true, `${trigger} is always on`, true)}</div>`;
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}
 <div class="ph"><div><h1>Workflows</h1></div><div class="acts"><a class="kb kb-g" href="/admin/workflows?view=classic">Full builder</a><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
@@ -81,7 +83,7 @@ async function listPage(s, csrf, said) {
 <div class="wf-head" aria-hidden="true"><span>Workflow</span><span>Runs, 30 days</span><span>Last run</span><span>On</span></div>
 <div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${st.terms.pct}%`, `Hold ${st.terms.hold} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
 </div></section>
-<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Workflows</p><h2 id="wfTplT">Start from a template</h2>
+<dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2 id="wfTplT">Start from a template</h2>
 <div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${e(t[0])}</b><small>${e(t[1])}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
 <script type="application/json" id="cx-wf">${json({ csrf, list: true })}</script>`;
 }
@@ -95,12 +97,12 @@ function fixedPage(kind, csrf, st) {
 <div class="wf-bh"><div><h1>When ${sale ? 'a sale is made through a creator link' : 'the hold ends'}</h1><p>${e(runs)}</p></div><div class="wf-ba"><label class="wf-onl">${sw('', true, 'Always on', true)}On</label></div></div>
 <div class="wf-g"><div class="wf-flow"><div class="wf-n trg"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>${sale ? 'A sale is made through a creator link' : 'The hold ends'}</b></span></div>
 ${steps.map(([t, sub], i) => `<div class="wf-l"></div><div class="wf-n"><span class="wf-i">${i + 1}</span><span class="wf-nt"><small>${e(sub)}</small><b>${e(t)}</b></span></div>`).join('')}</div>
-<aside class="wf-p"><p class="v-k">Fixed</p><h3>Nothing to edit here</h3><p class="wf-hint">${MONEY_NOTE}</p></aside></div></div></section>`;
+<aside class="wf-p"><h3>Nothing to edit here</h3><p class="wf-hint">${MONEY_NOTE}</p></aside></div></div></section>`;
 }
 
 const runList = runs => runs.length ? `<div class="wf-h"><ul>${runs.map(r => {
-  const st = r.status === 'done' ? ['', 'Done'] : r.status === 'failed' ? ['fl', 'Failed'] : ['sk', r.status === 'waiting' ? 'Waiting' : r.status === 'running' ? 'Running' : 'Stopped'];
-  return `<li><span>${e(day(r.started_at))} ${e(clock(r.started_at))}</span><span>Run ${e(r.id)}${r.why ? `<span class="w wf-wb">${e(String(r.why).slice(0, 140))}</span>` : ''}</span><span class="wf-st ${st[0]}"><i></i>${st[1]}</span></li>`; }).join('')}</ul></div>` : '<p class="wf-hint">No runs yet.</p>';
+  const st = r.status === 'done' ? 'Done' : r.status === 'failed' ? 'Failed' : r.status === 'waiting' ? 'Waiting' : r.status === 'running' ? 'Running' : 'Stopped';
+  return `<li><span>${e(day(r.started_at))} ${e(clock(r.started_at))}</span><span>Run ${e(r.id)}${r.why ? `<span class="w wf-wb">${e(String(r.why).slice(0, 140))}</span>` : ''}</span><span class="wf-st">${st}</span></li>`; }).join('')}</ul></div>` : '<p class="wf-hint">No runs yet.</p>';
 
 async function builderPage(s, id, csrf, said) {
   const rule = /^rule-(sale|hold)$/.exec(String(id));

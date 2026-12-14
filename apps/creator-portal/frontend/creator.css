@@ -49,7 +49,8 @@
 /* Creator tables. */
 .cxp .v-lkc{grid-template-columns:minmax(0,1fr) 180px 90px 90px 110px 90px}
 .cxp .v-lbr{grid-template-columns:56px minmax(0,1fr) 120px 100px 100px}
-.cxp .v-lbr.me{background:rgba(255,255,255,.04)}
+/* "mine", not "me": console.css styles .me as a menu header, which stacked and greyed your own row */
+.cxp .v-lbr.mine{background:rgba(255,255,255,.04)}
 .cxp .v-lbr .k{font-size:20px;font-weight:300;color:var(--mute);font-variant-numeric:tabular-nums}
 .cxp .v-cer{grid-template-columns:120px minmax(0,1fr) 180px 120px}
 .cxp .v-phr{grid-template-columns:120px 140px minmax(0,1fr) 160px}

@@ -240,30 +240,30 @@ async function overview(pool, days, read = false) {
 // held is pending only because the hold has not passed; waiting is pending on Stripe fees; review is held by the owner for review (never payable until cleared).
 // owed is money the creator owes back (positive); payable is already net of it.
 async function pendingPayouts(store, now = Date.now()) {
-  const { commissionState, contentState } = require('./payouts'); // late require: payouts.js requires this file
+  const { commissionState, contentState, lineKey } = require('./payouts'); // late require: payouts.js requires this file
   const com = await rows(store.pool, `SELECT c.id,c.creator_id,p.currency,c.status,c.amount,c.reversed_amount,c.review_status,c.payable_at,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts
     FROM commissions c JOIN payments p ON p.id=c.payment_id
     WHERE c.payout_request_id IS NULL AND ((c.status='pending' AND p.status='seat') OR (c.status='clawback_owed' AND c.settled_at IS NULL))`);
-  const con = await rows(store.pool, `SELECT e.creator_id,'aud' AS currency,e.status,e.amount,e.reversed_amount,e.ts,s.status AS sub_status,s.flagged_at
+  const con = await rows(store.pool, `SELECT e.id,e.creator_id,'aud' AS currency,e.status,e.amount,e.reversed_amount,e.ts,s.status AS sub_status,s.flagged_at
     FROM content_earnings e JOIN content_submissions s ON s.id=e.submission_id
     WHERE e.payout_request_id IS NULL AND (e.status='pending' OR (e.status='clawback_owed' AND e.settled_at IS NULL))`);
   const groups = new Map();
   const add = (r, state, content) => {
     const k = `${r.creator_id}:${r.currency}`;
-    if (!groups.has(k)) groups.set(k, { creator_id: r.creator_id, currency: r.currency, payable: 0, waiting: 0, held: 0, review: 0, owed: 0, n: 0 });
+    if (!groups.has(k)) groups.set(k, { creator_id: r.creator_id, currency: r.currency, payable: 0, waiting: 0, held: 0, review: 0, owed: 0, n: 0, ids: [] });
     const g = groups.get(k), v = Number(r.amount) - Number(r.reversed_amount);
-    if (r.status === 'clawback_owed') { g.payable += v; g.owed -= v; return; }
+    if (r.status === 'clawback_owed') { g.payable += v; g.owed -= v; g.ids.push((content ? 'e' : 'c') + r.id); return; }
     // Content lines on posts that are not approved, or are flagged, are not counted (unchanged).
     if (content && !(r.sub_status === 'approved' && !r.flagged_at)) return;
     g.n++;
-    if (state === 'available') g.payable += v; else if (r.review_status === 'held') g.review += v; else if (r.fee_pending) g.waiting += v; else g.held += v;
+    if (state === 'available') { g.payable += v; g.ids.push((content ? 'e' : 'c') + r.id); } else if (r.review_status === 'held') g.review += v; else if (r.fee_pending) g.waiting += v; else g.held += v;
   };
   for (const r of com) add(r, commissionState(r, now), false);
   for (const r of con) add(r, contentState(r, now), true);
   const out = [...groups.values()];
   const names = {};
   for (const c of await rows(store.pool, 'SELECT id,code,display_name FROM creators')) names[c.id] = store.decode(c);
-  return out.filter(r => r.n || r.owed).sort((a, b) => Number(a.creator_id) - Number(b.creator_id)).map(r => ({ ...r, name: names[r.creator_id]?.display_name || '', code: names[r.creator_id]?.code || '' }));
+  return out.filter(r => r.n || r.owed).sort((a, b) => Number(a.creator_id) - Number(b.creator_id)).map(({ ids, ...r }) => ({ ...r, lines: lineKey(ids), name: names[r.creator_id]?.display_name || '', code: names[r.creator_id]?.code || '' }));
 }
 
 // Post log: creators mark what they posted. Feeds streaks for them and usage counts for the owner.

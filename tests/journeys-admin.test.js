@@ -13,7 +13,7 @@ const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
 const { cleanApplication, cleanRegistration } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
-const owed = async (id, st) => ({ amount: String((await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
+const owed = async (id, st) => { const g = (await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud'); return { amount: String(g?.payable ?? 0), currency: 'aud', lines: g?.lines ?? require('../backend/lib/payouts').lineKey([]) }; };
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 
 test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
@@ -200,7 +200,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.match(await page('/admin/payouts'), /Mona Journey/);
     assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: ' ' })).status, 400, 'a reference is required');
     assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-776' })).status, 400, 'the confirmed amount must be posted');
-    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-776', amount: '1', currency: 'aud' })).status, 409, 'an amount other than what is due is refused');
+    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-776', ...await owed(creator.id, store), amount: '1' })).status, 409, 'an amount other than what is due is refused');
     assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-777', ...await owed(creator.id, store) })).status, 303);
     const paid = await row('SELECT status,reference,amount_cents FROM payout_requests WHERE creator_id=$1', [creator.id]);
     assert.deepEqual([paid.status, paid.reference, Number(paid.amount_cents)], ['paid', 'BANK-777', 485]);

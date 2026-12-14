@@ -181,7 +181,7 @@ async function payoutsPage(s, read) {
   const open = reqs.filter(r => r.status === 'requested');
   const pay = [
     ...open.map(r => ({ type: 'request', id: String(r.id), creatorId: String(r.creator_id), name: r.display_name, amount: num(r.amount_cents), currency: r.currency, at: r.requested_at, sale: forSale.get(String(r.id)), bank: !!r.details_hash })),
-    ...q.payable.map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, at: null, sale: saleOf(g.creator_id), bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
+    ...q.payable.map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, lines: g.lines, at: null, sale: saleOf(g.creator_id), bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
   // On hold: the date hold (engine lock_at with read_api_sales on), plus lines held for review or waiting on Stripe fees, which are on hold whatever the date.
   const now = Date.now(), base = l => ({ creatorId: String(l.creator_id), name: by.get(String(l.creator_id))?.display_name || 'Creator', amount: num(l.amount), buyer: contactName(s, l.profile_enc, l.forgotten_at), soldAt: l.payment_ts });
   const blocked = hold.filter(l => l.review_status === 'held' || l.fee_pending).map(l => ({ ...base(l), on: null, why: l.review_status === 'held' ? 'review' : 'fees' }));

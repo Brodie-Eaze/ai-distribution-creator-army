@@ -5,7 +5,7 @@ const { cleanApplication } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
 const { HOLD } = require('../backend/lib/rules');
 const hub = require('../backend/lib/hub');
-const owed = async (id, st) => ({ amount: String((await hub.pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
+const owed = async (id, st) => { const g = (await hub.pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud'); return { amount: String(g?.payable ?? 0), currency: 'aud', lines: g?.lines ?? require('../backend/lib/payouts').lineKey([]) }; };
 
 module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, applicant, adminLogin, stripe, charge }) {
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000;

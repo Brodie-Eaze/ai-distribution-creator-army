@@ -134,7 +134,7 @@
     $('#confirm').addEventListener('click', async () => {
       $('#confirm').disabled = true; const err = $('#payErr');
       const list = dlg._list, ref = $('#ref').value.trim(), done = [];
-      try { for (const x of list) { await post(x.dataset.post, { reference: ref, amount: x.dataset.amt, currency: x.dataset.cur }); done.push(x); } sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(list.reduce((n, x) => n + +x.dataset.amt, 0))}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
+      try { for (const x of list) { await post(x.dataset.post, { reference: ref, amount: x.dataset.amt, currency: x.dataset.cur, lines: x.dataset.lines }); done.push(x); } sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(list.reduce((n, x) => n + +x.dataset.amt, 0))}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
       catch (x) {
         // Some rows may already be recorded. Say which, so nobody records them twice.
         const left = list.slice(done.length), failed = left[0];

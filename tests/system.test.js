@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { createServer } = require('../backend/server');
 const { cleanApplication } = require('../backend/lib/input');
-const dueNow = async (id, st) => ({ amount: String((await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
+const dueNow = async (id, st) => { const g = (await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud'); return { amount: String(g?.payable ?? 0), currency: 'aud', lines: g?.lines ?? require('../backend/lib/payouts').lineKey([]) }; };
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 
 test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {

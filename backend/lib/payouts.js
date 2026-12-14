@@ -15,6 +15,10 @@ function commissionState(r, now = Date.now()) {
   // Payable needs a clear review as well as the date: a held commission never becomes payable on its own (spec 1.6).
   return !r.fee_pending && r.payment_status === 'seat' && r.review_status !== 'held' && +availableOn(r) <= +now ? 'available' : 'pending';
 }
+// The exact lines a payout covers, as a short key ('c' commission, 'e' content earning). Pay forms carry it so Record as paid
+// refuses when any line changed since the page loaded, even if the total did not (two changes that cancel out).
+const lineKey = ids => crypto.createHash('sha256').update(ids.map(String).sort().join(',')).digest('base64url').slice(0, 22);
+const lineId = (r, content = r.content) => (content ? 'e' : 'c') + r.id;
 const availableOn = r => new Date(r.payable_at || +new Date(r.payment_ts) + HOLD);
 const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,c.review_status,c.payable_at,c.flags,
   p.id AS payment_id,p.gross,p.fee,p.net,p.refunded_amount,p.currency,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts,r.reference
@@ -83,9 +87,12 @@ async function earnings(pool, creator, now = Date.now()) {
   const open = await first(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creator.id]);
   const history = await rows(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status<>'requested' ORDER BY requested_at DESC,id DESC LIMIT 20", [creator.id]);
   const t = totals(list, now, content), details = !!creator.payout_details_enc;
+  const unsettled = r => r.status === 'clawback_owed' && !r.settled_at && !r.payout_request_id;
+  const payKey = lineKey([...list.filter(r => r.currency === 'aud' && (unsettled(r) || (r.status === 'pending' && commissionState(r, now) === 'available'))).map(r => lineId(r, false)),
+    ...content.filter(r => unsettled(r) || (r.status === 'pending' && contentState(r, now) === 'available')).map(r => lineId(r, true))]);
   // The terms in force now (rate, click window, hold): every screen that explains commission reads them from here.
   const terms = await require('../engine/attribution/terms').at(pool, new Date(now));
-  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && details && !open, terms };
+  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && details && !open, terms, payKey };
 }
 
 const text = (v, max, message) => { const t = typeof v === 'string' ? v.trim() : ''; if (!t || t.length > max || /[\u0000-\u001f\u007f]/.test(t)) fail(400, message); return t; };
@@ -198,8 +205,9 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
         WHERE e.creator_id=$1 AND e.status='pending' AND e.payout_request_id IS NULL FOR UPDATE OF e`, [creatorId])).filter(r => contentState(r, now) === 'available'),
       ...(await openContentClawbacks(db, creatorId)).map(r => ({ ...r, currency: 'aud', status: 'clawback_owed', content: true }))];
     if (expect) {
-      const amount = due.filter(r => r.currency === expect.currency).reduce((n, r) => n + Number(r.v), 0);
+      const mine = due.filter(r => r.currency === expect.currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount !== Number(expect.amount)) fail(409, `The amount changed to ${(amount / 100).toLocaleString('en-AU', { style: 'currency', currency: String(expect.currency).toUpperCase() })}. Reload Payouts and check before you record.`);
+      if (lineKey(mine.map(r => lineId(r))) !== expect.lines) fail(409, 'The lines to pay changed since the page loaded. Reload Payouts and check before you record.');
     }
     for (const currency of new Set(due.map(r => r.currency))) {
       if (expect && currency !== expect.currency) continue;
@@ -260,4 +268,4 @@ async function saveDetails(store, creator, b, {emailVerified = false} = {}) {
 const readDetails = (store, c) => c.payout_details_enc ? JSON.parse(store.privacy.decrypt(c.payout_details_enc, context(c.id))) : null;
 const detailsLabel = c => !c.payout_details_enc ? '' : c.payout_method === 'bank' ? `Bank account ending ${c.payout_last3}` : 'Other method';
 
-module.exports = { contentState, contentRows, commissionState, availableOn, commissionRows, lines, totals, earnings, requestPayout, markPaid, cancel, payAll, settleClawbacks, requests, saveDetails, readDetails, detailsLabel };
+module.exports = { contentState, contentRows, commissionState, availableOn, lineKey, lineId, commissionRows, lines, totals, earnings, requestPayout, markPaid, cancel, payAll, settleClawbacks, requests, saveDetails, readDetails, detailsLabel };

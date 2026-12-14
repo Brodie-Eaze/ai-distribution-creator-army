@@ -493,8 +493,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (m[2] === 'erase') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); const done = await store.erase(m[1]); if (done.tokens?.length) require('./lib/social').revokeAll(system, done.tokens).catch(() => log('erase: platform revoke failed')); return redirect(res, `/admin/creators/${m[1]}`); }
             if (m[2] === 'pay') {
               // The amount the owner confirmed must still be what is due, or a line that cleared since page load would be recorded as paid unsent.
-              if (!/^-?\d{1,15}$/.test(String(b.amount ?? '')) || !/^[a-z]{3}$/.test(String(b.currency ?? ''))) fail(400, 'Reload Payouts and try again.');
-              await payouts.payAll(pool, m[1], b.reference, Date.now(), { amount: Number(b.amount), currency: b.currency });
+              if (!/^-?\d{1,15}$/.test(String(b.amount ?? '')) || !/^[a-z]{3}$/.test(String(b.currency ?? '')) || !/^[\w-]{22}$/.test(String(b.lines ?? ''))) fail(400, 'Reload Payouts and try again.');
+              await payouts.payAll(pool, m[1], b.reference, Date.now(), { amount: Number(b.amount), currency: b.currency, lines: b.lines });
               return redirect(res, '/admin/payouts');
             }
             if (m[2] === 'clawbacks') { await payouts.settleClawbacks(pool, m[1]); return redirect(res, '/admin/payouts'); }

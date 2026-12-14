@@ -95,8 +95,26 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
       e => e.status === 409 && /amount changed to \$9\.70.*Reload Payouts/.test(e.publicMessage));
     assert.equal(await row("SELECT 1 FROM payout_requests WHERE reference='TX-RACE'"), undefined, 'nothing recorded');
     assert.equal((await row('SELECT status FROM commissions WHERE id=$1', [late.id])).status, 'pending');
-    await payouts.payAll(pool, c.id, 'TX-RACE2', later, { amount: 970, currency: 'aud' });
+    const fresh = (await hub.pendingPayouts(store, later)).find(r => String(r.creator_id) === String(c.id));
+    assert.equal(fresh.lines, (await payouts.earnings(pool, { ...c, payout_details_enc: 'v2:x' }, later)).payKey, 'the creator profile and Payouts name the same lines');
+    await payouts.payAll(pool, c.id, 'TX-RACE2', later, { amount: 970, currency: 'aud', lines: fresh.lines });
     assert.equal(Number((await row("SELECT amount_cents FROM payout_requests WHERE reference='TX-RACE2'")).amount_cents), 970);
+  });
+
+  await t.test('review 15 Dec: record as paid compares the exact lines confirmed, so two changes that cancel out are refused', async () => {
+    const c = await make('money-lines@example.test'); await setDetails(c);
+    await sale(c, (HOLD / DAY) + 3); await sale(c, (HOLD / DAY) - 1);
+    const shown = (await hub.pendingPayouts(store, Date.now())).find(r => String(r.creator_id) === String(c.id));
+    assert.equal(shown.payable, 485);
+    // Since page load: the second line clears (+4.85) and a refund on an older sale opens a clawback (-4.85). Same total, different lines.
+    const pay = await row('SELECT payment_id FROM commissions WHERE creator_id=$1 LIMIT 1', [c.id]);
+    await pool.query("INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,status) VALUES($1,$2,-485,now(),500,'clawback_owed')", [pay.payment_id, c.id]);
+    const later = Date.now() + 2 * DAY;
+    assert.equal((await hub.pendingPayouts(store, later)).find(r => String(r.creator_id) === String(c.id)).payable, 485, 'the total did not change');
+    await assert.rejects(payouts.payAll(pool, c.id, 'TX-SWAP', later, { amount: 485, currency: 'aud', lines: shown.lines }),
+      e => e.status === 409 && /lines to pay changed/.test(e.publicMessage));
+    assert.equal(await row("SELECT 1 FROM payout_requests WHERE reference='TX-SWAP'"), undefined, 'nothing recorded');
+    await assert.rejects(payouts.payAll(pool, c.id, 'TX-NOLINES', later, { amount: 485, currency: 'aud' }), e => e.status === 409, 'a confirmation without its lines is refused');
   });
 
   await t.test('an unattributed sale is credited once only, inside the window', async () => {

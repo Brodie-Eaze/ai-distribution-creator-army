@@ -122,13 +122,15 @@ async function preview(system, id, b) {
   const creators = Number((await first(system.pool, "SELECT count(DISTINCT c.id) AS n FROM creators c JOIN counted_clicks k ON k.creator_id=c.id WHERE c.status='active' AND c.agreement_accepted_at IS NOT NULL AND c.paused_at IS NULL AND k.ts>now()-interval '90 days'")).n);
   return { changed: +at !== +new Date(w.starts_at), old: times(w), new: times(next), registrants: people, creators, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
 }
+// The console form sends tell_form, so an unticked box (which browsers leave out) means do not tell. Other callers tell unless they say 'off'.
+const tell = (b, k) => b.tell_form ? b[k] === 'on' : b[k] !== 'off';
 // One step. An unchanged time does nothing (no Zoom call, no email); a second identical submit is the same. Delegates to workshops.save so Zoom, reminders and history stay in one place.
 async function reschedule(system, id, b, actor = 'owner') {
   const w = await first(system.pool, 'SELECT * FROM workshops WHERE id=$1', [id]) || fail(404);
   if (!zoneOk(b.timezone || w.timezone)) fail(400, 'Timezone is not valid.');
   const workshops = require('./workshops'), at = workshops.localInstant(b.date, b.time, b.timezone || w.timezone);
   if (+at === +new Date(w.starts_at) && (b.timezone || w.timezone) === w.timezone) return { changed: false };
-  await workshops.save(system, id, { date: b.date, time: b.time, timezone: b.timezone || w.timezone, confirm: 'on', _notify: { registrants: b.tell_registrants !== 'off', creators: b.tell_creators !== 'off', actor } });
+  await workshops.save(system, id, { date: b.date, time: b.time, timezone: b.timezone || w.timezone, confirm: 'on', _notify: { registrants: tell(b, 'tell_registrants'), creators: tell(b, 'tell_creators'), actor } });
   require('./custom-values').invalidate(system.pool, 'all');
   return { changed: true };
 }

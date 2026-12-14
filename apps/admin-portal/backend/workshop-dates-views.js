@@ -10,7 +10,7 @@ function reschedulePage(w, f, preview, csrf, same = false) {
   let after = '';
   if (preview) {
     const confirm = preview.changed
-      ? form(csrf, `/admin/workshops/${w.id}/reschedule`, `${hidden('date', f.date)}${hidden('time', f.time)}${hidden('timezone', f.timezone)}${tick('tell_registrants', true, `Tell ${preview.registrants} registrants`)}${tick('tell_creators', true, `Tell ${preview.creators} creators`)}${btn('Move the workshop')}`)
+      ? form(csrf, `/admin/workshops/${w.id}/reschedule`, `${hidden('date', f.date)}${hidden('time', f.time)}${hidden('timezone', f.timezone)}${hidden('tell_form', '1')}${tick('tell_registrants', true, `Tell ${preview.registrants} registrants`)}${tick('tell_creators', true, `Tell ${preview.creators} creators`)}${btn('Move the workshop')}`)
       : '<p class="v-ghln">That is the time it already has. Nothing will be sent.</p>';
     after = sec('Before and after', preview.zoom_note, `<div class="v-list"><div class="v-row v-ba"><span class="m">Before</span><span>${e(preview.old)}</span></div><div class="v-row v-ba"><span class="m">After</span><span>${e(preview.new)}</span></div></div>${confirm}`);
   }

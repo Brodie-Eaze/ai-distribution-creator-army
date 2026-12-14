@@ -151,16 +151,17 @@ async function post(s, u, b) {
     const r = await first(s.pool, 'INSERT INTO message_templates(name,channel,subject,body) VALUES($1,$2,$3,$4) RETURNING id::text', [name, channel, channel === 'email' ? subject : null, body]);
     return ok({ id: r.id });
   }
-  const m = /^\/admin\/workflows\/(\d{1,18})\/(save|toggle|test|rename)$/.exec(p);
+  const m = /^\/admin\/workflows\/(\d{1,18})\/(save|toggle|test)$/.exec(p);
   if (!m) return null;
   const [, id, action] = m;
+  // The classic form posts fields, not a builder definition: it goes on to the classic handler, which redirects (GAPS console-workflows).
+  if (action === 'save' && b.trigger !== undefined) return null;
   if (action === 'save') {
     const def = parse(b.def, null); if (!def) fail(400, 'The workflow could not be read.');
     def.settings = { ...(def.settings || {}), reenter: !!def.settings?.reenter };
     const r = await wf.saveDraft(s.pool, id, { name: b.name, def });
     return ok({ errors: r.errors });
   }
-  if (action === 'rename') { const w = await wf.get(s.pool, id); await wf.saveDraft(s.pool, id, { name: b.name, def: w.draft }); return ok(); }
   if (action === 'toggle') {
     const w = await wf.get(s.pool, id);
     if (b.on !== 'on') { if (w.status === 'published') await wf.setStatus(s.pool, id, 'pause'); return ok({ status: 'paused' }); }

@@ -94,6 +94,11 @@ async function undo(pool, actor, changeId) {
     const cur = await lockLink(db, ch.entity_id), norm = o => JSON.stringify(Object.entries(JSON.parse(JSON.stringify(o))).sort());
     if (norm(links.linkSnapshot(cur)) !== norm(ch.after)) fail(409, 'This link has changed since. Undo the newer change first.');
     const b = ch.before;
+    // Undo of a rotation puts the old campaign name back and ends the alias the rotation made for it (workshops-links B3).
+    if (b.campaign && b.campaign !== cur.campaign) {
+      await db.query('DELETE FROM creator_link_aliases WHERE creator_id=$1 AND campaign=$2 AND link_id=$3', [cur.creator_id, b.campaign, cur.id]);
+      await db.query('UPDATE creator_links SET campaign=$2 WHERE id=$1', [cur.id, b.campaign]);
+    }
     await db.query(`UPDATE creator_links SET status=$2,status_reason=$3,destination_url=$4,expires_at=$5,expired_url=$6,archived_at=CASE WHEN $2='archived' THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1`,
       [cur.id, b.status, b.status_reason, b.destination_url, b.expires_at, b.expired_url]);
     const after = await first(db, 'SELECT * FROM creator_links WHERE id=$1', [cur.id]);

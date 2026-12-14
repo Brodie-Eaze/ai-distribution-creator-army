@@ -66,7 +66,7 @@ async function get(s, u, csrf, said, count, who = null) {
   if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page); if (lc) return lc; }
   if (p === '/admin/links') {
     const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
-    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr }) });
+    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, owner: !who || who.role === 'owner' }) });
   }
   if (p === '/admin/payouts') return page(s, csrf, count, { title: 'Payouts', active: 'payouts', crumbs: [['Payouts']], body: M.payoutsPage(await pg.payoutsPage(s), csrf, said, q.get('tab')) });
   if (p === '/admin/tasks') {

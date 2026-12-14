@@ -19,7 +19,7 @@ const filterOf = b => ({ creators: ids(b.creators), links: ids(b.links), templat
 async function get(s, u, csrf, page) {
   const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = q.msg;
   const at = (title, body) => page(s, csrf, 0, { title, active: 'links', crumbs: [['Links', '/admin/links'], [title]], body });
-  if (p === BASE) return at('Links control', V.controlPage(named(s, await cl.list(s.pool, q)), q, csrf, msg, await templates(s.pool)));
+  if (p === BASE) return at('Links control', V.controlPage(named(s, await cl.list(s.pool, q)), q, csrf, msg, await templates(s.pool), { bulk: ID.test(q.bulk || '') ? q.bulk : '', n: q.n, skipped: q.skipped }));
   if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
   if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE));
   if (p === '/admin/commissions') {
@@ -48,6 +48,8 @@ async function post(s, u, b, who) {
     const keep = new URLSearchParams(Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: b.template, creators: b.creators, links: b.links }).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 600)]));
     return { location: `${BASE}/preview?${keep}` };
   }
+  const bu = /^\/admin\/links\/control\/bulk\/(\d{1,18})\/undo$/.exec(p);
+  if (bu) { const r = await cl.bulkUndo(pool, actor, bu[1]); return { location: `${BASE}?msg=bulkundo&n=${r.restored}&skipped=${r.skipped}` }; }
   if (p === BASE + '/bulk/apply') { const r = await cl.bulkApply(pool, actor, filterOf(b), b); return { location: `${BASE}?msg=bulk&bulk=${r.id}` }; }
   const m = /^\/admin\/links\/control\/(\d{1,18})\/(status|destination|rotate|undo)$/.exec(p);
   if (!m) return null;

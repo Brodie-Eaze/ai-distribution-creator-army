@@ -19,7 +19,8 @@ const STATE = { active: ['', 'Active'], paused: ['am', 'Paused'], archived: ['gy
 const dot = k => STATE[k]?.[0] ? `<span class="v-dot ${STATE[k][0]}"></span>` : '';
 const name = l => `${l.slug || ''}${l.is_default ? '' : '/' + l.campaign}`;
 
-function controlPage(d, q, csrf, msg, templates) {
+// last: the bulk change just applied (Undo it) or undone (how many).
+function controlPage(d, q, csrf, msg, templates, last = {}) {
   const filtered = q.search || q.status || q.health || q.template;
   const filters = `<form method="get" action="/admin/links/control" class="v-lcf" role="search"><label class="v-srch"><input id="lcQ" name="search" value="${e(q.search || '')}" placeholder="Search name or campaign" aria-label="Search name or campaign" autocomplete="off"></label>
 ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 'Paused'], ['archived', 'Archived']], 'v-sel', 'v-selw', 'Status')}${sel('health', q.health, [['', 'Any health'], ['failing', 'Failing']], 'v-sel', 'v-selw', 'Health')}${sel('template', q.template, [['', 'Any template'], ...templates.map(t => [t.id, t.name])], 'v-sel', 'v-selw', 'Template')}${filtered ? '<a class="v-clr" href="/admin/links/control">Clear</a>' : ''}</form>`;
@@ -32,7 +33,9 @@ ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 
     <p class="v-shnote">You see how many links this changes before anything is saved.</p><div class="v-acts"><button class="kb kb-p" type="submit">Preview</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   const bar = `<form class="v-fbar" id="lbar" method="post" action="/admin/links/control/bulk/preview" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}<input type="hidden" name="links" value=""><span><b id="lbarN"></b></span>
 <button class="kb kb-g" type="button" data-open="lcPause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="kb kb-g" type="button" data-open="lcDest">Set destination</button><button class="v-fx" type="button" id="lbarX" aria-label="Clear selection">×</button></form>`;
-  return screen(`${tabs('control')}${head('Links control', '')}${said(msg)}${filters}${list}${next}${bar}
+  const undoBulk = msg === 'bulk' && last.bulk ? form(csrf, `/admin/links/control/bulk/${last.bulk}/undo`, `<div class="v-acts">${btn('Undo this change', false)}</div>`) : '';
+  const undone = msg === 'bulkundo' ? `<p class="v-said" role="status"><span>${e(String(Number(last.n) || 0))} ${Number(last.n) === 1 ? 'link' : 'links'} put back.${Number(last.skipped) ? ` ${e(String(Number(last.skipped)))} changed since and were left alone.` : ''}</span></p>` : '';
+  return screen(`${tabs('control')}${head('Links control', '')}${msg === 'bulkundo' ? undone : said(msg)}${undoBulk}${filters}${list}${next}${bar}
 ${sheet('lcPause', 'Pause links', 'pause', '<label class="v-fld">Reason, shown to the creator<input name="reason" maxlength="200" autocomplete="off"></label>')}${sheet('lcDest', 'Set destination', 'destination', '<label class="v-fld">Destination (https)<input name="destination_url" maxlength="480" autocomplete="off"></label>')}`);
 }
 

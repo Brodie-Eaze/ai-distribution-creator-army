@@ -130,4 +130,30 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.ok(!html.includes(name + ' applied through the creator form'), 'the duplicate alert is left out');
     assert.doesNotMatch(html, /Zoom recording is ready\./, 'alert titles drop the trailing full stop');
   });
+
+  await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
+    const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
+    assert.match(await page('/admin/links'), /href="\/admin\/links\/control"/);
+    const content = await page('/admin/content');
+    for (const href of ['/admin/campaigns', '/admin/campaign-review', '/admin/accounts', '/admin/campaign-settings']) assert.ok(content.includes(`href="${href}"`), href);
+    const settings = await page('/admin/settings');
+    for (const href of ['/admin/agreement', '/admin/emails']) assert.ok(settings.includes(`href="${href}"`), href);
+    const start = await request(`/admin/creators/${creator.creator.id}/view/hub/start`, undefined, { Cookie: cookie });
+    assert.equal(start.headers.get('location'), `/admin/creators/${creator.creator.id}`);
+    // A social account waiting for activation is a task.
+    const acct = await row("INSERT INTO content_accounts(creator_id,platform,handle_enc,handle_hmac) VALUES($1,'instagram','x','console-gaps-acct') RETURNING id", [creator.creator.id]);
+    assert.match(await page('/admin/tasks'), /social accounts? to activate/);
+    await pool.query('DELETE FROM content_accounts WHERE id=$1', [acct.id]);
+    // The classic workflow form saves and redirects instead of answering with builder JSON.
+    const wf = require('../backend/lib/workflows'), { id } = await (await post('/admin/workflows/new', { template: 0 })).json(), draft = (await wf.get(pool, id)).draft;
+    const saved = await request(`/admin/workflows/${id}/save`, { csrf: key, trigger: draft.trigger.type, def: JSON.stringify(draft) }, { Cookie: cookie });
+    assert.equal(saved.status, 303, (await saved.text()).replace(/<[^>]+>/g, ' ').slice(0, 300));
+    // A bulk link change can be undone from the console.
+    const lk = await row('SELECT id FROM creator_links WHERE creator_id=$1 LIMIT 1', [creator.creator.id]);
+    const cl = require('../backend/lib/console-links'), bulk = await cl.bulkApply(pool, 'owner', { links: [String(lk.id)] }, { action: 'pause', reason: 'Audit', expected: 1 });
+    assert.match(await page(`/admin/links/control?msg=bulk&bulk=${bulk.id}`), new RegExp(`/admin/links/control/bulk/${bulk.id}/undo`));
+    const undo = await request(`/admin/links/control/bulk/${bulk.id}/undo`, { csrf: key }, { Cookie: cookie });
+    assert.match(undo.headers.get('location'), /msg=bulkundo&n=1/);
+    assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [lk.id])).status, 'active');
+  });
 };

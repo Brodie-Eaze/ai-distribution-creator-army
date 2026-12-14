@@ -165,6 +165,10 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     const keys = (await pool.query("SELECT idempotency_key FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`])).rows.map(r => r.idempotency_key);
     assert.equal(new Set(keys).size, keys.length); assert.equal(keys.filter(k => !k.includes(':c:')).length, 4, 'two registrants, told for each of the two real moves');
     assert.equal(await count("SELECT count(*) n FROM config_changes WHERE entity='workshop' AND entity_id=$1", [id]), 2);
+    // GAPS: the console form with both boxes unticked moves the session and tells no one.
+    const quiet = local(7 * DAY), told = await count("SELECT count(*) n FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`]);
+    assert.equal((await dates.reschedule(system, id, { ...quiet, tell_form: '1' })).changed, true);
+    assert.equal(await count("SELECT count(*) n FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`]), told, 'unticked boxes send nothing');
   });
   await t.test('W11: the reminder is queued once at the new time and not at the old one', async () => {
     const w = await row('SELECT * FROM workshops WHERE id=$1', [id]);
@@ -178,7 +182,7 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     cv.invalidate(pool, 'all');
     const read = async () => (await cv.context(pool, { workshopTypeId: type.id })).types['wd-series'].computed;
     const before = await read();
-    await dates.reschedule(system, id, local(6 * DAY));
+    await dates.reschedule(system, id, local(8 * DAY));
     const after = await read(), w = await row('SELECT * FROM workshops WHERE id=$1', [id]);
     assert.notDeepEqual(after, before);
     for (const [k, v] of Object.entries(dates.values(w))) assert.equal(after[k], v, k);

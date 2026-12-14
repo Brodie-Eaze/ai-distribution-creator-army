@@ -95,6 +95,8 @@ async function tasks(s, { quiet = false, read } = {}) {
     FROM (SELECT count(*)::int held,min(ts) held_ts FROM commissions WHERE review_status='held' AND status='pending') h`);
   if (rv.pays) out.push({ id: 'review-payments', group: 'Decide', title: `${rv.pays === 1 ? 'A payment needs' : rv.pays + ' payments need'} checking before anyone earns commission`, state: 'Review', dot: 'pk', ts: rv.pays_ts, name: '',
     body: 'Stripe did not match these to the partner seat product. Count each one as a seat, or leave it.', href: '/admin/commissions', act: { label: 'Review payments', href: '/admin/commissions' } });
+  for (const [href, title, act] of (await require('./content').attention(s.pool)).filter(a => !a[0].startsWith('/admin/connectors')))
+    out.push({ id: 'content-' + href, group: 'Decide', title, state: 'Content', dot: 'am', ts: new Date(), name: '', body: act + '.', href, act: { label: 'Open', href } });
   if (rv.held) out.push({ id: 'review-held', group: 'Decide', title: `${rv.held === 1 ? 'A commission is' : rv.held + ' commissions are'} held for review`, state: 'Review', dot: 'pk', ts: rv.held_ts, name: '',
     body: 'Held commissions are never paid until you approve or void them.', href: '/admin/commissions', act: { label: 'Review held sales', href: '/admin/commissions' } });
   const stuck = await hub.attention(s.store);

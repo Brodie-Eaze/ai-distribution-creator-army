@@ -76,7 +76,8 @@ const sessionKey = x => x.kind === 'zoom' ? 'w:' + x.id : /^d\d+$/.test(x.id) ? 
 // read: flag read_api_workshops. Session counts, the guest list and the by-creator split come from the engine's sign-ups (read.js).
 async function workshopsPage(s, sessionId, read) {
   read = await screens.on(s.pool, 'workshops', read);
-  const [ws, zoom, ended, dated] = await Promise.all([nextWorkshop(s), require('./workshops').open(s),
+  // Every scheduled session (full, closed or started included) and the recent ended ones, not only those open for sign-up (workshops-links B2).
+  const [ws, zoom, ended, dated] = await Promise.all([nextWorkshop(s), rows(s.pool, "SELECT id,title,starts_at FROM workshops WHERE status='scheduled' AND starts_at IS NOT NULL ORDER BY starts_at"),
     rows(s.pool, "SELECT id,title,starts_at FROM workshops WHERE status='ended' ORDER BY starts_at DESC LIMIT 12"),
     rows(s.pool, "SELECT id,title,starts_at FROM workshop_dates WHERE starts_at > now() - interval '120 days' ORDER BY starts_at")]);
   // Every session we know of: Zoom sessions keep their own registrant list; scheduled dates (and the env date) take sign-ups by time.

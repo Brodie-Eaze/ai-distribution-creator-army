@@ -47,6 +47,10 @@ function settingsPage(d, { csrf, flash, google }) {
     <label class="st-r"><span><b>Send applications, approvals and sign-ups to GoHighLevel</b></span>${sw('ghl_relays', d.ghl.relays, 'Send applications, approvals and sign-ups to GoHighLevel')}</label>
   </div></section>
   </form>
+  <section class="st-sec" id="more"><div class="st-h"><h2>Agreement and emails</h2></div><div class="st-b">
+    <a class="st-r" href="/admin/agreement"><span><b>Creator agreement</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/emails"><span><b>System emails</b></span><span class="chev">›</span></a>
+  </div></section>
   <div class="st-bar" id="stBar" role="region" aria-label="Unsaved changes" hidden><span>You have unsaved changes</span><button class="kb kb-t kb-s" type="button" data-stx>Discard</button><button class="kb kb-p kb-s" type="button" data-stok>Save changes</button></div>
   <script type="application/json" id="cx-settings">${json({ questions: d.questions, csrf })}</script>
 </div></section>`;

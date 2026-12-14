@@ -85,6 +85,20 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.deepEqual([after.payable, after.held, after.waiting], [0, 485, 485]);
   });
 
+  await t.test('record as paid pays exactly the amount the owner confirmed: a line clearing since page load is refused, not added', async () => {
+    const c = await make('money-race@example.test'); await setDetails(c);
+    await sale(c, (HOLD / DAY) + 3); const late = await sale(c, (HOLD / DAY) - 1);
+    const shown = (await hub.pendingPayouts(store, Date.now())).find(r => String(r.creator_id) === String(c.id)).payable;
+    assert.equal(shown, 485);
+    const later = Date.now() + 2 * DAY; // the second line passes its hold between page load and Record
+    await assert.rejects(payouts.payAll(pool, c.id, 'TX-RACE', later, { amount: shown, currency: 'aud' }),
+      e => e.status === 409 && /amount changed to \$9\.70.*Reload Payouts/.test(e.publicMessage));
+    assert.equal(await row("SELECT 1 FROM payout_requests WHERE reference='TX-RACE'"), undefined, 'nothing recorded');
+    assert.equal((await row('SELECT status FROM commissions WHERE id=$1', [late.id])).status, 'pending');
+    await payouts.payAll(pool, c.id, 'TX-RACE2', later, { amount: 970, currency: 'aud' });
+    assert.equal(Number((await row("SELECT amount_cents FROM payout_requests WHERE reference='TX-RACE2'")).amount_cents), 970);
+  });
+
   await t.test('an unattributed sale is credited once only, inside the window', async () => {
     const c = await make('money-c@example.test'), pay = await payment(20);
     assert.ok((await unattributed.queue(store)).some(r => String(r.id) === String(pay.id)));

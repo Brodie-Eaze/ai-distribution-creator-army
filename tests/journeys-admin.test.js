@@ -13,6 +13,7 @@ const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
 const { cleanApplication, cleanRegistration } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
+const owed = async (id, st) => ({ amount: String((await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 
 test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
@@ -198,11 +199,13 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     await pool.query("UPDATE payments SET ts=now() - interval '15 days' WHERE id=$1", [c.payment_id]);
     assert.match(await page('/admin/payouts'), /Mona Journey/);
     assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: ' ' })).status, 400, 'a reference is required');
-    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-777' })).status, 303);
+    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-776' })).status, 400, 'the confirmed amount must be posted');
+    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-776', amount: '1', currency: 'aud' })).status, 409, 'an amount other than what is due is refused');
+    assert.equal((await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-777', ...await owed(creator.id, store) })).status, 303);
     const paid = await row('SELECT status,reference,amount_cents FROM payout_requests WHERE creator_id=$1', [creator.id]);
     assert.deepEqual([paid.status, paid.reference, Number(paid.amount_cents)], ['paid', 'BANK-777', 485]);
     assert.equal((await row('SELECT status FROM commissions WHERE creator_id=$1', [creator.id])).status, 'paid');
-    await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-778' });
+    await post(`/admin/creators/${creator.id}/pay`, { reference: 'BANK-778', ...await owed(creator.id, store) });
     assert.equal((await row('SELECT count(*)::int n FROM payout_requests WHERE creator_id=$1', [creator.id])).n, 1, 'nothing left to pay, so no second record');
     assert.match(await page('/admin/payouts?tab=paid'), /BANK-777/);
     assert.equal((await row("SELECT count(*)::int n FROM admin_audit WHERE action='pay all recorded'")).n, 1);

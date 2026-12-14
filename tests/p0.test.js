@@ -5,6 +5,7 @@ const { cleanApplication } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
 const { HOLD } = require('../backend/lib/rules');
 const hub = require('../backend/lib/hub');
+const owed = async (id, st) => ({ amount: String((await hub.pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
 
 module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, applicant, adminLogin, stripe, charge }) {
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000;
@@ -245,7 +246,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.equal((await dispute('evt_p0_dp2', 'closed', 'won')).status, 200);
     assert.deepEqual(await state(), { status: 'pending', amount: '485', reversed_amount: '0' });
     const { cookie, key } = await adminLogin();
-    assert.equal((await request(`/admin/creators/${f.creator.id}/pay`, { csrf: key, reference: 'TX-F1', confirm: 'on' }, { Cookie: cookie })).status, 303);
+    assert.equal((await request(`/admin/creators/${f.creator.id}/pay`, { csrf: key, reference: 'TX-F1', confirm: 'on', ...await owed(f.creator.id, store) }, { Cookie: cookie })).status, 303);
     assert.equal((await state()).status, 'paid');
     assert.equal((await dispute('evt_p0_dp3', 'funds_withdrawn', 'lost')).status, 200);
     const claw = await row("SELECT * FROM commissions WHERE payment_id=$1 AND status='clawback_owed'", [com.payment_id]);
@@ -266,7 +267,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.deepEqual([aud.payable, aud.waiting, aud.owed], [485, 500, 0]);
     assert.match(await page('/admin/payouts?tab=pending&view=classic', cookie), /plus \$5\.00 waiting on fees/);
     assert.match(await page('/admin/payouts.csv', cookie), /"Payable now","Waiting on fees","Owed back"/);
-    assert.equal((await request(`/admin/creators/${c.creator.id}/pay`, { csrf: key, reference: 'TX-C1', confirm: 'on' }, { Cookie: cookie })).status, 303);
+    assert.equal((await request(`/admin/creators/${c.creator.id}/pay`, { csrf: key, reference: 'TX-C1', confirm: 'on', ...await owed(c.creator.id, store) }, { Cookie: cookie })).status, 303);
     const paid = await row("SELECT amount_cents,payout_last3 FROM payout_requests WHERE creator_id=$1 AND currency='aud' AND status='paid'", [c.creator.id]);
     assert.equal(Number(paid.amount_cents), aud.payable); assert.equal(paid.payout_last3, '444');
     assert.equal((await row("SELECT c.status FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.stripe_charge_id='ch_p0_c_fee'")).status, 'pending');

@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { createServer } = require('../backend/server');
 const { cleanApplication } = require('../backend/lib/input');
+const dueNow = async (id, st) => ({ amount: String((await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud')?.payable ?? 0), currency: 'aud' });
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 
 test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
@@ -413,10 +414,10 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // money.md P2: a payout is only recorded to a creator with payout details on file.
     await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [creator.id]);
     // Commission is payable 14 days after the sale: Pay all on the day of the sale records nothing for it.
-    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0' })).status, 303);
+    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) })).status, 303);
     assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending');
     await pool.query("UPDATE payments SET ts=ts-interval '15 days' WHERE id=$1", [p.id]);
-    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1' })).status, 303);
+    assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) })).status, 303);
     const paid = await row('SELECT * FROM commissions WHERE payment_id=$1', [p.id]); assert.equal(paid.status, 'paid'); assert.ok(paid.paid_at);
     await pool.query('UPDATE payments SET fee_pending=true WHERE id=$1', [p.id]);
     await server.system.reconcileFees();
@@ -433,10 +434,10 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await t.test('refunds of historical paid payments create clawbacks even while product review is pending', async () => {
     await stripe('evt_paid_review', 'charge.succeeded', { ...charge, id: 'ch_paid_review' });
     const p = await row("SELECT * FROM payments WHERE stripe_charge_id='ch_paid_review'");
-    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2a' });
+    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2a', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) });
     assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending'); // still inside the 14 day hold
     await pool.query("UPDATE payments SET ts=ts-interval '15 days' WHERE id=$1", [p.id]);
-    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2' });
+    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) });
     const paid = await row('SELECT * FROM commissions WHERE payment_id=$1', [p.id]); assert.equal(paid.status, 'paid');
     await pool.query("UPDATE payments SET status='needs_review',product_unverified=true WHERE id=$1", [p.id]);
     await stripe('evt_paid_review_refund', 'charge.refunded', { ...charge, id: 'ch_paid_review', metadata: {}, amount_refunded: 10000 });

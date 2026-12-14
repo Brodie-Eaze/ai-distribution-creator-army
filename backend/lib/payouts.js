@@ -177,7 +177,8 @@ async function cancel(pool, id, why) {
 }
 // Owner-initiated payout of every available line (same commissionState/contentState rule as requestPayout, so the hold applies) net of open clawbacks, one record per currency.
 // hub.pendingPayouts shows the same set as "payable now"; keep the two filters identical.
-async function payAll(pool, creatorId, ref, now = Date.now()) {
+// expect { amount, currency } is what the owner saw and sent: only that currency is recorded, and a different total is refused.
+async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
   const value = reference(ref);
   await transaction(pool, async db => {
     const c = await lockCreator(db, creatorId);
@@ -194,7 +195,12 @@ async function payAll(pool, creatorId, ref, now = Date.now()) {
         FROM content_earnings e JOIN content_submissions s ON s.id=e.submission_id
         WHERE e.creator_id=$1 AND e.status='pending' AND e.payout_request_id IS NULL FOR UPDATE OF e`, [creatorId])).filter(r => contentState(r, now) === 'available'),
       ...(await openContentClawbacks(db, creatorId)).map(r => ({ ...r, currency: 'aud', status: 'clawback_owed', content: true }))];
+    if (expect) {
+      const amount = due.filter(r => r.currency === expect.currency).reduce((n, r) => n + Number(r.v), 0);
+      if (amount !== Number(expect.amount)) fail(409, `The amount changed to ${(amount / 100).toLocaleString('en-AU', { style: 'currency', currency: String(expect.currency).toUpperCase() })}. Reload Payouts and check before you record.`);
+    }
     for (const currency of new Set(due.map(r => r.currency))) {
+      if (expect && currency !== expect.currency) continue;
       const mine = due.filter(r => r.currency === currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount <= 0 || !mine.some(r => r.status === 'pending')) continue;
       if (!c.payout_details_enc) fail(409, 'This creator has no payout details on file. Ask them to add them before you record a payout.');

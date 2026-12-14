@@ -482,7 +482,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
           m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate|erase)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'erase') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); await store.erase(m[1]); return redirect(res, `/admin/creators/${m[1]}`); }
-            if (m[2] === 'pay') { await payouts.payAll(pool, m[1], b.reference); return redirect(res, '/admin/payouts'); }
+            if (m[2] === 'pay') {
+              // The amount the owner confirmed must still be what is due, or a line that cleared since page load would be recorded as paid unsent.
+              if (!/^-?\d{1,15}$/.test(String(b.amount ?? '')) || !/^[a-z]{3}$/.test(String(b.currency ?? ''))) fail(400, 'Reload Payouts and try again.');
+              await payouts.payAll(pool, m[1], b.reference, Date.now(), { amount: Number(b.amount), currency: b.currency });
+              return redirect(res, '/admin/payouts');
+            }
             if (m[2] === 'clawbacks') { await payouts.settleClawbacks(pool, m[1]); return redirect(res, '/admin/payouts'); }
             await store.status(m[1], m[2] === 'deactivate' ? 'inactive' : 'active');
             return redirect(res, `/admin/creators/${m[1]}`);

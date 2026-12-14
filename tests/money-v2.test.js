@@ -253,6 +253,16 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.ok(await row("SELECT 1 AS x FROM admin_audit WHERE action='attribution terms published' AND target=$1", ['v' + v.version]), 'audit logged');
     const after = await buy('terms-3@example.test', 1);
     assert.deepEqual([after.rate_bp, Number(after.amount), after.hold], [800, 776, 7], 'new sales take the new rate and hold');
+    // Review 15 Dec 2: a corrected payment time moves an unpaid line by the hold in force (7 days), never a fixed 14. A paid line keeps its date.
+    const holdOf = id => row('SELECT round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold,c.payable_at FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.id=$1', [id]);
+    const moved = await buy('terms-move@example.test', 1), kept = await buy('terms-kept@example.test', 1);
+    const [mv, kp] = await Promise.all(['terms-move@example.test', 'terms-kept@example.test'].map(e => row('SELECT c.id,c.payment_id FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.email_hmac=$1', [p.email(e)])));
+    assert.deepEqual([moved.hold, kept.hold], [7, 7]);
+    await pool.query("UPDATE commissions SET status='paid',paid_at=now() WHERE id=$1", [kp.id]);
+    const keptAt = (await holdOf(kp.id)).payable_at;
+    await pool.query("UPDATE payments SET ts=ts+interval '1 hour' WHERE id=ANY($1::bigint[])", [[mv.payment_id, kp.payment_id]]);
+    assert.equal((await holdOf(mv.id)).hold, 7, 'the unpaid line follows the corrected time with its 7 day hold');
+    assert.equal(+(await holdOf(kp.id)).payable_at, +keptAt, 'the paid line keeps its date');
     // Review 15 Dec, finding 3: the creator Earnings page, the bell and the classic profile state the terms in force, not the fixed 5%, 90 and 14.
     const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cx, []);
     const earnHtml = require('../apps/creator-portal/backend/portal-pages').earnings(cx, en, px, 'x', {}, 'pending');

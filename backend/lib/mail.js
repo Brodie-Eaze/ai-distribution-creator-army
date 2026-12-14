@@ -111,7 +111,7 @@ async function reminders(system, now = new Date()) {
   }
   // First payable commission and no payout details: one email, once (the template points to the payout step).
   const noPayout = await rows(system.pool, `SELECT c.id,sum(m.amount-m.reversed_amount)::bigint AS cents FROM commissions m JOIN creators c ON c.id=m.creator_id
-    WHERE c.status='active' AND c.payout_details_enc IS NULL AND m.status='pending' AND m.ts <= now() - interval '14 days' GROUP BY c.id HAVING sum(m.amount-m.reversed_amount) > 0`);
+    WHERE c.status='active' AND c.payout_details_enc IS NULL AND m.status='pending' AND m.payable_at <= now() GROUP BY c.id HAVING sum(m.amount-m.reversed_amount) > 0`);
   for (const r of noPayout) if (await sendCreator(system, system.pool, r.id, 'creator.commission_payable', { amount_cents: Number(r.cents), has_payout_details: false }, `onb:${r.id}:payout`)) sent.push([r.id, 'payout']);
   return sent;
 }

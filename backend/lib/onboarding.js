@@ -161,7 +161,7 @@ async function needsAttention(db) {
   const list = await board(db), now = Date.now();
   const stuck = list.filter(c => !c.onboarding_completed_at && now - new Date(c.created_at) > 10 * 86400000 && (c.actionable_required.includes('agreement') || c.actionable_required.includes('rules')));
   const noPayout = await rows(db, `SELECT DISTINCT c.id::text AS id FROM commissions m JOIN creators c ON c.id=m.creator_id WHERE c.status='active' AND c.payout_details_enc IS NULL
-    AND m.status='pending' AND m.ts <= now() - interval '14 days'`);
+    AND m.status='pending' AND m.payable_at <= now()`);
   return { stuck, no_payout: noPayout.map(r => r.id) };
 }
 

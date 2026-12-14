@@ -13,8 +13,9 @@ const label = c => payouts.detailsLabel(c) || null;
 const payout = r => ({id:r.id,requested_at:r.requested_at,amount:money(r.amount_cents,r.currency),status:r.status,reference:r.reference || null});
 const account = a => ({id:a.id,platform:a.platform,handle:a.handle,verified:a.status === 'active',used:a.used,created_at:a.created_at});
 const linkStats = r => ({label:r.label,...counts(r),earned:Object.entries(r.money).map(([cur,n]) => money(n,cur)),conversion:r.conversion});
-const sentence = (m,range) => `${m.clicks} clicks and ${m.registrations} sign-ups${range === 'all' ? ' since you started' : ` in the last ${range} days`}.`;
-const topics = { registration:'Sign-ups on my link',attended:'Workshop attendance',sale:'Sales and commission',payout_sent:'Payouts',post_decision:'Post decisions',application_decided:'Campaign applications',new_campaign:'New campaigns',workshop_reminder:'Workshop reminders',drop:'Weekly drop',creative:'New creatives',announcement:'From the team',security:'Security alerts' };
+const plural = (n,one,many = one+'s') => `${n} ${n === 1 ? one : many}`;
+const sentence = (m,range) => `${plural(m.clicks,'click')} and ${plural(m.registrations,'sign-up')}${range === 'all' ? ' since you started' : ` in the last ${range} days`}.`;
+const topics = { registration:'Sign-ups on my link',attended:'Workshop attendance',sale:'New partners and commission',payout_sent:'Payouts',post_decision:'Post decisions',application_decided:'Campaign applications',new_campaign:'New campaigns',workshop_reminder:'Workshop reminders',drop:'Weekly drop',creative:'New creatives',announcement:'From the team',security:'Security alerts' };
 async function prefs(s,c,b) {
   if (b) {
     const clean = Object.fromEntries(Object.entries(b.topics || {}).filter(([k,v]) => k !== 'security' && Object.hasOwn(topics,k) && typeof v === 'boolean'));
@@ -32,7 +33,7 @@ async function syncInbox(s,c) {
     SELECT $1,n.* FROM (
       SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM counted_registrations WHERE creator_id=$1
       UNION ALL SELECT 'att:'||id,'attended','Workshop attended','Someone you referred attended the workshop.','creatorarmy://earnings/results',attended_at FROM counted_registrations WHERE creator_id=$1 AND attended_at IS NOT NULL
-      UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','A referral joined as a partner.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
+      UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','Someone you referred joined as a partner.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
       UNION ALL SELECT 'reversal:'||k.id||':'||(k.status='clawback_owed'),'sale','Commission reversed','A refund reversed a commission.','creatorarmy://earnings',CASE WHEN k.status='clawback_owed' THEN k.ts ELSE COALESCE(k.reversed_at,k.ts) END FROM commissions k WHERE k.creator_id=$1 AND (k.status='clawback_owed' OR k.reversed_amount>0)
       UNION ALL SELECT 'payout-cancelled:'||id,'payout_sent','Payout request cancelled',COALESCE(NULLIF(cancel_reason,''),'Open Earnings to request again.'),'creatorarmy://earnings/payouts/'||id,COALESCE(cancelled_at,requested_at) FROM payout_requests WHERE creator_id=$1 AND status='cancelled'
       UNION ALL SELECT 'payout:'||id,'payout_sent','Payout marked paid','Your payout was marked paid.','creatorarmy://earnings/payouts/'||id,paid_at FROM payout_requests WHERE creator_id=$1 AND status='paid'
@@ -58,12 +59,11 @@ async function inbox(s,c,q) {
   const end = list[p.limit-1];
   return {unread:await unread(s,c),items:list.slice(0,p.limit).map(({stamp,...v}) => v),next_cursor:list.length>p.limit ? p.cursor([end.stamp,end.id]) : null};
 }
+// The path is the setup model the portal and GET /onboarding use (lib/onboarding.js), so the app never shows a different list of steps.
 async function me(s,c) {
-  const n = await first(s.pool,`SELECT (SELECT count(*)::int FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL) campaigns,
-    (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,EXISTS(SELECT 1 FROM mobile_devices WHERE session_id=$2) device`,[c.id,c.session_id]);
-  const steps = path.steps(c,n).map(([key,title,why,done]) => key === 'password' ? {key:'notifications',title:'Turn on notifications',why:'Hear about sign-ups, post decisions and payouts.',done:n.device,optional:true} : {key,title,why,done});
-  const code = await linkLib.publicSlug(s.pool,c);
-  return {id:c.id,display_name:c.display_name,code,status:c.status,main_link:await linkLib.mainUrl(s.pool,s.env,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:steps.filter(v => v.done).length,of:steps.length,steps}};
+  const st = await require('./onboarding').state(s,c.id);
+  const steps = st.items.map(i => ({key:i.key,title:i.title,why:i.why,done:i.done,optional:!i.required}));
+  return {id:c.id,display_name:c.display_name,code:await linkLib.publicSlug(s.pool,c),status:c.status,main_link:await linkLib.mainUrl(s.pool,s.env,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:st.done_count,of:st.total,steps}};
 }
 async function earnings(s,c,q) {
   const e = await payouts.earnings(s.pool,c), t = e.totals;
@@ -145,7 +145,7 @@ async function results(s,c,q) {
   // On the read API (read_api_mobile) the results carry counts only: no earned column and no amounts (R-92).
   const read = await screens.on(s.pool,'mobile'), stats = read ? l => ({label:l.label,...counts(l),conversion:l.conversion}) : linkStats;
   return {range:r.range.range,current:counts(r.current),previous:r.previous && counts(r.previous),sentence:sentence(r.current,r.range.range),daily:r.daily,
-    by_link:r.links.map(stats),by_platform:r.platforms.map(stats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'A referral joined as a partner' : eventText(e),...(read ? {} : {amount:e.currency ? money(e.amount,e.currency) : null})})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
+    by_link:r.links.map(stats),by_platform:r.platforms.map(stats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'Someone you referred joined as a partner' : eventText(e),...(read ? {} : {amount:e.currency ? money(e.amount,e.currency) : null})})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
 }
 const reviewPost = r => ({id:r.id,kind:'review',campaign_title:null,platform:r.platform,url:r.url,status:r.status === 'changes' ? 'rejected' : r.status,reason:hub.REJECT_REASONS[r.reason_code] || null,note:r.reason || null,submitted_at:r.created_at});
 const campaignPost = r => ({id:r.id,kind:'campaign',campaign_title:r.title,platform:r.platform,url:r.url,status:r.status,on_hold:!!r.flagged_at,views:Number(r.views),earned:money(r.earned),available_on:r.first_pending && new Date(+r.first_pending + HOLD),submitted_at:r.submitted_at});
@@ -197,4 +197,4 @@ async function onboarding(s,c) {
   return {done:st.done_count,total:st.total,complete:st.complete,completed_at:st.row.onboarding_completed_at,next:st.next?.key || null,
     steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null,available:i.available,status:i.status,badge:i.badge}))};
 }
-module.exports = {teamStats,creativeStats,me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};
+module.exports = {sentence,teamStats,creativeStats,me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};

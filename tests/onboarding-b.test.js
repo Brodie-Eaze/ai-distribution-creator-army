@@ -13,7 +13,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
   const adminPost = (route, body = {}) => request(route, { csrf: admin.key, ...body }, { Cookie: admin.cookie });
   const PRICE = /\$\s?6,?997|699700|\bseats?\b|\bbought\b/i, DASH = /[–—]/;
   const visible = html => html.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
-  let c, session, key, onboardingUrl;
+  let c, session, key, onboardingUrl, api;
 
   await t.test('journey: apply sends a receipt once, approve sends the welcome email once with the one-time link', async () => {
     const email = 'onb-journey@example.test';
@@ -50,6 +50,8 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.doesNotMatch(visible(html), PRICE);
     const ag = await (await request('/hub/agreement', undefined, { Cookie: session })).text();
     assert.match(ag, /not available yet/);
+    // The landing footer links to /terms before anything is published: a plain page, not a 404.
+    const pending = await request('/terms'); assert.equal(pending.status, 200); assert.match(await pending.text(), /Terms are being finalised/);
     // Nothing is published and links are not gated: step 1 is muted "Not available yet", Copy your link is not Locked, and Home asks for the rules check instead.
     assert.match(html, /<em class="st-na">Not available yet<\/em>/); assert.doesNotMatch(html, /Locked/);
     assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><em>Required<\/em>/);
@@ -130,7 +132,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await row('SELECT onboarding_completed_at FROM creators WHERE id=$1', [c.id])).onboarding_completed_at, null, 'payout details still open');
     await request('/hub/start/payout', { csrf: key, account_name: 'Pat Creator', bsb: '062000', account_number: '12345678' }, { Cookie: session });
     const done = await row('SELECT onboarding_completed_at FROM creators WHERE id=$1', [c.id]);
-    assert.ok(done.onboarding_completed_at, 'steps 1, 2, 6 and 7 are done');
+    assert.ok(done.onboarding_completed_at, 'steps 1 to 4 are done');
     for (let n = 0; n < 3; n++) await request('/hub/start', undefined, { Cookie: session });
     const all = await mails(`onb:${c.id}:done`);
     assert.equal(all.length, 1, 'one You are all set email'); assert.equal(all[0].payload.subject, "You're all set"); assert.match(all[0].payload.body, /#ad/);
@@ -148,6 +150,8 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const before = await row('SELECT niche,bio FROM creators WHERE id=$1', [other.id]);
     const res = await request('/hub/profile', { csrf: key, creator_id: other.id, display_name: 'Pat C', niche: 'Small business tips', bio: 'x'.repeat(100) }, { Cookie: session });
     assert.equal(res.status, 303);
+    // No photo yet: what was typed is saved, and the step says the photo is what is missing instead of closing silently.
+    assert.match(decodeURIComponent(res.headers.get('location')), /step=profile&err=Saved\. Add a photo to finish this step\./);
     assert.deepEqual(await row('SELECT niche,bio FROM creators WHERE id=$1', [other.id]), before);
     assert.equal((await row('SELECT niche FROM creators WHERE id=$1', [c.id])).niche, 'Small business tips');
     assert.match((await request('/hub/profile', { csrf: key, display_name: 'Pat C', niche: 'n'.repeat(61) }, { Cookie: session })).headers.get('location'), /err=/);
@@ -156,15 +160,19 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await request('/hub/start/password', { csrf: key, password: 'a long enough password', confirm: 'a long enough password' }, { Cookie: session })).headers.get('location'), '/hub/start');
     const html = await (await request('/hub/start?step=profile', undefined, { Cookie: session })).text();
     assert.match(html, /Small business tips/); assert.doesNotMatch(visible(html), PRICE);
+    assert.match(html, /<input id="photo" name="photo" type="file"[^>]* required>/, 'the photo is marked required while there is none');
   });
 
   await t.test('mobile: GET /onboarding matches the portal, accept and profile and tax work, an old creator needs the new version', async () => {
     const tokenValue = crypto.randomBytes(32).toString('base64url'), cr = await row('SELECT * FROM creators WHERE id=$1', [c.id]);
     await pool.query('INSERT INTO mobile_sessions(creator_id,token_hash,binding,device_label) VALUES($1,$2,$3,$4)', [c.id, tokenHash(tokenValue), cr.dashboard_token_hash, 'test']);
-    const api = (path, body, method) => fetch(`http://127.0.0.1:${server.address().port}/api/m/v1${path}`, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { authorization: 'Bearer ' + tokenValue, 'content-type': 'application/json', 'x-real-ip': '192.0.2.77' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    api = (path, body, method) => fetch(`http://127.0.0.1:${server.address().port}/api/m/v1${path}`, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { authorization: 'Bearer ' + tokenValue, 'content-type': 'application/json', 'x-real-ip': '192.0.2.77' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const ob = await (await api('/onboarding')).json();
     assert.equal(ob.complete, true); assert.equal(ob.total, 8); assert.deepEqual(ob.steps.slice(0, 4).map(s => s.key), ['agreement', 'rules', 'links', 'payout']);
     assert.equal(ob.done, (await (await request('/hub/start', undefined, { Cookie: session })).text()).match(/Setup: (\d) of 8/)[1] * 1, 'portal and app agree');
+    const me = await (await api('/me')).json();
+    assert.deepEqual(me.path.steps.map(s => [s.key, s.title, s.done]), ob.steps.map(s => [s.key, s.title, s.done]), 'GET /me path is the same setup model');
+    assert.equal(me.path.done, ob.done); assert.equal(me.path.of, ob.total);
     const ag = await (await api('/onboarding/agreement')).json();
     assert.equal(ag.accepted, true); assert.equal(ag.consents.length, 4); assert.ok(ag.summary_markdown.includes('You earn'));
     assert.equal((await api('/agreement/accept', { version: ag.version, typed_name: 'Pat Creator', consents: { read: true } })).status, 400, 'missing ticks are refused');
@@ -174,6 +182,30 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await row('SELECT tax_residency,abn_enc FROM creators WHERE id=$1', [c.id])).abn_enc, null);
     assert.equal((await api('/me/tax', { tax_residency: 'AU', abn: '11111111111', gst_registered: 'no' }, 'PATCH')).status, 400);
     assert.deepEqual(Object.keys(await (await fetch(`http://127.0.0.1:${server.address().port}/api/m/v1/auth/agreement`)).json()), ['text_markdown']);
+  });
+
+  await t.test('creator copy: rendered portal pages and app responses never say seat or sale, a price, or the rate', async () => {
+    const BANNED = /\b(seats?|sales?)\b/i, RATE = /\b\d+(\.\d+)?\s?%/;
+    const agents = new RegExp(require('../apps/creator-portal/backend/path-views').agents.map(([a]) => a).join('|'), 'g');
+    const text = html => visible(html).replace(/<[^>]+>/g, ' ').replace(agents, '');
+    // The agreement pages state the rate by design (owner decision pending), so they are checked for words and price only.
+    for (const route of ['/hub', '/hub/content', '/hub/training', '/hub/results', '/hub/leaderboard', '/hub/payouts', '/hub/settings', '/hub/rules', '/hub/links', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/start', '/hub/start?step=links', '/hub/agreement']) {
+      const res = await request(route, undefined, { Cookie: session });
+      assert.equal(res.status, 200, route);
+      const t = text(await res.text());
+      assert.doesNotMatch(t, BANNED, route); assert.doesNotMatch(t, PRICE, route); assert.doesNotMatch(t, DASH, route);
+      if (!/agreement|\/hub$|start$|results|links/.test(route)) assert.doesNotMatch(t, RATE, route);
+    }
+    for (const route of ['/me', '/home', '/onboarding', '/onboarding/rules', '/kit', '/content/drop', '/content/hooks', '/content/offer', '/lessons', '/leaderboard', '/notifications', '/results', '/notification-preferences']) {
+      const res = await api(route);
+      if (res.status === 404) continue;
+      assert.equal(res.status, 200, route);
+      // Every string the app shows: values with a space in them. Keys and enum values ('sale') are not copy.
+      const words = [], walk = v => typeof v === 'string' ? / /.test(v) && words.push(v) : v && typeof v === 'object' && Object.values(v).forEach(walk);
+      walk(await res.json());
+      const t = words.join('\n').replace(agents, '');
+      assert.doesNotMatch(t, BANNED, route); assert.doesNotMatch(t, PRICE, route); assert.doesNotMatch(t, DASH, route);
+    }
   });
 
   await t.test('agreement versions: a material version is announced once to every creator and must be re-accepted, a plain one is not', async () => {

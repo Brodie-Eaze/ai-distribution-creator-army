@@ -1,19 +1,20 @@
 // Creator onboarding (affiliate spec section 3). Eight steps, each ticking itself from a real record, so the portal, the app and the
-// console always agree. Steps 1, 2, 6 and 7 are required: when all four are done the creator is "onboarded" (once), which fires the
+// console always agree. Steps 1 to 4 are required: when all four are done the creator is "onboarded" (once), which fires the
 // creator.onboarded event and the "You're all set" email. Nothing here is stored as progress: it is worked out from the records each time.
 const { transaction } = require('./db');
 const { first, rows, fail } = require('./store');
 const platform = require('./platform');
+const { quizRule } = require('./hub');
 
-// [key, spec step number, title, one line of why, required]. The order is the order shown: required steps first (spec 3.2).
+// [key, step number, title, one line of why, required]. The order is the order shown, required steps first (spec 3.2), and the numbers follow it.
 const STEPS = [
   ['agreement', 1, 'Accept the creator agreement', 'Read it, type your name and tick each box. Your links switch on once it is accepted.', true],
-  ['rules', 2, 'Pass the rules check', 'Ten quick scenarios about what you can post. Nine right to pass.', true],
-  ['links', 6, 'Copy your link', 'Copy your default link, or make one for each platform.', true],
-  ['payout', 7, 'Payout and tax details', 'We need these before your first payout. They never block your links.', true],
-  ['password', 3, 'Set a password', 'Sign in with your email instead of a private link. Recommended.', false],
-  ['profile', 4, 'Your profile', 'A photo, your display name and your niche. They show on the leaderboard.', false],
-  ['social', 5, 'Connect a social account', 'So we can show view counts for your posts.', false],
+  ['rules', 2, 'Pass the rules check', `Quick scenarios about what you can post. ${quizRule()}`, true],
+  ['links', 3, 'Copy your link', 'Copy your default link, or make one for each platform.', true],
+  ['payout', 4, 'Payout and tax details', 'We need these before your first payout. They never block your links.', true],
+  ['password', 5, 'Set a password', 'Sign in with your email instead of a private link. Recommended.', false],
+  ['profile', 6, 'Your profile', 'A photo, your display name and your niche. They show on the leaderboard.', false],
+  ['social', 7, 'Connect a social account', 'So we can show view counts for your posts.', false],
   ['app', 8, 'Get the app', 'Install the app and switch on notifications. Recommended.', false]
 ];
 const REQUIRED = STEPS.filter(s => s[4]).map(s => s[0]);
@@ -96,7 +97,7 @@ async function refresh(system, creatorId) {
     if (!r) return false;
     await platform.events.emit(db, { type: 'creator.onboarded', dedupeKey: `onboarded:${creatorId}`, creatorId, data: {} });
     await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE creator_id=$1 AND status='queued' AND idempotency_key LIKE 'onb:%' AND idempotency_key <> 'onb:' || $1 || ':done'", [creatorId]);
-    await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['creator onboarded', String(creatorId), 'steps 1, 2, 6 and 7 done']);
+    await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['creator onboarded', String(creatorId), 'steps 1 to 4 done']);
     await require('./mail').onboarded(system, db, creatorId);
     return true;
   });

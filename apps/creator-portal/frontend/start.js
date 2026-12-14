@@ -1,5 +1,5 @@
 // Setup page behaviour. Two small jobs, both off the page CSP's no-inline-script rule:
-// a copied link counts as step 6 done, and the agreement page prints.
+// a copied link counts as step 3 done, and the agreement page prints.
 (() => {
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-copied-post]');

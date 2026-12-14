@@ -32,13 +32,13 @@ ${std.pending ? `<p class="st-note">A new version takes effect on ${e(date(std.p
 ${go('Make links for each platform', `${base}/hub/links`)}`;
     case 'payout': return `${head}${payoutPanel(s, ctx)}`;
     case 'password': return `${head}${done}${post(`${base}/hub/start/password`, csrf, `${cr.password_hash ? field('current', 'Current password', input('current', { type: 'password', auto: 'current-password', req: 1 })) : ''}${field('password', 'New password', input('password', { type: 'password', auto: 'new-password', req: 1, max: 200 }), 'At least 10 characters.')}${field('confirm', 'Repeat the password', input('confirm', { type: 'password', auto: 'new-password', req: 1, max: 200 }))}${submit(cr.password_hash ? 'Change password' : 'Set password')}`)}`;
-    case 'profile': return `${head}${done}${post(`${base}/hub/profile`, csrf, `${field('photo', 'Photo', '<input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp">', cr.photo_url ? 'You have a photo. Choose a new one to replace it.' : 'PNG, JPEG or WebP.')}${field('display_name', 'Display name', input('display_name', { value: cr.display_name, max: 60, req: 1 }))}${field('niche', 'What you post about', input('niche', { value: cr.niche || '', max: 60, req: 1 }), 'For example: small business tips.')}${field('bio', 'Short bio', `<textarea id="bio" name="bio" maxlength="280" rows="3">${e(cr.bio || '')}</textarea>`, 'Up to 280 characters. Optional.')}${submit('Save profile')}`, { file: true })}`;
+    case 'profile': return `${head}${done}${post(`${base}/hub/profile`, csrf, `${field('photo', 'Photo', `<input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp"${cr.photo_url ? '' : ' required'}>`, cr.photo_url ? 'You have a photo. Choose a new one to replace it.' : 'PNG, JPEG or WebP.')}${field('display_name', 'Display name', input('display_name', { value: cr.display_name, max: 60, req: 1 }))}${field('niche', 'What you post about', input('niche', { value: cr.niche || '', max: 60, req: 1 }), 'For example: small business tips.')}${field('bio', 'Short bio', `<textarea id="bio" name="bio" maxlength="280" rows="3">${e(cr.bio || '')}</textarea>`, 'Up to 280 characters. Optional.')}${submit('Save profile')}`, { file: true })}`;
     case 'social': return `${head}${done}${go('Connect an account', `${base}/hub/settings#accounts`)}`;
     case 'app': return `${head}${done}<p class="st-why">Open <b>${e(origin)}/app/</b> on your phone, sign in with your email and allow notifications.</p>${go('Open the app', `${base}/app/`)}`;
   }
   return head;
 }
-// Step 7 has two parts: tax details, then payout details. The first open part is the one action shown.
+// Step 4 has two parts: tax details, then payout details. The first open part is the one action shown.
 function payoutPanel(s, ctx) {
   const { cr, csrf, base, err } = ctx;
   const taxDone = !!cr.tax_details_at, payDone = !!cr.payout_details_enc;
@@ -95,6 +95,10 @@ function printPage(std, version, name) {
 ${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
 }
 
+// /terms before the owner publishes an agreement: a plain page instead of a 404 from the landing footer.
+const termsPending = () => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Creator agreement | AI Distribution</title><link rel="stylesheet" href="/start.css"></head>
+<body class="stp"><main><p class="stp-brand">AI Distribution &middot; Creator Army</p><h1>Creator agreement</h1><p>Terms are being finalised. They will be published here.</p></main></body></html>`;
+
 // The one strip above Home and Earnings: setup progress (Home only), what to do next, and one button. What to ask for is decided in onboarding.nudge.
 function banner(s, hasCommission, base = '', home = false) {
   const n = s && onboarding.nudge(s, hasCommission, home);
@@ -103,4 +107,4 @@ function banner(s, hasCommission, base = '', home = false) {
   return `<div class="v-setup st-strip">${progress}<p>${e(n.text)}</p><a class="kb kb-p kb-s" href="${base}/hub/start?step=${n.key}">${e(n.cta)}</a></div>`;
 }
 
-module.exports = { startPage, agreementPage, printPage, banner };
+module.exports = { startPage, agreementPage, printPage, termsPending, banner };

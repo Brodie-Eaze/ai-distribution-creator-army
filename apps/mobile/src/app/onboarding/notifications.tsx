@@ -9,7 +9,7 @@ import { colors, haptic, T, useToast } from '../../ui';
 const WHAT = [
   ['Someone signs up', 'Know the moment a workshop sign-up comes from your link.'],
   ['A new post is ready', 'Your next pick is waiting when you are.'],
-  ['You get paid', 'Sales and payouts, the second they happen.'],
+  ['You get paid', 'New partners and payouts, the second they happen.'],
 ];
 
 // Step 3. The iOS prompt only appears after the creator taps "Turn on notifications" here, never on launch.

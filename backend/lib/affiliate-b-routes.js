@@ -35,6 +35,8 @@ async function creatorPost(system, u, b, cr, { ip, ua, form, limited }) {
       photo = media.url;
     }
     await onboarding.saveProfile(system, cr, b, photo);
+    // The step needs a photo: what was typed is kept, and the step says what is missing instead of closing with nothing done.
+    if (!photo && !cr.photo_url) fail(400, 'Saved. Add a photo to finish this step.');
   });
   if (p === '/hub/tax') return run('payout', () => onboarding.saveTax(system, cr, b));
   if (p === '/hub/start/password') return run('password', async () => { await hub.setPassword(system.pool, cr, b); await onboarding.refresh(system, cr.id); });

@@ -379,7 +379,7 @@ const sql = q => require('node:child_process').execFileSync('psql', ['-h', proce
     state.payoutBefore = can;
     // Settings
     await go(c, '/hub/settings'); await check(c, J, 'settings', { creator: true });
-    await post(c, '/hub/niche', { audience: 'Men 25 to 35 in high-ticket sales' }); await check(c, J, 'settings-niche-saved', { creator: true });
+    await post(c, '/hub/niche', { audience: 'Men 25 to 35 who close for a living' }); await check(c, J, 'settings-niche-saved', { creator: true });
     await go(c, '/hub/settings');
     await post(c, '/hub/password', { current: 'wrong-current-pw', password: CREATOR_PW2, confirm: CREATOR_PW2 }).catch(() => {});
     await check(c, J, 'settings-password-wrong-current', { expect: 400 });

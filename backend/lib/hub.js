@@ -164,9 +164,11 @@ async function kitRestore(pool, id) {
   if (!r) fail(404);
 }
 const item = (pool, kind, id) => first(pool, 'SELECT * FROM hub_items WHERE id=$1 AND kind=$2 AND deleted_at IS NULL', [id, kind]);
+// Lessons may say {{terms.window_days}}: it is filled from the terms in force, so a lesson never states a window the creator is not on.
 async function lessons(pool, creatorId) {
   const done = new Set((await rows(pool, 'SELECT lesson_id FROM lesson_progress WHERE creator_id=$1', [creatorId])).map(r => String(r.lesson_id)));
-  return (await items(pool, 'lesson')).map(l => ({ ...l, done: done.has(String(l.id)) }));
+  const days = String((await require('../engine/attribution/terms').at(pool)).windowMs / 86400000);
+  return (await items(pool, 'lesson')).map(l => ({ ...l, body: String(l.body || '').replace(/\{\{\s*terms\.window_days\s*\}\}/g, days), done: done.has(String(l.id)) }));
 }
 async function complete(pool, creatorId, lessonId, undo) {
   if (!await first(pool, "SELECT id FROM hub_items WHERE id=$1 AND kind='lesson' AND published AND deleted_at IS NULL", [lessonId])) fail(404);
@@ -331,7 +333,7 @@ async function daily(pool, days, read = false) {
   return dayKeys(days).map(day => ({ day, clicks: by[day]?.clicks || 0, registrations: by[day]?.registrations || 0, earned: by[day]?.earned || 0 }));
 }
 
-// Rules check: ten scenarios, pass with 9. Answers live only on the server.
+// Rules check: every scenario but one right to pass (PASS_MARK). Answers live only on the server.
 const QUIZ = [
   ['A Reel opens with #ad and says you will be at Thursday\'s free workshop, with your link in the caption.', true, 'Disclosed at the start and only says what is true.'],
   ['A caption says "My friend made $10k in his first month doing this."', false, 'Any income figure is an income claim, even about someone else.'],
@@ -345,10 +347,13 @@ const QUIZ = [
   ['You say "Only 3 spots left tonight" when nobody told you that.', false, 'Never invent urgency or deadlines.'],
   ['You tell people the workshop is free, live on Zoom, and they can ask questions at the end.', true, 'All true and approved.']
 ];
+const PASS_MARK = QUIZ.length - 1;
+// The one line every surface uses to say what passing takes, so the words follow PASS_MARK.
+const quizRule = () => `${PASS_MARK} of ${QUIZ.length} right to pass.`;
 const quiz = () => QUIZ.map(([q], i) => ({ i, q }));
 async function gradeQuiz(pool, creatorId, b) {
   const results = QUIZ.map(([q, ok, why], i) => ({ q, ok, why, answer: b['q' + i], right: b['q' + i] === (ok ? 'yes' : 'no') }));
-  const score = results.filter(r => r.right).length, passed = score >= QUIZ.length - 1;
+  const score = results.filter(r => r.right).length, passed = score >= PASS_MARK;
   if (passed) await rows(pool, 'UPDATE creators SET quiz_passed_at=COALESCE(quiz_passed_at,now()) WHERE id=$1', [creatorId]);
   return { results, score, total: QUIZ.length, passed };
 }
@@ -424,12 +429,12 @@ async function answers(pool, given) {
 const STARTER = {
   announcement: [{ title: 'Welcome to the Creator Army', pinned: true, body: 'Welcome in. Start with Training, then grab a post from Content. Every post goes out with your own link so sign-ups are tracked to you. Questions? Reply to your welcome email.' }],
   content: [
-    ['Most people use AI like a search bar', 'instagram', 'caption', 'Most people use AI like a search bar. One question, one answer, close the tab.\n\nI found people who put a whole AI team to work instead. They are running a free live workshop on Zoom where you watch it happen.\n\nSave a free seat here:'],
+    ['Most people use AI like a search bar', 'instagram', 'caption', 'Most people use AI like a search bar. One question, one answer, close the tab.\n\nI found people who put a whole AI team to work instead. They are running a free live workshop on Zoom where you watch it happen.\n\nSave your free spot here:'],
     ['Watch the agents work live', 'tiktok', 'hook', 'POV: you watch an AI team find leads, write posts and book calls, live on a free Zoom workshop.'],
-    ['The model in three lines', 'linkedin', 'caption', 'The model I keep hearing about from AI Distribution:\n\nThe AI agents find leads, make content and book calls.\nThe partner talks to the business and makes the sale.\nTheir team installs, onboards, trains and supports every customer.\n\nThey walk through it on a free live workshop. Seat link:'],
+    ['The model in three lines', 'linkedin', 'caption', 'The model I keep hearing about from AI Distribution:\n\nThe AI agents find leads, make content and book calls.\nThe partner talks to the business and closes the deal.\nTheir team installs, onboards, trains and supports every customer.\n\nThey walk through it on a free live workshop. Save your spot:'],
     ['Meet the agents', 'instagram', 'caption', 'Prospector. IG Setter. Inbox Closer. Content Engine. Social Media Manager.\n\nThese are the AI agents you see working on the free AI Distribution workshop. It is live on Zoom and it costs nothing to watch.\n\nSave your spot:'],
-    ['Ask anything at the end', 'facebook', 'caption', 'There is a free live workshop on Zoom where AI Distribution shows the business running, then opens it up for questions. If you have been curious about AI and business, this is a straight way to see it.\n\nSave your seat:'],
-    ['What they cover on the call', 'any', 'caption', 'What the free AI Distribution workshop covers:\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nSave a free seat:'],
+    ['Ask anything at the end', 'facebook', 'caption', 'There is a free live workshop on Zoom where AI Distribution shows the business running, then opens it up for questions. If you have been curious about AI and business, this is a straight way to see it.\n\nSave your spot:'],
+    ['What they cover on the call', 'any', 'caption', 'What the free AI Distribution workshop covers:\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nSave your free spot:'],
     ['30 second talking video', 'tiktok', 'video script', 'Open: "Most people use AI like Google. Ask one thing, close the tab."\nMiddle: "I came across a group that puts a whole AI team to work. Agents that find leads, write content and book calls."\nTurn: "They run a free live workshop on Zoom where you watch it happen and ask anything."\nClose: "The link to save your spot is in my bio." (Say it is a paid partnership and add #ad.)'],
     ['Short reel script', 'instagram', 'video script', 'Shot 1, you to camera: "This is what an AI team looks like."\nShot 2, screen text: Prospector finds the leads. IG Setter books the calls. Content Engine writes the posts. Inbox Closer follows up.\nShot 3, you to camera: "Free live workshop on Zoom. Link in bio to save your spot." Add the paid partnership label.'],
     ['Story poll', 'instagram', 'story', 'Frame 1: "Do you use AI for one question at a time, or do you put it to work?" Poll: One question / Put it to work.\nFrame 2: "There is a free live workshop where you watch an AI team run a business." Link sticker with your link.'],
@@ -438,12 +443,12 @@ const STARTER = {
     ['Email to your list', 'any', 'email', 'Subject: A free AI workshop worth an hour\n\nHi,\n\nI wanted to pass this on. AI Distribution runs a free live workshop on Zoom. They show their AI agents finding leads, writing content and booking calls, explain how their partners work and answer questions at the end.\n\nIf you are curious, save your spot here:\n\nThis is a paid partnership. I earn a commission if someone I refer becomes a partner.']
   ],
   lesson: [
-    ['Start here', 1, 'How your link works', '## Your link\n\nYour main link sends people to the free workshop page. Every click is recorded against you.\n\n## The 90 days\n\nWhen someone clicks your link, sign-ups and payments from that person are credited to you for 90 days. If they later click another creator\'s link, the last link they clicked gets the credit.\n\n## Tracking links\n\nIn **Results** you can make a separate link for each platform or post. Use one per post so you can see which posts bring people in.'],
+    ['Start here', 1, 'How your link works', '## Your link\n\nYour main link sends people to the free workshop page. Every click is recorded against you.\n\n## The {{terms.window_days}} days\n\nWhen someone clicks your link, sign-ups and payments from that person are credited to you for {{terms.window_days}} days. If they later click another creator\'s link, the last link they clicked gets the credit.\n\n## Tracking links\n\nIn **Results**, choose **Make a tracking link** to make a separate link for each platform or post. Use one per post so you can see which posts bring people in.'],
     ['Start here', 2, 'Posting rules and disclosure', '## The rules\n\n- Disclose every paid post. Use the platform\'s paid partnership label or put #ad where people can see it clearly.\n- Make no income or results claims. Never promise or guarantee an outcome.\n- Do not invent urgency or deadlines.\n- Use only approved product information. The posts in **Content** are approved.\n\nBreaking these rules can end your place in the Creator Army.'],
     ['Start here', 3, 'What happens at the workshop', '## What people see\n\nThe workshop is free and live on Zoom. It covers:\n\n1. The AI agents working, live on screen.\n2. The software partners resell and who buys it.\n3. How partners get paid.\n4. How to start, then open questions.\n\nYou do not need to explain any of this yourself. Your job is to get people curious enough to save your spot.'],
     ['Making posts', 1, 'Writing hooks that are true', '## What works\n\nA hook only has to make someone stop and want the next line. Use what is actually on the workshop: the AI agents working live, the search bar comparison, and the free workshop.\n\n## What to avoid\n\n- Money figures, income or lifestyle claims.\n- "Only a few spots left" or any deadline you were not given.\n- Saying you are a partner if you are not.'],
-    ['Making posts', 2, 'Using tracking links per post', '## Set it up\n\n1. Open **Results**.\n2. Under Tracking links, add a label such as "TikTok bio" or "Reel 3 December" and choose the platform.\n3. Copy that link into the post.\n\nAfter a few days, the per-link table shows which posts bring in clicks and sign-ups. Do more of what works.'],
-    ['Getting paid', 1, 'How and when you get paid', '## What you earn\n\nYou earn commission when someone you referred becomes a partner. Each payment counts when it is collected. A refund reverses the matching commission.\n\n## Payouts\n\nPayouts are made by the owner by hand and recorded in **Payouts**, where you can see pending, paid and any amount owed back. The creator agreement sets out the full terms.']
+    ['Making posts', 2, 'Using tracking links per post', '## Set it up\n\n1. Open **Results** and choose **Make a tracking link**.\n2. Add a label such as "TikTok bio" or "Reel 3 December" and choose the platform.\n3. Copy that link into the post.\n\nAfter a few days, the Tracking links list in **Results** shows which posts bring in clicks and sign-ups. Do more of what works.'],
+    ['Getting paid', 1, 'How and when you get paid', '## What you earn\n\nYou earn commission when someone you referred becomes a partner. Each payment counts when it is collected. A refund reverses the matching commission.\n\n## Payouts\n\nPayouts are made by the owner by hand and recorded in **Earnings**, where you can see pending, paid and any amount owed back. The creator agreement sets out the full terms.']
   ]
 };
 async function seed(pool) {
@@ -461,13 +466,13 @@ async function seed(pool) {
 // Second seed: the weekly drop and the hook bank. Facts only from the workshop page.
 const DROP = [
   ['Corporate women 28 to 35', 'What my manager doesn\'t know I do after six', 'Open on you after work, bag still on your shoulder. "What my manager doesn\'t know I do after six." Cut to you at the laptop. "I have been looking at how people build something beside a corporate job. The thing that got me was a free live workshop where a team of AI agents finds the leads, writes the posts and books the calls." Back to camera. "The partner talks to the business. Their team installs and supports every customer. It is free, it is live on Zoom and you can ask anything at the end. Link is below." On screen at the start: #ad.'],
-  ['Men 25 to 35 in high-ticket sales', 'I close for a living. So I asked why not for me', 'Car or office, straight to camera. "I close for a living. So I asked why not for me." Beat. "AI Distribution runs a free live workshop. Their AI agents find the leads and book the calls. The partner does the part I already do every day: talk to the business and make the sale. Their team handles install, onboarding and support." Close. "Watch it run live on Zoom, then ask your questions. Link below." Paid partnership label on.'],
+  ['Men 25 to 35 who close for a living', 'I close for a living. So I asked why not for me', 'Car or office, straight to camera. "I close for a living. So I asked why not for me." Beat. "AI Distribution runs a free live workshop. Their AI agents find the leads and book the calls. The partner does the part I already do every day: talk to the business and close the deal. Their team handles install, onboarding and support." Close. "Watch it run live on Zoom, then ask your questions. Link below." Paid partnership label on.'],
   ['Anyone', 'Most people use AI like a search bar', 'Type "how do I write an email" into a chat box on screen. "Most people use AI like this. One question, one answer, close the tab." Cut to you. "Then I watched a group put a whole AI team to work. Prospector finds the leads. IG Setter books the calls. Content Engine writes the posts. Inbox Closer follows up." End. "They show it live on a free Zoom workshop. Link is in my bio." #ad in the first line of the caption.'],
-  ['Anyone', 'The model in three words: find, close, deliver', 'Three quick cuts, one word each on screen. "Find. The AI agents find leads, make content and book calls. Close. The partner talks to the business and makes the sale. Deliver. Their team installs, onboards, trains and supports every customer." Back to you. "They walk through the whole thing on a free live workshop. Come and ask your own questions. Link below." Disclose at the start.']
+  ['Anyone', 'The model in three words: find, close, deliver', 'Three quick cuts, one word each on screen. "Find. The AI agents find leads, make content and book calls. Close. The partner talks to the business and closes the deal. Deliver. Their team installs, onboards, trains and supports every customer." Back to you. "They walk through the whole thing on a free live workshop. Come and ask your own questions. Link below." Disclose at the start.']
 ];
 const HOOKS = {
-  'Corporate women 28 to 35': ['What my manager doesn\'t know I do after six', 'Things I wish I knew before I only had one income', 'I watched a team of AI agents book sales calls. Here is what that looked like', 'If you have a corporate job and a quiet itch to build something, watch this', 'The free workshop I keep sending my friends to'],
-  'Men 25 to 35 in high-ticket sales': ['I close for a living. So I asked why not for me', 'The skill from my sales job I am now curious to use for myself', 'Car park debrief: I watched AI book the calls so the closer just closes', 'Salespeople, this is what an AI team that finds your leads looks like', 'Every closer should watch this free workshop once'],
+  'Corporate women 28 to 35': ['What my manager doesn\'t know I do after six', 'Things I wish I knew before I only had one income', 'I watched a team of AI agents book calls. Here is what that looked like', 'If you have a corporate job and a quiet itch to build something, watch this', 'The free workshop I keep sending my friends to'],
+  'Men 25 to 35 who close for a living': ['I close for a living. So I asked why not for me', 'The skill I use closing every day, I am now curious to use for myself', 'Car park debrief: I watched AI book the calls so the closer just closes', 'Salespeople, this is what an AI team that finds your leads looks like', 'Every closer should watch this free workshop once'],
   'Anyone': ['Stop using AI like a search bar', 'Prospector finds the leads. IG Setter books the calls. You close', 'POV: you watch an AI team run a business live on Zoom', 'Find. Close. Deliver. Here is the model in 30 seconds', 'A free live workshop where you can ask anything at the end', 'Most people ask AI one question. Partners put a team to work']
 };
 async function seed2(pool) {
@@ -481,5 +486,5 @@ async function seed2(pool) {
   });
 }
 
-module.exports = { kit, isKitPiece, forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };
+module.exports = { STARTER, DROP, HOOKS, kit, isKitPiece, forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, PASS_MARK, quizRule, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };

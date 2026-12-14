@@ -50,7 +50,7 @@ async function ownerData(key,s,q) {
       (SELECT 'First' AS side,t.* FROM touches t WHERE link_id=$1 ORDER BY ts,id LIMIT 1)
       UNION ALL (SELECT 'Latest' AS side,t.* FROM touches t WHERE link_id=$1 ORDER BY ts DESC,id DESC LIMIT 1)) a`,[idOf(q.get('link'))]);
   }
-  if (key === 'funnels') { d.list = await funnels.list(pool); if (id) { d.f = await funnels.get(pool,id); d.stats = await funnels.stats(pool,id,'30'); } }
+  if (key === 'funnels') { d.list = await funnels.list(pool); if (id) { d.f = await funnels.get(pool,id); d.stats = await funnels.stats(pool,id,'30'); d.types = await rows(pool,'SELECT id,name,status FROM workshop_types ORDER BY name'); } }
   if (key === 'html-pages') { d.list = await pages.list(pool,'30'); d.settings = await pages.settings(pool); if (id) {
       d.p = await pages.get(pool,id);
       for (const v of d.p.variants) if (v.html_version_id) v.preview = '/p/_preview?t='+pages.previewToken(s.env,v.html_version_id);
@@ -132,7 +132,7 @@ async function ownerPost(key,action,id,s,b,file) {
     case 'funnels/variant': await funnels.addVariant(pool,id,idOf(b.step),b); break;
     case 'funnels/content': await funnels.saveDraft(pool,id,idOf(b.variant),json(b.content)); break;
     case 'funnels/weight': await funnels.setWeight(pool,id,idOf(b.variant),b.weight); break;
-    case 'funnels/publish': await funnels.publish(pool,id); break;
+    case 'funnels/publish': await funnels.publish(pool,id,{overrideReason:b.override_reason}); break;
     case 'funnels/draft': await funnels.setStatus(pool,id,'draft'); break;
     case 'funnels/default': await funnels.setDefault(pool,id); break;
     case 'html-pages/create': return {query:`?id=${(await pages.createPage(pool,{...b,workshopTypeId:b.workshop_type_id})).step.id}`};
@@ -204,7 +204,7 @@ async function admin(s,u,csrf,body,file) {
   if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,u.searchParams,csrf,body); if (r) return r; }
   let secret;
   if (body) {
-    const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google)\/)?([a-z-]+)$/.exec(tail);
+    const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google|postmark)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
     if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
@@ -237,7 +237,7 @@ async function register(s,a,c,ip,{workshopId} = {}) {
 async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
   const path = u.pathname, method = req.method, get = ['HEAD','GET'].includes(method);
   const base = s.env.PUBLIC_URL;
-  if (!s.ready) { if (/^\/(?:f|p|u|api\/v1|hooks\/zoom|hooks\/inbound)(\/|$)/.test(path)) fail(503); return false; }
+  if (!s.ready) { if (/^\/(?:f|p|u|j|mt|api\/v1|hooks\/zoom|hooks\/inbound|hooks\/sms|hooks\/email)(\/|$)/.test(path)) fail(503); return false; }
   if (req.headers.host !== new URL(base).host || path.startsWith('/p/')) {
     const host = serve.hostRoute(await pages.settings(s.pool),s.env,req.headers.host,path,u.search);
     if (host) { if (host.location) redirect(res,host.location,host.status); else send(res,host.status); return true; }
@@ -267,6 +267,27 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const recipient = platform.outbox.readUnsubscribe(s.env,path.slice(3)); if (!recipient) fail(404);
     if (method === 'POST') await platform.outbox.optOut(s,{...recipient,reason:'unsubscribed'});
     send(res,200,views.page('Unsubscribe',method === 'POST' ? '<h1>You have unsubscribed</h1>' : '<h1>Unsubscribe</h1><form method="post"><button>Confirm unsubscribe</button></form>'));
+  } else if (method === 'POST' && ['/hooks/sms/inbound','/hooks/sms/status','/hooks/email/events'].includes(path)) {
+    // Provider webhooks (WORKSHOP-FUNNEL R-F53): each checks its own signature.
+    const hooks = require('../engine/messaging/webhooks'), fn = {'/hooks/sms/inbound':hooks.smsInbound,'/hooks/sms/status':hooks.smsStatus,'/hooks/email/events':hooks.emailEvents}[path];
+    out = await fn(s,{raw:await readBody(req,65536),headers:req.headers}); send(res,out.status,out.body || '',out.type || 'text/plain');
+  } else if (get && (m = /^\/mt\/([\w.-]{20,4000})$/.exec(path))) {
+    // R-F48: a message link click. No cookies are set or read, so a forwarded email cannot move credit.
+    const to = await require('../engine/messaging/webhooks').click(s,m[1]); if (!to) fail(404); redirect(res,to,302);
+  } else if (get && (m = /^\/j\/([a-z0-9-]{1,100})(?:\/([a-z0-9-]{1,60}))?\/?$/.exec(path))) {
+    // A creator's own workshop page (WORKSHOP-FUNNEL §3), rendered per request from the type's template.
+    out = await require('../engine/funnel').render(s,{creatorRef:m[1],typeSlug:m[2] || null,query:u.searchParams,cookies:c,record:ctx.record,url:ctx.url,referrer:ctx.referrer,ip:ctx.ip,ua:ctx.ua});
+    if (out.status === 404) fail(404);
+    if (out.setCookie && ctx.record) res.setHeader('Set-Cookie',cookie('ca_cid',out.cookieId,7776000));
+    send(res,out.status,out.html,'text/html; charset=utf-8','',{images:true,frames:true});
+  } else if (method === 'POST' && (m = /^\/j\/([a-z0-9-]{1,100})\/([a-z0-9-]{1,60})\/register$/.exec(path))) {
+    const body = parseBody(await readBody(req,20000),req.headers['content-type']);
+    const guard = submissionGuard(body,`/j/register:${ip}`,limited);
+    if (guard) send(res,guard,guard === 200 ? views.thanks() : '');
+    else {
+      out = await require('../engine/funnel').register(s,{creatorRef:m[1],typeSlug:m[2],body,cookies:c,ip,query:u.searchParams});
+      send(res,out.status,out.html,'text/html; charset=utf-8','',{images:true,frames:true});
+    }
   } else if (method === 'POST' && path === '/hooks/zoom') {
     out = await zoom.webhook(s,{headers:req.headers,raw:await readBody(req,1048576)}); send(res,out.status,out.body ? JSON.stringify(out.body) : '','application/json');
   } else if (get && (m = /^\/w\/event\/(\d{1,18})\.ics$/.exec(path))) {
@@ -344,7 +365,9 @@ async function tick(s) {
   await workflows.pass(s);
   await plugins.pass(s);
   await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
-  await platform.pass(s,{senders:await require('./engine-delivery').adapters(s),jobHandlers:{...workshops.jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
+  await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
+  // Workshop and workflow messages go through Postmark / Twilio when connected, else the log adapter (WORKSHOP-FUNNEL R-F51).
+  await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {
   const cfg = await pages.settings(s.pool);

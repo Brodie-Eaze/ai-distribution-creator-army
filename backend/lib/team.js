@@ -245,7 +245,8 @@ async function saveProfile(s, staffId, b, photo) {
 async function me(s, staffId) { return view(s, await get(s.pool, staffId)); }
 
 // ---- Alerts to the owner and to staff who asked. Plain text with no names: an alert only says that something happened.
-const KINDS = { applications: ['A new application came in', 'Open Applications in the console to review it.'], payouts: ['A creator asked to be paid', 'Open Payouts in the console to see the request.'], connections: ['A connection needs attention', 'Open Connections in the console to see which one failed.'] };
+const KINDS = { applications: ['A new application came in', 'Open Applications in the console to review it.'], payouts: ['A creator asked to be paid', 'Open Payouts in the console to see the request.'], connections: ['A connection needs attention', 'Open Connections in the console to see which one failed.'],
+  handover: ['A workshop guest is ready for sales', 'Open Tasks in the console to follow up.'] };
 async function notify(s, kind, ref) {
   const [subject, text] = KINDS[kind] || fail(400);
   const [on, to] = await Promise.all([first(s.pool, 'SELECT value FROM platform_settings WHERE key=$1', ['notify_' + kind]), first(s.pool, "SELECT value FROM platform_settings WHERE key='owner_notify_email'")]);

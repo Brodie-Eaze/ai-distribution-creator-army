@@ -287,6 +287,9 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
   const rule = await deviceTarget(pool, link, device);
   if (rule) return rel(url(rule));
   if (link?.destination_url) return rel(url(link.destination_url));
+  // Workshop funnel R-F02: a link with no owner destination and no chosen funnel goes to the creator's own page.
+  if (!link?.funnel_id && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
+    WHERE p.creator_id=$1 AND p.enabled AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published') LIMIT 1`, [creator.id])) return rel(url(`/j/${slug}`));
   const funnel = await require('./funnels').destination(pool, creator.id, utm.utm_campaign);
   if (funnel) return rel(url(funnel));
   if (link?.template_id) {

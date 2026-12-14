@@ -77,7 +77,7 @@ const localStart = (date, tz) => {
 };
 const product = w => w.zoom_kind === 'webinar' ? 'webinars' : 'meetings';
 const body = w => ({ topic: w.title, start_time: localStart(new Date(w.starts_at), w.timezone), timezone: w.timezone, duration: w.duration_minutes,
-  agenda: w.agenda || '', settings: { approval_type: 0, registrants_confirmation_email: !!w.zoom_sends_emails, registrants_email_notification: !!w.zoom_sends_emails } });
+  agenda: w.agenda || '', settings: { approval_type: 0, registrants_confirmation_email: !w.journey && !!w.zoom_sends_emails, registrants_email_notification: !w.journey && !!w.zoom_sends_emails } });
 
 // start_url is never returned from here: only id and uuid are kept.
 async function createWorkshop(system, w) {

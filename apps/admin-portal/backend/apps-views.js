@@ -11,9 +11,9 @@ function logo(id) {
 }
 const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com', apify: 'https://console.apify.com/settings/integrations',
   youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download', stripe: 'https://dashboard.stripe.com/apikeys',
-  google: 'https://console.cloud.google.com/apis/credentials', tiktok: 'https://developers.tiktok.com' };
-const TAG = { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', google: 'Sign in for your team', stripe: 'Read only', ghl: 'Optional copy', claude: 'Run it from Claude' };
-const GROUP_OF = { zoom: 'Workshops and messages', email: 'Workshops and messages', sms: 'Workshops and messages', google: 'Workshops and messages', ghl: 'Optional' };
+  google: 'https://console.cloud.google.com/apis/credentials', postmark: 'https://account.postmarkapp.com/servers', tiktok: 'https://developers.tiktok.com' };
+const TAG = { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', postmark: 'Workshop email', google: 'Sign in for your team', stripe: 'Read only', ghl: 'Optional copy', claude: 'Run it from Claude' };
+const GROUP_OF = { zoom: 'Workshops and messages', email: 'Workshops and messages', sms: 'Workshops and messages', postmark: 'Workshops and messages', google: 'Workshops and messages', ghl: 'Optional' };
 const EVENT = { 'integration save': 'Keys saved', 'integration enable': 'Turned on', 'integration disable': 'Turned off', 'integration ok': 'Checked the connection', 'integration error': 'The check failed',
   'integration disconnect': 'Disconnected, keys removed', 'connector save': 'Keys saved', 'connector enable': 'Turned on', 'connector disable': 'Turned off', 'connector disconnect': 'Disconnected, keys removed' };
 const when = d => new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(d)).replace(/,/g, '');

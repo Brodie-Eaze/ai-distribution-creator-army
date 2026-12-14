@@ -123,7 +123,7 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
     const res = await get('/admin/attribution/parity', admin); assert.equal(res.status, 200);
     const html = await res.text();
     for (const x of screens.SCREENS) assert.match(html, new RegExp(`id="read-${x.key}"`), x.key);
-    assert.match(html, new RegExp(`0 of ${screens.SCREENS.length} on the read API`));
+    assert.equal((html.match(/aria-checked="false"/g) || []).length, screens.SCREENS.length, 'every screen starts on legacy');
     assert.match(html, /Legacy<\/span><span class="r">API<\/span><span class="r">Difference/);
     assert.match(html, /<span class="v-dot am"><\/span>-1/, 'the legacy-only sign-up shows as a difference of one');
     assert.doesNotMatch(html, /[–—]|style="/);

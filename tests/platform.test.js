@@ -56,6 +56,8 @@ test('platform foundations', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.deepEqual(await platform.settings.get(pool), {});
     await assert.rejects(platform.settings.save(pool, { timezone: 'Mars/Base' }), e => e.status === 400);
     await assert.rejects(platform.settings.save(pool, { quiet_start_hour: '24' }), e => e.status === 400);
+    // R-F44: owner quiet hours must leave 8am to 9pm open.
+    await assert.rejects(platform.settings.save(pool, { quiet_start_hour: '0', quiet_end_hour: '23' }), e => e.status === 400);
     await assert.rejects(platform.settings.save(pool, { privacy_url: 'http://x.test/p' }), e => e.status === 400);
     const s = await platform.settings.save(pool, { timezone: 'Australia/Brisbane', business_name: 'AI Distribution', privacy_url: 'https://x.test/p' });
     assert.deepEqual(s, { timezone: 'Australia/Brisbane', business_name: 'AI Distribution', privacy_url: 'https://x.test/p' });
@@ -182,13 +184,13 @@ test('platform foundations', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.equal((await row('SELECT last_error FROM messages WHERE id=$1', [s1])).last_error, 'No SMS consent');
     assert.equal((await row('SELECT last_error FROM messages WHERE id=$1', [s2])).last_error, 'Creator has not opted in to SMS');
     assert.equal(sends.length, 0);
-    // Quiet hours 0 to 23 in Brisbane cover now except hour 23; marketing moves to 23:00 local, transactional sends.
+    // Quiet hours 9pm to 8am in Brisbane (owner hours must leave 8am to 9pm open); marketing at 10pm moves to 8am, transactional sends.
     const other = (await transaction(pool, db => platform.contacts.upsert(db, system, { first_name: 'Ok', email: 'ok@example.test', consent: true }))).id;
-    await platform.settings.save(pool, { quiet_start_hour: '0', quiet_end_hour: '23' });
-    const at = new Date('2026-12-12T02:00:00Z'); // 12:00 in Brisbane (UTC+10, no DST)
+    await platform.settings.save(pool, { quiet_start_hour: '21', quiet_end_hour: '8' });
+    const at = new Date('2026-12-12T12:00:00Z'); // 22:00 in Brisbane (UTC+10, no DST)
     const until = platform.outbox.quietUntil(at, await platform.settings.get(pool));
-    assert.equal(until.toISOString(), '2026-12-12T13:00:00.000Z');
-    assert.equal(platform.outbox.quietUntil(new Date('2026-12-12T13:30:00Z'), await platform.settings.get(pool)), null);
+    assert.equal(until.toISOString(), '2026-12-12T22:00:00.000Z');
+    assert.equal(platform.outbox.quietUntil(new Date('2026-12-12T22:30:00Z'), await platform.settings.get(pool)), null);
     assert.equal(platform.outbox.quietUntil(at, { timezone: 'Australia/Brisbane', quiet_start_hour: '0' }), null, 'one blank hour means no window');
     const mk = await transaction(pool, db => platform.outbox.queue(db, system, { channel: 'email', audience: 'contact', contactId: other, to: 'ok@example.test', subject: 'S', body: 'News', marketing: true, idempotencyKey: 'mk1', source: 'workflow' }));
     const tx = await transaction(pool, db => platform.outbox.queue(db, system, { channel: 'email', audience: 'contact', contactId: other, to: 'ok@example.test', subject: 'S', body: 'Receipt', marketing: false, idempotencyKey: 'tx1', source: 'workflow' }));
@@ -199,7 +201,7 @@ test('platform foundations', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.equal(sends.length, 1); assert.equal(sends[0].body, 'Receipt');
     // Outside the window the marketing email goes with an unsubscribe link that round trips.
     await queued(mk);
-    await platform.outbox.drain(system, senders, new Date('2026-12-12T13:30:00Z'));
+    await platform.outbox.drain(system, senders, new Date('2026-12-12T22:30:00Z'));
     assert.equal(sends.length, 2);
     const link = /Unsubscribe: http:\/\/localhost\/u\/(\S+)$/.exec(sends[1].body)?.[1];
     assert.deepEqual(platform.outbox.readUnsubscribe(env, link), { channel: 'email', toHmac: p.email('ok@example.test') });

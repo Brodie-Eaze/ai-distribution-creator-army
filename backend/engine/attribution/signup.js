@@ -18,7 +18,7 @@ async function activeCreator(db, ref) {
 }
 
 // inp: { key, contactId, emailHmac, t, vid, vidQuality ('cookie'|'legacy_cookie'|'form'), clickRef, code, page, source, workshopId,
-//        registrationId, ipHmac, disposable }. ctx: { db, mode, actor, privacy }.
+//        registrationId, ipHmac, disposable, templateVersion (workshop funnel page version) }. ctx: { db, mode, actor, privacy }.
 async function record(ctx, inp) {
   const { db } = ctx, t = new Date(inp.t), key = inp.key, P = inp.contactId;
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [inp.emailHmac]);
@@ -113,7 +113,7 @@ async function record(ctx, inp) {
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [P, session.key, session.rule, session.workshopId, inp.registrationId || null, lead?.id || null, inp.source,
     ledger_vid(inp.vid), inp.clickRef || null, t]);
   await ledger.append(db, { ...base, key, kind: 'signup.received', signupId: s.id, leadId: lead?.id, creatorId: lead?.creator_id, terms: tv.version,
-    data: { h, session_key: session.key, session_rule: session.rule, source: inp.source } });
+    data: { h, session_key: session.key, session_rule: session.rule, source: inp.source, ...(inp.templateVersion ? { template_version: Number(inp.templateVersion) } : {}) } });
   return { signupId: s.id, leadId: lead?.id || null, creatorId: lead?.creator_id ?? null, lead, matchType: lead?.match_type || null, winner: win?.type || null };
 }
 const ledger_vid = v => /^[A-Za-z0-9_-]{43}$/.test(v || '') ? v : null;

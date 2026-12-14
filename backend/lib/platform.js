@@ -45,11 +45,22 @@ const SETTINGS = {
   privacy_url: https, terms_url: https,
   business_name: v => v.length <= 200,
   quiet_start_hour: v => /^\d{1,2}$/.test(v) && +v <= 23,
-  quiet_end_hour: v => /^\d{1,2}$/.test(v) && +v <= 23
+  quiet_end_hour: v => /^\d{1,2}$/.test(v) && +v <= 23,
+  // Workshop funnel (docs/attribution/WORKSHOP-FUNNEL.md). Engineering defaults apply when blank; none is a business figure.
+  funnel_cutoff_minutes: v => /^\d{1,4}$/.test(v) && +v <= 1440,
+  funnel_alert_window_minutes: v => /^\d{1,4}$/.test(v) && +v >= 5 && +v <= 1440,
+  funnel_sms_help: v => v.length <= 300,
+  funnel_postal_address: v => v.length <= 300,
+  funnel_probe_creator: v => /^[a-z0-9-]{1,100}$/.test(v),
+  funnel_ghl_relays: v => ['on', 'off'].includes(v)
 };
 const SETTING_LABELS = { timezone: 'Timezone', owner_notify_email: 'Owner notify email', registration_host: 'Registration host',
   creator_sees_registrant_names: 'Creator sees registrant names', privacy_url: 'Privacy URL', terms_url: 'Terms URL',
-  business_name: 'Business name', quiet_start_hour: 'Quiet start hour', quiet_end_hour: 'Quiet end hour' };
+  business_name: 'Business name', quiet_start_hour: 'Quiet start hour', quiet_end_hour: 'Quiet end hour',
+  funnel_cutoff_minutes: 'Registration cutoff minutes', funnel_alert_window_minutes: 'Alert window minutes', funnel_sms_help: 'SMS help reply',
+  funnel_postal_address: 'Postal address', funnel_probe_creator: 'Probe creator slug', funnel_ghl_relays: 'GoHighLevel relays' };
+// R-F44: sending is allowed from the quiet end hour to the quiet start hour, and that must sit inside 8am to 9pm recipient time (US TCPA).
+const quietOk = (start, end) => !start || !end || (+end >= 8 && +start <= 21 && +end < +start);
 
 async function getSettings(db) {
   const out = {};
@@ -80,6 +91,10 @@ async function saveSettings(pool, b) {
     if (v && !SETTINGS[key](v)) fail(400, `${SETTING_LABELS[key]} is not valid.`);
     changes.push([key, v]);
   }
+  if (changes.some(([k]) => k.startsWith('quiet_'))) {
+    const cur = await getSettings(pool), next = { ...cur, ...Object.fromEntries(changes) };
+    if (!quietOk(next.quiet_start_hour, next.quiet_end_hour)) fail(400, 'Quiet hours must leave sending inside 8am to 9pm.');
+  }
   await transaction(pool, async db => {
     for (const [key, v] of changes) {
       if (v) await db.query('INSERT INTO platform_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=$2,updated_at=now()', [key, v]);
@@ -103,6 +118,12 @@ const INTEGRATIONS = {
   sms: { label: 'SMS (Twilio)', oneOf: ['messaging_service_sid', 'from_number'], fields: [
     { key: 'account_sid', label: 'Account SID', required: true }, { key: 'auth_token', label: 'Auth token', secret: true, required: true },
     { key: 'messaging_service_sid', label: 'Messaging service SID' }, { key: 'from_number', label: 'From number' }] },
+  // Email provider (OWNER-DECISIONS M1, recommended). Enabled, it replaces the webhook adapter above. Separate streams keep
+  // marketing complaints away from join-link mail; the webhook token guards the delivery, bounce and complaint webhook.
+  postmark: { label: 'Email (Postmark)', fields: [
+    { key: 'server_token', label: 'Server API token', secret: true, required: true }, { key: 'from_address', label: 'From address', required: true },
+    { key: 'from_name', label: 'From name' }, { key: 'transactional_stream', label: 'Transactional stream' }, { key: 'marketing_stream', label: 'Marketing stream', required: true },
+    { key: 'webhook_token', label: 'Webhook password', secret: true, required: true }] },
   ghl: { label: 'GoHighLevel', fields: [
     { key: 'token', label: 'Private Integration Token', secret: true, required: true }, { key: 'location_id', label: 'Location ID', required: true },
     { key: 'form_ids', label: 'Form IDs to import' }, { key: 'pipeline_id', label: 'Pipeline ID' }, { key: 'sync_minutes', label: 'Sync interval in minutes', integer: true }] },
@@ -225,15 +246,17 @@ async function upsertContact(db, system, reg) {
   const fill = k => reg.replace ? String(reg[k] || '') : old[k] || String(reg[k] || '');
   const profile = { first_name: fill('first_name'), last_name: fill('last_name'), email, phone: fill('phone') };
   const at = reg.at ? new Date(reg.at) : new Date(), consent = reg.consent === true ? at : null, a = attribution(reg.attribution);
+  // The workshop funnel asks for SMS on its own box (R-F22); every older form has one box for both.
+  const sms = reg.sms_consent === undefined ? consent : reg.sms_consent === true ? at : null;
   const r = await first(db, `INSERT INTO contacts(email_hmac,phone_hmac,profile_enc,email_consent_at,sms_consent_at,consent_text,attribution_source,last_attribution_source)
-    VALUES($1,$2,$3,$4,$4,$5,$6,$6)
+    VALUES($1,$2,$3,$4,$7,$5,$6,$6)
     ON CONFLICT (email_hmac) DO UPDATE SET phone_hmac=EXCLUDED.phone_hmac,profile_enc=EXCLUDED.profile_enc,
       email_consent_at=COALESCE(contacts.email_consent_at,EXCLUDED.email_consent_at),sms_consent_at=COALESCE(contacts.sms_consent_at,EXCLUDED.sms_consent_at),
       consent_text=COALESCE(EXCLUDED.consent_text,contacts.consent_text),attribution_source=COALESCE(contacts.attribution_source,EXCLUDED.attribution_source),
       last_attribution_source=COALESCE(EXCLUDED.last_attribution_source,contacts.last_attribution_source),forgotten_at=NULL,updated_at=now()
     RETURNING id,(xmax=0) AS created`,
   [emailHmac, phoneHmac(system.env, profile.phone), system.privacy.encrypt(JSON.stringify(profile), PROFILE_CTX), consent,
-    reg.consent_text ? String(reg.consent_text).slice(0, 400) : null, a && JSON.stringify(a)]);
+    reg.consent_text ? String(reg.consent_text).slice(0, 400) : null, a && JSON.stringify(a), sms]);
   await audit(db, r.created ? 'contact created' : 'contact updated', String(r.id));
   return { id: Number(r.id), created: r.created };
 }
@@ -283,7 +306,8 @@ async function backfillContacts(system) {
 // ---------- Events and bus ----------
 const EVENT_TYPES = ['creator.approved', 'link.clicked', 'registration.created', 'attendance.recorded', 'attendance.no_show', 'sale.created',
   'commission.created', 'commission.reversed', 'commission.available', 'payout.requested', 'payout.paid', 'inbound.received',
-  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled', 'link.created', 'link.updated', 'commission.updated', 'creator.onboarded'];
+  'workshop.rescheduled', 'workshop.cancelled', 'contact.tag_changed', 'message.replied', 'app.installed', 'app.uninstalled', 'registration.cancelled', 'link.created', 'link.updated', 'commission.updated', 'creator.onboarded',
+  'zoom.connected', 'handover.ready'];
 const PII_KEYS = new Set(['email', 'phone', 'name', 'first_name', 'last_name', 'join_url', 'body']);
 // Rejects PII keys at any depth; money keys must be integer cents.
 function checkData(data, path = '') {
@@ -407,11 +431,11 @@ async function queue(db, system, m) {
   const ctx = await mergeContext(db, system, m, [subject, body]);
   try { if (subject) subject = render(subject, m.values, ctx, 'subject'); body = render(body, m.values, ctx, 'text'); }
   catch (e) { if (!e.field) throw e; error = `Merge field {{${e.field}}} has no value`; }
-  const r = await first(db, `INSERT INTO messages(channel,audience,contact_id,creator_id,to_hmac,payload_enc,marketing,idempotency_key,source,status,send_after,last_error)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,now()),$12) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+  const r = await first(db, `INSERT INTO messages(channel,audience,contact_id,creator_id,to_hmac,payload_enc,marketing,idempotency_key,source,status,send_after,last_error,transactional,stale_at,track_links)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11,now()),$12,$13,$14,$15) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
   [m.channel, m.audience, m.contactId || null, m.creatorId || null, toHmac(system, m.channel, to),
     system.privacy.encrypt(JSON.stringify({ to, subject, body, html: typeof m.html === 'string' ? m.html : undefined }), 'messages.payload_enc'), m.marketing, m.idempotencyKey, m.source,
-    error ? 'failed' : 'queued', m.sendAfter || null, error]);
+    error ? 'failed' : 'queued', m.sendAfter || null, error, !m.marketing && !!m.transactional, m.staleAt || null, !!m.trackLinks]);
   if (r && error) await audit(db, 'message failed', String(r.id), error);
   return r ? Number(r.id) : null;
 }
@@ -447,19 +471,78 @@ function readUnsubscribe(env, value) {
 const unsubscribeUrl = (env, channel, hmac) => `${new URL(env.PUBLIC_URL).origin}/u/${unsubscribeToken(env, channel, hmac)}`;
 // Writes the suppression and stops anything still queued to that recipient. Give to (plain) or toHmac.
 async function optOut(system, { channel, to, toHmac: hmac, reason }) {
-  if (!['email', 'sms'].includes(channel) || !['unsubscribed', 'stop', 'bounced', 'owner'].includes(reason)) fail(400);
+  if (!['email', 'sms'].includes(channel) || !SUPPRESS_REASONS.includes(reason)) fail(400);
   const h = hmac || (to && toHmac(system, channel, to)) || fail(400);
   await transaction(system.pool, async db => optOutIn(db, channel, h, reason));
 }
 async function optOutIn(db, channel, h, reason) {
-  await db.query('INSERT INTO suppressions(channel,to_hmac,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [channel, h, reason]);
-  await db.query("UPDATE messages SET status='suppressed',locked_at=NULL WHERE channel=$1 AND to_hmac=$2 AND status='queued'", [channel, h]);
+  // A marketing unsubscribe on file is upgraded by a bounce, complaint or STOP, which also stop transactional mail.
+  await db.query(`INSERT INTO suppressions(channel,to_hmac,reason) VALUES($1,$2,$3) ON CONFLICT (channel,to_hmac) DO UPDATE SET reason=EXCLUDED.reason
+    WHERE suppressions.reason='unsubscribed' AND EXCLUDED.reason<>'unsubscribed'`, [channel, h, reason]);
+  // A marketing unsubscribe leaves funnel transactional mail (join links, reminders) queued; anything else stops all of it.
+  await db.query("UPDATE messages SET status='suppressed',locked_at=NULL WHERE channel=$1 AND to_hmac=$2 AND status='queued' AND NOT ($3 AND transactional)", [channel, h, reason === 'unsubscribed']);
   await audit(db, 'opt out', channel, reason);
 }
-const isSuppressed = async (db, channel, h) => !!await first(db, 'SELECT 1 AS x FROM suppressions WHERE channel=$1 AND to_hmac=$2', [channel, h]);
+const SUPPRESS_REASONS = ['unsubscribed', 'stop', 'bounced', 'owner', 'complained', 'invalid'];
+const suppressionOf = async (db, channel, h) => (await first(db, 'SELECT reason FROM suppressions WHERE channel=$1 AND to_hmac=$2', [channel, h]))?.reason || null;
 
-// senders: { email?: { send({to,subject,body,idempotencyKey}) -> {ref} }, sms?: {...} }. Only channels with a sender are claimed.
-// An adapter throws { retryable: true } for 429, 5xx and network errors, and { suppress: 'stop'|'bounced' } for Twilio 21610 or a hard bounce.
+// ---------- Owner alerts (ADR-0017) ----------
+// 'page' is for harm to a guest in the next few hours: it also emails the owner now. 'business' waits in the console queue.
+// Returns true when the alert is new. The text says what happened and what to do, never a name or address.
+async function ownerAlert(db, system, { key, text, severity = 'business', contactId = null, creatorId = null }) {
+  const r = await first(db, `INSERT INTO owner_alerts(idempotency_key,body_enc,severity,contact_id,creator_id) VALUES($1,$2,$3,$4,$5)
+    ON CONFLICT(idempotency_key) DO NOTHING RETURNING id`, [String(key).slice(0, 200), system.privacy.encrypt(text, 'owner_alerts.body'), severity, contactId, creatorId]);
+  if (!r) return false;
+  const to = severity === 'page' && (await first(db, "SELECT value FROM platform_settings WHERE key='owner_notify_email'"))?.value;
+  if (to) await queue(db, system, { channel: 'email', audience: 'owner', source: 'notification', marketing: false, to, subject: 'Needs you now: workshop guests affected',
+    body: text, idempotencyKey: `page:${String(key).slice(0, 190)}` });
+  return true;
+}
+
+// ---------- Recipient zone and message links ----------
+// R-F44: the visitor zone from sign-up, else the phone's country, else Brisbane.
+// shortcut: +1 numbers without a visitor zone use New York; area-code zones are not modelled.
+const PHONE_ZONES = { 1: 'America/New_York', 44: 'Europe/London', 64: 'Pacific/Auckland' };
+const validZone = z => { try { return !!z && !!new Intl.DateTimeFormat('en-AU', { timeZone: z }); } catch { return false; } };
+function recipientZone(visitorTz, phone) {
+  if (validZone(visitorTz)) return visitorTz;
+  const m = /^\s*\+(1|44|64)/.exec(String(phone || ''));
+  return m ? PHONE_ZONES[m[1]] : 'Australia/Brisbane';
+}
+// R-F48: /mt/<token> records a click on the message and redirects. The token is a keyed MAC over the message id and the link.
+const linkMac = (env, body) => crypto.createHmac('sha256', deriveKey(env.HMAC_KEY, 'message-link')).update(body).digest('base64url').slice(0, 22);
+function linkToken(env, messageId, url) { const body = Buffer.from(JSON.stringify({ m: String(messageId), u: url })).toString('base64url'); return `${body}.${linkMac(env, body)}`; }
+function readLink(env, value) {
+  const [body, mac, extra] = String(value || '').split('.');
+  if (!body || !mac || extra !== undefined || !secretEqual(mac, linkMac(env, body))) return null;
+  try { const d = JSON.parse(Buffer.from(body, 'base64url').toString()); return /^\d{1,18}$/.test(d.m) && (https(d.u) || /^http:\/\/localhost[:/]/.test(d.u)) ? { messageId: d.m, url: d.u } : null; }
+  catch { return null; }
+}
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"']+/g;
+function trackLinks(env, m, p) {
+  const origin = new URL(env.PUBLIC_URL).origin, wrap = u => u.startsWith(origin + '/u/') || u.startsWith(origin + '/mt/') ? u : `${origin}/mt/${linkToken(env, m.id, u)}`;
+  p.body = p.body.replace(URL_IN_TEXT, wrap);
+  if (p.html) p.html = p.html.replace(/href="(https?:\/\/[^"]+)"/g, (_, u) => `href="${wrap(u.replace(/&amp;/g, '&'))}"`);
+}
+
+// R-F55: consecutive retryable failures per channel, per process. Three in a row raise one alert; a page when a guest of a
+// session starting inside the alert window is waiting on a transactional message on that channel.
+const failStreak = new WeakMap();
+async function providerDown(system, channel, now) {
+  const streak = failStreak.get(system) || {}; failStreak.set(system, streak);
+  streak[channel] = (streak[channel] || 0) + 1;
+  if (streak[channel] !== 3) return;
+  const s = await getSettings(system.pool), window = +(s.funnel_alert_window_minutes || 120);
+  const urgent = await first(system.pool, `SELECT 1 AS x FROM messages m JOIN workshop_registrants g ON g.contact_id=m.contact_id JOIN workshops w ON w.id=g.workshop_id
+    WHERE m.channel=$1 AND m.transactional AND m.status IN ('queued','sending') AND w.status='scheduled' AND w.starts_at BETWEEN $2 AND $3 LIMIT 1`,
+  [channel, now, new Date(+now + window * 60000)]);
+  await transaction(system.pool, db => ownerAlert(db, system, { key: `provider-down:${channel}:${now.toISOString().slice(0, 13)}`, severity: urgent ? 'page' : 'business',
+    text: `${channel === 'sms' ? 'SMS' : 'Email'} sending failed three times in a row. ${urgent ? 'Reminders for a session starting soon are waiting. ' : ''}Check the provider status. Messages keep retrying.` }));
+}
+
+// senders: { email?: { send({to,subject,body,idempotencyKey,marketing}) -> {ref} }, sms?: {...} }. Only channels with a sender are claimed.
+// An adapter throws { retryable: true } for 429, 5xx and network errors, { suppress: 'stop'|'bounced' } for Twilio 21610 or a hard bounce,
+// and { reason: 'invalid_address' } for an address the provider will never accept (R-F50).
 async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const channels = ['email', 'sms'].filter(c => senders[c]?.send);
   const out = { sent: 0, retried: 0, failed: 0, suppressed: 0, deferred: 0 };
@@ -479,11 +562,17 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   });
   for (const m of claimed) {
     if (!await relock(pool, 'messages', 'sending', m)) continue;
+    // R-F41: a reminder past its stale time is never sent late.
+    if (m.stale_at && +now > +new Date(m.stale_at)) { await settle(m, 'failed', 'Stale, not sent'); continue; }
     // An account email to a creator (not marketing) still goes to someone who unsubscribed from reminders (spec O9).
-    if (!(m.audience === 'creator' && !m.marketing) && await isSuppressed(pool, m.channel, m.to_hmac)) { await settle(m, 'suppressed', 'Recipient opted out'); continue; }
+    // A funnel transactional message ignores a marketing unsubscribe only (R-F43).
+    const supp = await suppressionOf(pool, m.channel, m.to_hmac);
+    if (supp && !(m.audience === 'creator' && !m.marketing) && !(m.transactional && supp === 'unsubscribed')) { await settle(m, 'suppressed', 'Recipient opted out'); continue; }
+    let contact = null;
     if (m.audience === 'contact') {
-      const c = await first(pool, 'SELECT email_consent_at,sms_consent_at,forgotten_at FROM contacts WHERE id=$1', [m.contact_id]);
+      const c = contact = await first(pool, 'SELECT email_consent_at,sms_consent_at,sms_opted_out_at,forgotten_at,visitor_tz,profile_enc FROM contacts WHERE id=$1', [m.contact_id]);
       if (!c || c.forgotten_at) { await settle(m, 'failed', 'Contact was forgotten'); continue; }
+      if (m.channel === 'sms' && c.sms_opted_out_at) { await settle(m, 'suppressed', 'Recipient replied STOP'); continue; }
       if (m.channel === 'sms' && !c.sms_consent_at) { await settle(m, 'failed', 'No SMS consent'); continue; }
       if (m.channel === 'email' && m.marketing && !c.email_consent_at) { await settle(m, 'failed', 'No email consent'); continue; }
     }
@@ -491,30 +580,45 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
     if (m.audience === 'creator' && m.channel === 'sms' && !(await first(pool, "SELECT to_jsonb(c)->>'sms_opt_in_at' AS opt FROM creators c WHERE id=$1", [m.creator_id]))?.opt) {
       await settle(m, 'failed', 'Creator has not opted in to SMS'); continue;
     }
-    const until = m.marketing ? quietUntil(now, settings) : null;
+    let p;
+    try { p = JSON.parse(system.privacy.decrypt(m.payload_enc, 'messages.payload_enc')); }
+    catch { await settle(m, 'failed', 'Message could not be prepared'); continue; }
+    // Quiet hours apply to marketing only, in the recipient's zone (R-F44); other audiences keep the platform zone.
+    let zone = settings.timezone;
+    if (m.marketing && contact) {
+      let phone = m.channel === 'sms' ? p.to : null;
+      if (!phone && !contact.visitor_tz) try { phone = JSON.parse(system.privacy.decrypt(contact.profile_enc, PROFILE_CTX)).phone; } catch { phone = null; }
+      zone = recipientZone(contact.visitor_tz, phone);
+    }
+    const until = m.marketing ? quietUntil(now, { ...settings, timezone: zone }) : null;
     if (until) {
       await pool.query("UPDATE messages SET status='queued',send_after=$2,attempts=attempts-1,locked_at=NULL WHERE id=$1 AND status='sending' AND locked_at=$3::timestamptz", [m.id, until, m.lock]);
       out.deferred++; continue;
     }
-    let p;
     try {
-      p = JSON.parse(system.privacy.decrypt(m.payload_enc, 'messages.payload_enc'));
+      if (m.track_links) trackLinks(system.env, m, p);
       const unsub = /\{\{\s*unsubscribe_url\s*\}\}/g;
+      // R-F47: marketing email carries the postal address and an unsubscribe link.
+      if (m.marketing && m.channel === 'email' && settings.funnel_postal_address && !p.body.includes(settings.funnel_postal_address)) p.body += `\n\n${settings.funnel_postal_address}`;
       if (m.marketing && m.channel === 'email' && !p.body.match(unsub)) p.body += '\n\nUnsubscribe: {{unsubscribe_url}}';
       p.body = p.body.replace(unsub, () => unsubscribeUrl(system.env, m.channel, m.to_hmac));
       if (p.html) p.html = p.html.replace(unsub, () => unsubscribeUrl(system.env, m.channel, m.to_hmac));
     } catch { await settle(m, 'failed', 'Message could not be prepared'); continue; }
     try {
-      const r = await senders[m.channel].send({ to: p.to, subject: p.subject, body: p.body, ...(p.html ? { html: p.html } : {}), idempotencyKey: m.idempotency_key });
+      const r = await senders[m.channel].send({ to: p.to, subject: p.subject, body: p.body, ...(p.html ? { html: p.html } : {}), idempotencyKey: m.idempotency_key, marketing: m.marketing });
+      if (failStreak.get(system)) failStreak.get(system)[m.channel] = 0;
       await settle(m, 'sent', null, r?.ref ? String(r.ref).slice(0, 200) : null);
+      if (r?.status) await pool.query('UPDATE messages SET provider_status=$2 WHERE id=$1', [m.id, String(r.status).slice(0, 40)]);
     } catch (e) {
-      if (['stop', 'bounced'].includes(e?.suppress)) {
-        await transaction(pool, db => optOutIn(db, m.channel, m.to_hmac, e.suppress));
-        await settle(m, 'suppressed', e.suppress === 'stop' ? 'Recipient replied STOP' : 'Address bounced');
-      } else if (e?.retryable && m.attempts < MAX_ATTEMPTS) {
+      if (['stop', 'bounced'].includes(e?.suppress) || e?.reason === 'invalid_address') {
+        await transaction(pool, db => optOutIn(db, m.channel, m.to_hmac, e.suppress || 'invalid'));
+        await settle(m, 'suppressed', e.suppress === 'stop' ? 'Recipient replied STOP' : e.suppress === 'bounced' ? 'Address bounced' : 'Address is not valid');
+      } else if (e?.retryable && (m.attempts < MAX_ATTEMPTS || (m.stale_at && +now < +new Date(m.stale_at)))) {
+        // R-F55: a message with a stale time keeps retrying until it goes stale.
         await pool.query(`UPDATE messages SET status='queued',send_after=now() + $2 * interval '1 minute',last_error=$3,locked_at=NULL WHERE id=$1 AND status='sending' AND locked_at=$4::timestamptz`,
           [m.id, backoff(m.attempts), safeError(e), m.lock]);
         out.retried++;
+        await providerDown(system, m.channel, now).catch(() => system.log?.('platform: provider alert failed'));
       } else await settle(m, 'failed', safeError(e));
     }
   }
@@ -522,7 +626,7 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
 }
 
 // ---------- Jobs ----------
-const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant', 'push_creative', 'push_creator'];
+const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant', 'push_creative', 'push_creator', 'funnel_smoke'];
 // runAt is required: the caller owns the timing. Returns the id, or null when the key already exists.
 async function enqueue(db, { kind, key, runAt, data = {} }) {
   if (!JOB_KINDS.includes(kind)) throw new Error(`Unknown job kind: ${kind}`);
@@ -585,7 +689,9 @@ module.exports = {
   integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, disconnect: disconnectIntegration, mark: markIntegration },
   contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, backfill: backfillContacts, attribution, GHL_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },
-  outbox: { MERGE_FIELDS, CONTACT_BUILTINS, checkTemplate, checkTemplateRefs, render, mergeContext, queue, drain, quietUntil, optOut, unsubscribeToken, readUnsubscribe },
+  outbox: { MERGE_FIELDS, CONTACT_BUILTINS, checkTemplate, checkTemplateRefs, render, mergeContext, queue, drain, quietUntil, optOut, optOutIn, unsubscribeToken, readUnsubscribe,
+    recipientZone, linkToken, readLink, suppressionOf, SUPPRESS_REASONS },
+  alerts: { owner: ownerAlert },
   jobs: { KINDS: JOB_KINDS, enqueue, run: runJobs },
   phoneHmac, pass, reap, relock
 };

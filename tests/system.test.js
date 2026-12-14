@@ -73,9 +73,11 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/api/register', { ...registrant, consent: false })).status, 400);
     const a = await row('SELECT * FROM applications');
     assert.equal(a.status, 'pending');
-    assert.ok(!JSON.stringify(a).includes('creator@example.com'));
-    assert.ok(!JSON.stringify(a).includes('Pat'));
-    assert.ok(!JSON.stringify(a).includes('0400123456'));
+    // Ciphertext is random base64 and can spell "Pat" by chance, so drop v2: values before looking for plaintext.
+    const plain = JSON.stringify(a).replace(/v2:[A-Za-z0-9+/=]+/g, '');
+    assert.ok(!plain.includes('creator@example.com'));
+    assert.ok(!plain.includes('Pat'));
+    assert.ok(!plain.includes('0400123456'));
     assert.ok(logs.includes('apply: GHL_HOOK not set'));
     assert.equal((await request('/api/register', registrant, { Origin: 'https://alternate.up.railway.app' })).status, 200);
     const malformed = await fetch(base + '/api/register', { method: 'POST', body: 'null' }); assert.equal(malformed.status, 400);
@@ -110,7 +112,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.match(creator.code, /^pat-[a-z0-9]{3}$/);
     assert.equal(creator.dashboard_token_hash.length, 64);
     assert.ok(!JSON.stringify(creator).includes(links.dashboard.split('/').at(-1)));
-    assert.ok(!JSON.stringify(creator).includes('Pat'));
+    assert.ok(!JSON.stringify(creator).replace(/v2:[A-Za-z0-9+/=]+/g, '').includes('Pat'));
     const again = await request(`/admin/applications/${a.id}/approve`, { csrf: adminCsrf }, { Cookie: adminCookie });
     assert.equal(again.status, 409);
     assert.equal((await row('SELECT count(*)::int AS n FROM creators')).n, 1);

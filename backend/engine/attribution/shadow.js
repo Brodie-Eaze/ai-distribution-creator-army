@@ -112,7 +112,8 @@ const afterRegister = (db, log, { a, cookies, ip, opts, result }) => result.exis
   // A GHL post carries a click id from a page URL, which proves nothing (R-60): the engine takes only the page's creator.
   await signup.record(ctx, { key: `shadow:signup:reg:${r.id}`, contactId: r.contact_id, emailHmac: r.email_hmac, t: r.ts, source,
     vid: ghl ? null : cookies.ca_cid || null, vidQuality: cookies.cid_source === 'form' ? 'form' : 'legacy_cookie', code: a.referral_code || null, page: a.creator_code || null,
-    workshopId: opts.workshopId || null, registrationId: r.id, ipHmac: ip, disposable: !!a.email && require('../../lib/disposable-domains').has(a.email) });
+    workshopId: opts.workshopId || null, registrationId: r.id, ipHmac: ip, disposable: !!a.email && require('../../lib/disposable-domains').has(a.email),
+    clickRef: opts.clickRef || null, templateVersion: opts.templateVersion || null });
   await diffRegistration(db, r.id);
 });
 // store.attribute (owner credits a suggested creator): the engine keeps its own view; re-diff only.

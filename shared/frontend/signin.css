@@ -61,7 +61,7 @@ html{background:#000;color-scheme:dark}
 }
 @media (prefers-reduced-motion:reduce){.si-form,.si-wall,.si-field circle,.si-apex{animation:none}}
 /* One background across both halves, and the dot field fades itself out with a long soft mask: no seam, no banding */
-html,.si{background:#09090b}
+html,.si{background:#000}
 .si-l{background:none}
 .si-wall{background:none}
 .si-wall::before{content:none}

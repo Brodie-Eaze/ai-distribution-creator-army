@@ -1490,3 +1490,11 @@ select option{background:#141417;color:#fff}
 /* Date and time pickers match: dark calendar, a quiet icon. */
 input[type=date],input[type=time],input[type=datetime-local]{color-scheme:dark}
 input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator,input[type=datetime-local]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
+/* Higgsfield palette: pure black page, cool slate panels, white-alpha hairlines. Overrides the zinc values above everywhere. */
+:root{--page:#000;--s1:#0b0c0d;--s2:#131417;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.12)}
+html,body,.top{background:#000}
+.pop,kbd{background:#1c1e21}
+.mh a.row:hover{background:linear-gradient(90deg,transparent,#0f1012 8%,#0f1012 92%,transparent)}
+.mh .ri[aria-current]{background:#1c1e21;border-color:rgba(255,255,255,.1)}
+select option{background:#1c1e21}
+.side{background:linear-gradient(180deg,#0b0c0d,#000 60%)}

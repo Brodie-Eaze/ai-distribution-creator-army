@@ -1247,3 +1247,6 @@ html{background:#000;color-scheme:dark}
 .posts .post.banner{grid-column:1/-1}
 .posts .post.banner .thumb{aspect-ratio:21/9}
 .demo-tag{font-size:11px;letter-spacing:.02em;color:#71717a;white-space:nowrap}.demo-foot{padding:20px 32px 28px;text-align:center}
+
+/* Higgsfield palette: pure black page and sidebar. */
+body,.sidebar{background:#000}

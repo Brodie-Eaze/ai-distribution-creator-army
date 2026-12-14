@@ -8,7 +8,6 @@ const STAGES = ['Applied', 'Interview', 'Approved', 'Onboarding', 'Posting', 'Si
 const SHOW = { open: ['Waiting', a => a.status === 'pending'], approved: ['Approved', a => a.status === 'approved'], declined: ['Declined', a => a.status === 'declined'], all: ['Everyone', () => true] };
 const nameOf = a => [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant';
 const stateOf = a => a.status === 'approved' ? 'Approved' : a.status === 'declined' ? 'Declined' : a.interview_status ? IV[a.interview_status] : 'Applied';
-const dotOf = a => a.status === 'pending' ? (a.interview_status === 'done' || !a.interview_status ? '' : ' am') : null;
 const socials = a => (a.data.platforms || []).map(p => p.name).filter(Boolean).join(', ');
 const webLink = v => /^https?:\/\/[^\s"<>]+$/.test(String(v || '')) ? String(v) : '';
 
@@ -19,7 +18,7 @@ function listPage(all, csrf, flash, q) {
   const row = a => `<div class="v-row v-ap go" data-q="${e((nameOf(a) + ' ' + (a.data.niche || '') + ' ' + socials(a) + ' ' + stateOf(a)).toLowerCase())}">
     <a class="v-who" href="/admin/applications/${a.id}"><span><b class="fw5">${e(nameOf(a))}</b><small>${e(a.data.niche || 'No niche given')}</small></span></a>
     <span class="m">${e(socials(a)) || '<span class="f">None</span>'}</span>
-    <span>${dotOf(a) === null ? '' : `<span class="v-dot${dotOf(a)}"></span>`}${stateOf(a)}${a.decline_reason ? `<small>${e(a.decline_reason)}</small>` : ''}</span><span class="r m">${ago(a.created_at)}</span></div>`;
+    <span>${stateOf(a)}${a.decline_reason ? `<small>${e(a.decline_reason)}</small>` : ''}</span><span class="r m">${ago(a.created_at)}</span></div>`;
   const empty = show === 'open' ? 'Nobody is waiting. New applications from the apply form show here.' : 'Nobody here yet.';
   const body = `<section class="screen" id="s-applications"><div class="wrap"><nav class="ptabs"><a href="/admin/creators">Creators</a><a href="/admin/applications" class="on">Applications <span class="v-appn">${waiting}</span></a></nav>
 <div class="ph"><div><h1>Applications</h1></div><div class="acts"><a class="kb kb-g" href="/admin/settings#apply">Apply form questions</a><button class="kb kb-p" type="button" data-copy="/#apply">Copy apply link</button></div></div>
@@ -39,7 +38,7 @@ function next(a, csrf, url) {
   const decline = '<button class="kb kb-g" type="button" data-open="sh-decline">Decline</button>';
   if (a.status === 'approved') return { at: 2, text: 'Approved. Their onboarding and links are on their creator profile.', acts: '<a class="kb kb-p" href="/admin/creators">Open creators</a>' };
   if (a.status === 'declined') return { at: iv ? 1 : 0, stopped: true, text: `Declined${a.decline_reason ? ': ' + e(a.decline_reason) + (/[.!?]$/.test(a.decline_reason) ? '' : '.') : '.'} They were not emailed.`, acts: '' };
-  if (!iv) return { at: 0, text: url ? `Next: email ${first} your interview booking link, or decide now.` : 'Next: add the calendar link applicants book interviews with.', acts: mail('Email interview link') + approve + decline };
+  if (!iv) return { at: 0, text: url ? `Next: email ${first} your interview booking link, or decide now.` : '', acts: mail('Email interview link') + approve + decline };
   if (iv === 'link_sent') return { at: 1, text: `Link sent. Next: mark it booked once ${first} picks a time.`, acts: step('booked', 'Mark booked') + decline };
   if (iv === 'booked') return { at: 1, text: 'Interview booked. After the call, mark it done and add your notes.', acts: step('done', 'Mark interviewed') + step('no_show', 'No show') + decline };
   if (iv === 'no_show') return { at: 1, text: `${first} missed the interview. Send the link again, or decline.`, acts: mail('Email the link again') + decline };
@@ -57,13 +56,13 @@ function detailPage(a, csrf, flash, url) {
   const links = [...String(d.best_posts || '').split('\n'), d.media_kit].filter(ext).map(x => `<a class="v-ln" href="${e(x)}" target="_blank" rel="noopener noreferrer">${e(x)}</a>`).join('');
   const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
   const soc = (d.platforms || []).map(p => fact(e(p.name), `${ext(p.link) ? `<a href="${e(p.link)}" target="_blank" rel="noopener noreferrer">Open profile</a>` : ''}${p.audience ? ' <span class="m">' + e(p.audience) + '</span>' : ''}`)).join('');
-  const notes = a.interview_notes ? `<p class="v-ap-notes">${e(a.interview_notes)}</p>` : '<p class="v-more">No notes yet. Only you see them.</p>';
+  const notes = a.interview_notes ? `<p class="v-ap-notes">${e(a.interview_notes)}</p>` : '';
   const ivLine = a.interview_status ? `${IV[a.interview_status]}, updated ${e(day(a.interview_updated_at))}` : 'Not started';
-  return `<section class="screen" id="s-application"><div class="wrap"><div class="crumb"><a href="/admin/applications">Applications ›</a></div>
+  return `<section class="screen" id="s-application"><div class="wrap">
 <div class="ph"><div><h1>${e(name)}</h1><p>${[d.niche, socials(a)].filter(Boolean).map(e).join(' · ')}${d.niche || socials(a) ? ' · ' : ''}${stateOf(a)}</p></div>
 <div class="acts"><a class="kb kb-g" href="mailto:${e(d.email)}">Email ${e(d.first_name || 'them')}</a><button class="kb kb-g" type="button" data-open="sh-link">${url ? 'Change booking link' : 'Add booking link'}</button></div></div>
 ${said(flash)}<div class="v-journey"><div class="prog" aria-label="Stage ${n.at + 1} of 8, ${STAGES[n.at]}">${STAGES.map((_, i) => `<i${i < n.at ? ' class="d"' : i === n.at && !n.stopped ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${n.at + 1} of 8 · ${STAGES[n.at]}</span></div>
-<div class="v-ap-next"><p>${n.text}</p><div class="v-acts">${n.acts}</div></div>
+<div class="v-ap-next">${n.text ? `<p>${n.text}</p>` : ''}<div class="v-acts">${n.acts}</div></div>
 <div class="v-prof"><div>
 <h2 class="v-h2"><span class="v-t">Portfolio</span></h2>${(d.portfolio || []).length ? `<div class="v-pfs">${d.portfolio.map(tile).join('')}</div>` : '<p class="v-more">No files uploaded.</p>'}${links ? `<div class="v-lns">${links}</div>` : ''}
 <h2 class="v-h2"><span class="v-t">Answers</span></h2>${answers ? `<dl class="v-qa">${answers}</dl>` : '<p class="v-more">No answers given.</p>'}
@@ -76,12 +75,15 @@ ${sheet('sh-link', 'Interview booking link', `<p class="v-shsub">The calendar li
 }
 
 // Shown once after Approve, Add creator or Reissue: the private links exist only as hashes afterwards.
+// Each link shows its host and path with any token cut to its last four characters; Copy carries the full link.
+const masked = v => { try { const u = new URL(v), cut = x => x.length >= 16 ? '••••' + x.slice(-4) : x;
+  return u.host + u.pathname.split('/').map(cut).join('/') + (u.search ? '?' + [...u.searchParams].map(([k, x]) => k + '=' + cut(x)).join('&') : ''); } catch { return '••••'; } };
 function issuedPage(p, again) {
-  const row = (label, v) => `<div class="v-row v-kv"><span>${label}</span><a class="m v-mono v-ln" href="${e(v)}" target="_blank" rel="noopener noreferrer">${e(v)}</a><span class="v-ra"><button class="kb kb-g kb-s" type="button" data-copy="${e(v)}">Copy</button></span></div>`;
-  const body = p.signin_url ? (p.sent ? 'They finished setup, so a one-use sign-in link was emailed to them. The old links stopped working and they were signed out of the hub and the app.' : 'They finished setup, so they get a sign-in link, not an invite. The old links stopped working and they were signed out. Email is not connected, so copy the sign-in link below and send it yourself. It works once, for 30 minutes.')
-    : again ? (p.sent ? 'New links issued and the welcome email was sent. The old links stopped working and they were signed out of the hub and the app.' : 'New links issued. The old ones stopped working and they were signed out of the hub and the app. The welcome email is not connected, so copy the invite link below and send it yourself.') : p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
-    : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
-  return `<section class="screen" id="s-issued"><div class="wrap"><div class="crumb"><a href="${again ? '/admin/creators">Creators' : '/admin/applications">Applications'} ›</a></div><div class="ph"><div><h1>${again ? 'New private links' : 'Creator approved'}</h1><p>These private links are shown once. Reissue from their profile if they are lost.</p></div>
+  const row = (label, v) => `<div class="v-row v-key"><span><b class="fw5">${label}</b><small class="v-mono">${e(masked(v))}</small></span><button class="kb kb-g kb-s" type="button" data-copy="${e(v)}">Copy</button></div>`;
+  const body = p.signin_url ? (p.sent ? 'A one-use sign-in link was emailed to them. The old links stopped working.' : 'Email is not connected. Copy the sign-in link and send it to them. It works once, for 30 minutes.')
+    : again ? (p.sent ? 'New links issued and the welcome email was sent. The old links stopped working.' : 'New links issued. Email is not connected, so copy the invite link and send it to them.')
+    : p.sent ? 'Approved. The welcome email with their portal invite was sent.' : 'Approved. Email is not connected, so nothing was sent. Copy the invite link and send it to them.';
+  return `<section class="screen" id="s-issued"><div class="wrap"><div class="ph"><div><h1>${again ? 'New private links' : 'Creator approved'}</h1></div>
 <div class="acts"><a class="kb kb-g" href="${again ? '/admin/creators' : '/admin/applications'}">${again ? 'Back to creators' : 'Back to applications'}</a><a class="kb kb-p" href="/admin/creators/${e(p.creatorId)}">Open their profile</a></div></div>
 <p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${p.signin_url ? row('Sign-in link', p.signin_url) : row('Portal invite', p.onboarding_url)}${row('Tracked workshop link', p.link)}</div></div></section>`;
 }

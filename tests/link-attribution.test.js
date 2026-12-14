@@ -102,7 +102,7 @@ test('per-link attribution, template clicks and link names', { skip: !process.en
     const adminRows = Object.fromEntries([...page.matchAll(/<div class="v-row v-kv"><span>([^<]*)<\/span><span class="m">(\d+) clicks?, (\d+) sign-ups?<\/span>/g)].map(m => [m[1].replace(/&amp;/g, '&'), [+m[2], +m[3]]]));
     for (const [screen, got] of Object.entries({ web: webRows, results: byLink, links: linksTab, admin: adminRows }))
       for (const [label, n] of Object.entries(want)) assert.deepEqual(got[label], n, `${screen}: ${label}`);
-    assert.match(page, new RegExp(`<span>Best link</span><b>1 click</b><small>${reel.label}, ${words(1, 'sign-up')}</small>`));
+    assert.match(page, new RegExp(`<span>Best link</span><a href="/admin/links">${reel.label}</a><span class="m r">1 click, ${words(1, 'sign-up')}</span>`));
   });
 
   const cv = require('../backend/lib/custom-values'), lt = require('../backend/lib/link-templates');

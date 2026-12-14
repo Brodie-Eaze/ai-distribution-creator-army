@@ -287,6 +287,11 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const count = (await row('SELECT count(*)::int n FROM attr_terms')).n;
     await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), { status: 409, publicMessage: /Nothing changed/ });
     assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count, 'no duplicate version');
+    // Review 15 Dec 2, finding 1: 11% is scheduled in 10 days. A 12% raise today would make that version a cut with 10 days notice, not 30.
+    const soon = new Date(Date.now() + 10 * DAY).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+    await settings.commission(S, owner, { ...ok, rate: '11', starts: soon });
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '12' }), e => e.status === 409 && /^The terms from .+ would then be a cut with less than the 30 days notice creators were promised\. Choose a day after /.test(e.publicMessage));
+    assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count + 1, 'the raise was not published');
   });
 
   await t.test('review 15 Dec, finding 7: a shorter window later never strips credit from a sign-up locked under the old one', async () => {
@@ -325,4 +330,13 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const html = require('../apps/admin-portal/backend/console-views-more').linksPage(d, 'x', { PUBLIC_URL: 'https://x.test' }, '', {});
     assert.match(html, />90d<\/a>/); assert.doesNotMatch(html, />All<\/a>/);
   });
+});
+
+// Review 15 Dec 2, finding 5: the hold is versioned, so each commission has its own. No console line states a fixed 14 days.
+test('review 15 Dec 2, finding 5: no console line states a fixed 14 day hold', () => {
+  assert.doesNotMatch(require('../backend/lib/results').line('/admin/unattributed/5/credit'), /\d+ day/);
+  const page = require('../apps/admin-portal/backend/admin-views').payouts([{ creator_id: 1, display_name: 'A', code: 'a', n: 1, payable: 100, currency: 'aud', lines: 'x'.repeat(22) }], 'x', [], new URLSearchParams('tab=pending'));
+  assert.match(page, /Payable now/); assert.doesNotMatch(page, /14 day/);
+  for (const f of ['../apps/admin-portal/backend/admin-views.js', '../apps/admin-portal/backend/links-control-views.js'])
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /14 day hold/, f);
 });

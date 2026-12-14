@@ -31,6 +31,9 @@ async function publish(db, t, { role, actor = 'owner', now = new Date(), promise
   if (+new Date(before.effective_from) === +from) fail(409, `Terms already start on ${dayLabel(from)}. Pick another day, or publish the old values from a later day to undo it.`);
   // A cut needs the notice the agreement promised, counted in Brisbane days (review 15 Dec, 4). A raise can start at once.
   if (worse(v, before) && bneDate(from) < earliestCut(promisedDays, now)) fail(409, `Creators were promised ${promisedDays} days notice. Choose a day from ${dayLabel(earliestCut(promisedDays, now) + 'T00:00:00+10:00')}.`);
+  // The version scheduled after this one is then measured against it: a raise published ahead of it must not turn it into a cut without notice (review 15 Dec 2, 1).
+  const next = (await db.query('SELECT * FROM attr_terms WHERE effective_from>$1 ORDER BY effective_from LIMIT 1', [from])).rows[0];
+  if (next && worse(next, v) && bneDate(next.effective_from) < earliestCut(promisedDays, now)) fail(409, `The terms from ${dayLabel(next.effective_from)} would then be a cut with less than the ${promisedDays} days notice creators were promised. Choose a day after ${dayLabel(next.effective_from)}.`);
   const row = (await db.query(`INSERT INTO attr_terms(version,commission_bp,click_window_days,sale_window_days,hold_days,notice_days,credit_policy,effective_from,reason,created_by)
     SELECT max(version)+1,$1,$2,$3,$4,$5,$6,$7,$8,$9 FROM attr_terms RETURNING *`,
   [v.commission_bp, v.click_window_days, v.sale_window_days, v.hold_days, v.notice_days, v.credit_policy, from, reason, actor])).rows[0];

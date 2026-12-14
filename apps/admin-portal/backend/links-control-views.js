@@ -1,7 +1,7 @@
 // Links control (spec 9): list, one link, bulk change, settings, held commissions. Markup follows the console classes (Payouts rows, Settings rows, pill buttons); no cards, no icons.
 const { e, ago, money, hidden } = require('./console-shell');
 
-const MSG = { approved: 'Counted as a partner seat. The commission is on its 14 day hold.', saved: 'Saved.', undone: 'Change undone.', paused: 'Creator paused. Their links stop crediting.', resumed: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.', rotated: 'Link rotated. The old name still works for a while.', bulk: 'Bulk change applied.', settings: 'Settings saved.' };
+const MSG = { approved: 'Counted as a partner seat. The commission is on hold until its refund period ends.', saved: 'Saved.', undone: 'Change undone.', paused: 'Creator paused. Their links stop crediting.', resumed: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.', rotated: 'Link rotated. The old name still works for a while.', bulk: 'Bulk change applied.', settings: 'Settings saved.' };
 const said = k => MSG[k] ? `<p class="v-said" role="status"><span>${e(MSG[k])}</span></p>` : '';
 const screen = inner => `<section class="screen" id="s-lc"><div class="wrap">${inner}</div></section>`;
 const head = (title, sub, acts = '') => `<div class="ph"><div><h1>${e(title)}</h1>${sub ? `<p>${e(sub)}</p>` : ''}</div>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;

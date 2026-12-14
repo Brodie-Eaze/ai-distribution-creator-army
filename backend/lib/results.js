@@ -41,7 +41,7 @@ const LINES = [
   [/^\/admin\/items\/announcement\/save$/, 'Announcement saved.'],
   [/^\/admin\/items\/\w+\/#\/delete$/, 'Deleted.'],
   [/^\/admin\/unattributed\/record$/, 'Sale recorded. Next: assign the creator who referred it.'],
-  [/^\/admin\/unattributed\/#\/credit$/, 'Creator assigned. Their commission is on hold for 14 days, then payable.'],
+  [/^\/admin\/unattributed\/#\/credit$/, 'Creator assigned. Their commission is on hold until its refund period ends, then payable.'],
   [/^\/admin\/registrations\/#\/attribute$/, 'Sign-up credited to that creator.'],
   [/^\/admin\/(applications|registrations)\/#\/resend$/, 'Sent again.'],
   [/^\/admin\/queues\/resend-all$/, 'Sent again. Anything that still fails stays in the list.'],

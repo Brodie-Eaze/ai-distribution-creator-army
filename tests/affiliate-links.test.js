@@ -1,4 +1,4 @@
-// Affiliate links, part A (docs/affiliate-spec/SPEC.md section 11): money M1-M9, attribution windows A1-A10, clicks C1-C17,
+// Affiliate links, part A: money M1-M9, attribution windows A1-A10, clicks C1-C17,
 // registrations R1-R5 and Links control L1-L8. Own Postgres schema (TEST_DATABASE_URL or local initdb). No outbound calls.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

@@ -1,4 +1,4 @@
-// Custom values, custom fields and workshop types (research/custom-values-spec.md sections 1, 2, 4, 5, 6).
+// Custom values, custom fields and workshop types.
 // GHL model: nothing is pushed. Text holds tags like {{custom_values.workshop_date}} and every surface fills them in
 // at the moment it is served or sent, through render(). One merge engine for every surface.
 const { transaction } = require('./db');

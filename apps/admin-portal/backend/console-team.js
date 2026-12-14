@@ -1,4 +1,4 @@
-// Settings, Team, My profile and the join pages for the redesigned console. Markup and class names follow docs/comp/console-comp.html.
+// Settings, Team, My profile and the join pages for the redesigned console.
 // Data arrives ready from team.js and console-settings.js. Staff emails only appear on pages that need Settings access.
 const { json, ago, e, hidden, st, plural } = require('./console-shell');
 const longDay = d => new Date(d).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' });

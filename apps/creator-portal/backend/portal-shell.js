@@ -1,4 +1,4 @@
-// The redesigned creator portal shell: menu v3, top bar, palette. Markup and class names follow docs/comp/creator-comp.html.
+// The redesigned creator portal shell: menu v3, top bar, palette.
 // CSP allows no inline script or style, so behaviour lives in /portal.js and positions ride in data-l and data-w attributes.
 const crypto = require('node:crypto');
 const fs = require('node:fs');

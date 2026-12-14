@@ -1,5 +1,5 @@
 // The redesigned owner console shell: sidebar v2, 64px top bar with the search pill, bell and Owner menu, and the page frame.
-// Markup and class names follow docs/comp/console-comp.html. No inline styles (CSP): per element values ride in data-css.
+// No inline styles (CSP): per element values ride in data-css.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { escape: e, money, icon, hidden } = require('../../../backend/lib/portal-views');

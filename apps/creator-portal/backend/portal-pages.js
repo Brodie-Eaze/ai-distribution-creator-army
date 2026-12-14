@@ -1,5 +1,5 @@
 // The seven redesigned creator pages: Home, Content kit (grid and item), Results, Training, Leaderboard and Earnings.
-// Markup follows docs/comp/creator-comp.html. Every number comes from the database through server.js; nothing here is sample data.
+// Every number comes from the database through server.js; nothing here is sample data.
 // Creators never see a sale price. Commission shows as a rate of the cash collected, and a referral is "a new partner", never a sale.
 const { shell, av, day, clock, plural, countdown, invite, dollars, e, hidden } = require('./portal-shell');
 const { markdown, meter, pname, LIMITS } = require('./hub-views');

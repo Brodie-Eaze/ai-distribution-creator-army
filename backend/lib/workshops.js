@@ -233,7 +233,7 @@ async function message(db, system, w, g, templateId, key, joinUrl) {
   const join = joinUrl || (g.join_url_enc ? system.privacy.decrypt(g.join_url_enc, JOIN_CTX) : '');
   return platform.outbox.queue(db, system, { channel: t.channel, audience: 'contact', contactId: Number(g.contact_id), to, subject: t.subject, body: t.body,
     values: { first_name: p.first_name, workshop_title: w.title, workshop_start: startText(w), join_url: join, replay_url: replayFor(w) },
-    workshopTypeId: w.workshop_type_id ?? null, // {{custom_values.*}} resolve with this session's workshop type (custom-values-spec 8.3)
+    workshopTypeId: w.workshop_type_id ?? null, // {{custom_values.*}} resolve with this session's workshop type
     // Confirmation, reminders and the new-time notice are transactional (OWNER-DECISIONS M3): a marketing unsubscribe does not stop them.
     marketing: false, transactional: true, source: 'workshop', idempotencyKey: key });
 }

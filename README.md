@@ -61,7 +61,7 @@ The creator app, built with Expo, React Native and Expo Router. Two jobs: new cr
 
 Who uses it: creators on iPhone. It also has a public web build served at `/app/`.
 
-Main screens: Home, Post, Earnings, Me (four native tabs), plus creative detail, campaign, inbox, submit, sale celebration, onboarding and sign-in. More captures are in `docs/screenshots/mobile-v2/` and `qa/app/`.
+Main screens: Home, Post, Earnings, Me (four native tabs), plus creative detail, campaign, inbox, submit, sale celebration, onboarding and sign-in.
 
 Code:
 
@@ -69,13 +69,6 @@ Code:
 - `apps/mobile/mock/` a mock API for running the app with no backend
 - Server side of the mobile API: `backend/lib/mobile-api.js`, `mobile-auth.js`, `mobile-data.js`, `mobile-identity.js`, `push.js`
 - Public landing page at `/`: `apps/landing/index.html`. Web build of the app: `apps/landing/app-web/`, produced by `scripts/build-app-web.sh`
-
-### Redesign in progress
-
-New design mock-ups for the admin console and the creator portal are being built as static HTML. They are not wired to the backend yet.
-
-- Console: [docs/comp/console-comp.html](docs/comp/console-comp.html) ([home](docs/comp/shots/01-console-home.jpg), [creators](docs/comp/shots/02-console-creators.jpg), [workshops](docs/comp/shots/03-console-workshops.jpg), [links](docs/comp/shots/04-console-links.jpg), [payouts](docs/comp/shots/05-console-payouts.jpg), [tasks](docs/comp/shots/06-console-tasks.jpg))
-- Creator portal: [docs/comp/creator-comp.html](docs/comp/creator-comp.html) ([home](docs/comp/shots/07-portal-home.jpg), [content](docs/comp/shots/08-portal-content.jpg), [app celebration](docs/comp/shots/09-app-celebrate.jpg))
 
 ## Architecture
 
@@ -162,10 +155,7 @@ shared/
 content/            Creator agreement, disclosure and content terms (markdown)
 tests/              Node test runner suites
 scripts/            Demo server, demo accounts, QA journeys, app web build
-docs/               Specs, research, design, operations, screenshots
-  comp/             Redesign mock-ups (static HTML)
-qa/                 QA reports and screenshots
-marketing/          The original static creators page
+docs/               Engineering (cto), attribution design and ADRs, platform map, journeys, reviews, research
 tools/              Claude skills used on this project
 package.json        Server package and the single deploy root
 ```
@@ -261,7 +251,7 @@ Keys for these are entered in the admin portal or set as env vars. They are encr
 
 | Part | State |
 |---|---|
-| Creator portal and admin portal | Built. Redesign in progress, see above. |
+| Creator portal and admin portal | Built. The redesigned console and portal are live; a few older pages remain, see docs/platform-map/console-classic.md. |
 | Commission, hold and payouts | Built and tested |
 | Workshops, Zoom, tracking, funnels, HTML pages, workflows, integrations | Connected to the admin portal, creator portal and public routes |
 | iPhone app | Native iOS build in progress. Talks to the mock or the server at `/api/m/v1`. |

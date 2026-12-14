@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="AI Distribution">
-  <path d="M3.5 27.5 L14 5.5 L24.5 27.5" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M9.2 20.5 H20.4" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
-  <circle class="node" cx="28" cy="20.5" r="2.6" fill="currentColor"/>
-</svg>

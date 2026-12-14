@@ -1,4 +1,4 @@
-// Workshop link templates (research/custom-values-spec.md 3, 6). A partner link is /w/<template slug>/<partner code>
+// Workshop link templates. A partner link is /w/<template slug>/<partner code>
 // and stores nothing: every click resolves the template's params against the custom values of that moment, so one
 // change in the portal reaches every partner link on the next click. Credit stays on creator + cid (never a param).
 const { transaction } = require('./db');

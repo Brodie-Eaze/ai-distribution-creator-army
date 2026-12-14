@@ -762,7 +762,6 @@ Every broken and unwired item, all surfaces.
 - [works][proof: MISSING] "When do I get paid?" (FAQ disclosure) . native `<details>` . as above . no test exercises this route or effect . new
 - [works][proof: MISSING] "What are the rules?" (FAQ disclosure) . native `<details>` . as above . no test exercises this route or effect . new
 - [works][proof: MISSING] "Does it cost anything to join?" (FAQ disclosure) . native `<details>` . as above . no test exercises this route or effect . new
-- [other finding, on a row marked works, not counted] marketing/creators-landing/ is not in frontendRoots and is served by no route; apps/landing/index.html still carries a stale "form is not connected yet" comment . new
 
 #### [public-apply.md](public-apply.md) (Public: Apply to create)
 

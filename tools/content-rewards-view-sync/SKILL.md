@@ -62,7 +62,7 @@ F. Each answer has `accounts: [ { "account_id", "result", "reason", "posts": [ {
 
 ## Contract
 
-The request and response shapes are in the build spec, section 2.4 (`research/content-rewards-build-spec.md`). The `external_id` scheme `<run id>:<submission_id>` makes a repeat of the same fetch a no-op on the server.
+The request and response shapes are in `backend/lib/connectors/` (the `/api/connectors/views` and `/api/connectors/work` handlers, routed from `backend/server.js`). The `external_id` scheme `<run id>:<submission_id>` makes a repeat of the same fetch a no-op on the server.
 
 ## What this does not do
 

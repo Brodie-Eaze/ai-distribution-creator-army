@@ -1,4 +1,4 @@
-/* Creator portal v3. Lifted from docs/comp/creator-comp.html: black, Inter, pill buttons, photo tiles, hairline rows, no boxed cards. */
+/* Creator portal v3. Black, Inter, pill buttons, photo tiles, hairline rows, no boxed cards. */
 :root{--page:#09090b;--s2:#111113;--line:#1f1f23;--t1:#fafafa;--t2:#a1a1aa;--t3:#71717a;--mute:#8e8e93;--faint:#5c5c61;--pink:#ff3d77}
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:#000;color-scheme:dark}

@@ -1,6 +1,6 @@
 // Local demo only: walks every web journey against the throwaway demo server (scripts/demo-server.js on localhost:4502).
 // Never point it at the live site, GHL or any real service. Usage: node scripts/journeys.js
-// Screenshots and REPORT data land in ../qa/web. The admin password is the local test value from scripts/demo-server.js.
+// Screenshots and REPORT data land in ../qa/web (created on run, not kept in git). The admin password is the local test value from scripts/demo-server.js.
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('/Users/Brodie/aifs-partner-journey/tools/node_modules/playwright-core');
 const { QUIZ } = require('../backend/lib/hub');

@@ -365,7 +365,7 @@ async function dispatch(system) {
 const MERGE_FIELDS = ['first_name', 'workshop_title', 'workshop_start', 'join_url', 'replay_url', 'creator_name', 'creator_link', 'hub_url',
   'commission_amount', 'available_on', 'unsubscribe_url', 'workflow_name'];
 const FIELD = /\{\{\s*(\w+)\s*\}\}/g;
-// GHL namespaced tags ({{custom_values.key}}, {{contact.key}}, ...) are filled by lib/custom-values.js (custom-values-spec 1.6, 8.3).
+// GHL namespaced tags ({{custom_values.key}}, {{contact.key}}, ...) are filled by lib/custom-values.js.
 const NAMESPACED = /\{\{\s*(custom_values|contact|registration|partner)\./;
 const cv = () => require('./custom-values'); // late require: custom-values requires store, which requires this file indirectly
 // For template save: an unknown flat field is a 400 naming it, and a mistyped tag that would go out as literal text is refused.
@@ -396,7 +396,7 @@ function render(text, values = {}, ctx = null, mode = 'text') {
     return String(v);
   });
 }
-// GHL standard contact fields, resolved from the contact record next to its custom fields (custom-values-spec 2.6, CF 7).
+// GHL standard contact fields, resolved from the contact record next to its custom fields.
 const CONTACT_BUILTINS = ['first_name', 'last_name', 'name', 'full_name', 'email', 'phone', 'phone_raw'];
 // Context for namespaced tags: custom values for the message's workshop type, the contact's built in and custom fields,
 // and the partner code. Only read when the text holds a namespaced tag.

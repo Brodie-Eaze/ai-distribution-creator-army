@@ -1,5 +1,5 @@
 // Applications in the redesigned console: the list, one application (interview, approve, decline) and the page shown after a creator is approved.
-// Follows docs/comp/console-comp.html (#applications, #application). Applicants are not creators yet, so they never get a photo or an initials circle.
+// Console Applications list and detail. Applicants are not creators yet, so they never get a photo or an initials circle.
 const { day, clock, ago, e, hidden } = require('./console-shell');
 const { said } = require('./console-views');
 

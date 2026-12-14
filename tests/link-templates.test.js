@@ -1,4 +1,4 @@
-// Workshop link templates (research/custom-values-spec.md section 10, tests 26 to 36 that live in lib/link-templates.js).
+// Workshop link templates.
 // The HTTP route GET /w/:t/:code, trackClick, HEAD and the money compare (27 cookies, 30, 34, 37) land with the server.js wiring.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

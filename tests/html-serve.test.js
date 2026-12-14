@@ -1,4 +1,4 @@
-// HTML landing pages, public side (research/html-pages-spec.md section 13, tests 20 to 40 that do not need server.js routes).
+// HTML landing pages, public side.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { token, signSession, readSession } = require('../backend/lib/security');

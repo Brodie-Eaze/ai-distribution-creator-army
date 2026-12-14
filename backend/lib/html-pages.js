@@ -1,4 +1,4 @@
-// HTML landing pages, owner side (research/html-pages-spec.md sections 2, 3, 4, 9, 10.1). No routes are wired here.
+// HTML landing pages, owner side. No routes are wired here.
 // An html page is a funnel step with format 'html'; variations are funnel_variants; every save is an html_versions row.
 //
 // Route handlers for server.js (auth, CSRF and body reading stay in server.js; every function below audits itself):

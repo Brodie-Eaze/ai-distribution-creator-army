@@ -25,6 +25,9 @@ const T = [
       { t: 'list', items: ['Read and accept the creator agreement.', 'Take the rules check.', 'Grab your link.'] },
       p(`Prefer your phone? Get the app at ${clean(v.app_url)}.`), p('Questions? Reply to this email and we will answer.')],
     button: btn('Start setup', v.onboarding_url) })),
+  C('creator.signin', 'Sign-in link', true, 'creator', 'notification', () => 'Your sign-in link', v => ({
+    pre: 'Use the button to sign in.', blocks: [hi(v), p('You asked for a link to sign in to Creator Army.'), p('Any earlier sign-in link has stopped working. If you did not ask for this, you can ignore it.')],
+    button: btn('Sign in', v.signin_url) })),
   C('creator.declined', 'Application declined', true, 'applicant', 'notification', () => 'About your Creator Army application', v => ({
     pre: 'Thank you for applying.', blocks: [hi(v), p('Thanks for applying. We are not able to take you on this time.'), ...(v.decline_reason ? [p(`From the team: ${clean(v.decline_reason)}`)] : []),
       p('You are welcome to apply again after 30 days.')] })),
@@ -117,7 +120,7 @@ function compose(key, vars, { business = {}, origin = '' } = {}) {
 // Example values for the admin preview and the tests. Clearly fake: nothing here is a real person or amount.
 const SAMPLE_ORIGIN = 'https://app.example.com';
 const sample = (origin = SAMPLE_ORIGIN) => ({
-  first_name: 'Maya', link: `${origin}/c/maya`, app_url: `${origin}/app/`, onboarding_url: `${origin}/start/sample-token`, start_url: `${origin}/hub/start`, dashboard_url: `${origin}/hub`,
+  first_name: 'Maya', link: `${origin}/c/maya`, app_url: `${origin}/app/`, onboarding_url: `${origin}/start/sample-token`, signin_url: `${origin}/start/sample-token?next=hub`, start_url: `${origin}/hub/start`, dashboard_url: `${origin}/hub`,
   content_url: `${origin}/hub/content`, results_url: `${origin}/hub/results`, earnings_url: `${origin}/hub/payouts`, payout_url: `${origin}/hub/start?step=payout`, agreement_url: `${origin}/hub/agreement`, admin_url: `${origin}/admin`,
   open_steps: ['Accept the creator agreement', 'Pass the rules check', 'Make or copy your link', 'Add payout and tax details'], review_days: '3', decline_reason: 'We are not taking on new creators in your area yet.',
   cv: { next_session_date: 'Thursday 17 December', next_session_time: '4:00 pm', next_session_timezone: 'PT' },

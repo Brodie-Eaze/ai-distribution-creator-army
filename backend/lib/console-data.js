@@ -56,14 +56,17 @@ async function activity(s, limit = 7, creatorId = null, read = false) {
     guest: r.kind === 'signup' ? (r.payload ? registrationName(s, r.payload) : contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at)) : r.kind === 'sale' ? contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at) : '' }));
 }
 
-// Next workshop: a Zoom session when there is one, otherwise the date the owner set in Workshops.
-async function nextWorkshop(s) {
-  const open = await require('./workshops').open(s);
-  const z = open.find(w => +new Date(w.starts_at) > Date.now());
-  if (z) return { id: String(z.id), title: z.title, startsAt: new Date(z.starts_at), zoom: true };
+// Upcoming workshops: the open Zoom sessions when there are any, otherwise the dates the owner set in Workshops (workshop_dates,
+// else NEXT_WORKSHOP). Home, the nav, /w/ and /hub/workshops all read this one list.
+async function upcomingWorkshops(s) {
+  const zoom = (await require('./workshops').open(s)).filter(w => +new Date(w.starts_at) > Date.now());
+  if (zoom.length) return zoom.map(z => ({ id: String(z.id), title: z.title, startsAt: new Date(z.starts_at), zoom: true }));
+  const dates = await rows(s.pool, 'SELECT starts_at,title FROM workshop_dates WHERE starts_at > now() ORDER BY starts_at');
+  if (dates.length) return dates.map(d => ({ id: '', title: d.title || 'Free live workshop', startsAt: new Date(d.starts_at), zoom: false }));
   const [iso, ...label] = String(s.env.NEXT_WORKSHOP || '').split('|'), at = new Date((iso || '').trim());
-  return Number.isNaN(+at) || +at <= Date.now() ? null : { id: '', title: label.join('|').trim() || 'Free live workshop', startsAt: at, zoom: false };
+  return Number.isNaN(+at) || +at <= Date.now() ? [] : [{ id: '', title: label.join('|').trim() || 'Free live workshop', startsAt: at, zoom: false }];
 }
+const nextWorkshop = async s => (await upcomingWorkshops(s))[0] || null;
 
 // ---- Tasks: one list for the Tasks page, the Home "Needs you" block and the sidebar badge.
 // Each task carries the real action that finishes it: a link, or a POST the page renders as a form with the CSRF token.
@@ -177,4 +180,4 @@ async function shell(s, taskList = null) {
   return { creators: apps.n, payouts: reqs.n, tasks: (taskList || await tasks(s, { quiet: true })).length, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
 }
 
-module.exports = { DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, toPay, owed, home, shell, emptyMetrics };
+module.exports = { upcomingWorkshops, DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, toPay, owed, home, shell, emptyMetrics };

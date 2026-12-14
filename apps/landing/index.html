@@ -486,9 +486,9 @@ f.addEventListener('submit',e=>{e.preventDefault();
   niche:v('ni'),audience:v('pe'),post_frequency:v('fq'),on_camera:v('cm'),post1:v('l1'),post2:v('l2'),post3:v('l3'),media_kit:v('mk'),portfolio:pfNames(),brand_work:v('bw'),why:v('wy'),
   consent:document.getElementById('ag').checked,consent_text:document.querySelector('.tick span').textContent,company:v('hp'),utm,page:location.href.split('#')[0],answers:Object.fromEntries([...f.querySelectorAll('[data-q]')].map(x=>[x.dataset.q,x.value.trim()]))};
  btn.disabled=true;btn.textContent='Sending...';
- fetch('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>{if(!r.ok)throw r.status;
+ fetch('/api/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async r=>{if(r.status===409)throw (await r.json().catch(()=>({}))).message||409;if(!r.ok)throw r.status;
   f.style.display='none';document.querySelector('.prog').style.display='none';document.getElementById('done').classList.add('show');document.getElementById('done').scrollIntoView({block:'center'})})
- .catch(c=>{err.textContent=c===429?'Too many tries. Please wait a few minutes and try again.':'That did not send. Please try again in a moment.';btn.disabled=false;btn.textContent='Submit application'})});
+ .catch(c=>{err.textContent=typeof c==='string'?c:c===429?'Too many tries. Please wait a few minutes and try again.':'That did not send. Please try again in a moment.';btn.disabled=false;btn.textContent='Submit application'})});
 }
 
 // Portfolio: each file uploads as soon as it is picked, so submit only sends the names.

@@ -222,7 +222,7 @@ async function deletionQueue(s) {
 }
 async function hubPage(s,c,csrf,nonce,opts) {
   const campaigns = c.quiz_passed_at ? await rows(s.pool,'SELECT id,label,funnel_id FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL ORDER BY id',[c.id]) : [];
-  return view.workshopHub({sessions:await workshops.open(s),campaigns,targets:campaigns.length ? await funnels.linkTargets(s.pool) : [],links:c.quiz_passed_at ? await links.partnerLinks(s.pool,c.id,{base:s.env.PUBLIC_URL}) : [],apps:await plugins.links.forCreator(s.pool,c.id)},csrf,nonce,opts);
+  return view.workshopHub({sessions:(await require('./console-data').upcomingWorkshops(s)).map(w => ({title:w.title,starts_at:w.startsAt})),campaigns,targets:campaigns.length ? await funnels.linkTargets(s.pool) : [],links:c.quiz_passed_at ? await links.partnerLinks(s.pool,c.id,{base:s.env.PUBLIC_URL}) : [],apps:await plugins.links.forCreator(s.pool,c.id)},csrf,nonce,opts);
 }
 async function register(s,a,c,ip,{workshopId} = {}) {
   if (!workshopId) return s.store.register(a,c,ip);

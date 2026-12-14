@@ -1,5 +1,5 @@
 // Renders the redesigned creator pages for server.js. One shell context per request, then the page.
-const { first, fail } = require('../../../backend/lib/store');
+const { first } = require('../../../backend/lib/store');
 const hub = require('../../../backend/lib/hub');
 const portal = require('../../../backend/lib/portal');
 const views = require('../../../backend/lib/views');
@@ -29,7 +29,7 @@ async function render(system, name, cr, params, opts, extra = {}) {
   }
   if (name === 'content' && extra.id) {
     const i = items.find(k => String(k.id) === String(extra.id));
-    if (!i) fail(404);
+    if (!i) throw Object.assign(new Error('kit piece removed'), { status: 404, heading: 'This piece was removed from the kit.', back: '/hub/content', backLabel: 'Back to the kit' });
     const today = await first(pool, `SELECT 1 AS yes FROM creator_posts WHERE creator_id=$1 AND item_id=$2 AND (posted_at AT TIME ZONE '${data.TZ}')::date=(now() AT TIME ZONE '${data.TZ}')::date LIMIT 1`, [cr.id, i.id]);
     return pages.item(cr, i, csrf, !!today, x, opts);
   }

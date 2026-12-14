@@ -28,9 +28,16 @@ class Store {
     if (session?.role !== 'creator' || !/^\d+$/.test(String(session.id))) return null;
     return this.decode(await first(this.pool, "SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c WHERE id=$1 AND dashboard_token_hash=$2 AND status='active'", [session.id, session.binding]));
   }
+  // One open application or creator per email (email_hmac is of the lowercased address). A repeat returns { duplicate: true }
+  // and writes nothing, so no second task, alert or email. The lock makes two simultaneous submits one.
   async apply(a, ip) {
-    return first(this.pool, 'INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES($1,$2,$3) RETURNING id',
-      [this.privacy.email(a.email), this.privacy.encrypt(JSON.stringify(a), 'applications.payload_enc'), ip]);
+    const hmac = this.privacy.email(a.email);
+    return transaction(this.pool, async db => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,2))', [hmac]);
+      if (await first(db, "SELECT 1 AS yes FROM applications WHERE email_hmac=$1 AND status='pending' UNION ALL SELECT 1 FROM creators WHERE email_hmac=$1 LIMIT 1", [hmac])) return { duplicate: true };
+      return first(db, 'INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES($1,$2,$3) RETURNING id',
+        [hmac, this.privacy.encrypt(JSON.stringify(a), 'applications.payload_enc'), ip]);
+    });
   }
   // Every request is kept; `counted` says whether it credits anyone. extra.filter is a reason decided by the caller (bot, paused link, ...).
   // Otherwise the same IP and user agent on the same creator inside the repeat window is a repeat of a counted click (spec 7.2 and D14), found
@@ -281,7 +288,7 @@ class Store {
     if (!result) fail(404);
   }
   async creators() {
-    const creators = (await rows(this.pool, 'SELECT * FROM creators ORDER BY created_at DESC,id DESC')).map(c => this.decode(c));
+    const creators = (await rows(this.pool, 'SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c ORDER BY created_at DESC,id DESC')).map(c => this.decode(c));
     const grouped = await groupedMetrics(this.pool, null, new Date(0));
     for (const c of creators) c.metrics = grouped[c.id] || emptyMetrics();
     return creators;

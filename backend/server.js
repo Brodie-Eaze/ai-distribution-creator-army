@@ -138,9 +138,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
     if (system.ready) try { ghlLast = (await system.pool.query("SELECT value FROM platform_settings WHERE key='funnel_ghl_relays'")).rows[0]?.value !== 'off'; } catch { /* outage: keep the last value */ }
     return ghlLast;
   };
+  // Only real static files skip the one-time result line: /admin/emails/creator.paid is a page, not a file.
+  const STATIC_EXT = /\.(css|js|mjs|map|svg|png|jpe?g|webp|gif|ico|csv|json|txt|woff2?|ics|pdf)$/i;
   const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
-    const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
+    const payload = { email: result.data.email, first_name: result.data.first_name, link: await links.mainUrl(system.pool, env, result.creator),
       dashboard_url: result.dashboard ? `${env.PUBLIC_URL}/me/${result.dashboard}` : null, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
     // sent: it really goes out, through connected email or the GHL hook (creator-lifecycle.md 11).
@@ -183,7 +185,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     }
     const [accts, links, providers] = await Promise.all([content.accounts(store, cr.id), social.links(pool, cr.id), social.available(system)]);
     const notice = { platform: params.get('connect'), result: params.get('result') };
-    return out(hubViews.settings(cr, token_, nonce, opts, accountsViews.creatorSection(accts, token_, { ...opts, links, providers, notice }), await hub.audiences(pool)));
+    return out(hubViews.settings({ ...cr, code: await require('./lib/links').publicSlug(pool, cr) }, token_, nonce, opts, accountsViews.creatorSection(accts, token_, { ...opts, links, providers, notice }), await hub.audiences(pool)));
   };
   // Machine endpoints: bearer tokens, no cookies, no CSRF. Every auth failure is 401 with an empty body.
   const machine = async (req, res, u) => {
@@ -239,7 +241,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       u = new URL(req.url, 'http://internal'); const c = cookies(req);
       if (u.pathname === '/healthz') { const h = await ops.health(system); res.setHeader('Cache-Control', 'no-store'); return send(res, h.ok ? 200 : 503, JSON.stringify(h), 'application/json'); }
       // The result line from the last console action: shown once on the next console page, then cleared.
-      if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !/\.\w+$/.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
+      if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !STATIC_EXT.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
       const { store, privacy: p, pool } = system;
       const ip = p ? p.ip(clientIp(req)) : createHmac('sha256', fallbackIpKey).update(clientIp(req)).digest('hex');
       if (/^\/(hub|me|start|login)(\/|$)/.test(u.pathname) && preview.read(c.ca_preview, env.HMAC_KEY)) res.creatorPreview = true;
@@ -294,6 +296,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (system.ready) a.answers = await hub.answers(pool, b.answers);
             let saved, relayOnly = !system.ready;
             if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
+            if (saved?.duplicate) return send(res, 409, JSON.stringify({ message: 'We already have an application or an account for this email. Sign in, or wait for our reply.' }), 'application/json');
             // An alert that fails to queue must never fail the application.
             if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
@@ -455,6 +458,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const dup = (await pool.query('SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [system.privacy.email(a.email)])).rows[0];
             if (dup) fail(409, 'This email already belongs to a creator. Open Creators to find them.');
             const saved = await store.apply(a, 'admin');
+            if (saved.duplicate) fail(409, 'This email already has an open application. Approve it in Applications.');
             return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(saved.id)), who));
           }
           if (u.pathname === '/admin/settings/interview-url') {
@@ -563,8 +567,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (limited(`clink:${ip}`) || (email && limited(`clink:${p.email(email)}`))) fail(429);
           const who = email && (await pool.query(`SELECT c.id FROM creators c WHERE c.email_hmac=$1 AND c.status='active'
             AND NOT EXISTS (SELECT 1 FROM deletion_requests d WHERE d.creator_id=c.id) LIMIT 1`, [p.email(email)])).rows[0];
-          // Not awaited: the outbox write and the GHL post would make a real creator's reply slower than a stranger's.
-          if (who) store.reissue(who.id).then(issue).catch(() => log('login link: not sent'));
+          // With no email provider nothing could be sent, so say so (the same words for every address). Otherwise the sign-in email,
+          // not the welcome email; not awaited, so a real creator's reply is no slower than a stranger's.
+          if (!await require('./engine/messaging/adapters').realEmail(system).catch(() => null)) return send(res, 200, hubViews.login(csrf(c.ca_clogin), 'Email sign-in is not set up yet. Ask the team for a new link.'));
+          if (who) store.reissue(who.id).then(r => mail.signin(system, r)).catch(() => log('login link: not sent'));
           return send(res, 200, hubViews.login(csrf(c.ca_clogin), '', 'If that email belongs to a creator, a sign-in link is on its way.'));
         }
         if (u.pathname.startsWith('/hub/')) {
@@ -702,7 +708,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Command palette data: names and handles only, read-only, behind the admin session.
         if (u.pathname === '/admin/search.json') {
           const [cr, ks, ac] = await Promise.all([store.creators(), content.performance(pool), accounts.list(store)]);
-          return send(res, 200, JSON.stringify([...cr.map(x => ['Creators', x.display_name, `/admin/creators/${x.id}`, x.code]), ...ks.map(k => ['Campaigns', k.title, `/admin/campaigns/${k.id}`, k.status]),
+          return send(res, 200, JSON.stringify([...await Promise.all(cr.map(async x => ['Creators', x.display_name, `/admin/creators/${x.id}`, await links.publicSlug(pool, x)])), ...ks.map(k => ['Campaigns', k.title, `/admin/campaigns/${k.id}`, k.status]),
             ...ac.map(a => ['Accounts', '@' + a.handle, `/admin/accounts/${a.id}`, `${a.platform} · ${a.display_name}`])]), 'application/json');
         }
         if (u.pathname === '/admin/creators') {
@@ -711,7 +717,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, stage: (x.status !== 'active' ? '3' : !x.agreement_accepted_at ? '1' : !x.password_hash ? '2' : '0'), clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
           const crs = await store.creators();
           if (await attrScreens.on(pool, 'creators')) attrScreens.apply(crs, await attrScreens.grouped(pool, 'creators', null, new Date(0), null, true));
-          const list = crs.map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
+          const list = crs.map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q) || x.slug?.includes(q))
             .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (dir === 'asc' ? 1 : -1));
           const waiting = (await pool.query("SELECT count(*)::int n FROM applications WHERE status='pending'")).rows[0].n;
           return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system), waiting));
@@ -725,7 +731,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             (SELECT count(*)::int FROM commissions WHERE creator_id=$1 AND status<>'clawback_owed') partners,
             (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [cr.id])).rows[0];
           if (await attrScreens.on(pool, 'creators')) { const lm = (await attrScreens.grouped(pool, 'creators', cr.id, new Date(0), null, true))[cr.id]; earn.life = { ...earn.life, registrations: lm.registrations, partners: lm.partners }; }
-          return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
+          return send(res, 200, adminViews.creator({ ...cr, code: await links.publicSlug(pool, cr) }, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
         }
         // Setup and the agreement are the creator's own forms; the owner sees the same steps on the profile (creator-lifecycle.md 17).
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub\/(?:start|agreement)$/.exec(u.pathname);
@@ -855,7 +861,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);
         const signed = existing?.role === 'creator' && existing.id === creator.id && existing.binding === creator.dashboard_token_hash ? c.ca_creator : sessionCookie(creator, res);
-        if (m[1] === 'start') return await renderHub(res, 'start', creator, csrf(signed), u.searchParams, {});
+        if (m[1] === 'start' && !(u.searchParams.get('next') === 'hub' && creator.onboarding_completed_at)) return await renderHub(res, 'start', creator, csrf(signed), u.searchParams, {});
         return redirect(res, '/hub', 302);
       }
       if (/^\/(me|start)\//.test(u.pathname)) fail(404);
@@ -867,11 +873,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (error.database && /^[0-9A-Z]{5}$/.test(code) && !/^(08|57P|53)/.test(code)) status = 500;
       else if (error.database || /^(08|57P)|ECONN|ETIMEDOUT/.test(code)) { system.disable(); status = 503; }
       if (status === 500) log(`request: ${errorLabel(error)}`);
-      const heading = status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.';
-      const message = error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.');
+      const heading = error.heading || (status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.');
+      const message = error.heading ? error.publicMessage || '' : error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.');
       const inApp = /^\/(admin|hub|me|start|login)(\/|$)/.test(u?.pathname || '');
       if (!res.headersSent && /^\/admin\//.test(u?.pathname || '') && /application\/json/.test(req.headers.accept || '')) send(res, status, JSON.stringify({ ok: false, error: error.publicMessage || message }), 'application/json');
-      else if (!res.headersSent) send(res, status, inApp ? appError(heading, message, u.pathname.startsWith('/admin') ? '/admin' : '/hub') : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
+      else if (!res.headersSent) send(res, status, inApp ? appError(heading, message, error.back || (u.pathname.startsWith('/admin') ? '/admin' : '/hub'), error.backLabel) : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
       else res.destroy();
     }
   }));

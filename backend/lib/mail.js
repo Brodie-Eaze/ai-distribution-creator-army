@@ -34,10 +34,11 @@ async function creatorInfo(system, db, creatorId) {
   const c = await first(db, 'SELECT id,code,application_id,display_name FROM creators WHERE id=$1', [creatorId]);
   if (!c) fail(404);
   const a = await applicant(system, db, c.application_id);
-  return { id: c.id, code: c.code, email: a.email, first_name: a.first_name };
+  const L = require('./links');
+  return { id: c.id, code: await L.publicSlug(db, c), link: await L.mainUrl(db, system.env, c), email: a.email, first_name: a.first_name };
 }
 const linkOf = (origin, code) => `${origin}/c/${code}`;
-const baseVars = (ctx, c) => ({ first_name: c.first_name, link: linkOf(ctx.origin, c.code), code: c.code, app_url: `${ctx.origin}/app/`, start_url: `${ctx.origin}/hub/start`, dashboard_url: `${ctx.origin}/hub`,
+const baseVars = (ctx, c) => ({ first_name: c.first_name, link: c.link || linkOf(ctx.origin, c.code), code: c.code, app_url: `${ctx.origin}/app/`, start_url: `${ctx.origin}/hub/start`, dashboard_url: `${ctx.origin}/hub`,
   content_url: `${ctx.origin}/hub/content`, results_url: `${ctx.origin}/hub/results`, earnings_url: `${ctx.origin}/hub/payouts`, payout_url: `${ctx.origin}/hub/start?step=payout`, agreement_url: `${ctx.origin}/hub/agreement`, admin_url: `${ctx.origin}/admin` });
 
 // Compose and queue one email. Returns the outbox id, or null when this idempotency key was already used (so it was already sent or queued).
@@ -60,9 +61,15 @@ async function applied(system, applicationId, data) {
 }
 async function approved(system, result) {
   const { creator, data, onboarding } = result, ctx = await context(system);
-  const vars = { ...baseVars(ctx, { first_name: data.first_name, code: creator.code }), onboarding_url: `${ctx.origin}/start/${onboarding}` };
+  const L = require('./links'), vars = { ...baseVars(ctx, { first_name: data.first_name, code: await L.publicSlug(system.pool, creator), link: await L.mainUrl(system.pool, system.env, creator) }), onboarding_url: `${ctx.origin}/start/${onboarding}` };
   // A fresh onboarding link (a reissue) is a new email; the same link is never emailed twice.
   return enqueue(system, system.pool, { key: 'creator.approved', audience: 'creator', to: data.email, creatorId: creator.id, vars, idem: `creator.approved:${creator.id}:${tokenHash(onboarding).slice(0, 12)}` });
+}
+// The self-serve sign-in link (/login/link). A set-up creator lands on the hub; one still setting up lands on setup.
+async function signin(system, result) {
+  const { creator, data, onboarding } = result, ctx = await context(system);
+  return enqueue(system, system.pool, { key: 'creator.signin', audience: 'creator', to: data.email, creatorId: creator.id,
+    vars: { first_name: data.first_name, signin_url: `${ctx.origin}/start/${onboarding}?next=hub` }, idem: `creator.signin:${creator.id}:${tokenHash(onboarding).slice(0, 12)}` });
 }
 async function declined(system, applicationId, reason = '') {
   const data = await applicant(system, system.pool, applicationId);
@@ -144,4 +151,4 @@ async function sendTest(system, ownerEmail, key) {
 const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,status,created_at,sent_at,last_error FROM messages
   WHERE source IN ('notification','owner','workshop') ORDER BY id DESC LIMIT $1`, [limit]);
 
-module.exports = { context, enqueue, sendCreator, applied, approved, declined, onboarded, agreementUpdated, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };
+module.exports = { context, enqueue, sendCreator, applied, approved, signin, declined, onboarded, agreementUpdated, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };

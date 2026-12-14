@@ -188,13 +188,13 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const BANNED = /\b(seats?|sales?)\b/i, RATE = /\b\d+(\.\d+)?\s?%/;
     const agents = new RegExp(require('../apps/creator-portal/backend/path-views').agents.map(([a]) => a).join('|'), 'g');
     const text = html => visible(html).replace(/<[^>]+>/g, ' ').replace(agents, '');
-    // The agreement pages state the rate by design (owner decision pending), so they are checked for words and price only.
+    // The agreement and setup pages never state the rate either (owner decision 14 Dec 2026).
     for (const route of ['/hub', '/hub/content', '/hub/training', '/hub/results', '/hub/leaderboard', '/hub/payouts', '/hub/settings', '/hub/rules', '/hub/links', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/start', '/hub/start?step=links', '/hub/agreement']) {
       const res = await request(route, undefined, { Cookie: session });
       assert.equal(res.status, 200, route);
       const t = text(await res.text());
       assert.doesNotMatch(t, BANNED, route); assert.doesNotMatch(t, PRICE, route); assert.doesNotMatch(t, DASH, route);
-      if (!/agreement|\/hub$|start$|results|links/.test(route)) assert.doesNotMatch(t, RATE, route);
+      if (!/\/hub$|results|links/.test(route)) assert.doesNotMatch(t, RATE, route);
     }
     for (const route of ['/me', '/home', '/onboarding', '/onboarding/rules', '/kit', '/content/drop', '/content/hooks', '/content/offer', '/lessons', '/leaderboard', '/notifications', '/results', '/notification-preferences']) {
       const res = await api(route);

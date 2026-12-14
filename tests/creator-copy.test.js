@@ -33,14 +33,14 @@ test('setup steps are numbered in the order they are shown', () => {
   assert.deepEqual(onboarding.evaluate({}).items.map(i => i.n), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test('the agreement states the click window from the terms in force, like the rate and hold', () => {
+test('the agreement states the click window and hold from the terms in force, never the rate', () => {
   const s = { legal_entity_name: 'Test Pty Ltd', business_abn: '51824753556', business_address: '1 Test St', business_contact_email: 'a@example.test' };
   const now = agreement.fill(agreement.template(), { ...s, _terms: { bp: 500, holdMs: 14 * day, windowMs: 90 * day } });
   const later = agreement.fill(agreement.template(), { ...s, _terms: { bp: 500, holdMs: 14 * day, windowMs: 120 * day } });
   assert.deepEqual(later.unfilled, []);
   assert.match(now.text, /pays within 90 days/); assert.match(later.text, /pays within 120 days/);
   assert.doesNotMatch(later.text, /\b90 days\b/, 'no window left hard coded');
-  assert.match(later.text, /5%/, 'the rate is shown as before');
+  assert.doesNotMatch(now.text, /\d+(\.\d+)?\s?%/, 'the agreement never states the commission rate (owner decision 14 Dec 2026)');
   assert.match(agreement.template(), /\{\{terms\.window_days\}\}/);
 });
 

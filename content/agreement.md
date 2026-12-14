@@ -2,7 +2,7 @@
 
 ## In short
 
-- You earn {{terms.rate}} of the cash we actually collect, after payment fees, from each person you refer who joins as a partner.
+- You earn commission on the cash we actually collect, after payment fees, from each person you refer who joins as a partner.
 - A referral counts when the person clicks your link or enters your code and pays within {{terms.window_days}} days.
 - Each commission is held for {{terms.hold_days}} days. Refunds and chargebacks reverse it in proportion.
 - We pay by bank transfer, {{terms.payout_schedule}}, once you have {{terms.payout_minimum}} or more payable.
@@ -26,7 +26,7 @@ You are an independent contractor. Nothing here makes you our employee, agent or
 
 ## 4. Commission
 
-We pay you {{terms.rate}} of the cash we actually collect from a referred person's purchase of the partner package, after payment processing fees, in Australian dollars, rounded to the cent. Instalments earn commission as each one is collected. Amounts are {{terms.gst}}.
+We pay you commission at the rate in our commission terms when the payment is collected, on the cash we actually collect from a referred person's purchase of the partner package, after payment processing fees, in Australian dollars, rounded to the cent. Instalments earn commission as each one is collected. Amounts are {{terms.gst}}. We tell you the rate if you ask, and give you {{terms.notice_days}} days' notice before it goes down.
 
 No commission is paid on your own purchase, or on a purchase by a business you own or control.
 

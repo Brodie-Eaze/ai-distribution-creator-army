@@ -205,6 +205,15 @@ class Store {
       await db.query(`UPDATE creators SET status='inactive',code='erased-'||id,display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,
         payout_details_enc=NULL,payout_last3=NULL,payout_method=NULL,abn_enc=NULL,abn_last3=NULL,tax_residency=NULL,gst_registered=NULL,photo_url='',bio='',niche='',
         audience='',owner_note_enc=NULL,agreement_ip_hmac=NULL,leaderboard_visible=false WHERE id=$1`, [id, this.privacy.encrypt('Deleted creator', 'creators.display_name'), tokenHash(token()), tokenHash(token())]);
+      // The application's phone goes on the SMS suppression list before it is blanked, so a later workshop sign-up under
+      // another email with the same phone is never texted (a creator need not have been a workshop contact).
+      const app = c.application_id && await first(db, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
+      const appPhone = app ? JSON.parse(this.privacy.decrypt(app.payload_enc, 'applications.payload_enc')).phone : '';
+      if (appPhone) {
+        if (!this.env?.HMAC_KEY) throw new Error('erase needs HMAC_KEY to suppress the application phone');
+        await db.query("INSERT INTO suppressions(channel,to_hmac,reason) VALUES('sms',$1,'owner') ON CONFLICT (channel,to_hmac) DO UPDATE SET reason='owner'",
+          [require('./platform').phoneHmac(this.env, appPhone)]);
+      }
       if (c.application_id) await db.query('UPDATE applications SET payload_enc=$2,email_hmac=$3 WHERE id=$1', [c.application_id,
         this.privacy.encrypt(JSON.stringify({ first_name: 'Deleted', last_name: 'creator', email: '', phone: '', platforms: [] }), 'applications.payload_enc'), 'erased:' + c.application_id]);
       for (const sql of ['DELETE FROM mobile_devices WHERE session_id IN (SELECT id FROM mobile_sessions WHERE creator_id=$1)', 'DELETE FROM mobile_sessions WHERE creator_id=$1', 'DELETE FROM mobile_identities WHERE creator_id=$1'])

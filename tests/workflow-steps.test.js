@@ -555,9 +555,19 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
     assert.ok(gone.forgotten_at); assert.equal(gone.phone_hmac,null); assert.deepEqual(JSON.parse(p.decrypt(gone.profile_enc,'contacts.profile_enc')),{},'name, email and phone gone');
     assert.equal(gone.email_hmac,p.email(who.email),'only the keyed hash stays');
     assert.equal(await platform.outbox.suppressionOf(pool,'email',gone.email_hmac),'owner');
+    assert.equal(await platform.outbox.suppressionOf(pool,'sms',platform.phoneHmac(env,who.phone)),'owner','the phone is on the SMS suppression list');
     assert.equal(await sends(),0,'a workflow cannot email the forgotten contact');
     // They sign up for a workshop again with consent: the contact comes back, the suppression holds.
     await transaction(pool,db => platform.contacts.upsert(db,system,{...who,consent:true}));
     assert.equal(await sends(),0,'still never emailed');
+  });
+
+  await t.test('review 3 item 11: erasing a creator who was never a workshop contact still suppresses their application phone for SMS',async () => {
+    const who = {email:'erase-noc@example.test',first_name:'Nora',last_name:'Nocontact',phone:'0400777666'};
+    const made = (await store.approve((await store.apply(cleanApplication({...who,consent:true,platforms:[{name:'Instagram',link:'https://instagram.com/nora',audience:'1k to 10k'}]}),'ip')).id)).creator;
+    assert.equal(await row('SELECT id FROM contacts WHERE email_hmac=$1',[p.email(who.email)]),undefined,'no contact row');
+    await pool.query('INSERT INTO deletion_requests(creator_id) VALUES($1)',[made.id]);
+    await store.erase(made.id);
+    assert.equal(await platform.outbox.suppressionOf(pool,'sms',platform.phoneHmac(env,who.phone)),'owner');
   });
 });

@@ -197,12 +197,14 @@ const sql = q => require('node:child_process').execFileSync('psql', ['-h', proce
     const again = await raw(a, '/admin/applications/' + mine[1].split('/')[3] + '/decline', { reason: 'again' });
     a._errs = [];
     results.push({ journey: J, step: 'decline already decided', url: mine[1], status: again, issues: again === 409 ? [] : ['expected 409'], shot: '' });
-    await go(a, '/admin/applications?tab=questions');
-    await post(a, '/admin/questions/save', { label: 'QA check question ' + STAMP, required: false });
-    await check(a, J, 'question-added', { admin: true, must: ['QA check question'] });
-    const qdel = await a.$$eval('form[action^="/admin/questions/"][action$="/delete"]', f => f.map(x => x.getAttribute('action')).pop());
-    await post(a, qdel, { confirm: true });
-    await check(a, J, 'question-removed', { admin: true, mustNot: ['QA check question ' + STAMP] });
+    // Apply form questions are edited only in Settings #apply, which saves the whole list at once. The list renders by script, so read it back from /api/questions.
+    const label = 'QA check question ' + STAMP, list = () => a.evaluate(async () => (await fetch('/api/questions')).json());
+    await go(a, '/admin/settings#apply');
+    const qs = await list();
+    const added = await raw(a, '/admin/settings/save', { questions: JSON.stringify([...qs, { id: '', label, required: false }]) });
+    results.push({ journey: J, step: 'question added', url: '/admin/settings', status: added, issues: added === 200 && (await list()).some(q => q.label === label) ? [] : ['question not saved'], shot: '' });
+    const removed = await raw(a, '/admin/settings/save', { questions: JSON.stringify(qs) });
+    results.push({ journey: J, step: 'question removed', url: '/admin/settings', status: removed, issues: removed === 200 && !(await list()).some(q => q.label === label) ? [] : ['question not removed'], shot: '' });
 
     await go(a, '/admin/creators');
     await check(a, J, 'creators-list', { admin: true, must: [NEW.first + ' ' + NEW.last] });

@@ -85,6 +85,8 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     assert.equal(res.status, 303, `${route} answered ${res.status}`);
     return decodeURIComponent(/ca_said=([^;]*)/.exec(res.headers.getSetCookie().join(' '))?.[1] || '');
   };
+  const status = async (route, fields = {}) => (await fetch(base + route, { method: 'POST', redirect: 'manual', headers: { Cookie: adminCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf: p.csrf(admin), ...fields }).toString() })).status;
   // Follows redirects like a browser, keeping cookies. Returns the last response, its body, the hops and the cookie jar.
   const visit = async (route, { method = 'GET', jar = {}, ua = CHROME } = {}) => {
     let url = base + route, res;
@@ -123,23 +125,61 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
   });
 
   await t.test('a publish reaches every link on the next click, and one rollback brings the last version back', async () => {
+    const console_ = async () => (await visit('/admin/funnels', { jar: { ca_admin: encodeURIComponent(admin) } })).html;
+    const liveOf = async () => /name="live" value="([^"]*)"/.exec(await console_())?.[1];
+    assert.equal(await liveOf(), undefined, 'no Roll back while there is no earlier version');
     await A.draft('Version A2');
-    assert.equal(await post(`/admin/funnels/${A.id}/publish`), 'Published. Every link that shows this page has the new version now.');
+    assert.equal(await post(`/admin/funnels/${A.id}/publish`), 'Published. Every creator link that is not pinned shows the new version now.');
     await everyLinkShows(/Version A2/, 'A2');
     // The owner previews a draft first; nothing goes live until publish.
     await A.draft('Version A3 draft');
     const preview = await visit(`/admin/funnels/${A.id}/preview?variant=${A.v.id}&creator=${ann.id}`, { jar: { ca_admin: encodeURIComponent(admin) } });
     assert.match(preview.html, /Version A3 draft/); assert.match(preview.html, /Ann Creator sent you here/);
     assert.match((await visit('/w')).html, /Version A2/, 'a draft is not live');
-    assert.equal(await post(`/admin/funnels/${A.id}/rollback`, { confirm: 'on' }), 'Rolled back to the previous version. Every creator link shows it now.');
+    const live = await liveOf();
+    assert.ok(live, 'Roll back is offered with what is live now');
+    assert.equal(await post(`/admin/funnels/${A.id}/rollback`, { confirm: 'on', live }), 'Rolled back to the previous version. Every creator link shows it now.');
     await everyLinkShows(/Version A1/, 'rolled back');
     const versions = await funnels.versions(pool, A.id, A.v.id);
     assert.equal(versions.length, 2, 'both published versions are kept');
     assert.equal(versions.find(v => v.live).id, versions.at(-1).id, 'the first version is live again');
-    await post(`/admin/funnels/${A.id}/rollback`, { confirm: 'on' }).catch(() => {});
-    assert.equal(versions.find(v => v.live).id, (await funnels.versions(pool, A.id, A.v.id)).find(v => v.live).id, 'nothing earlier to go back to');
-    const html = (await visit('/admin/funnels', { jar: { ca_admin: encodeURIComponent(admin) } })).html;
-    assert.match(html, /Workshop page history/); assert.match(html, /Rolled back/); assert.match(html, /Published/); assert.match(html, /owner/);
+    assert.match(JSON.stringify((await funnels.get(pool, A.id)).steps[0].variants[0].draft), /Version A3 draft/, 'a draft the owner changed after the publish is kept');
+    // A second press from the same page, and a press with nothing earlier, are refused, change nothing and are not in the history.
+    assert.equal(await status(`/admin/funnels/${A.id}/rollback`, { confirm: 'on', live }), 409);
+    assert.equal(await liveOf(), undefined, 'nothing earlier, so no Roll back');
+    assert.equal(await status(`/admin/funnels/${A.id}/rollback`, { confirm: 'on', live: await funnels.liveKey(pool, A.id) }), 409);
+    assert.equal(versions.find(v => v.live).id, (await funnels.versions(pool, A.id, A.v.id)).find(v => v.live).id);
+    const html = await console_(), hist = html.slice(html.indexOf('Workshop page history'));
+    assert.match(html, /Workshop page history/); assert.match(hist, /Published/); assert.match(hist, /owner/);
+    assert.equal(hist.match(/Rolled back/g).length, 1, 'only the rollback that worked is listed');
+  });
+
+  await t.test('rollback moves exactly what the latest publish changed, skips versions already rolled back, and resets an untouched draft', async () => {
+    const B = await funnels.create(pool, { name: 'Split', slug: 'split-b' });
+    await funnels.addStep(pool, B.id, { slug: 'start', kind: 'page' });
+    await funnels.addVariant(pool, B.id, (await funnels.get(pool, B.id)).steps[0].id, { name: 'Two' });
+    const [v1, v2] = (await funnels.get(pool, B.id)).steps[0].variants;
+    for (const v of [v1, v2]) await funnels.setWeight(pool, B.id, v.id, 50);
+    const draft = (v, h) => funnels.saveDraft(pool, B.id, v.id, page('Free workshop', [{ id: 'h', type: 'hero', heading: h, subheading: 'Hi', button_label: 'Go', button_target: 'form' }, form]));
+    const heading = async v => (await row('SELECT pv.content FROM funnel_variants x JOIN funnel_versions pv ON pv.id=x.published_version_id WHERE x.id=$1', [v.id])).content.blocks[0].heading;
+    const draftOf = async v => (await row('SELECT draft FROM funnel_variants WHERE id=$1', [v.id])).draft.blocks[0].heading;
+    const back = async () => funnels.rollback(pool, B.id, { live: await funnels.liveKey(pool, B.id) });
+    await draft(v1, 'One a'); await draft(v2, 'Two a'); await funnels.publish(pool, B.id);
+    await draft(v2, 'Two b'); await funnels.publish(pool, B.id);
+    await draft(v1, 'One b'); await funnels.publish(pool, B.id);
+    const stale = await funnels.liveKey(pool, B.id);
+    assert.equal(await back(), 1, 'only the variant the latest publish changed');
+    assert.deepEqual([await heading(v1), await heading(v2)], ['One a', 'Two b']);
+    assert.equal(await draftOf(v1), 'One a', 'a draft equal to what was rolled back is reset, so the next publish does not bring it back');
+    await assert.rejects(funnels.rollback(pool, B.id, { live: stale }), e => e.status === 409, 'a second press with the old live state');
+    assert.deepEqual([await heading(v1), await heading(v2)], ['One a', 'Two b'], 'and nothing moved');
+    await draft(v1, 'One c'); await funnels.publish(pool, B.id);
+    assert.equal(await back(), 1);
+    assert.deepEqual([await heading(v1), await heading(v2)], ['One a', 'Two b'], 'back past One b, which was already rolled back');
+    assert.equal(await back(), 1);
+    assert.deepEqual([await heading(v1), await heading(v2)], ['One a', 'Two a'], 'then the publish before');
+    await assert.rejects(back(), e => e.status === 409, 'and then nothing earlier');
+    assert.equal(await post(`/admin/funnels/${B.id}/publish`), 'Published. The new version is live.', 'a page that is not the workshop page does not claim every link');
   });
 
   await t.test('credit and the creator name survive the page: a click then a sign-up on the workshop page credits the creator', async () => {

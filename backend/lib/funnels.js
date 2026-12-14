@@ -55,11 +55,11 @@ async function setStatus(pool, id, status) {
     await audit(db, `funnel ${status}`, id);
   });
 }
-async function setDefault(pool, id) {
+async function setDefault(pool, id, by = 'owner') {
   await transaction(pool, async db => {
     await db.query('UPDATE funnels SET is_default=false WHERE is_default');
     if (id) (await first(db, "UPDATE funnels SET is_default=true WHERE id=$1 AND status='published' RETURNING id", [ID(id) || fail(404)])) || fail(400, 'Only a published funnel can be the default.');
-    await audit(db, 'default funnel set', id || '');
+    await audit(db, 'default funnel set', id || '', `by ${by}`);
   });
 }
 async function list(pool, now = new Date()) {
@@ -174,7 +174,8 @@ async function saveDraft(pool, funnelId, variantId, content) {
 // Idempotent: a variant whose draft equals its live version gets no new version.
 // R-F15: a workshop type's page is shown to the public under every creator's name; creator-facing pages carry no price.
 const PRICE = /[$€£¥]\s?\d|\b\d[\d,.]*\s?(?:AUD|USD|NZD|GBP|EUR|dollars?)\b/i;
-async function publish(pool, funnelId, { overrideReason } = {}) {
+// master: this funnel is the workshop page, so every creator link that is not pinned shows the new version.
+async function publish(pool, funnelId, { overrideReason, by = 'owner' } = {}) {
   return transaction(pool, async db => {
     const f = await first(db, 'SELECT * FROM funnels WHERE id=$1 FOR UPDATE', [ID(funnelId) || fail(404)]) || fail(404);
     const steps = await rows(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position', [f.id]);
@@ -201,10 +202,10 @@ async function publish(pool, funnelId, { overrideReason } = {}) {
       created.push(Number(version.id));
     }
     await db.query("UPDATE funnels SET status='published',updated_at=now() WHERE id=$1", [f.id]);
-    await audit(db, 'funnel published', f.id, created.join(',') || 'no changes');
+    await audit(db, 'funnel published', f.id, `${created.join(',') || 'no changes'} by ${by}`);
     // OWNER-DECISIONS R4: a type's first published template gives every active creator a page for that type.
     if (f.workshop_type_id) await require('../engine/funnel').provisionAll(db);
-    return { versions: created };
+    return { versions: created, master: f.is_default };
   });
 }
 async function versions(pool, funnelId, variantId) {
@@ -356,33 +357,48 @@ async function unpin(pool, funnelId, actor = 'owner') {
       await links.logChange(db, { entity: 'creator_link', id: l.id, ref: l.campaign, actor, before: { ...links.linkSnapshot(l), funnel_id: l.funnel_id && String(l.funnel_id) },
         after: { ...links.linkSnapshot({ ...l, destination_url: null }), funnel_id: null } });
     }
-    await audit(db, 'links moved to workshop page', m.id, `${list.length} links`);
+    await audit(db, 'links moved to workshop page', m.id, `${list.length} links by ${actor}`);
     return list.length;
   });
 }
-// One action back: the variants changed by the latest publish go to the version before it. Drafts are left as they are.
-async function rollback(pool, funnelId) {
+// What is live: the live version ids, sorted. The Roll back button posts it, so a second press or a stale page is refused.
+const liveKey = async (db, funnelId) => (await rows(db, `SELECT v.published_version_id AS id FROM funnel_variants v JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL
+  WHERE s.funnel_id=$1 AND v.archived_at IS NULL AND v.published_version_id IS NOT NULL ORDER BY v.published_version_id`, [funnelId])).map(r => r.id).join(',');
+// The variants the latest publish changed, each with the version before it. Every version one publish makes shares its
+// published_at (one transaction), and a version already rolled back is skipped, so each press goes back one publish.
+async function rollbackPlan(db, funnelId) {
+  const versions = `SELECT pv.*,v.published_version_id AS live_id FROM funnel_versions pv JOIN funnel_variants v ON v.id=pv.variant_id AND v.archived_at IS NULL
+    JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL WHERE s.funnel_id=$1 AND pv.rolled_back_at IS NULL`;
+  const latest = await rows(db, `SELECT * FROM (${versions}) x WHERE published_at=(SELECT max(published_at) FROM (${versions}) y) ORDER BY id`, [funnelId]), plan = [];
+  for (const x of latest) {
+    if (String(x.live_id) !== String(x.id)) continue;
+    const prev = await first(db, 'SELECT id FROM funnel_versions WHERE variant_id=$1 AND id<$2 AND rolled_back_at IS NULL ORDER BY id DESC LIMIT 1', [x.variant_id, x.id]);
+    if (prev) plan.push({ variant: x.variant_id, from: x.id, to: prev.id });
+  }
+  return plan;
+}
+// One action back: exactly the variants the latest publish changed go to the version before it. A draft still equal to what was
+// rolled back is reset to the version now live, so the next publish does not put it back; a draft the owner has changed since is kept.
+async function rollback(pool, funnelId, { live, by = 'owner' } = {}) {
   return transaction(pool, async db => {
     const f = await first(db, 'SELECT id FROM funnels WHERE id=$1 FOR UPDATE', [ID(funnelId) || fail(404)]) || fail(404);
-    const live = await rows(db, `SELECT v.id,v.published_version_id,pv.published_at FROM funnel_variants v JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL
-      JOIN funnel_versions pv ON pv.id=v.published_version_id WHERE s.funnel_id=$1 AND v.archived_at IS NULL FOR UPDATE OF v`, [f.id]);
-    const last = Math.max(...live.map(v => +v.published_at)), moved = [];
-    for (const v of live.filter(x => +x.published_at === last)) {
-      const prev = await first(db, 'SELECT id FROM funnel_versions WHERE variant_id=$1 AND id<$2 ORDER BY id DESC LIMIT 1', [v.id, v.published_version_id]);
-      if (!prev) continue;
-      await db.query('UPDATE funnel_variants SET published_version_id=$2,updated_at=now() WHERE id=$1', [v.id, prev.id]);
-      moved.push(`${v.id}:${v.published_version_id}>${prev.id}`);
+    if (String(live ?? '') !== await liveKey(db, f.id)) fail(409, 'The page changed since you opened this screen. Reload it and try again.');
+    const plan = await rollbackPlan(db, f.id);
+    if (!plan.length) fail(409, 'There is no earlier version to go back to.');
+    for (const m of plan) {
+      await db.query(`UPDATE funnel_variants SET published_version_id=$2,updated_at=now(),
+        draft=CASE WHEN draft=(SELECT content FROM funnel_versions WHERE id=$3) THEN (SELECT content FROM funnel_versions WHERE id=$2) ELSE draft END WHERE id=$1`, [m.variant, m.to, m.from]);
+      await db.query('UPDATE funnel_versions SET rolled_back_at=now() WHERE id=$1', [m.from]);
     }
-    if (!moved.length) fail(409, 'There is no earlier version to go back to.');
-    await audit(db, 'funnel rolled back', f.id, moved.join(','));
-    return moved.length;
+    await audit(db, 'funnel rolled back', f.id, `${plan.map(m => `${m.variant}:${m.from}>${m.to}`).join(',')} by ${by}`);
+    return plan.length;
   });
 }
-// Who changed the workshop page and when: the console's own audit rows (each admin POST is logged with "by owner" or "by staff N").
-const HISTORY = ['funnels/#/default', 'funnels/#/publish', 'funnels/#/rollback', 'funnels/#/unpin', 'html-pages/#/publish'];
-const history = pool => rows(pool, `SELECT a.ts,a.action,a.detail,COALESCE(f.name,hf.name) AS name FROM admin_audit a
-  LEFT JOIN funnels f ON a.action LIKE 'funnels/%' AND f.id::text=a.target
-  LEFT JOIN funnel_steps s ON a.action LIKE 'html-pages/%' AND s.id::text=a.target LEFT JOIN funnels hf ON hf.id=s.funnel_id
+// Who changed the workshop page and when. Each action writes its own audit row once it has worked, so a refused one is not listed.
+const HISTORY = ['default funnel set', 'funnel published', 'funnel rolled back', 'links moved to workshop page', 'page published'];
+const history = pool => rows(pool, `SELECT a.ts,a.action,a.target,substring(a.detail from '(?:^| )by (.+)$') AS by,COALESCE(f.name,hf.name) AS name FROM admin_audit a
+  LEFT JOIN funnels f ON a.action<>'page published' AND f.id::text=a.target
+  LEFT JOIN funnel_steps s ON a.action='page published' AND s.id::text=a.target LEFT JOIN funnels hf ON hf.id=s.funnel_id
   WHERE a.action=ANY($1) ORDER BY a.ts DESC,a.id DESC LIMIT 20`, [HISTORY]);
 
 // Where /c/:code sends a visitor after logging the click: the link's funnel, else the workshop page, else null (today's behaviour).
@@ -435,6 +451,6 @@ module.exports = {
   bucket, choose, visitorCreator, page, preview,
   register, readJoin,
   linkTargets, setLinkFunnel, destination,
-  master, pinned, unpin, rollback, history,
+  master, pinned, unpin, liveKey, rollbackPlan, rollback, history,
   stats
 };

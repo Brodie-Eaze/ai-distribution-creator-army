@@ -46,7 +46,7 @@ const LINES = [
   [/^\/admin\/(applications|registrations)\/#\/resend$/, 'Sent again.'],
   [/^\/admin\/queues\/resend-all$/, 'Sent again. Anything that still fails stays in the list.'],
   [/^\/admin\/funnels\/create$/, 'Funnel created as a draft. Next: add its pages, then publish.'],
-  [/^\/admin\/(funnels|html-pages)\/#\/publish$/, 'Published. Every link that shows this page has the new version now.'],
+  [/^\/admin\/(funnels|html-pages)\/#\/publish$/, 'Published. The new version is live.'],
   [/^\/admin\/funnels\/#\/default$/, 'This is the workshop page now. Every creator link that is not pinned shows it.'],
   [/^\/admin\/funnels\/#\/rollback$/, 'Rolled back to the previous version. Every creator link shows it now.'],
   [/^\/admin\/funnels\/#\/unpin$/, 'Pinned links moved. They show the workshop page now.'],

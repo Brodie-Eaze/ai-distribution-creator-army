@@ -382,7 +382,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }
           const wd = /^\/admin\/workshops\/dates\/(\d{1,18})\/delete$/.exec(u.pathname);
           if (wd) { await workshopSettings.removeDate(pool, env, wd[1]); return redirect(res, '/admin/workshops'); }
-          const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file);
+          const engine = await engines.admin(system,u,b.csrf,b,form?.files?.file,who.by);
+          if (engine?.line) res.resultLine = engine.line;
           if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : engine.location ? redirect(res,engine.location) : send(res,200,engine.html);
           let x = /^\/admin\/campaigns\/(?:(save)|(\d{1,18})\/(save|launch|pause|resume|end|top-up|delete))$/.exec(u.pathname);
           if (x) {

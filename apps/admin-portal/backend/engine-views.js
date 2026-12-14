@@ -115,11 +115,13 @@ function owner(key, d, csrf) {
     body = sect('Funnels',table(['Funnel','Status','Steps','Views, 30 days','Registrations, 30 days'],d.list.map(f => [link(`${path}?id=${f.id}`,f.name),pill(f.status),f.steps,f.views_30,f.registrations_30]),
       ['layers','No funnels yet','A funnel is the pages someone sees after they click a partner link. Split test each step.',form('create','Create funnel',named() + slug(),false,'primary')]));
     // The workshop page: the one page every creator link shows unless a link is pinned elsewhere.
-    const m = d.master, what = {'funnels/#/default':'Made the workshop page','funnels/#/publish':'Published','funnels/#/rollback':'Rolled back','funnels/#/unpin':'Moved pinned links','html-pages/#/publish':'Published'};
+    const m = d.master, what = h => ({'default funnel set':h.target ? 'Made the workshop page' : 'Cleared the workshop page','funnel published':'Published','funnel rolled back':'Rolled back','links moved to workshop page':'Moved pinned links','page published':'Published'})[h.action] || h.action;
+    // Roll back carries what is live now, so a second press or a page left open is refused. It shows only when there is a version to go back to.
+    const rollback = m?.canRollback ? dlg('Roll back','Roll back',`<form class="stack" method="post" action="${path}/${m.id}/rollback">${hidden('csrf',csrf)}${hidden('live',m.live)}<label class="check"><input type="checkbox" name="confirm" required> Every creator link goes back to the previous version</label><button class="btn primary wide" type="submit">Roll back</button></form>`) : '';
     body = sect('Workshop page',m ? table(['Page','Live since','Pinned links',''],[[link(`${path}?id=${m.id}`,m.name),date(m.live_at),m.pinned,
-      button(`${m.id}/rollback`,'Roll back','Every creator link goes back to the previous version') + (m.pinned ? button(`${m.id}/unpin`,`Move ${m.pinned} pinned ${m.pinned === 1 ? 'link' : 'links'} to it`) : '')]])
+      rollback + (m.pinned ? button(`${m.id}/unpin`,`Move ${m.pinned} pinned ${m.pinned === 1 ? 'link' : 'links'} to it`) : '')]])
       : blank(['', 'No workshop page yet'])) + body;
-    if (d.history?.length) body += sect('Workshop page history',table(['When','What','Page','By'],d.history.map(h => [date(h.ts),e(what[h.action] || h.action),e(h.name || ''),e(String(h.detail || '').replace(/^by /,''))])));
+    if (d.history?.length) body += sect('Workshop page history',table(['When','What','Page','By'],d.history.map(h => [date(h.ts),e(what(h)),e(h.name || ''),e(h.by || '')])));
     if (d.f) {
       const f = d.f;
       body += heading(f.name) + form(`${f.id}/settings`,'Funnel settings',named(f) + field('slug','URL slug',f.slug) + select('workshop_type_id','Creator page template for',[['','No workshop type'],...(d.types || []).filter(t => t.status === 'active').map(t => [t.id,t.name])],f.workshop_type_id || '') + `<label><input type="checkbox" name="creators_can_link"${f.creators_can_link ? ' checked' : ''}> Available for creator links</label>`) + form(`${f.id}/step`,'Add step',slug() + select('kind','Kind',options(['page','thank_you']))) + button(`${f.id}/publish`,'Publish funnel') + button(`${f.id}/draft`,'Unpublish') + (String(m?.id) === String(f.id) ? '' : button(`${f.id}/default`,'Make this the workshop page'));

@@ -51,7 +51,7 @@ async function ownerData(key,s,q) {
       UNION ALL (SELECT 'Latest' AS side,t.* FROM touches t WHERE link_id=$1 ORDER BY ts DESC,id DESC LIMIT 1)) a`,[idOf(q.get('link'))]);
   }
   if (key === 'funnels') { d.list = await funnels.list(pool); d.master = await funnels.master(pool); d.history = await funnels.history(pool);
-    if (d.master) { d.master.pinned = await funnels.pinned(pool,d.master.id); d.master.live_at = (await first(pool,`SELECT max(pv.published_at) AS t FROM funnel_versions pv JOIN funnel_variants v ON v.published_version_id=pv.id
+    if (d.master) { d.master.pinned = await funnels.pinned(pool,d.master.id); d.master.live = await funnels.liveKey(pool,d.master.id); d.master.canRollback = (await funnels.rollbackPlan(pool,d.master.id)).length > 0; d.master.live_at = (await first(pool,`SELECT max(pv.published_at) AS t FROM funnel_versions pv JOIN funnel_variants v ON v.published_version_id=pv.id
       JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL WHERE s.funnel_id=$1 AND v.archived_at IS NULL`,[d.master.id])).t; }
     if (id) { d.f = await funnels.get(pool,id); d.stats = await funnels.stats(pool,id,'30'); d.types = await rows(pool,'SELECT id,name,status FROM workshop_types ORDER BY name'); } }
   if (key === 'html-pages') { d.list = await pages.list(pool,'30'); d.settings = await pages.settings(pool); if (id) {
@@ -74,7 +74,8 @@ async function ownerData(key,s,q) {
   return d;
 }
 
-async function ownerPost(key,action,id,s,b,file) {
+// by: who pressed it ("owner" or "staff N"), kept in the audit rows the workshop page history reads.
+async function ownerPost(key,action,id,s,b,file,by = 'owner') {
   const {pool,store} = s;
   const rev = { rev:b.rev };
   switch (`${key}/${action}`) {
@@ -135,18 +136,25 @@ async function ownerPost(key,action,id,s,b,file) {
     case 'funnels/variant': await funnels.addVariant(pool,id,idOf(b.step),b); break;
     case 'funnels/content': await funnels.saveDraft(pool,id,idOf(b.variant),json(b.content)); break;
     case 'funnels/weight': await funnels.setWeight(pool,id,idOf(b.variant),b.weight); break;
-    case 'funnels/publish': await funnels.publish(pool,id,{overrideReason:b.override_reason}); break;
+    case 'funnels/publish': {
+      const r = await funnels.publish(pool,id,{overrideReason:b.override_reason,by});
+      return {query:`?id=${id}`,line:r.master ? 'Published. Every creator link that is not pinned shows the new version now.' : 'Published. The new version is live.'};
+    }
     case 'funnels/draft': await funnels.setStatus(pool,id,'draft'); break;
-    case 'funnels/default': await funnels.setDefault(pool,id); break;
-    case 'funnels/rollback': await funnels.rollback(pool,id); break;
-    case 'funnels/unpin': await funnels.unpin(pool,id); break;
+    case 'funnels/default': await funnels.setDefault(pool,id,by); break;
+    case 'funnels/rollback': await funnels.rollback(pool,id,{live:b.live,by}); break;
+    case 'funnels/unpin': await funnels.unpin(pool,id,by); break;
     case 'html-pages/create': return {query:`?id=${(await pages.createPage(pool,{...b,workshopTypeId:b.workshop_type_id})).step.id}`};
     case 'html-pages/limits':
       if (['pages_html_max_bytes','pages_zip_max_bytes'].some(k => Number(b[k]) > 64*1024*1024)) fail(400,'Upload limits must be 64 MiB or smaller.');
       await pages.saveOwnerSettings(s,b); break;
     case 'html-pages/settings': await pages.saveSettings(pool,id,b); break;
     case 'html-pages/paste': case 'html-pages/file': await pages.upload(s,{stepId:id,fields:b,file,actor:'owner',kind:action === 'file' ? 'api' : 'paste'}); break;
-    case 'html-pages/publish': await pages.publish(pool,id,b.variant,b.version); break;
+    case 'html-pages/publish': {
+      await pages.publish(pool,id,b.variant,b.version,by);
+      const m = await funnels.master(pool), step = await first(pool,'SELECT funnel_id FROM funnel_steps WHERE id=$1',[id]);
+      return {query:`?id=${id}`,line:m && String(m.id) === String(step?.funnel_id) ? 'Published. Every creator link that is not pinned shows the new version now.' : 'Published. The new version is live.'};
+    }
     case 'html-pages/variant': await pages.addVariant(pool,id,b); break;
     case 'html-pages/pause': case 'html-pages/resume': await pages[action](pool,id,b.variant); break;
     case 'html-pages/split': await pages.setSplit(pool,id,Object.fromEntries(Object.entries(b).filter(([k]) => /^weight_\d+$/.test(k)).map(([k,v]) => [k.slice(7),v]))); break;
@@ -202,7 +210,7 @@ async function ownerPost(key,action,id,s,b,file) {
   if (key === 'workshops') { await cv.notify(pool,'types'); cv.invalidate(pool,'types'); }
   return {query:id && ['workflows','funnels','html-pages'].includes(key) ? `?id=${id}` : ''};
 }
-async function admin(s,u,csrf,body,file) {
+async function admin(s,u,csrf,body,file,by) {
   const key = Object.keys(view.sections).find(k => u.pathname === `/admin/${k}` || u.pathname.startsWith(`/admin/${k}/`));
   if (!key) return null;
   const base = `/admin/${key}`, tail = u.pathname.slice(base.length);
@@ -211,11 +219,11 @@ async function admin(s,u,csrf,body,file) {
   if (body) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google|postmark)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
-    const r = await ownerPost(key,m[2],m[1] || null,s,body,file);
+    const r = await ownerPost(key,m[2],m[1] || null,s,body,file,by);
     if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
     if (r.location) return {location:r.location};
     // The classic Workshops screen keeps its view after a button, so its panels stay on screen (workshops-links B1).
-    if (!r.secret) return {location:base + (key === 'workshops' ? (r.query ? r.query + '&' : '?') + 'view=classic' : r.query || '')};
+    if (!r.secret) return {location:base + (key === 'workshops' ? (r.query ? r.query + '&' : '?') + 'view=classic' : r.query || ''),line:r.line};
     secret = r.secret;
   } else if (key === 'funnels' && (pm = /^\/(\d{1,18})\/preview$/.exec(tail))) {
     // The owner's look at a draft before it goes live, optionally as one creator sees it. Records no view.

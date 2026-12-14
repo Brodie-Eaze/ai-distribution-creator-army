@@ -53,7 +53,7 @@ async function get(s, u, csrf, said, count, who = null) {
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
   }
   if (p === '/admin/attribution/parity') return page(s, csrf, count, { title: 'Attribution parity', active: 'links', crumbs: [['Links', '/admin/links'], ['Attribution parity']],
-    body: require('../../apps/admin-portal/backend/attribution-views').parityPage(await require('../engine/attribution/reconcile').parity(s.pool)) });
+    body: require('../../apps/admin-portal/backend/attribution-views').parityPage({ ...await require('../engine/attribution/reconcile').parity(s.pool), screens: await pg.screensParity(s) }, csrf, said) });
   if (p === '/admin/sales') return page(s, csrf, count, { title: 'Sales', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Sales']], body: M.salesPage(await pg.salesPage(s), said) });
   if (p === '/admin/workshops') {
     const w = await pg.workshopsPage(s, q.get('session')); w.photo = await kitPhoto(s);
@@ -79,6 +79,13 @@ const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
   if (who) { const t = await teamPost(s, u, b, form, who) || await CW.post(s, u, b); if (t) return t; }
+  // Phase E: the owner turns one screen's read API flag on or off (DESIGN section 21). Audit-logged in screens.set.
+  if (p === '/admin/attribution/read-api') {
+    if (who?.role !== 'owner') fail(403, 'Only the owner can switch a screen to the read API.');
+    const key = String(b.screen || '');
+    await require('../engine/attribution/screens').set(pool, key, b.value === 'on' ? 'on' : 'off', who.by || who.staffId || 'owner');
+    return { location: `/admin/attribution/parity#read-${encodeURIComponent(key)}` };
+  }
   const lr = require('./console-links-routes');
   const lp = await lr.post(s, u, b, who) || await lr.postCreator(s, u, b, who) || await require('./console-workshop-dates').post(s, u, b, who);
   if (lp) return lp;

@@ -2,7 +2,7 @@
    No inline styles anywhere: CSP forbids them, so values that vary per element ride in data-css and console.js applies them. */
 :root{--page:#09090b;--s1:#0c0c0e;--s2:#111113;--line:#1f1f23;--line2:#2a2a2e;--t1:#fafafa;--t2:#a1a1aa;--t3:#71717a;--pink:#ff3d77;--amber:#f5a524;--red:#ef4444}
 *{box-sizing:border-box;margin:0;padding:0}
-html{background:#000;color-scheme:dark}
+html{background:#09090b;color-scheme:dark}
 body{font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5;font-weight:400;color:var(--t1);background:var(--page);text-rendering:optimizeLegibility}
 a{color:inherit;text-decoration:none}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -1320,7 +1320,18 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 #s-sales .kb-s{height:30px;padding:0 12px;font-size:13px}
 #s-sales .v-who{color:inherit;text-decoration:none}
 /* Attribution parity */
-.v-ap{grid-template-columns:90px minmax(0,1fr) 90px minmax(0,1fr)}
+.v-row.v-par{grid-template-columns:72px minmax(0,1fr) 96px minmax(0,1fr)}
+.v-par-list{border-top:1px solid var(--line)}
+.v-par-s{padding:22px 0 18px;border-bottom:1px solid var(--line)}
+.v-par-h{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 16px 12px}
+.v-par-h b{display:block;font-size:16px;font-weight:500}
+.v-par-h small{display:block;margin-top:3px;font-size:13px;color:var(--faint)}
+.v-par-sw label{display:inline-flex;align-items:center;gap:12px;font-size:14px;color:var(--t2);cursor:pointer}
+.v-par-sw input.sw{position:relative}
+.v-row.v-par-f{grid-template-columns:minmax(0,1fr) 120px 120px 120px;min-height:40px;font-size:14px;border-bottom:0}
+.v-row.v-par-f+.v-row.v-par-f{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.v-par-f.v-hd{min-height:30px;font-size:12px}
+@media (max-width:700px){.v-row.v-par{grid-template-columns:40px minmax(0,1fr) 64px}.v-par>:nth-child(4){display:none}.v-row.v-par-f{grid-template-columns:minmax(0,1fr) 72px 72px 80px;column-gap:10px}.v-par-h{flex-direction:column;align-items:flex-start;gap:12px}}
 /* Pill switchers built from links */
 .v-seg a.seg{height:32px;padding:0 16px;border-radius:999px;font-size:14px;color:rgba(255,255,255,.6);display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
 .v-seg a.seg:hover{color:#fff}.v-seg a.seg.on{color:#0a0a0a;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}

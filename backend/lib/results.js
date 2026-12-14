@@ -69,6 +69,7 @@ const LINES = [
   [/^\/admin\/team\/profile$/, 'Profile saved. Your team sees the new details straight away.'],
   [/^\/admin\/accounts\/bulk$/, 'Accounts updated.'],
   [/^\/admin\/tasks\/#\/(done|approve|reject|read-alert)$/, (b, m) => ({ done: 'Marked done.', approve: 'Approved.', reject: 'Rejected.', 'read-alert': 'Alert marked read.' })[m[1]]],
+  [/^\/admin\/attribution\/read-api$/, b => b.value === 'on' ? 'Screen switched to the read API. Its numbers now come from the engine.' : 'Screen switched back to legacy numbers.'],
   [/^\/admin\/workflows/, 'Workflow saved.']
 ];
 // path is the request path; ids become # so one line covers every record.

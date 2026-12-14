@@ -222,13 +222,13 @@ class Store {
         [id, this.privacy.encrypt('', 'content_accounts.handle')]);
       await db.query("UPDATE creator_pages SET fields='{}',enabled=false,updated_at=now() WHERE creator_id=$1", [id]);
       await db.query("UPDATE agreement_acceptances SET typed_name_enc='erased' WHERE creator_id=$1 AND typed_name_enc<>'erased'", [id]);
-      // Every email or text to them (as creator or applicant): address, subject and body redacted; anything still queued never goes out.
+      // Every email or text to them (as creator or applicant), and the owner's "stuck in setup" alert that names them: address, subject and body redacted; anything still queued never goes out.
       await db.query(`UPDATE messages SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE status END,payload_enc=$3,to_hmac='erased'
-        WHERE creator_id=$1 OR (channel='email' AND to_hmac=$2)`, [id, c.email_hmac || '', this.privacy.encrypt('{}', 'messages.payload_enc')]);
-      // Post links carry their handle (tiktok.com/@name/...). The rows stay as the earnings record; the URL does not.
+        WHERE creator_id=$1 OR (channel='email' AND to_hmac=$2) OR idempotency_key='stuck:'||$1`, [id, c.email_hmac || '', this.privacy.encrypt('{}', 'messages.payload_enc')]);
+      // Post links carry their handle (tiktok.com/@name/...), and a post id rebuilds that link. The rows stay as the earnings record; the URL and id do not.
       await db.query("UPDATE submissions SET url='erased' WHERE creator_id=$1", [id]);
-      await db.query("UPDATE content_submissions SET url='erased' WHERE creator_id=$1", [id]);
-      await db.query("UPDATE content_account_posts p SET url='erased' FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
+      await db.query("UPDATE content_submissions SET url='erased',post_key='erased:'||id WHERE creator_id=$1", [id]);
+      await db.query("UPDATE content_account_posts p SET url='erased',post_key='erased:'||p.id FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
       await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
       await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
       return { already: false, tokens };

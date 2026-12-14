@@ -338,6 +338,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     // Review 15 Dec, findings 2 and 10: their outbox rows and post links.
     const msg = (status,key) => pool.query("INSERT INTO messages(channel,audience,creator_id,to_hmac,payload_enc,marketing,idempotency_key,source,status) VALUES('email','creator',$1,'to-erase','v2:secret',false,$2,'notification',$3)",[c.id,key,status]);
     await msg('queued','erase-q-'+c.id); await msg('sent','erase-s-'+c.id);
+    // Review 15 Dec 2, finding 4: the owner's "stuck in setup" alert names them and has no creator_id.
+    await pool.query("INSERT INTO messages(channel,audience,to_hmac,payload_enc,marketing,idempotency_key,source,status) VALUES('email','owner','owner-hmac','v2:stuck-name',false,'stuck:'||$1::text,'notification','queued')",[c.id]);
     await pool.query("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@janesmith/video/1','tiktok')",[c.id]);
     await pool.query("INSERT INTO content_account_posts(account_id,post_key,url,found_by) VALUES($1::bigint,'instagram:erase-'||$1::text,'https://www.instagram.com/janesmith/p/1','test')",[acct.id]);
     await post('creators/'+c.id+'/erase',{confirm:'on'});
@@ -348,6 +350,12 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     assert.equal((await row("SELECT count(*)::int n FROM messages WHERE creator_id=$1 AND to_hmac<>'erased'",[c.id])).n,0,'no message still holds their address');
     assert.equal((await row("SELECT count(*)::int n FROM submissions WHERE creator_id=$1 AND url<>'erased'",[c.id])).n,0,'post links blanked');
     assert.equal((await row("SELECT url FROM content_account_posts WHERE account_id=$1",[acct.id])).url,'erased');
+    // Review 15 Dec 2, findings 2 and 4: the post id rebuilds the public link, and the owner alert held their first name.
+    assert.ok((await row('SELECT count(*)::int n FROM content_submissions WHERE creator_id=$1',[c.id])).n >= 2,'the sample had posts');
+    assert.equal((await row("SELECT count(*)::int n FROM content_submissions WHERE creator_id=$1 AND post_key<>'erased:'||id",[c.id])).n,0,'submission post ids gone');
+    assert.equal((await row("SELECT post_key FROM content_account_posts WHERE account_id=$1",[acct.id])).post_key.startsWith('erased:'),true,'found post id gone');
+    const stuck = await row("SELECT status,payload_enc FROM messages WHERE idempotency_key='stuck:'||$1::text",[c.id]);
+    assert.deepEqual([stuck.status,stuck.payload_enc==='v2:stuck-name'],['cancelled',false],'owner stuck alert redacted');
     const gone = await row('SELECT email_hmac,password_hash,payout_details_enc,photo_url,status FROM creators WHERE id=$1',[c.id]);
     assert.deepEqual({...gone},{email_hmac:null,password_hash:null,payout_details_enc:null,photo_url:'',status:'inactive'});
     assert.equal((await row('SELECT code FROM creators WHERE id=$1',[c.id])).code,'erased-'+c.id,'the handle-based code is gone');

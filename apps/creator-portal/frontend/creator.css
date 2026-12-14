@@ -139,3 +139,5 @@
 @media (max-width:700px){.cxp #s-settings .lg .sect{grid-template-columns:minmax(0,1fr)}.cxp #s-settings .lg .sect>.bhead{grid-row:auto}}
 .cxp #s-settings .lg .bhead h2{font-size:15px;line-height:22px;font-weight:500;margin:0}
 .cxp .kpanel .kp-st{margin-top:16px}
+/* The right side carries Copy my link and the creator's name, so it is wider than the owner's: let it take its width and the crumb give way, never overlap */
+@media (min-width:701px){.cxp .top{grid-template-columns:minmax(0,1fr) minmax(0,420px) minmax(max-content,1fr)}.cxp .crumb{overflow:hidden}}

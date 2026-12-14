@@ -103,10 +103,26 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
       assert.match(zh, /Upcoming session/); assert.match(zh, /Move this session/); assert.match(zh, /Values to paste into GHL/); assert.match(zh, /Registrants and Zoom/);
       assert.doesNotMatch(/<p class="v-ln[^"]*">[\s\S]*?<\/p>/.exec(zh)[0], /<a /, 'the meta line is plain text');
       const all = await get('?session=all');
-      assert.doesNotMatch(all, /<b>·<\/b>|>GHL values</); assert.match(all, /<span class="w">All<\/span><b>\d+<\/b><span class="mo">sessions<\/span>/);
+      assert.doesNotMatch(all, /<b>·<\/b>|>GHL values</); assert.match(all, /<span class="w">All sessions<\/span><span class="tm">\d+ sessions?<\/span>/);
       const guestsAt = all.indexOf('id="guests"'), actsAfter = all.slice(guestsAt).indexOf('Move this session');
       assert.equal(actsAfter, -1, 'no session actions row between the strip and the guest list');
     } finally { await pool.query('DELETE FROM workshop_dates WHERE id=$1', [past]); await pool.query('DELETE FROM workshops WHERE id=$1', [z]); }
+  });
+  await t.test('standard 14 Dec: open layout, neutral status, no KPI strips, no helper lines on the console core pages', async () => {
+    const get = async route => (await request(route, undefined, { Cookie: cookie })).text();
+    const app = await store.apply(cleanApplication({ ...applicant, email: 'console-standard@example.test' }), 'test-ip');
+    const prof = await get(`/admin/creators/${creator.creator.id}`);
+    assert.doesNotMatch(prof, /class="v-hl"|class="v-m3"|kb-red|<div class="crumb">/, 'no KPI strips, no red confirm, no repeated crumb');
+    assert.match(prof, /<div class="v-sum"><div class="v-big">[^<]+<small>earned<\/small>/); assert.match(prof, /class="v-mc"/); assert.match(prof, /class="v-list v-pfacts"/);
+    for (const route of ['/admin/applications', `/admin/applications/${app.id}`, '/admin/creators', '/admin/payouts', '/admin/sales', '/admin/tasks', '/admin'])
+      assert.doesNotMatch(await get(route), /class="v-dot/, route + ' shows status as text, not a coloured dot');
+    const detail = await get(`/admin/applications/${app.id}`);
+    assert.doesNotMatch(detail, /No notes yet|Next: add the calendar link|<div class="crumb">/);
+    const ws = await get('/admin/workshops');
+    assert.doesNotMatch(ws, /straight away|class="v-shnote"/, 'the add-date sheet has no helper note');
+    const css = require('node:fs').readFileSync(require.resolve('../shared/frontend/console.css'), 'utf8');
+    assert.doesNotMatch(css, /\.v-said::before/); assert.doesNotMatch(css, /\.ph h1\{[^}]*font-weight:[5-9]00/); assert.match(css, /\.v-dot\{display:none\}/);
+    assert.match(css, /\.v-tile\.v-nopic\{/, 'a tile with no photo shows a silhouette');
   });
   await t.test('mobile kit carries banner and the owner order', async () => {
     const [x, y] = [await mk('Mobile X'), await mk('Mobile Y')];

@@ -122,7 +122,9 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.match(await page(`/admin/applications/${no}`), /Declined: Audience outside our region\. They were not emailed/);
     const ok = await post(`/admin/applications/${yes}/approve`);
     assert.equal(ok.status, 200); const html = await ok.text();
-    assert.match(html, /id="s-issued"/); assert.match(html, /href="[^"]*\/start\/[^"]+"/); assert.match(html, /nothing was sent/);
+    assert.match(html, /id="s-issued"/); assert.match(html, /data-copy="[^"]*\/start\/[^"]+"/); assert.match(html, /nothing was sent/);
+    // Standard: no subtitle, no in-page crumb, no raw underlined URL; the token is masked on screen and only Copy carries it.
+    assert.doesNotMatch(html, /shown once|<div class="crumb">|class="m v-mono v-ln"/); assert.match(html, /<small class="v-mono">[^<]*\/start\/••••/);
     assert.equal((await post(`/admin/applications/${yes}/approve`)).status, 409);
     assert.equal((await post(`/admin/applications/${yes}/approve`, {})).status, 409);
     assert.equal((await row('SELECT count(*)::int n FROM creators WHERE status=\'active\'')).n >= 1, true);

@@ -109,7 +109,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request(`/admin/applications/${a.id}/approve`, {}, { Cookie: adminCookie })).status, 403);
     const approved = await request(`/admin/applications/${a.id}/approve`, { csrf: adminCsrf }, { Cookie: adminCookie });
     assert.equal(approved.status, 200); page = await approved.text();
-    links = { onboarding: /href="([^\"]*\/start\/[^\"]+)"/.exec(page)?.[1] };
+    links = { onboarding: /data-copy="([^\"]*\/start\/[^\"]+)"/.exec(page)?.[1] };
     assert.ok(links.onboarding); assert.doesNotMatch(page, /\/me\/[\w-]{43}/, 'no bookmark sign-in link');
     creator = await row('SELECT * FROM creators');
     assert.match(creator.code, /^[a-z0-9-]+-[a-z0-9]{3}$/);

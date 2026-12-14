@@ -26,7 +26,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const res = await adminPost(`/admin/applications/${app.id}/approve`);
     assert.equal(res.status, 200);
     const page = await res.text();
-    onboardingUrl = /href="([^"]*\/start\/[^"]+)"/.exec(page)[1];
+    onboardingUrl = /data-copy="([^"]*\/start\/[^"]+)"/.exec(page)[1];
     c = await row('SELECT * FROM creators WHERE email_hmac=$1', [p.email(email)]);
     const welcome = await mails(`creator.approved:${c.id}:%`);
     assert.equal(welcome.length, 1, 'one welcome email');

@@ -1,6 +1,6 @@
 // Page renderers for the redesigned console: Home, Creators, the creator profile, Tasks. Workshops, Links, Payouts and Content are in console-views-more.js.
 // Every figure arrives from console-data / console-pages. Where there is nothing to show the page says so plainly.
-const { st, av, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden } = require('./console-shell');
+const { st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden } = require('./console-shell');
 
 const sentence = t => { const x = String(t ?? ''); return x ? x[0].toUpperCase() + x.slice(1) : x; };
 // A POST button or a link, whichever finishes the task.
@@ -54,7 +54,7 @@ function homePage(d, csrf, flash) {
   const f = d.funnel, label = `New sales through creators, last ${d.days} days`;
   const o = d.money, pay = o.ready;
   const needs = d.tasks.slice(0, 4);
-  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href || '/admin/tasks')}">${av(t.creator, '') || '<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
+  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href || '/admin/tasks')}">${av(t.creator, '') || '<span class="v-avs v-avn"></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
     || '<p class="v-more home-empty">Nothing waiting on you.</p>';
   const w = (v, t) => (v / t * 100).toFixed(3) + '%';
   const seg = (v, c) => v ? `<i class="${c}"${st({ width: w(v, o.total) })}></i>` : '';
@@ -69,7 +69,7 @@ function homePage(d, csrf, flash) {
   const banner = ws ? `<a class="v-photo v-slim" href="/admin/workshops" aria-label="Next workshop"${st({ '--img': d.photo })}><span class="v-pimg"></span><div class="v-pc"><div><p class="v-k">Next workshop · Free live on Zoom</p><h3 class="v-name">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</h3><p class="v-ln">Brisbane time${d.guests ? `<i></i><b>${d.guests}</b>&nbsp;signed up` : ''}</p></div><div class="v-cd" data-at="${e(new Date(ws.startsAt).toISOString())}" aria-label="Time until the session">${countdown(ws.startsAt)}</div></div></a>`
     : '<p class="v-more home-empty">No workshop is scheduled. Add a date in Workshops.</p>';
   const top = d.top.map(c => { const m = c.metrics, earned = Number(m.money.aud?.earned) || 0;
-    return `<a class="v-tile" href="/admin/creators/${c.id}"${st({ '--img': require('./console-shell').url(c.photo_url) || 'none' })}><div class="tb"><h3>${e(c.display_name)}</h3><p class="ts">${m.partners ? 'Partner' : m.registrations ? 'Sign-ups' : 'Posting'}</p><p class="tm"><span><b>${e(money(earned, 'aud'))}</b></span><span><b>${n0(m.registrations)}</b> sign-ups</span></p></div></a>`; }).join('');
+    return `<a class="v-tile${url(c.photo_url) ? '' : ' v-nopic'}" href="/admin/creators/${c.id}"${st({ '--img': url(c.photo_url) || 'none' })}><div class="tb"><h3>${e(c.display_name)}</h3><p class="ts">${m.partners ? 'Partner' : m.registrations ? 'Sign-ups' : 'Posting'}</p><p class="tm"><span><b>${e(money(earned, 'aud'))}</b></span><span><b>${n0(m.registrations)}</b> sign-ups</span></p></div></a>`; }).join('');
   const feed = d.activity.map(a => { const c = d.people.get(a.creatorId), nm = c?.display_name || '';
     return `<div class="v-fe">${av({ photo: c?.photo_url }) || '<span class="v-avs"></span>'}<span class="tx">${feedText({ ...a, name: nm })}</span><span class="amt">${a.amount != null ? e(money(a.amount, a.currency)) : ''}</span><span class="when">${ago(a.ts)}</span></div>`; }).join('');
   const body = `<section class="screen" id="s-home"><div class="wrap"><div class="ph"><div><h1>Home</h1></div></div>${said(flash)}
@@ -86,7 +86,6 @@ function homePage(d, csrf, flash) {
 }
 
 // ---- CREATORS
-const dotCls = d => d === 'pk' ? '' : d;
 function creatorsPage(d, csrf, flash, view) {
   const by = {}; for (const p of d.people) (by[p.stage] ||= []).push(p);
   const stack = g => g.filter(p => p.photo).slice(0, 2).map(p => av(p, 'sm')).join('');
@@ -100,12 +99,12 @@ function creatorsPage(d, csrf, flash, view) {
   const setupBar = o => { const m = /^(\d+) of (\d+)/.exec(o || ''), done = o === 'Done' || o === 'Setup complete'; if (!m && !done) return ''; const n = m ? +m[1] : 8, t = m ? +m[2] : 8;
     return `<span class="v-su" aria-label="Setup ${n} of ${t}"><span class="v-sub">${Array.from({ length: t }, (_, i) => `<i${i < n ? ' class="d"' : ''}></i>`).join('')}</span>${done || n === t ? 'Setup done' : `Setup ${n} of ${t}`}</span>`; };
   const idle = p => p.kind === 'creator' && !p.clicks && !p.signups && !p.earned;
-  const tile = p => `<div class="v-tile${p.paused ? ' off' : ''}${top.has(p.id) ? ' v-lead' : ''}" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}" tabindex="0"${st({ '--img': require('./console-shell').url(p.photo) || 'none' })}>
+  const tile = p => `<div class="v-tile${p.paused ? ' off' : ''}${top.has(p.id) ? ' v-lead' : ''}${url(p.photo) ? '' : ' v-nopic'}" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}" tabindex="0"${st({ '--img': url(p.photo) || 'none' })}>
     ${p.kind === 'creator' ? `<button class="v-tsel" type="button" data-cs="${p.id}" aria-pressed="false" aria-label="Select ${e(p.name)}">✓</button>` : ''}${p.flag ? `<span class="v-tflag${p.dot === 'pk' ? ' pk' : ''}">${e(p.flag)}</span>` : ''}${top.has(p.id) ? '<span class="kfr-tab" aria-label="Top creator"><span>Top</span></span>' : ''}
     <a class="v-cover" href="${e(p.href)}" aria-label="Open ${e(p.name)}"></a><div class="tb"><h3>${e(p.name)}</h3><p class="ts">${e(p.paused ? 'Paused' : p.stage)}${p.sub ? ' · ' + e(p.sub) : ''}</p>${p.kind === 'creator' ? setupBar(p.onb) : ''}
     <p class="tm">${p.kind === 'application' ? `<span>Applied ${ago(p.last)} ago</span>` : idle(p) ? '<span>Not started yet</span>' : `<span><b>${n0(p.clicks)}</b> clicks</span><span><b>${n0(p.signups)}</b> sign-ups</span><span><b>${e(money(p.earned, 'aud'))}</b> earned</span>`}</p></div><span class="kfr" aria-hidden="true"></span></div>`;
   const row = p => `<div class="v-row v-cr v-crk go" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}"><span>${p.kind === 'creator' ? `<input type="checkbox" data-cs="${p.id}" aria-label="Select ${e(p.name)}">` : ''}</span>
-    <a class="v-who" href="${e(p.href)}">${av(p)}<span><span class="v-nm"><b>${e(p.name)}</b></span><small>${e(p.sub)}</small></span></a><span>${p.dot ? `<span class="v-dot ${dotCls(p.dot)}"></span>` : ''}${e(stOf(p))}</span>
+    <a class="v-who" href="${e(p.href)}">${av(p)}<span><span class="v-nm"><b>${e(p.name)}</b></span><small>${e(p.sub)}</small></span></a><span>${e(stOf(p))}</span>
     ${p.kind === 'application' ? '<span></span><span></span><span></span><span></span>' : `<span class="r">${n0(p.clicks)}</span><span class="r">${n0(p.signups)}</span><span class="r">${n0(p.partners)}</span><span class="r">${p.earned ? e(money(p.earned, 'aud')) : '<span class="f">$0.00</span>'}</span>`}<span class="r m">${p.last ? ago(p.last) : 'Never'}</span></div>`;
   const creators = d.people.filter(p => p.kind === 'creator');
   const sum = k => creators.reduce((a, p) => a + p[k], 0);
@@ -164,10 +163,15 @@ function profilePage(d, csrf, env, flash, tab) {
   const tb = (k, t, n) => `<button class="tab${tabs === k ? ' on' : ''}" data-tab="pr:${k}" role="tab" aria-selected="${tabs === k}">${t}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
   const pane = (k, inner) => `<div data-pane="pr:${k}"${tabs === k ? '' : ' hidden'}>${inner}</div>`;
   const clk = d.series.clicks.reduce((a, b) => a + b, 0), reg = d.series.signups.reduce((a, b) => a + b, 0);
-  const overview = `<p class="v-mfig"><b>${n0(clk)}</b> clicks <i>·</i> <b>${n0(reg)}</b> sign-ups <i>·</i> last 30 days</p>${profileChart(d.series, c.display_name)}
-    <div class="v-m3"><a href="/admin/payouts"><span>Commission on hold</span><b>${e(money(hold, 'aud'))}</b><small>${earn.totals.next ? 'Next payable ' + e(day(earn.totals.next)) : 'Nothing on hold'}</small></a>
-    <a href="/admin/links"><span>Best link</span><b>${bestLink ? plural(bestLink.clicks, 'click') : 'No clicks yet'}</b><small>${bestLink ? e(bestLink.label) + ', ' + plural(bestLink.registrations, 'sign-up') : 'Links show here once they get clicks'}</small></a>
-    <a href="/admin/content"><span>Latest post</span><b>${d.latestPost ? plural(d.latestPost.clicks ?? 0, 'click') : 'None yet'}</b><small>${d.latestPost ? e(d.latestPost.title || 'A post') + ', ' + e(day(d.latestPost.posted_at)) : 'Posts they mark as posted show here'}</small></a></div>`;
+  // Stripe customer page: one figure, the chart under it, then a facts table.
+  const fr = (k, v, more = '', href = '') => `<div class="v-row v-kv"><span>${k}</span>${href ? `<a href="${href}">${v}</a>` : `<span>${v}</span>`}<span class="m r">${more}</span></div>`;
+  const overview = `<div class="v-sum"><div class="v-big">${e(money(Number(m.money.aud?.earned) || 0, 'aud'))}<small>earned</small></div></div>${profileChart(d.series, c.display_name)}
+    <p class="v-mfig">${n0(clk)} ${clk === 1 ? 'click' : 'clicks'} and ${n0(reg)} ${reg === 1 ? 'sign-up' : 'sign-ups'} in the last 30 days</p>
+    <div class="v-list v-pfacts">${fr('Clicks', n0(m.clicks), '', '/admin/links')}${fr('Sign-ups', n0(m.registrations), '', '/admin/workshops')}${fr('Partners', n0(m.partners), '', '/admin/payouts')}
+    ${fr('Commission on hold', e(money(hold, 'aud')), earn.totals.next ? 'Next payable ' + e(day(earn.totals.next)) : '', '/admin/payouts')}
+    ${fr('Best link', bestLink ? e(bestLink.label) : 'No clicks yet', bestLink ? plural(bestLink.clicks, 'click') + ', ' + plural(bestLink.registrations, 'sign-up') : '', '/admin/links')}
+    ${fr('Latest post', d.latestPost ? e(d.latestPost.title || 'A post') : 'None yet', d.latestPost ? plural(d.latestPost.clicks ?? 0, 'click') + ', ' + e(day(d.latestPost.posted_at)) : '', '/admin/content')}
+    ${fr('Last active', d.lastSeen ? ago(d.lastSeen) + ' ago' : 'Never')}</div>`;
   const acts = d.activity.length ? d.activity.map(a => `<div class="v-row v-ev"><span class="m">${e(day(a.ts))}</span><span>${feedText({ ...a, name: c.display_name })}</span><span class="m">${a.amount != null ? e(money(a.amount, a.currency)) : ''}</span></div>`).join('') : '<p class="v-more">No activity yet.</p>';
   const linkRows = d.report.links.map(l => `<div class="v-row v-kv"><span>${e(l.label)}</span><span class="m">${plural(l.clicks, 'click')}, ${plural(l.registrations, 'sign-up')}</span><span class="m">${l.archived_at ? 'Archived' : ''}</span></div>`).join('');
   const lines = earn.lines.slice(0, 20).map(l => `<div class="v-row v-kv"><span>${e(day(l.date || l.paid_at))}${l.kind === 'reversal' ? ' · reversed' : ''}</span><span class="m">${l.state === 'paid' ? 'Paid' + (l.reference ? ', reference ' + e(l.reference) : '') : l.state === 'pending' ? 'On hold' + (l.available_on ? ' until ' + e(day(l.available_on)) : '') : sentence(l.state)}</span><span class="r">${e(money(l.amount, l.currency))}</span></div>`).join('');
@@ -186,18 +190,16 @@ function profilePage(d, csrf, env, flash, tab) {
     + sheetForm('rate', 'Commission rate', `<label class="v-fld">Rate in percent<input name="rate" inputmode="decimal" maxlength="5" placeholder="5" value="${c.commission_rate_bp == null ? '' : e(c.commission_rate_bp / 100)}"><small>0 to 90. Empty means the standard ${e(d.rates.standard / 100)}%. Applies to new commissions only.</small></label>`)
     + sheetForm('note', 'Private note', `<label class="v-fld">Note<textarea name="note" rows="6" maxlength="4000">${e(d.note)}</textarea><small>Only you see this. Stored encrypted.</small></label>`)
     + sheetForm('photo', 'Photo', `<label class="v-fld">PNG, JPEG or WebP, up to 5 MB<input type="file" name="media" accept="image/png,image/jpeg,image/webp" required></label>`);
-  const confirm = (k, text, path, btn) => `<div class="v-conf" data-confirm="${k}" hidden><span>${text}</span><form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}<button class="kb kb-red" type="submit">${btn}</button></form><button class="kb kb-g" type="button" data-conf-no>Keep as is</button></div>`;
-  return `<section class="screen" id="s-creator"><div class="wrap"><div class="crumb"><a href="/admin/creators">Creators ›</a></div>
-<section class="v-photo" id="mHero" aria-label="${e(c.display_name)}"${st({ '--img': require('./console-shell').url(c.photo_url) || 'none' })}><span class="v-pimg"></span>
+  const confirm = (k, text, path, btn) => `<div class="v-conf" data-confirm="${k}" hidden><span>${text}</span><form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}<button class="kb kb-p" type="submit">${btn}</button></form><button class="kb kb-g" type="button" data-conf-no>Keep as is</button></div>`;
+  return `<section class="screen" id="s-creator"><div class="wrap">
+<section class="v-photo" id="mHero" aria-label="${e(c.display_name)}"${st({ '--img': url(c.photo_url) || 'none' })}><span class="v-pimg"></span>
 <div class="v-pc"><p class="v-k">Creator</p><h1 class="v-name">${e(c.display_name)}</h1><p class="v-stage">${e(stage)}${d.niche ? `<span> · ${e(d.niche)}</span>` : ''}</p>
 <div class="v-next" id="mNext">${next}</div>${c.status === 'active' ? `<div class="v-acts"><a class="kb kb-g" href="/admin/preview?creator=${id}">Preview their app</a></div>` : ''}</div></section>
 <div class="v-journey"><div class="prog" aria-label="Stage ${at + 1} of 8, ${e(JOURNEY[Math.min(at, 7)])}">${JOURNEY.map((_, i) => `<i${i < at ? ' class="d"' : i === at ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${at + 1} of 8</span></div>
-<div class="v-hl"><div><span>Stage</span><b>${e(stage)}</b></div><a href="/admin/links"><span>Clicks</span><b>${n0(m.clicks)}</b></a><a href="/admin/workshops"><span>Sign-ups</span><b>${n0(m.registrations)}</b></a><a href="/admin/payouts"><span>Partners</span><b>${n0(m.partners)}</b></a>
-<a href="/admin/payouts"><span>Earned</span><b>${e(money(Number(m.money.aud?.earned) || 0, 'aud'))}</b></a><div><span>Last active</span><b>${d.lastSeen ? ago(d.lastSeen) : 'Never'}</b></div></div>
 ${said(flash)}<div class="v-prof"><div><div class="tabs v-track" role="tablist">${tb('overview', 'Overview')}${tb('activity', 'Activity')}${tb('links', 'Links', d.report.links.length)}${tb('payouts', 'Payouts', earn.lines.length)}${tb('settings', 'Settings')}</div>
 ${pane('overview', overview)}${pane('activity', `<div class="v-list">${acts}</div>`)}${pane('links', `<div class="v-list">${linkRows || '<p class="v-more">No links yet.</p>'}</div>`)}${pane('payouts', `<div class="v-list">${payTab}</div>`)}${pane('settings', `<div class="v-list">${settings}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working and they are signed out of the hub and the app.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They sign in with an emailed link, then set a new one.', `/admin/creators/${id}/reset-password`, 'Reset')}`)}</div>
 <aside class="v-facts" aria-label="Facts"><div class="v-fh"><h2>Facts</h2></div><dl class="v-dl"><div><dt>Creator code</dt><dd>${e(d.code)}</dd></div><div><dt>Main link</dt><dd>/c/${e(d.code)}${copy(link)}</dd></div>
-<div><dt>Agreement</dt><dd>${c.agreement_accepted_at ? 'Signed ' + e(day(c.agreement_accepted_at)) : '<span class="v-dot am"></span>Not signed'}</dd></div><div><dt>Password</dt><dd>${c.password_hash ? 'Set' : '<span class="v-dot am"></span>Not set'}</dd></div><div><dt>Joined</dt><dd>${e(day(c.created_at))}</dd></div></dl>${setup(d.onboarding, d.creator)}</aside></div>${sheets}
+<div><dt>Agreement</dt><dd>${c.agreement_accepted_at ? 'Signed ' + e(day(c.agreement_accepted_at)) : 'Not signed'}</dd></div><div><dt>Password</dt><dd>${c.password_hash ? 'Set' : 'Not set'}</dd></div><div><dt>Joined</dt><dd>${e(day(c.created_at))}</dd></div></dl>${setup(d.onboarding, d.creator)}</aside></div>${sheets}
 </div></section>`;
 }
 
@@ -206,8 +208,8 @@ function tasksPage(list, csrf, flash) {
   if (!list.length) return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1></div></div>${said(flash)}
 <div class="v-zero"><h2>You're clear.</h2><p class="v-zs">Nothing is waiting on you. New tasks show here when something needs you.</p></div></div></section>`;
   const groups = ['Decide', 'Pay', 'Fix'].filter(g => list.some(t => t.group === g));
-  const rows = groups.map(g => `<div class="v-gh v-gh-static">${g} <span>${list.filter(t => t.group === g).length}</span></div>` + list.filter(t => t.group === g).map(t => `<div class="v-row v-tr go" data-t="${e(t.id)}" tabindex="0"><span class="v-who">${av(t.creator, 'sm') || '<span class="v-avs sm"></span>'}<span>${e(t.title)}</span></span><span class="st"><span class="v-dot ${dotCls(t.dot)}"></span>${e(t.state)}</span><span class="when">${ago(t.ts)}</span></div>`).join('')).join('');
-  const panes = list.map(t => `<div class="v-tp" data-tp="${e(t.id)}" hidden aria-live="polite"><p class="v-tk"><span class="v-dot ${dotCls(t.dot)}"></span>${t.group} · ${e(t.state)} · ${ago(t.ts)} ago</p><h2>${e(t.title)}</h2>
+  const rows = groups.map(g => `<div class="v-gh v-gh-static">${g} <span>${list.filter(t => t.group === g).length}</span></div>` + list.filter(t => t.group === g).map(t => `<div class="v-row v-tr go" data-t="${e(t.id)}" tabindex="0"><span class="v-who">${av(t.creator, 'sm') || '<span class="v-avs sm"></span>'}<span>${e(t.title)}</span></span><span class="st">${e(t.state)}</span><span class="when">${ago(t.ts)}</span></div>`).join('')).join('');
+  const panes = list.map(t => `<div class="v-tp" data-tp="${e(t.id)}" hidden aria-live="polite"><p class="v-tk">${t.group} · ${e(t.state)} · ${ago(t.ts)} ago</p><h2>${e(t.title)}</h2>
     ${t.creator || t.name ? `<div class="v-tw v-tw2">${av(t.creator, 'xxl')}<div><b>${e(t.creator?.name || t.name)}</b></div></div>` : ''}<p class="v-tb">${e(t.body)}</p>
     <div class="v-acts">${action(t.act, csrf, 'kb-p')}${action(t.alt, csrf, 'kb-g')}${t.href ? `<a class="kb kb-t" href="${e(t.href)}">Open</a>` : ''}</div></div>`).join('');
   return `<section class="screen" id="s-tasks"><div class="wrap"><div class="ph"><div><h1>Tasks</h1></div></div>${said(flash)}

@@ -50,15 +50,19 @@ async function creatorLinks(db, creatorId, { since, until }) {
     LEFT JOIN k ON k.link_id IS NOT DISTINCT FROM i.link_id LEFT JOIN s ON s.link_id IS NOT DISTINCT FROM i.link_id
     LEFT JOIN t ON t.link_id IS NOT DISTINCT FROM i.link_id LEFT JOIN p ON p.link_id IS NOT DISTINCT FROM i.link_id ORDER BY 2 DESC,3 DESC`, [creatorId, since, until]);
 }
-// Each creative's link carries utm_content=k<id>; a sign-up belongs to the creative of the click that won its lead.
-async function creatorCreatives(db, creatorId, { since, until }) {
-  return rows(db, `SELECT substring(k.tag FROM 2) item_id,count(*)::int clicks,
-      (SELECT count(DISTINCT (s.contact_id,s.session_key)) FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE l.creator_id=$1 AND ${COUNTED} AND c.utm->>'utm_content'=k.tag AND s.signed_up_at>=$2 AND s.signed_up_at<$3)::int signups,
-      (SELECT count(DISTINCT ${person}) FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE a.creator_id=$1 AND ${PARTNER} AND c.utm->>'utm_content'=k.tag AND a.event_at>=$2 AND a.event_at<$3)::int partners
-    FROM (SELECT utm->>'utm_content' tag FROM clicks WHERE counted AND creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' AND ts>=$2 AND ts<$3) k GROUP BY k.tag ORDER BY 2 DESC`, [creatorId, since, until]);
+// Each creative's link carries utm_content=k<id>; a sign-up belongs to the creative of the click that won its lead. As in creatorLinks,
+// each count is its own event in the window, so a sign-up today from an older kit click still counts today.
+const TAG = `c.utm->>'utm_content' ~ '^k[0-9]+$'`;
+function creatives(scope) {
+  return `WITH k AS (SELECT utm->>'utm_content' tag,count(*)::int n FROM clicks c WHERE counted AND ${scope.clicks} AND ${TAG} AND ts>=$1 AND ts<$2 GROUP BY 1),
+      s AS (SELECT c.utm->>'utm_content' tag,count(DISTINCT (s.contact_id,s.session_key))::int n FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE ${scope.leads} AND ${COUNTED} AND ${TAG} AND s.signed_up_at>=$1 AND s.signed_up_at<$2 GROUP BY 1),
+      p AS (SELECT c.utm->>'utm_content' tag,count(DISTINCT ${person})::int n FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE ${scope.actions} AND ${PARTNER} AND ${TAG} AND a.event_at>=$1 AND a.event_at<$2 GROUP BY 1)
+    SELECT substring(i.tag FROM 2) item_id,COALESCE(k.n,0) clicks,COALESCE(s.n,0) signups,COALESCE(p.n,0) partners
+    FROM (SELECT tag FROM k UNION SELECT tag FROM s UNION SELECT tag FROM p) i LEFT JOIN k USING (tag) LEFT JOIN s USING (tag) LEFT JOIN p USING (tag) ORDER BY 2 DESC,3 DESC`;
 }
+const creatorCreatives = (db, creatorId, { since, until }) => rows(db, creatives({ clicks: 'c.creator_id=$3', leads: 'l.creator_id=$3', actions: 'a.creator_id=$3' }), [since, until, creatorId]);
 // R-95: off until the owner turns creator_credit_states on (OWNER-DECISIONS D1). Counts only.
 async function creatorCredits(db, creatorId) {
   const on = (await rows(db, "SELECT value FROM platform_settings WHERE key='creator_credit_states'"))[0]?.value === 'on';
@@ -120,14 +124,7 @@ async function adminDaily(db, range) {
   return out.sort((a, b) => a.day < b.day ? -1 : 1);
 }
 // Every kit creative across creators: clicks, sign-ups, partners. A sign-up belongs to the creative of the click that won its lead.
-async function adminCreatives(db, { since, until }) {
-  return rows(db, `SELECT substring(k.tag FROM 2) item_id,count(*)::int clicks,
-      (SELECT count(DISTINCT (s.contact_id,s.session_key)) FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE ${COUNTED} AND c.utm->>'utm_content'=k.tag AND s.signed_up_at>=$1 AND s.signed_up_at<$2)::int signups,
-      (SELECT count(DISTINCT ${person}) FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE ${PARTNER} AND c.utm->>'utm_content'=k.tag AND a.event_at>=$1 AND a.event_at<$2)::int partners
-    FROM (SELECT utm->>'utm_content' tag FROM clicks WHERE counted AND creator_id IS NOT NULL AND utm->>'utm_content' ~ '^k[0-9]+$' AND ts>=$1 AND ts<$2) k GROUP BY k.tag ORDER BY 2 DESC`, [since, until]);
-}
+const adminCreatives = (db, { since, until }) => rows(db, creatives({ clicks: 'c.creator_id IS NOT NULL', leads: 'true', actions: 'true' }), [since, until]);
 async function adminSession(db, sessionKey) {
   return rows(db, `WITH s AS (SELECT s.contact_id,s.outcome,CASE WHEN ${COUNTED} THEN l.creator_id END creator_id FROM attr_signups s LEFT JOIN attr_leads l ON l.id=s.lead_id WHERE s.session_key=$1)
     SELECT creator_id::text,count(DISTINCT contact_id)::int signups,count(*) FILTER (WHERE outcome='attended')::int attended,count(*) FILTER (WHERE outcome='no_show')::int no_show,

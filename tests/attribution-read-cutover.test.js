@@ -131,6 +131,21 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
     }
   });
 
+  await t.test('owner notes 14 Dec, Content: a kit link click (utm_content k<id>) and its sign-up count on the console tile, the creator view and the read API alike', async () => {
+    const pg = require('../backend/lib/console-pages'), hub = require('../backend/lib/hub'), md = require('../backend/lib/mobile-data');
+    const C = (await make()).creator, [one, two] = [{ id: await hub.saveItem(pool, 'content', { title: 'Kit one', body: 'x', platform: 'any', published: 'on' }) }, { id: await hub.saveItem(pool, 'content', { title: 'Kit two', body: 'x', platform: 'any', published: 'on' }) }];
+    const tagged = async (item, daysAgo, n) => { const v = cid(); await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua',$3,$4,true)", [C.id, new Date(Date.now() - daysAgo * DAY), JSON.stringify({ utm_content: 'k' + item.id }), v]); await guest(n, { ca_cid: v, ca_ref: C.code }); };
+    await tagged(one, 1, 401); await tagged(two, 10, 402);
+    const tile = async (read, id) => (await pg.kitPage(s, read)).find(x => x.id === String(id));
+    for (const [item] of [[one], [two]]) for (const read of [false, true]) {
+      assert.deepEqual([(await tile(read, item.id)).clicks, (await tile(read, item.id)).signups], [1, 1], `console tile ${item.id} read ${read}`);
+      const mine = (await md.creativeStats(pool, C.id, read))[String(item.id)];
+      assert.deepEqual([mine.clicks, mine.signups], [1, 1], `creator view ${item.id} read ${read}`);
+    }
+    // Team sign-ups over 7 days count a sign-up made today from a click ten days ago.
+    assert.equal((await md.teamStats(pool, true))[String(two.id)], 1); assert.equal((await md.teamStats(pool, false))[String(two.id)], 1);
+  });
+
   // Owner session and CSRF token, as journeys-admin does.
   const first = await get('/admin'), loginCsrf = /name="csrf" value="([a-f0-9]+)"/.exec(await first.text())[1];
   const admin = cookieOf(await form('/admin/login', { password: 'cutover-password', csrf: loginCsrf }, cookieOf(first)));

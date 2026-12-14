@@ -14,16 +14,16 @@ const said = t => t ? `<p class="v-said" role="status"><span>${e(t)}</span></p>`
 const signed = v => v > 0 ? '+' + n0(v) : n0(v);
 const fig = (v, cents) => cents ? '$' + n0(Math.round(v / 100)) : n0(v);
 
-// One screen: name, where it shows, its switch, then each figure as Legacy, Read API, Difference.
+// One screen: name, where it shows, its switch, then each figure as Legacy, API, Difference.
 function screenBlock(x, csrf) {
   const moved = x.rows.filter(r => r.new !== r.old).length;
   const sw = `<form class="v-par-sw" action="/admin/attribution/read-api" method="post">${hidden('csrf', csrf)}${hidden('screen', x.key)}${hidden('value', x.on ? 'off' : 'on')}
-<label><span>${x.on ? 'Read API' : 'Legacy'}</span><input class="sw" type="checkbox" role="switch" data-autosubmit aria-checked="${x.on}" aria-label="Read ${e(x.label)} from the read API"${x.on ? ' checked' : ''}></label>
+<label><span>${x.on ? 'API' : 'Legacy'}</span><input class="sw" type="checkbox" role="switch" data-autosubmit aria-checked="${x.on}" aria-label="Read ${e(x.label)} from the read API"${x.on ? ' checked' : ''}></label>
 <noscript><button class="kb kb-g kb-s" type="submit">${x.on ? 'Back to legacy' : 'Use read API'}</button></noscript></form>`;
   const row = r => { const d = r.new - r.old;
     return `<div class="v-row v-par-f"><span>${e(r.label)}</span><span class="r m">${fig(r.old, r.cents)}</span><span class="r">${fig(r.new, r.cents)}</span><span class="r${d ? '' : ' f'}">${d ? `<span class="v-dot am"></span>${r.cents ? (d > 0 ? '+$' : '-$') + n0(Math.abs(Math.round(d / 100))) : signed(d)}` : 'Same'}</span></div>`; };
   return `<div class="v-par-s" id="read-${e(x.key)}"><div class="v-par-h"><div><b>${e(x.label)}</b></div>${sw}</div>
-<div class="v-row v-par-f v-hd"><span>${e(x.window)}</span><span class="r">Legacy</span><span class="r">Read API</span><span class="r">Difference</span></div>${x.rows.map(row).join('')}</div>`;
+<div class="v-row v-par-f v-hd"><span>${e(x.window)}</span><span class="r">Legacy</span><span class="r">API</span><span class="r">Difference</span></div>${x.rows.map(row).join('')}</div>`;
 }
 
 function parityPage(d, csrf = '', flash = '') {

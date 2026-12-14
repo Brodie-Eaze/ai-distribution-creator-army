@@ -291,7 +291,8 @@ async function deviceTarget(db, link, device) {
 }
 // Returns the redirect target string. A reason that earns no credit sends the visitor to the workshop page with nothing identifying the creator.
 async function destination(system, { creator, slug, link, reason, utm, cid, device, incoming, now = new Date() }) {
-  const { pool, env } = system, home = `/w/${slug}`;
+  // With a workshop page set, home is that page itself: /w/<slug> would send the visitor back through /c.
+  const { pool, env } = system, funnels = require('./funnels'), master = await funnels.master(pool), home = master ? `/f/${master.slug}` : `/w/${slug}`;
   if (reason === 'link_expired') return link?.expired_url || home;
   // No slug: /w/<slug> would prefill their referral code and the sign-up would still credit them.
   if (['link_paused', 'link_archived', 'creator_paused', 'agreement_missing'].includes(reason)) return '/w';
@@ -300,10 +301,13 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
   const rule = await deviceTarget(pool, link, device);
   if (rule) return rel(url(rule));
   if (link?.destination_url) return rel(url(link.destination_url));
-  // Workshop funnel R-F02: a link with no owner destination and no chosen funnel goes to the creator's own page.
-  if (!link?.funnel_id && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
-    WHERE p.creator_id=$1 AND p.enabled AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published') LIMIT 1`, [creator.id])) return rel(url(`/j/${slug}`));
-  const funnel = await require('./funnels').destination(pool, creator.id, utm.utm_campaign);
+  // Workshop funnel R-F02: a link with no owner destination and no chosen funnel goes to the creator's own page. With a workshop page
+  // set, only to the creator page built from it (block pages of a workshop type); otherwise straight to the workshop page below.
+  const typeId = !master ? null : master.type_slug && master.format !== 'html' ? master.workshop_type_id : 0;
+  if (!link?.funnel_id && typeId !== 0 && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
+    WHERE p.creator_id=$1 AND p.enabled AND ($2::bigint IS NULL OR t.id=$2) AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published') LIMIT 1`,
+  [creator.id, typeId])) return rel(url(master ? `/j/${slug}/${master.type_slug}` : `/j/${slug}`));
+  const funnel = await funnels.destination(pool, creator.id, link ? link.campaign : utm.utm_campaign);
   if (funnel) return rel(url(funnel));
   if (link?.template_id) {
     const lt = require('./link-templates'), t = await lt.get(pool, link.template_id);

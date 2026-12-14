@@ -4,6 +4,8 @@ Purpose: the owner's multi-step block funnels (opt-in, thank you and other steps
 Who can see it: anyone, no session. Routed in `engines.publicRoute`: GET backend/lib/engine-routes.js:316-332, POST register engine-routes.js:334-341, the join hop engine-routes.js:314-315. Page logic `funnels.page` backend/lib/funnels.js:261, register `funnels.register` funnels.js:298, blocks backend/lib/funnel-render.js. Only published funnels and live variants are served; drafts, archived or deleted steps 404.
 URL(s): `/f/<funnel>`, `/f/<funnel>/<step>`, POST `/f/<funnel>/<step>/register`, `/f/_join?t=<token>`.
 
+The workshop page is the funnel the owner marks with "Make this the workshop page". Every creator link that is not pinned shows it on the next click: `/c` (through the creator's `/j` page when it is a block template of a workshop type), `/w` in every form, and link templates that send people to the workshop page. Pinned means a link with an owner destination or a creator chosen funnel other than the workshop page; the Funnels screen counts them and "Move N pinned links to it" clears both. "Roll back" puts the variants changed by the latest publish back on their previous version. Who did what is in "Workshop page history" (admin_audit). Proof: workshop-page.test.js.
+
 If the step is an uploaded HTML step, `/f/<funnel>/<step>` redirects 302 to the `/p` page keeping the query (and adding `creator` and `cid` when a pages host is set); see public-pages.md.
 
 ## Controls

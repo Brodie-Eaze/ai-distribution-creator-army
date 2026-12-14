@@ -337,7 +337,55 @@ async function setLinkFunnel(pool, creatorId, linkId, funnelId) {
     await audit(db, 'creator link funnel set', link.id, f?.id || 'default');
   });
 }
-// Where /c/:code sends a visitor after logging the click: the link's funnel, else the default funnel, else null (today's behaviour).
+// ---------- The workshop page (the default funnel) ----------
+// The one page every creator link shows unless the link is pinned elsewhere. Read per request, so a publish, a rollback or a
+// switch reaches every link on the next click. type_slug and format say whether creator pages (/j) can render it.
+const master = db => first(db, `SELECT f.*,t.slug AS type_slug,(SELECT s.format FROM funnel_steps s WHERE s.funnel_id=f.id AND s.deleted_at IS NULL ORDER BY s.position LIMIT 1) AS format
+  FROM funnels f LEFT JOIN workshop_types t ON t.id=f.workshop_type_id AND t.status='active' WHERE f.is_default AND f.status='published'`);
+// Links that keep their own destination when the workshop page changes: an owner destination, or a funnel other than the workshop page.
+const PINNED = "status<>'archived' AND (destination_url IS NOT NULL OR (funnel_id IS NOT NULL AND funnel_id IS DISTINCT FROM $1))";
+const pinned = async (db, masterId) => (await first(db, `SELECT count(*)::int AS n FROM creator_links WHERE ${PINNED}`, [masterId])).n;
+// One action: every pinned link follows the workshop page again. Each link's change is kept in config_changes.
+async function unpin(pool, funnelId, actor = 'owner') {
+  return transaction(pool, async db => {
+    const m = await master(db);
+    if (!m || String(m.id) !== String(ID(funnelId))) fail(409, 'Only the workshop page can take pinned links.');
+    const links = require('./links'), list = await rows(db, `SELECT * FROM creator_links WHERE ${PINNED} ORDER BY id FOR UPDATE`, [m.id]);
+    for (const l of list) {
+      await db.query('UPDATE creator_links SET destination_url=NULL,funnel_id=NULL,updated_at=now() WHERE id=$1', [l.id]);
+      await links.logChange(db, { entity: 'creator_link', id: l.id, ref: l.campaign, actor, before: { ...links.linkSnapshot(l), funnel_id: l.funnel_id && String(l.funnel_id) },
+        after: { ...links.linkSnapshot({ ...l, destination_url: null }), funnel_id: null } });
+    }
+    await audit(db, 'links moved to workshop page', m.id, `${list.length} links`);
+    return list.length;
+  });
+}
+// One action back: the variants changed by the latest publish go to the version before it. Drafts are left as they are.
+async function rollback(pool, funnelId) {
+  return transaction(pool, async db => {
+    const f = await first(db, 'SELECT id FROM funnels WHERE id=$1 FOR UPDATE', [ID(funnelId) || fail(404)]) || fail(404);
+    const live = await rows(db, `SELECT v.id,v.published_version_id,pv.published_at FROM funnel_variants v JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL
+      JOIN funnel_versions pv ON pv.id=v.published_version_id WHERE s.funnel_id=$1 AND v.archived_at IS NULL FOR UPDATE OF v`, [f.id]);
+    const last = Math.max(...live.map(v => +v.published_at)), moved = [];
+    for (const v of live.filter(x => +x.published_at === last)) {
+      const prev = await first(db, 'SELECT id FROM funnel_versions WHERE variant_id=$1 AND id<$2 ORDER BY id DESC LIMIT 1', [v.id, v.published_version_id]);
+      if (!prev) continue;
+      await db.query('UPDATE funnel_variants SET published_version_id=$2,updated_at=now() WHERE id=$1', [v.id, prev.id]);
+      moved.push(`${v.id}:${v.published_version_id}>${prev.id}`);
+    }
+    if (!moved.length) fail(409, 'There is no earlier version to go back to.');
+    await audit(db, 'funnel rolled back', f.id, moved.join(','));
+    return moved.length;
+  });
+}
+// Who changed the workshop page and when: the console's own audit rows (each admin POST is logged with "by owner" or "by staff N").
+const HISTORY = ['funnels/#/default', 'funnels/#/publish', 'funnels/#/rollback', 'funnels/#/unpin', 'html-pages/#/publish'];
+const history = pool => rows(pool, `SELECT a.ts,a.action,a.detail,COALESCE(f.name,hf.name) AS name FROM admin_audit a
+  LEFT JOIN funnels f ON a.action LIKE 'funnels/%' AND f.id::text=a.target
+  LEFT JOIN funnel_steps s ON a.action LIKE 'html-pages/%' AND s.id::text=a.target LEFT JOIN funnels hf ON hf.id=s.funnel_id
+  WHERE a.action=ANY($1) ORDER BY a.ts DESC,a.id DESC LIMIT 20`, [HISTORY]);
+
+// Where /c/:code sends a visitor after logging the click: the link's funnel, else the workshop page, else null (today's behaviour).
 async function destination(pool, creatorId, campaign) {
   const r = await first(pool, `SELECT COALESCE(
       (SELECT f.slug FROM creator_links l JOIN funnels f ON f.id=l.funnel_id AND f.status='published' AND f.creators_can_link
@@ -387,5 +435,6 @@ module.exports = {
   bucket, choose, visitorCreator, page, preview,
   register, readJoin,
   linkTargets, setLinkFunnel, destination,
+  master, pinned, unpin, rollback, history,
   stats
 };

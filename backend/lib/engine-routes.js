@@ -50,7 +50,10 @@ async function ownerData(key,s,q) {
       (SELECT 'First' AS side,t.* FROM touches t WHERE link_id=$1 ORDER BY ts,id LIMIT 1)
       UNION ALL (SELECT 'Latest' AS side,t.* FROM touches t WHERE link_id=$1 ORDER BY ts DESC,id DESC LIMIT 1)) a`,[idOf(q.get('link'))]);
   }
-  if (key === 'funnels') { d.list = await funnels.list(pool); if (id) { d.f = await funnels.get(pool,id); d.stats = await funnels.stats(pool,id,'30'); d.types = await rows(pool,'SELECT id,name,status FROM workshop_types ORDER BY name'); } }
+  if (key === 'funnels') { d.list = await funnels.list(pool); d.master = await funnels.master(pool); d.history = await funnels.history(pool);
+    if (d.master) { d.master.pinned = await funnels.pinned(pool,d.master.id); d.master.live_at = (await first(pool,`SELECT max(pv.published_at) AS t FROM funnel_versions pv JOIN funnel_variants v ON v.published_version_id=pv.id
+      JOIN funnel_steps s ON s.id=v.step_id AND s.deleted_at IS NULL WHERE s.funnel_id=$1 AND v.archived_at IS NULL`,[d.master.id])).t; }
+    if (id) { d.f = await funnels.get(pool,id); d.stats = await funnels.stats(pool,id,'30'); d.types = await rows(pool,'SELECT id,name,status FROM workshop_types ORDER BY name'); } }
   if (key === 'html-pages') { d.list = await pages.list(pool,'30'); d.settings = await pages.settings(pool); if (id) {
       d.p = await pages.get(pool,id);
       for (const v of d.p.variants) if (v.html_version_id) v.preview = '/p/_preview?t='+pages.previewToken(s.env,v.html_version_id);
@@ -135,6 +138,8 @@ async function ownerPost(key,action,id,s,b,file) {
     case 'funnels/publish': await funnels.publish(pool,id,{overrideReason:b.override_reason}); break;
     case 'funnels/draft': await funnels.setStatus(pool,id,'draft'); break;
     case 'funnels/default': await funnels.setDefault(pool,id); break;
+    case 'funnels/rollback': await funnels.rollback(pool,id); break;
+    case 'funnels/unpin': await funnels.unpin(pool,id); break;
     case 'html-pages/create': return {query:`?id=${(await pages.createPage(pool,{...b,workshopTypeId:b.workshop_type_id})).step.id}`};
     case 'html-pages/limits':
       if (['pages_html_max_bytes','pages_zip_max_bytes'].some(k => Number(b[k]) > 64*1024*1024)) fail(400,'Upload limits must be 64 MiB or smaller.');
@@ -202,7 +207,7 @@ async function admin(s,u,csrf,body,file) {
   if (!key) return null;
   const base = `/admin/${key}`, tail = u.pathname.slice(base.length);
   if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,u.searchParams,csrf,body); if (r) return r; }
-  let secret;
+  let secret, pm;
   if (body) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google|postmark)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
@@ -212,6 +217,10 @@ async function admin(s,u,csrf,body,file) {
     // The classic Workshops screen keeps its view after a button, so its panels stay on screen (workshops-links B1).
     if (!r.secret) return {location:base + (key === 'workshops' ? (r.query ? r.query + '&' : '?') + 'view=classic' : r.query || '')};
     secret = r.secret;
+  } else if (key === 'funnels' && (pm = /^\/(\d{1,18})\/preview$/.exec(tail))) {
+    // The owner's look at a draft before it goes live, optionally as one creator sees it. Records no view.
+    const q = u.searchParams;
+    return {html:await funnels.preview(s,{funnelId:pm[1],variantId:idOf(q.get('variant')),creatorId:q.get('creator') ? idOf(q.get('creator')) : null})};
   } else if (tail) fail(404);
   return {html:view.owner(key,{...await ownerData(key,s,u.searchParams),secret},csrf)};
 }
@@ -297,18 +306,23 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     res.end(require('./workshop-dates').ics(w,s.env));
   } else if (get && (m = /^\/w\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path))) {
     const t = await links.bySlug(s.pool,m[1]), cr = await s.store.creator(m[2]); if (!t || !cr) fail(404);
-    const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
-    // The same filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
-    const lc = require('./link-click'), set = await require('./links').settings(s.pool);
+    // The same visitor id and filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
+    const lc = require('./link-click'), set = await require('./links').settings(s.pool), { fresh, cid } = lc.visitor(c);
     const reason = lc.filterReason({headers:req.headers,creator:cr,link:null,set,session:readSession(c.ca_creator,s.env.HMAC_KEY),previewing:c.ca_preview !== undefined,now:new Date(),
       agreementOk:set.require_onboarding === 'on' && await lc.agreementOk(s.pool,cr.id)});
     const resolved = reason ? null : await links.resolve(s.pool,t,cr,{base,incoming:Object.fromEntries(u.searchParams),clickId:cid});
     const dest = resolved && new URL(resolved.url);
     if (ctx.record) {
-      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason});
+      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason,cookieFresh:fresh});
       if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',click.cookie_id || cid,7776000)]);
     }
     redirect(res,dest ? dest.href : '/w',302);
+  } else if (get && (m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(path)) && (out = await funnels.master(s.pool))) {
+    // Every way into the built-in workshop page (/w, /w/<slug>, /w?type=) shows the workshop page while one is set. The query
+    // (creator, cid, utm) rides along. /w/<creator> opened directly goes through /c first, so the click is recorded, filtered and
+    // credited exactly as a creator link; HEAD skips it (unfurlers record nothing, and /c answers HEAD with /w/<slug>).
+    if (method === 'GET' && m[1] && await require('./links').resolveCreator(s.pool,m[1])) redirect(res,`/c/${m[1]}${u.search}`,302);
+    else redirect(res,`/f/${out.slug}${u.search}`,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
     send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));

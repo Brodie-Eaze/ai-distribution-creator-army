@@ -84,6 +84,14 @@ async function agreementUpdated(system, version) {
   system.log?.(`mail: agreement ${version} announced to ${n} creators`);
   return n;
 }
+// The first published version: creators still waiting on step 1 were told they would hear the moment it is ready. One email each, ever.
+async function agreementReady(system) {
+  const ids = await rows(system.pool, "SELECT id FROM creators c WHERE status='active' AND NOT EXISTS(SELECT 1 FROM agreement_acceptances a WHERE a.creator_id=c.id) ORDER BY id");
+  let n = 0;
+  for (const { id } of ids) if (await sendCreator(system, system.pool, id, 'creator.agreement_ready', {}, `creator.agreement_ready:${id}`)) n++;
+  system.log?.(`mail: agreement ready sent to ${n} creators`);
+  return n;
+}
 async function ownerAlert(system, key, extra, idem, db = system.pool) {
   const ctx = await context(system, db), to = ctx.settings.owner_notify_email;
   if (!to) { system.log?.(`mail: owner alert ${key} not sent, no owner email set`); return null; }
@@ -144,4 +152,4 @@ async function sendTest(system, ownerEmail, key) {
 const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,status,created_at,sent_at,last_error FROM messages
   WHERE source IN ('notification','owner','workshop') ORDER BY id DESC LIMIT $1`, [limit]);
 
-module.exports = { context, enqueue, sendCreator, applied, approved, declined, onboarded, agreementUpdated, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };
+module.exports = { context, enqueue, sendCreator, applied, approved, declined, onboarded, agreementUpdated, agreementReady, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };

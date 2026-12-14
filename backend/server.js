@@ -830,8 +830,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
       // The app's Terms link: the published creator agreement, read only, for anyone (GAPS app-me).
       if (u.pathname === '/terms' && ['GET', 'HEAD'].includes(req.method)) {
         const std = await agreement.standing(pool, 0);
-        if (!std.current) fail(404);
-        return send(res, 200, require('../apps/creator-portal/backend/start-views').printPage(null, std.current, ''), 'text/html; charset=utf-8');
+        const sv = require('../apps/creator-portal/backend/start-views');
+        return send(res, 200, std.current ? sv.printPage(null, std.current, '') : sv.termsPending(), 'text/html; charset=utf-8');
       }
       if (u.pathname === '/hub/agreement/print') {
         const cr = await creatorSession(c);

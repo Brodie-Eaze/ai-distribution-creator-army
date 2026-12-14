@@ -11,7 +11,7 @@ const DASH = /[–—]/, SEAT = /\bseats?\b/i, PRICE = /\$\s?6,?997|699700|6,997
 const day = 86400000;
 
 test('every system email renders: subject, html, plain text, one button, no banned words, no leftover merge tags', () => {
-  assert.equal(T.TEMPLATES.length, 29, '17 creator, 7 registrant, 5 owner');
+  assert.equal(T.TEMPLATES.length, 30, '18 creator, 7 registrant, 5 owner');
   const keys = T.TEMPLATES.map(t => t.key);
   for (const k of ['creator.applied', 'creator.approved', 'creator.declined', 'creator.onboarding_1', 'creator.onboarding_2', 'creator.onboarding_3', 'creator.onboarded', 'creator.first_signup', 'creator.commission_created', 'creator.commission_payable', 'creator.commission_held', 'creator.commission_reversed', 'creator.paid', 'creator.agreement_updated', 'creator.workshop_changed', 'creator.link_paused', 'creator.inactive_30',
     'registrant.confirmed', 'registrant.reminder_24h', 'registrant.reminder_1h', 'registrant.reminder_10m', 'registrant.time_changed', 'registrant.cancelled', 'registrant.replay',
@@ -143,7 +143,7 @@ test('mail and onboarding on a real database', { skip }, async t => {
     await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'");
     let s = await ob.state(system, c.id);
     assert.deepEqual(s.items.map(i => i.key), ['agreement', 'rules', 'links', 'payout', 'password', 'profile', 'social', 'app']);
-    assert.deepEqual(s.items.map(i => i.n), [1, 2, 6, 7, 3, 4, 5, 8]); assert.equal(s.done_count, 0); assert.equal(s.label, '0 of 8');
+    assert.deepEqual(s.items.map(i => i.n), [1, 2, 3, 4, 5, 6, 7, 8]); assert.equal(s.done_count, 0); assert.equal(s.label, '0 of 8');
     assert.match(s.items.find(i => i.key === 'links').locked, /Finish steps 1 and 2/);
     await ob.copiedLink(system, c);
     assert.equal((await ob.state(system, c.id)).items.find(i => i.key === 'links').done, false, 'a copy before steps 1 and 2 does not count');
@@ -207,7 +207,7 @@ test('mail and onboarding on a real database', { skip }, async t => {
     const m1 = (await msgs(`onb:${c.id}:1`))[0], body1 = JSON.parse(p.decrypt(m1.payload_enc, 'messages.payload_enc'));
     assert.equal(body1.subject, 'Two steps left before your link works'); assert.equal(m1.marketing, true); assert.match(body1.html, /Accept the creator agreement/); assert.match(body1.html, /unsubscribe_url/);
     await age(c.id, 6 * day); await age(partial.id, 6 * day); await mail.reminders(system);
-    assert.equal((await msgs(`onb:${c.id}:2`)).length, 1); assert.equal((await msgs(`onb:${partial.id}:2`)).length, 0, 'step 6 is done for this one');
+    assert.equal((await msgs(`onb:${c.id}:2`)).length, 1); assert.equal((await msgs(`onb:${partial.id}:2`)).length, 0, 'step 3 is done for this one');
     await age(c.id, 11 * day); await mail.reminders(system); await mail.reminders(system);
     assert.equal((await msgs(`onb:${c.id}:3`)).length, 1);
     await age(c.id, 40 * day); await mail.reminders(system); await mail.reminders(system);

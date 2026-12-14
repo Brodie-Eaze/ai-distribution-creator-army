@@ -244,18 +244,18 @@ Response 200:
   "leaderboard_visible": true,
   "payout_details": { "on_file": true, "label": "Bank account ending 123" },
   "path": {
-    "done": 3, "of": 5,
+    "done": 3, "of": 8,
     "steps": [
-      { "key": "agreement", "title": "Sign the creator agreement", "why": "Read it and accept it once.", "done": true },
-      { "key": "rules", "title": "Pass the rules check", "why": "Ten quick scenarios. Nine right to pass. Unlocks your links.", "done": true },
-      { "key": "notifications", "title": "Turn on notifications", "why": "Hear about sign-ups, post decisions and payouts.", "done": false, "optional": true },
-      { "key": "links", "title": "Make a link for each platform", "why": "One tracking link per platform shows you where people come from.", "done": true },
-      { "key": "review", "title": "Get your first three posts approved", "why": "1 of 3 approved. Send each post for review once it is live.", "done": false }
+      { "key": "agreement", "title": "Accept the creator agreement", "why": "Read it, type your name and tick each box. Your links switch on once it is accepted.", "done": true, "optional": false },
+      { "key": "rules", "title": "Pass the rules check", "why": "Quick scenarios about what you can post. 10 of 11 right to pass.", "done": true, "optional": false },
+      { "key": "links", "title": "Copy your link", "why": "Copy your default link, or make one for each platform.", "done": true, "optional": false },
+      { "key": "payout", "title": "Payout and tax details", "why": "We need these before your first payout. They never block your links.", "done": false, "optional": false }
     ]
   }
 }
 ```
-No email, no payout account digits beyond the last 3, no notes. `notifications` step is client-side only and reported done when a device is registered.
+`path` is the same eight setup steps as `GET /onboarding` and the portal (backend/lib/onboarding.js), four shown here. `optional` marks the recommended steps.
+No email, no payout account digits beyond the last 3, no notes.
 
 ### PATCH /me
 

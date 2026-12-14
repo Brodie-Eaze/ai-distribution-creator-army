@@ -50,7 +50,7 @@ const T = [
       p(v.has_payout_details ? 'It will be in your next payout.' : 'We need your payout and tax details before we can pay you. It takes a minute.')],
     button: v.has_payout_details ? btn('See your earnings', v.earnings_url) : btn('Add payout details', v.payout_url) })),
   C('creator.commission_held', 'Commission held for a check', true, 'creator', 'notification', () => "We're checking a commission", v => ({
-    pre: 'A quick check before it can be paid.', blocks: [hi(v), { t: 'facts', rows: [['Commission', aud(v.amount_cents)]] }, p('This sale needs a quick check before it can be paid.'),
+    pre: 'A quick check before it can be paid.', blocks: [hi(v), { t: 'facts', rows: [['Commission', aud(v.amount_cents)]] }, p('This commission needs a quick check before it can be paid.'),
       p(v.check_days ? `It usually takes ${clean(v.check_days)} days.` : 'We will tell you as soon as it is done.')], button: btn('See your earnings', v.earnings_url) })),
   C('creator.commission_reversed', 'Commission changed', true, 'creator', 'notification', () => 'A commission has changed', v => ({
     pre: 'A commission amount changed.', blocks: [hi(v), { t: 'facts', rows: [['Was', aud(v.old_cents)], ['Now', aud(v.new_cents)]] },
@@ -62,6 +62,9 @@ const T = [
   C('creator.agreement_updated', 'Agreement updated', true, 'creator', 'notification', () => "We've updated the creator agreement", v => ({
     pre: 'Read what changed.', blocks: [hi(v), p("We've updated the creator agreement. Here is what changed:"), { t: 'quote', text: clean(v.change_summary) },
       p(v.material ? `Your links keep working until ${clean(v.effective_date)}. Accept the new version before then.` : 'You do not need to do anything.')], button: btn('Read and accept', v.agreement_url) })),
+  C('creator.agreement_ready', 'Agreement ready to accept', true, 'creator', 'notification', () => 'The creator agreement is ready', v => ({
+    pre: 'Step 1 of your setup is open.', blocks: [hi(v), p('The creator agreement is ready to read and accept. It is step 1 of your setup.'), p('Once it is accepted, carry on with the rest of your setup.')],
+    button: btn('Read and accept', v.agreement_url) })),
   C('creator.workshop_changed', 'Workshop time changed', false, 'creator', 'notification', () => 'The workshop time has changed', v => ({
     pre: 'New time for the workshop.', blocks: [hi(v), { t: 'strike', text: clean(v.old_time) }, { t: 'facts', rows: [['New time', clean(v.new_time)]] },
       p('Your link has not changed. Anyone who signed up has been told.')], button: btn('Open your portal', v.dashboard_url) })),

@@ -273,7 +273,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/media|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
-          if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) { await ops.stripeProblem(system, 'signature'); fail(400); }
+          if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) { if (ops.signatureAlert(env.STRIPE_WEBHOOK_SECRET, req.headers['stripe-signature'])) await ops.stripeProblem(system, 'signature'); fail(400); }
           try { await handleStripe(pool, parseBody(raw), env, p, log); } catch (e) { if (!(e.status < 500)) await ops.stripeProblem(system, 'failed'); throw e; }
           return send(res, 200, '{}', 'application/json');
         }

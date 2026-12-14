@@ -9,7 +9,16 @@ const TICK_STALE_MS = 5 * 60000, OVERDUE_JOB_MINUTES = 15, PASS_EVERY_MS = 10 * 
 
 // db: one small query on jobs answers. scheduler: the engine tick finished inside 5 minutes (or the process is younger).
 // Reported, not failing: queued jobs more than 15 minutes late and jobs failed in the last 24 hours.
+// Cached per process for 10 s, so a flood of unauthenticated /healthz hits costs one query per 10 s, not one each.
+const healthCache = new WeakMap();
 async function health(system, now = Date.now()) {
+  const c = healthCache.get(system);
+  if (c && now - c.at < 10000 && now >= c.at) return c.value;
+  const value = await healthNow(system, now);
+  healthCache.set(system, { at: now, value });
+  return value;
+}
+async function healthNow(system, now) {
   const out = { ok: false, db: { ok: false }, scheduler: { ok: false }, jobs: null };
   const since = system.lastTickAt || system.startedAt || now;
   out.scheduler = { ok: now - since < TICK_STALE_MS, last_tick_age_s: system.lastTickAt ? Math.round((now - system.lastTickAt) / 1000) : null };
@@ -26,24 +35,29 @@ async function health(system, now = Date.now()) {
   return out;
 }
 
-// One pass at most every 10 minutes per process. Each alert key holds a day or an hour, so a standing problem raises one
-// alert per period, not one per pass.
+// One pass at most every 10 minutes per process. Job and webhook alerts are keyed on the newest failure's id, so a new alert
+// always means a new failure. The money alerts are keyed on the newest bad row (over net) or the day (fee pending).
 const lastPass = new WeakMap();
 async function alertsPass(system, now = new Date()) {
   if (+now - (lastPass.get(system) || 0) < PASS_EVERY_MS) return [];
   lastPass.set(system, +now);
-  const db = system.pool, day = now.toISOString().slice(0, 10), hour = now.toISOString().slice(0, 13), raised = [];
+  const db = system.pool, day = now.toISOString().slice(0, 10), raised = [];
   const alert = async a => { if (await transaction(db, t => platform.alerts.owner(t, system, a))) raised.push(a.key); };
-  for (const j of await rows(db, `SELECT kind,count(*)::int AS n FROM jobs WHERE status='failed' AND updated_at > $1::timestamptz - interval '1 hour' GROUP BY kind ORDER BY kind`, [now]))
-    await alert({ key: `ops-job-failed:${j.kind}:${hour}`, text: `${j.n} background ${j.kind} job${j.n === 1 ? '' : 's'} failed in the last hour and will not retry. Open the change log for the error, fix the cause, then re-run from the session or workflow.` });
-  const hooks = await first(db, `SELECT count(*)::int AS n FROM webhook_deliveries WHERE status='failed' AND created_at > $1::timestamptz - interval '2 days'`, [now]);
-  if (hooks.n) await alert({ key: `ops-webhook-failed:${day}`, text: `${hooks.n} outgoing webhook deliver${hooks.n === 1 ? 'y' : 'ies'} failed after every retry in the last 2 days. Check Settings, Workflows, webhook endpoints.` });
-  const over = await first(db, `SELECT count(*)::int AS n FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND c.amount > p.net`);
-  if (over.n) await alert({ key: `ops-money-over-net:${day}`, severity: 'page', text: `${over.n} commission${over.n === 1 ? ' is' : 's are'} larger than the sale it came from. Do not pay them. Run scripts/db-check-railway.sh and see docs/cto/runbooks/wrong-payout.md.` });
+  for (const j of await rows(db, `SELECT kind,count(*)::int AS n,max(id)::text AS last FROM jobs WHERE status='failed' AND updated_at > $1::timestamptz - interval '1 hour' GROUP BY kind ORDER BY kind`, [now]))
+    await alert({ key: `ops-job-failed:${j.kind}:${j.last}`, text: `${j.n} background ${j.kind} job${j.n === 1 ? '' : 's'} failed in the last hour and will not retry. Open the change log for the error, fix the cause, then re-run from the session or workflow.` });
+  const hooks = await first(db, `SELECT count(*)::int AS n,max(id)::text AS last FROM webhook_deliveries WHERE status='failed' AND created_at > $1::timestamptz - interval '2 days'`, [now]);
+  if (hooks.n) await alert({ key: `ops-webhook-failed:${hooks.last}`, text: `${hooks.n} outgoing webhook deliver${hooks.n === 1 ? 'y' : 'ies'} failed after every retry in the last 2 days. Check Settings, Workflows, webhook endpoints.` });
+  // Only lines that can still be paid: a paid or reversed line cannot be stopped, so it must not page every day.
+  const over = await first(db, `SELECT count(*)::int AS n,max(c.id)::text AS last FROM commissions c JOIN payments p ON p.id=c.payment_id
+    WHERE c.status='pending' AND c.paid_at IS NULL AND c.amount > p.net`);
+  if (over.n) await alert({ key: `ops-money-over-net:${over.last}`, severity: 'page', subject: 'Needs you now: a commission is larger than its sale', text: `${over.n} commission${over.n === 1 ? ' is' : 's are'} larger than the sale it came from. Do not pay them. Run scripts/db-check-railway.sh and see docs/cto/runbooks/wrong-payout.md.` });
   const fees = await first(db, `SELECT count(*)::int AS n FROM payments WHERE fee_pending AND ts < $1::timestamptz - interval '1 day'`, [now]);
   if (fees.n) await alert({ key: `ops-money-fee-pending:${day}`, text: `${fees.n} sale${fees.n === 1 ? '' : 's'} older than a day still wait for the Stripe fee, so their commission is an estimate. Check the Stripe key and the fee reconciliation log line.` });
   return raised;
 }
+
+// A request with no Stripe signature header (a scanner) is not Stripe failing; only a signed request, or a missing secret, alerts.
+const signatureAlert = (secret, header) => !secret || /(?:^|,)\s*t=/.test(String(header || ''));
 
 // Stripe webhook problems, raised from the request path. One alert per kind per hour; the in-process flag stops a flood of
 // bad requests from writing to the database more than once an hour.
@@ -58,4 +72,4 @@ async function stripeProblem(system, kind, now = new Date()) {
   return transaction(system.pool, t => platform.alerts.owner(t, system, { key, text })).catch(() => false);
 }
 
-module.exports = { health, alertsPass, stripeProblem, TICK_STALE_MS };
+module.exports = { health, alertsPass, stripeProblem, signatureAlert, TICK_STALE_MS };

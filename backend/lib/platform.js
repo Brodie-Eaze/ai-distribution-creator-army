@@ -489,12 +489,12 @@ const suppressionOf = async (db, channel, h) => (await first(db, 'SELECT reason 
 // ---------- Owner alerts (ADR-0017) ----------
 // 'page' is for harm to a guest in the next few hours: it also emails the owner now. 'business' waits in the console queue.
 // Returns true when the alert is new. The text says what happened and what to do, never a name or address.
-async function ownerAlert(db, system, { key, text, severity = 'business', contactId = null, creatorId = null }) {
+async function ownerAlert(db, system, { key, text, severity = 'business', contactId = null, creatorId = null, subject = 'Needs you now: workshop guests affected' }) {
   const r = await first(db, `INSERT INTO owner_alerts(idempotency_key,body_enc,severity,contact_id,creator_id) VALUES($1,$2,$3,$4,$5)
     ON CONFLICT(idempotency_key) DO NOTHING RETURNING id`, [String(key).slice(0, 200), system.privacy.encrypt(text, 'owner_alerts.body'), severity, contactId, creatorId]);
   if (!r) return false;
   const to = severity === 'page' && (await first(db, "SELECT value FROM platform_settings WHERE key='owner_notify_email'"))?.value;
-  if (to) await queue(db, system, { channel: 'email', audience: 'owner', source: 'notification', marketing: false, to, subject: 'Needs you now: workshop guests affected',
+  if (to) await queue(db, system, { channel: 'email', audience: 'owner', source: 'notification', marketing: false, to, subject,
     body: text, idempotencyKey: `page:${String(key).slice(0, 190)}` });
   return true;
 }

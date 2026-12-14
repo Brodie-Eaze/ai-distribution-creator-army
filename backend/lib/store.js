@@ -211,8 +211,9 @@ class Store {
       const appPhone = app ? JSON.parse(this.privacy.decrypt(app.payload_enc, 'applications.payload_enc')).phone : '';
       if (appPhone) {
         if (!this.env?.HMAC_KEY) throw new Error('erase needs HMAC_KEY to suppress the application phone');
-        await db.query("INSERT INTO suppressions(channel,to_hmac,reason) VALUES('sms',$1,'owner') ON CONFLICT (channel,to_hmac) DO UPDATE SET reason='owner'",
-          [require('./platform').phoneHmac(this.env, appPhone)]);
+        const h = require('./platform').phoneHmac(this.env, appPhone);
+        // A phone with no digits (e.g. "n/a") hashes to '' and can never be texted: skip it so the erase still completes.
+        if (h) await db.query("INSERT INTO suppressions(channel,to_hmac,reason) VALUES('sms',$1,'owner') ON CONFLICT (channel,to_hmac) DO UPDATE SET reason='owner'", [h]);
       }
       if (c.application_id) await db.query('UPDATE applications SET payload_enc=$2,email_hmac=$3 WHERE id=$1', [c.application_id,
         this.privacy.encrypt(JSON.stringify({ first_name: 'Deleted', last_name: 'creator', email: '', phone: '', platforms: [] }), 'applications.payload_enc'), 'erased:' + c.application_id]);

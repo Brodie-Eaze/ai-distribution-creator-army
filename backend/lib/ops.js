@@ -14,8 +14,10 @@ const healthCache = new WeakMap();
 async function health(system, now = Date.now()) {
   const c = healthCache.get(system);
   if (c && now - c.at < 10000 && now >= c.at) return c.value;
-  const value = await healthNow(system, now);
+  // The pending promise is cached, so requests arriving during the query share it instead of each running their own.
+  const value = healthNow(system, now);
   healthCache.set(system, { at: now, value });
+  value.catch(() => healthCache.delete(system));
   return value;
 }
 async function healthNow(system, now) {

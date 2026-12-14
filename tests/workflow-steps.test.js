@@ -570,4 +570,11 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
     await store.erase(made.id);
     assert.equal(await platform.outbox.suppressionOf(pool,'sms',platform.phoneHmac(env,who.phone)),'owner');
   });
+  await t.test('review 4 item 1: a creator whose application phone has no digits can still be erased',async () => {
+    const who = {email:'erase-nophone@example.test',first_name:'Nia',last_name:'Nodigits',phone:'n/a'};
+    const made = (await store.approve((await store.apply(cleanApplication({...who,consent:true,platforms:[{name:'Instagram',link:'https://instagram.com/nia',audience:'1k to 10k'}]}),'ip')).id)).creator;
+    await pool.query('INSERT INTO deletion_requests(creator_id) VALUES($1)',[made.id]);
+    await store.erase(made.id);
+    assert.equal((await row('SELECT status FROM creators WHERE id=$1',[made.id])).status,'inactive');
+  });
 });

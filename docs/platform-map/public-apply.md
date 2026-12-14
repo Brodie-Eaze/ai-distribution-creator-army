@@ -51,4 +51,4 @@ Job proof: MISSING. Status: misleading (creator-portal#1 gap, still true by code
 ## Data shown
 | Figure | Source (file:line) | Agrees with elsewhere? |
 |---|---|---|
-| Extra questions and whether each is required | `hub.questions`, served by backend/server.js:767 | Same rows the console Applications questions tab edits (`/admin/questions/save`, backend/server.js:435-436). |
+| Extra questions and whether each is required | `hub.questions`, served by backend/server.js:767 | Same rows the console Settings page edits (`#apply`, POST /admin/settings/save, backend/lib/console-settings.js saveQuestions). |

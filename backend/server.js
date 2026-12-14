@@ -446,8 +446,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
             return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(who.cookie)));
           }
-          x = /^\/admin\/questions\/(?:(save)|(\d{1,18})\/delete)$/.exec(u.pathname);
-          if (x) { if (x[1]) await hub.saveQuestion(pool, b); else await hub.deleteQuestion(pool, x[2]); return redirect(res, '/admin/applications?tab=questions'); }
           // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome hook all match.
           if (u.pathname === '/admin/creators/add') {
             const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
@@ -707,9 +705,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
           return send(res, 200, JSON.stringify([...cr.map(x => ['Creators', x.display_name, `/admin/creators/${x.id}`, x.code]), ...ks.map(k => ['Campaigns', k.title, `/admin/campaigns/${k.id}`, k.status]),
             ...ac.map(a => ['Accounts', '@' + a.handle, `/admin/accounts/${a.id}`, `${a.platform} · ${a.display_name}`])]), 'application/json');
         }
-        if (u.pathname === '/admin/applications') return send(res, 200, adminViews.applications(await store.applications(), t, await hub.questions(pool), u.searchParams));
-        m = /^\/admin\/applications\/(\d{1,18})$/.exec(u.pathname);
-        if (m) { const a = (await store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404); const iu = await pool.query("SELECT value FROM platform_settings WHERE key='interview_url'"); return send(res, 200, adminViews.application(a, t, iu.rows[0]?.value || '')); }
         if (u.pathname === '/admin/creators') {
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);

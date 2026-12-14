@@ -86,4 +86,8 @@ function login(csrf, error = '', note = '') {
     `<form action="/login" method="post">${hidden('csrf', csrf)}<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required autofocus${bad}><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required${bad}>${SIGN_IN}<p class="si-err" id="si-err" role="alert">${escape(error)}</p></form>
 <details class="si-alt"${note ? ' open' : ''}><summary>Forgot password?</summary><form action="/login/link" method="post">${hidden('csrf', csrf)}<label for="lemail">Email</label><input id="lemail" name="email" type="email" autocomplete="email" required><button class="si-btn si-g" type="submit">Email me a sign-in link</button>${note ? `<p class="si-gnote" role="status">${escape(note)}</p>` : ''}</form></details>` });
 }
-module.exports = { LIMITS, meter, passwordForm, adminLogin, markdown, funnel, settings, login, pname };
+// The sign-in email link opens this page; only the button spends the link, so a mail scanner that opens it first does not.
+function signinLinkPage(token) {
+  return signin({ title: 'Sign in', body: `<form action="/start/${escape(token)}" method="post">${SIGN_IN}</form>` });
+}
+module.exports = { LIMITS, meter, passwordForm, adminLogin, markdown, funnel, settings, login, pname, signinLinkPage };

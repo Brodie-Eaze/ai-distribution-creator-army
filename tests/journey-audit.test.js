@@ -179,17 +179,22 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
   await t.test('review 4, 5: a login page sign-in link works once for 30 minutes and leaves the welcome link working', async () => {
     const fresh = await make('ja-signin@example.test'), welcome = `/start/${fresh.onboarding}`;
     const one = await store.signinLink(fresh.creator.id);
-    const hop = await request(`/start/${one.signin}?next=hub`);
+    const page = await request(`/start/${one.signin}?next=hub`);
+    assert.equal(page.status, 200); assert.match(await page.text(), new RegExp(`action="/start/${one.signin}" method="post"`), 'opening the link only shows a Sign in button');
+    assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 200, 'a mail scanner opening the link first does not spend it');
+    const hop = await request(`/start/${one.signin}`, {});
     assert.equal(hop.status, 302); assert.equal(hop.headers.get('location'), '/start?next=hub', 'a creator not set up goes back into setup');
     const cookie = cookies(hop); assert.match(cookie, /ca_creator=/);
     assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /Setup: \d of 8/, 'signed in on the setup page');
-    assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 404, 'the second use is refused');
+    assert.equal((await request(`/start/${one.signin}`, {})).status, 404, 'the second use is refused');
+    assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 404, 'and the spent link no longer opens');
     assert.equal((await request(welcome)).status, 200, 'the welcome link still works');
     const late = await store.signinLink(fresh.creator.id);
     await pool.query("UPDATE creators SET signin_expires_at=now()-interval '1 second' WHERE id=$1", [fresh.creator.id]);
     assert.equal((await request(`/start/${late.signin}?next=hub`)).status, 404, 'past 30 minutes it is refused');
+    assert.equal((await request(`/start/${late.signin}`, {})).status, 404, 'and cannot be spent');
     const done = await make('ja-signin-done@example.test'); await pool.query('UPDATE creators SET onboarding_completed_at=now() WHERE id=$1', [done.creator.id]);
-    const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}?next=hub`);
+    const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}`, {});
     const hub2 = await request('/start?next=hub', undefined, { Cookie: cookies(first) });
     assert.equal(hub2.status, 302); assert.equal(hub2.headers.get('location'), '/hub', 'a set-up creator lands on the hub');
   });

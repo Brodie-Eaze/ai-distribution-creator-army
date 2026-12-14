@@ -574,6 +574,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (who) store.signinLink(who.id).then(r => mail.signin(system, r)).catch(() => log('login link: not sent'));
           return send(res, 200, hubViews.login(csrf(c.ca_clogin), '', 'If that email belongs to a creator, a sign-in link is on its way.'));
         }
+        // The button on the sign-in link page: spends the one-use token, then goes on without it in the address.
+        const spend = /^\/start\/([\w-]{43})$/.exec(u.pathname);
+        if (spend) {
+          const once = await store.useSignin(spend[1]);
+          if (!once) fail(404);
+          sessionCookie(once, res); return redirect(res, '/start?next=hub', 302);
+        }
         if (u.pathname.startsWith('/hub/')) {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
@@ -861,9 +868,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         // A login page sign-in link works once: it signs in, then goes on without the token (setup for a creator not yet set up).
         if (!creator && m[1] === 'start' && m[2]) {
-          const once = await store.useSignin(m[2]);
-          if (!once) fail(404);
-          sessionCookie(once, res); return redirect(res, '/start?next=hub', 302);
+          if (!await store.signinValid(m[2])) fail(404);
+          return send(res, 200, hubViews.signinLinkPage(m[2]));
         }
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);

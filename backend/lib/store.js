@@ -346,6 +346,11 @@ class Store {
     const a = await first(this.pool, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
     return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), signin };
   }
+  // True while a sign-in token is unused and inside its 30 minutes; spends nothing.
+  async signinValid(value) {
+    if (!/^[\w-]{43}$/.test(value)) return false;
+    return !!await first(this.pool, `SELECT 1 FROM creators WHERE signin_token_hash=$1 AND signin_expires_at>now() AND status='active'`, [tokenHash(value)]);
+  }
   // Spends a sign-in token: the creator, or null when it is unknown, used or past its 30 minutes.
   async useSignin(value) {
     if (!/^[\w-]{43}$/.test(value)) return null;

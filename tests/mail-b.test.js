@@ -89,7 +89,7 @@ test('mail and onboarding on a real database', { skip }, async t => {
     v1 = r.version; assert.match(v1, /^\d{4}-\d{2}-\d{2}$/); assert.equal(r.first, true);
     const ver = await row('SELECT * FROM agreement_versions WHERE version=$1', [v1]);
     assert.equal(ver.body_sha256, crypto.createHash('sha256').update(ver.body).digest('hex'));
-    assert.equal(ver.body.includes('{{'), false); assert.match(ver.body, /5%/); assert.match(ver.body, /14 days/); assert.match(ver.body, /\$50\.00|A\$50\.00/); assert.match(ver.body, /Queensland, Australia/);
+    assert.equal(ver.body.includes('{{'), false); assert.doesNotMatch(ver.body, /\d%/, 'never the rate'); assert.match(ver.body, /14 days/); assert.match(ver.body, /\$50\.00|A\$50\.00/); assert.match(ver.body, /Queensland, Australia/);
     for (const consents of [{}, { read: true }, { read: true, age: true, disclosure: true }, { read: true, age: true, disclosure: true, claims: 'yes' }])
       await assert.rejects(() => accept(c1, v1, { consents }), e => e.status === 400, JSON.stringify(consents));
     for (const typedName of ['', 'Pat', '  ', '1 2', 'x'.repeat(120) + ' y', null]) await assert.rejects(() => accept(c1, v1, { typedName }), e => e.status === 400, String(typedName));

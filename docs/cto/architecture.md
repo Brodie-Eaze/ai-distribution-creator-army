@@ -24,7 +24,13 @@ flowchart LR
     O[Owner and staff]
   end
   subgraph Railway["Railway project Brodie"]
-    APP["creator-army<br/>Node 22, web + scheduler"]
+    subgraph APP["creator-army: one Node 22 server"]
+      ADM["Admin portal<br/>/admin<br/>apps/admin-portal"]
+      HUB["Creator portal<br/>/hub<br/>apps/creator-portal"]
+      API["iPhone app API<br/>/api/m/v1"]
+      LND["Landing and workshop pages<br/>/, /c, /w, /j<br/>apps/landing"]
+      JOB["Scheduler, jobs, workflows"]
+    end
     DB[("Postgres-GMSw<br/>PostgreSQL 18")]
     VOL[("creator-army-volume<br/>/data media")]
     DEMO["creator-army-demo<br/>DEMO_MODE=1"]
@@ -36,9 +42,10 @@ flowchart LR
   PM[Postmark email]
   TW[Twilio SMS]
   EXPO[Expo push]
-  V -->|/c/code, sign-up| APP
-  C -->|/hub, /api/m/v1| APP
-  O -->|/admin| APP
+  V -->|/c/code, sign-up| LND
+  C -->|web| HUB
+  C -->|iPhone app| API
+  O -->|/admin| ADM
   APP --- DB
   APP --- VOL
   DEMO --- DDB
@@ -46,13 +53,13 @@ flowchart LR
   APP -->|read charge and fee, GET only| STRIPE
   APP -->|meetings, registrants, reports| ZOOM
   ZOOM -->|/hooks/zoom| APP
-  APP -->|relays GHL_HOOK, GHL_APPROVED_HOOK, GHL_WORKSHOP_HOOK, sync reads| GHL
+  APP -->|relays switched off; sync reads only| GHL
   GHL -->|/hooks/ghl/registered, /hooks/ghl/attended| APP
-  APP -->|outbox| PM
-  APP -->|outbox| TW
+  JOB -->|email outbox| PM
+  JOB -->|SMS outbox| TW
   PM -->|/hooks/email/events| APP
   TW -->|/hooks/sms/status, /hooks/sms/inbound| APP
-  APP --> EXPO
+  JOB -->|push| EXPO
 ```
 
 Provider keys for Zoom, Postmark, Twilio, GHL API and Google sign-in are stored encrypted in the `integrations` table (owner enters them in Settings). Stripe, the GHL relay URLs and inbound secrets, and the master keys are Railway variables. See [security.md](security.md) for the full list.
@@ -73,18 +80,18 @@ sequenceDiagram
   A->>DB: clicks + touches row (creator, link, cookie id)
   A-->>V: 302 to workshop page, ca_cid cookie
   V->>A: sign-up form (or GHL posts /hooks/ghl/registered)
-  A->>DB: registrations row, attributed to the creator whose touch is in the 90 day window
+  A->>DB: registrations row, attributed to the creator whose touch is inside the window of the terms in force
   A->>DB: jobs: zoom_register
   A->>Z: create registrant (job, retried with backoff)
   A->>DB: messages: confirmation and reminders (outbox)
   A->>M: send (outbox drain, quiet hours, opt-outs)
   Note over V,Z: Visitor attends. Attendance imported from the Zoom report or /hooks/ghl/attended.
-  V->>S: pays for a partner seat
+  V->>S: joins as a partner (new sale)
   S->>A: POST /hooks/stripe charge.succeeded (signed)
   A->>DB: stripe_events (dedupe), payments (unique charge id)
   A->>S: GET charge and balance transaction (fee)
-  A->>DB: commissions: 5% of net, last touch inside 90 days, one per sale
-  Note over A,DB: 14 day hold. Refund or dispute reverses in proportion, or opens a clawback once paid.
+  A->>DB: commissions: rate of the terms in force at the sale, on net, last touch inside the window, one per sale
+  Note over A,DB: Held for the hold of the terms in force. Refund or dispute reverses in proportion, or opens a clawback once paid.
   O->>A: Payouts: sees what is payable and where to send it
   O->>O: sends the bank transfer by hand
   O->>A: Mark paid with the transfer reference

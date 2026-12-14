@@ -487,10 +487,17 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
       n = await regs();
       assert.equal((await raw({ ...lead, email: 'again@example.com' })).status, 401, 'one click, one sign-up');
       assert.equal((await raw({ ...lead, email: 'unknown@example.com', cid: 'y'.repeat(43) })).status, 401, 'a click id with no counted click');
-      assert.equal((await raw({ ...lead, email: 'nocid@example.com', cid: '' })).status, 401, 'no click id at all');
+      const organic = await raw({ ...lead, email: 'nocid@example.com', cid: '' });
+      assert.equal(organic.status, 200, 'no click id at all is an organic sign-up'); assert.deepEqual(await organic.json(), { creator: null, held: false });
       assert.equal(await regs(), n, 'none of the refused posts saved a sign-up');
       // Review 14 Dec, finding 9: good posts never use up the per-address limit; refused posts do.
       for (let i = 0; i < 65; i++) assert.equal((await post({ email: 'bad' }, { 'x-real-ip': '198.51.100.9' })).status, 400, `good secret ${i}`);
+      // Review 15 Dec, finding 1: a launch burst of organic headerless posts (no cid) never uses up the limit a creator-linked post needs.
+      for (let i = 0; i < 70; i++) assert.equal((await raw({ ...lead, email: `organic${i}@example.com`, cid: '' }, { 'x-real-ip': '198.51.100.11' })).status, 200, `organic ${i}`);
+      const linked = (await fetch(`${gbase}/c/${creator.code}`, { redirect: 'manual', headers: { 'x-real-ip': '198.51.100.12', 'user-agent': 'burst-test' } })).headers.get('location');
+      const burstHeld = await raw({ ...lead, email: 'burst@example.com', cid: new URL(linked).searchParams.get('cid') }, { 'x-real-ip': '198.51.100.11' });
+      assert.equal(burstHeld.status, 200, 'a good held post after the burst still lands'); assert.deepEqual(await burstHeld.json(), { creator: null, held: true });
+      assert.equal(await regs(), n + 1, 'organic posts saved nothing; the held one did');
       for (let i = 0; i < 60; i++) assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong', 'x-real-ip': '198.51.100.10' })).status, 401);
       assert.equal((await post(lead, { 'x-real-ip': '198.51.100.10' })).status, 429, 'an address that keeps failing is stopped');
       await pool.query("INSERT INTO platform_settings(key,value) VALUES('ghl_registered_auth','open')");

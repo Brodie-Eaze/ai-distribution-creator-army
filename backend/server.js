@@ -324,7 +324,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
           const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
           const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
-          if (unsigned && (!cid || heldLimited(`ghlcid:${cid}`))) refuse();
+          // An organic sign-up (no click id) is not an attack sign: take no action and do not count it, so a launch burst of them
+          // from GHL's shared IPs cannot use up the limit that creator-linked posts from the same IPs need (review 15 Dec, 1).
+          if (unsigned && !cid) return send(res, 200, JSON.stringify({ creator: null, held: false }), 'application/json');
+          if (unsigned && heldLimited(`ghlcid:${cid}`)) refuse();
           const { creator } = await store.register(a, unsigned ? {} : cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip, { source: 'ghl_hook', held: unsigned ? cid : null })
             .catch(e => { if (unsigned && e.status === 401) refuse(); throw e; });
           return send(res, 200, JSON.stringify(unsigned ? { creator: null, held: true } : { creator: creator?.code || null }), 'application/json');

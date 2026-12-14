@@ -25,10 +25,10 @@ async function publish(db, t, { role, actor = 'owner', now = new Date(), promise
   const current = await live(db, now);
   if (+from < +now + days(current.notice_days)) fail(409, `New terms need ${current.notice_days} days notice.`);
   const v = { ...current, ...t, reason }, before = await live(db, from);
-  // effective_from is unique: say so instead of failing on the index (review 15 Dec, 6).
-  if (+new Date(before.effective_from) === +from) fail(409, `Terms already start on ${dayLabel(from)}. Pick another day, or publish the old values from a later day to undo it.`);
   // Nothing would change (a double click on Save, or the same values again): no new version (review 15 Dec, 12).
   if (VALUES.every(k => Number(v[k]) === Number(before[k]))) fail(409, 'Those terms are already in force from that day. Nothing changed.');
+  // effective_from is unique: say so instead of failing on the index (review 15 Dec, 6).
+  if (+new Date(before.effective_from) === +from) fail(409, `Terms already start on ${dayLabel(from)}. Pick another day, or publish the old values from a later day to undo it.`);
   // A cut needs the notice the agreement promised, counted in Brisbane days (review 15 Dec, 4). A raise can start at once.
   if (worse(v, before) && bneDate(from) < earliestCut(promisedDays, now)) fail(409, `Creators were promised ${promisedDays} days notice. Choose a day from ${dayLabel(earliestCut(promisedDays, now) + 'T00:00:00+10:00')}.`);
   const row = (await db.query(`INSERT INTO attr_terms(version,commission_bp,click_window_days,sale_window_days,hold_days,notice_days,credit_policy,effective_from,reason,created_by)

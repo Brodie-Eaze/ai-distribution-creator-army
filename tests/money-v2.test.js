@@ -267,7 +267,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const raise = await settings.commission(S, owner, { ...ok, rate: '10' });
     assert.equal(raise.commission_bp, 1000);
     const count = (await row('SELECT count(*)::int n FROM attr_terms')).n;
-    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), e => e.status === 409 && /Nothing changed/.test(e.publicMessage));
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), { status: 409, publicMessage: /Nothing changed/ });
     assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count, 'no duplicate version');
   });
 

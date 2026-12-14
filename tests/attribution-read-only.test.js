@@ -11,7 +11,7 @@ const SELECT = /(FROM|JOIN)\s+(counted_clicks|counted_registrations|commissions|
 const ENGINE = /^backend\/engine\/attribution\//; // read.js, explain.js, reconcile.js, shadow.js and the engine's write modules
 const ALLOW = {
   'backend/lib/payouts.js': [6, 'payouts move to attr_actions in phase H'],
-  'backend/lib/payments.js': [5, 'legacy credit writer, retired when the engine decides (phase G)'],
+  'backend/lib/payments.js': [6, 'legacy credit writer, retired when the engine decides (phase G); a sign-up reads the sale window of its own terms version'],
   'backend/lib/store.js': [8, 'legacy credit writer and groupedMetrics, retired in phase G; erase owed-money guard and held GHL click check (review 14 Dec), not screens'],
   'backend/lib/unattributed.js': [2, 'legacy credit queue, phase G'],
   'backend/lib/tracking.js': [1, 'legacy credit writer, phase G'],

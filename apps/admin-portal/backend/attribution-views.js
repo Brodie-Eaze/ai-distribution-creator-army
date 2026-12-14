@@ -22,26 +22,20 @@ function screenBlock(x, csrf) {
 <noscript><button class="kb kb-g kb-s" type="submit">${x.on ? 'Back to legacy' : 'Use read API'}</button></noscript></form>`;
   const row = r => { const d = r.new - r.old;
     return `<div class="v-row v-par-f"><span>${e(r.label)}</span><span class="r m">${fig(r.old, r.cents)}</span><span class="r">${fig(r.new, r.cents)}</span><span class="r${d ? '' : ' f'}">${d ? `<span class="v-dot am"></span>${r.cents ? (d > 0 ? '+$' : '-$') + n0(Math.abs(Math.round(d / 100))) : signed(d)}` : 'Same'}</span></div>`; };
-  return `<div class="v-par-s" id="read-${e(x.key)}"><div class="v-par-h"><div><b>${e(x.label)}</b><small>${e(SCOPE[x.scope])} · ${moved === 1 ? 'One figure differs' : moved ? plural(moved, 'figure') + ' differ' : 'All figures agree'} · flag read_api_${e(x.key)}</small></div>${sw}</div>
+  return `<div class="v-par-s" id="read-${e(x.key)}"><div class="v-par-h"><div><b>${e(x.label)}</b></div>${sw}</div>
 <div class="v-row v-par-f v-hd"><span>${e(x.window)}</span><span class="r">Legacy</span><span class="r">Read API</span><span class="r">Difference</span></div>${x.rows.map(row).join('')}</div>`;
 }
 
 function parityPage(d, csrf = '', flash = '') {
-  const mode = { legacy: 'Legacy only. The engine is off.', shadow: 'Shadow. Legacy decides, the engine records and compares.', engine: 'Engine decides.' }[d.mode] || e(d.mode);
-  const backfill = !d.t0 ? 'Backfill not started.' : d.backfillDone ? `Backfill finished ${e(when(d.backfillDone))}.` : `Backfill running from ${e(when(d.t0))}.`;
-  const run = d.last ? `Last check ${e(when(d.last.started_at))}, ${plural(d.last.failures, 'check')} failed.` : 'No check has run yet.';
   const problems = d.byProblem.filter(r => r.known_problem != null);
-  const unexplained = d.unexplained.reduce((n, r) => n + r.open, 0), pending = d.byProblem.reduce((n, r) => n + r.pending, 0);
   const rowP = r => `<div class="v-row v-par"><span class="m">${e(r.known_problem)}</span><span>${e(PROBLEM[r.known_problem] || '')}</span><span class="r">${e(r.open)}</span><span class="r m">${e(r.resolved)}</span></div>`;
   const rowU = r => `<div class="v-row v-par"><span class="m">${e(r.entity)}</span><span>${e(r.diff_kind)}</span><span class="r">${e(r.open)}</span><span class="r m">${e((r.refs || []).join(' '))}</span></div>`;
   const checks = d.last ? Object.entries(d.last.checks || {}) : [];
   const rowC = ([n, c]) => `<div class="v-row v-par"><span class="m">${e(n)}</span><span>${e(CHECK[n] || '')}</span><span class="r">${c.skipped ? 'Skipped' : c.ok ? 'Pass' : '<span class="v-dot"></span>Fail'}</span><span class="r m">${e(c.failures || 0)}</span></div>`;
-  const c = d.counts, screens = d.screens || [], live = screens.filter(x => x.on).length;
+  const screens = d.screens || [];
   const empty = t => `<p class="v-more crs-empty">${t}</p>`;
   return `<section class="screen" id="s-parity"><div class="wrap"><div class="ph"><div><h1>Attribution parity</h1></div></div>
-${said(flash)}<p class="v-slsum"><b>${mode}</b> ${backfill} ${run}</p>
-<p class="v-slsum">${plural(c.ledger, 'ledger row')}, ${plural(c.signups, 'sign-up')}, ${plural(c.live_leads, 'live lead')}, ${plural(c.actions, 'action')}, ${plural(c.unmatched, 'unplaced fact')}. ${plural(unexplained, 'unexplained difference')}, ${plural(pending, 'difference')} waiting on backfill.</p>
-${screens.length ? `<h2 class="v-h2">Screens<span>${live} of ${screens.length} on the read API</span></h2><div class="v-par-list">${screens.map(x => screenBlock(x, csrf)).join('')}</div>` : ''}
+${said(flash)}${screens.length ? `<h2 class="v-h2">Screens</h2><div class="v-par-list">${screens.map(x => screenBlock(x, csrf)).join('')}</div>` : ''}
 <h2 class="v-h2">Differences by known problem</h2><div class="v-list"><div class="v-row v-par v-hd"><span>Problem</span><span></span><span class="r">Open</span><span class="r">Resolved</span></div>
 ${problems.map(rowP).join('') || empty('No differences matched a known problem.')}</div>
 <h2 class="v-h2">Unexplained</h2><div class="v-list"><div class="v-row v-par v-hd"><span>Entity</span><span>Difference</span><span class="r">Open</span><span class="r">Latest refs</span></div>

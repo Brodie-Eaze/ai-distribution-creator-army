@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { transaction } = require('./db');
 const { first, rows, fail } = require('./store');
-const { RATE_BP, COMMISSION_HOLD_DAYS } = require('./rules');
+const { RATE_BP, COMMISSION_HOLD_DAYS, WINDOW } = require('./rules');
 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,13 +23,13 @@ const CONSENTS = [['read', 'I have read the whole agreement, including the summa
 
 const template = () => fs.readFileSync(path.join(__dirname, '../../content/agreement.md'), 'utf8');
 const money = cents => `A$${(cents / 100).toFixed(2)}`;
-// _terms: the commission terms version live now (Settings, Commission), so the agreement states the rate and hold in force.
+// _terms: the commission terms version live now (Settings, Commission), so the agreement states the rate, hold and click window in force.
 const settingsOf = async db => ({ ...Object.fromEntries((await rows(db, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value])), _terms: await require('../engine/attribution/terms').at(db) });
 // The commercial terms. Defaults are the spec's section 12 recommendations; each is an owner setting.
 function terms(s) {
   const min = /^\d{1,9}$/.test(s.payout_minimum_cents || '') ? Number(s.payout_minimum_cents) : 5000;
-  const bp = s._terms?.bp ?? RATE_BP, hold = s._terms ? s._terms.holdMs / 86400000 : COMMISSION_HOLD_DAYS;
-  return { rate: `${bp / 100}%`, hold_days: String(hold), payout_minimum: money(min), payout_minimum_cents: min,
+  const bp = s._terms?.bp ?? RATE_BP, hold = s._terms ? s._terms.holdMs / 86400000 : COMMISSION_HOLD_DAYS, win = (s._terms?.windowMs ?? WINDOW) / 86400000;
+  return { rate: `${bp / 100}%`, hold_days: String(hold), window_days: String(win), payout_minimum: money(min), payout_minimum_cents: min,
     payout_schedule: s.payout_schedule || 'monthly, for everything that became payable by the end of the previous month',
     clawback_days: /^\d{1,4}$/.test(s.clawback_days || '') ? s.clawback_days : String(hold + 120),
     notice_days: /^\d{1,3}$/.test(s.change_notice_days || '') ? s.change_notice_days : '30',
@@ -123,8 +123,9 @@ async function publish(system, { by, summary, material, effectiveAt }) {
     await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['agreement published', version, `material=${isMaterial} by ${String(by).slice(0, 60)}`]);
     return { version, material: isMaterial, effective, first: !previous };
   });
-  // Every active creator hears about a new version, except when it is the very first one (nobody has anything to re-accept).
-  if (!result.first) await require('./mail').agreementUpdated(system, result.version);
+  // Every active creator hears about a new version. The very first one has nothing to re-accept: it tells the creators waiting on step 1 instead.
+  if (result.first) await require('./mail').agreementReady(system);
+  else await require('./mail').agreementUpdated(system, result.version);
   return result;
 }
 const versions = db => rows(db, 'SELECT version,body_sha256,change_summary,material,effective_at,published_by,published_at FROM agreement_versions ORDER BY published_at DESC, version DESC');

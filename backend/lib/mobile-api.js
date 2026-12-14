@@ -19,7 +19,7 @@ async function get(s,c,p,q) {
     case '/notification-preferences': return data.prefs(s,c);
     case '/onboarding': return data.onboarding(s,c);
     case '/onboarding/agreement': return data.agreement(s,c);
-    case '/onboarding/rules': return {passed_at:c.quiz_passed_at,rules:path.postingRules.map(([title,why]) => ({title,why})),quiz:hub.quiz().sort(() => Math.random()-.5),pass_mark:hub.QUIZ.length-1,total:hub.QUIZ.length};
+    case '/onboarding/rules': return {passed_at:c.quiz_passed_at,rules:path.postingRules.map(([title,why]) => ({title,why})),quiz:hub.quiz().sort(() => Math.random()-.5),pass_mark:hub.PASS_MARK,total:hub.QUIZ.length};
     case '/links': return data.links(s,c,q);
     case '/content/kit': return data.kit(s,c,q);
     case '/content/drop': return {items:(await hub.items(pool,'drop')).map(({id,section,title,body}) => ({id,section:section || 'Anyone',title,script:body,steps:['Copy the script','Say it in your own words. Keep every claim as written.','Post it with #ad and your tracking link']}))};
@@ -27,7 +27,7 @@ async function get(s,c,p,q) {
       const hooks = (await hub.items(pool,'content')).filter(i => i.item_type === 'hook');
       return {groups:Object.entries(Object.groupBy(hooks,i => i.section || 'Anyone')).map(([section,list]) => ({section,items:list.map(i => ({id:i.id,text:i.title}))}))};
     }
-    case '/content/offer': return {one_line:'Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.',model:['The AI agents find leads, make content and book calls.','The partner talks to the business and makes the sale.','The team installs, onboards, trains and supports every customer.'],agents:path.agents.map(([name]) => name),workshop:['The AI agents working, live on screen.','The software partners resell and who buys it.','How partners get paid.','How to start, then open questions.'],faq:path.faq.map(([q,a]) => ({q,a}))};
+    case '/content/offer': return {one_line:'Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.',model:['The AI agents find leads, make content and book calls.','The partner talks to the business and closes the deal.','The team installs, onboards, trains and supports every customer.'],agents:path.agents.map(([name]) => name),workshop:['The AI agents working, live on screen.','The software partners resell and who buys it.','How partners get paid.','How to start, then open questions.'],faq:path.faq.map(([q,a]) => ({q,a}))};
     case '/content/disclosure': return {markdown:views.content('disclosure')};
     case '/lessons': {
       const items = (await hub.lessons(pool,c.id)).map(l => {

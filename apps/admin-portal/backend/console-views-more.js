@@ -20,7 +20,7 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
     ${soon ? `<div class="v-cd" data-at="${e(new Date(H.startsAt).toISOString())}" aria-label="Time until the session">${countdown(H.startsAt)}</div>` : ''}
     ${acts ? `<div class="v-acts">${acts}</div>` : ''}</div></section>`
     : `<section class="v-hero v-photo" aria-label="Selected session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Add a date</button></div></div></section>`;
-  const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'Joined', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
+  const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'New partner', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
   const cur = tabs.find(t => t[0] === tab) || tabs[0];
   const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';
   // Every guest is in the page once; the status tabs filter in place (data-g lists the tabs a guest belongs to).

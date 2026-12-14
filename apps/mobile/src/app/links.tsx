@@ -6,7 +6,7 @@ import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
 import { PillButton } from '../components/pill';
-import { shortLink } from '../lib/format';
+import { plural, shortLink } from '../lib/format';
 import { Button, choose, Chips, colors, EmptyState, Field, IconButton, LoadError, Screen, Section, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
 
 export default function LinksScreen() {
@@ -50,7 +50,7 @@ export default function LinksScreen() {
     }
   };
 
-  const stats = (c: { clicks: number; registrations: number }) => `${c.clicks.toLocaleString('en-AU')} clicks · ${c.registrations.toLocaleString('en-AU')} sign-ups`;
+  const stats = (c: { clicks: number; registrations: number }) => `${plural(c.clicks, 'click', 'clicks')} · ${plural(c.registrations, 'sign-up', 'sign-ups')}`;
   const linkRow = (l: Link) => (
     <View key={l.id} style={styles.row}>
       <View style={{ flex: 1, minWidth: 0 }}>

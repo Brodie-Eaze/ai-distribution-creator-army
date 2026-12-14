@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plural } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { LoadError, Row, Screen, Section, Segmented, Skeleton, T } from '../ui';
 
@@ -18,7 +19,7 @@ export default function Leaderboard() {
         <>
           {d.me.rank && <T v="h2">You are #{d.me.rank} of {d.me.of}.</T>}
           <Section style={{marginTop:12}}>{d.items.map((r,i) => (
-            <Row first={!i} key={`${r.rank}-${r.name}`} dot={r.me} title={`#${r.rank} ${r.me ? `${r.name} (you)` : r.name}`} subtitle={`${r.partners} sales. ${r.registrations} sign-ups. ${r.clicks} clicks.`} />
+            <Row first={!i} key={`${r.rank}-${r.name}`} dot={r.me} title={`#${r.rank} ${r.me ? `${r.name} (you)` : r.name}`} subtitle={`${plural(r.partners, 'new partner', 'new partners')}. ${plural(r.registrations, 'sign-up', 'sign-ups')}. ${plural(r.clicks, 'click', 'clicks')}.`} />
           ))}</Section>
         </>
       )}

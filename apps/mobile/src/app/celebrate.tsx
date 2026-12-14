@@ -72,7 +72,7 @@ export default function Celebrate() {
       ) : (
         <View style={{ padding: 24, paddingTop: insets.top + 60 }}>
           <LoadError error={e.error} updatedAt={e.updatedAt} onRetry={e.reload} />
-          {e.loading ? <Skeleton /> : <EmptyState title="Sale details unavailable" />}
+          {e.loading ? <Skeleton /> : <EmptyState title="Details unavailable" />}
           <PillButton variant="glass" label="Done" onPress={done} style={{ marginTop: 20 }} />
         </View>
       )}

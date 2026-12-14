@@ -3,7 +3,7 @@
 ## In short
 
 - You earn {{terms.rate}} of the cash we actually collect, after payment fees, from each person you refer who joins as a partner.
-- A referral counts when the person clicks your link or enters your code and pays within 90 days.
+- A referral counts when the person clicks your link or enters your code and pays within {{terms.window_days}} days.
 - Each commission is held for {{terms.hold_days}} days. Refunds and chargebacks reverse it in proportion.
 - We pay by bank transfer, {{terms.payout_schedule}}, once you have {{terms.payout_minimum}} or more payable.
 - Start every post that carries your link with #ad or the platform's paid partnership label.
@@ -32,7 +32,7 @@ No commission is paid on your own purchase, or on a purchase by a business you o
 
 ## 5. Attribution
 
-A referral counts when a person clicks your link or enters your code and pays within 90 days of that click or entry. If more than one creator is involved, the last valid click within the 90 days wins. A code the person types themselves wins over an earlier click, and we may check those cases before paying. Our tracking records decide who is credited. Clicks from bots, repeat clicks and clicks on a paused link do not count.
+A referral counts when a person clicks your link or enters your code and pays within {{terms.window_days}} days of that click or entry. If more than one creator is involved, the last valid click within those {{terms.window_days}} days wins. A code the person types themselves wins over an earlier click, and we may check those cases before paying. Our tracking records decide who is credited. Clicks from bots, repeat clicks and clicks on a paused link do not count.
 
 ## 6. Hold, refunds and clawbacks
 

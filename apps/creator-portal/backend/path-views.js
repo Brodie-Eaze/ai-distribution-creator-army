@@ -1,21 +1,11 @@
 const { page, escape, hidden, trackingLinks, performance, money, day, emptyState, ptile } = require('../../../backend/lib/portal-views');
 const { markdown, meter, pname } = require('./hub-views');
-const { platforms, REJECT_REASONS } = require('../../../backend/lib/hub');
+const { platforms, REJECT_REASONS, PASS_MARK, quizRule } = require('../../../backend/lib/hub');
 const metrics = require('../../../backend/lib/metrics');
 
 const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
 const date = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
 
-// The path: what each creator has to do, in order. Each step ticks itself from real records.
-function steps(c, s) {
-  return [
-    ['agreement', 'Sign the creator agreement', 'Read it and accept it once.', !!c.agreement_accepted_at, '/start/', 'Open the agreement'],
-    ['rules', 'Pass the rules check', 'Ten quick scenarios. Nine right to pass. Unlocks your links.', !!c.quiz_passed_at, '/hub/rules', 'Take the rules check'],
-    ['password', 'Set a password', 'Sign in with your email instead of a private link.', !!c.password_hash, '/hub/settings', 'Set a password'],
-    // Links unlock with the rules check, so the step only counts once both are true.
-    ['links', 'Make a link for each platform', 'One tracking link per platform shows you where people come from.', !!c.quiz_passed_at && s.campaigns > 0, '/hub/links', 'Make a link']
-  ];
-}
 // Why a payout cannot be requested right now, or what is already on its way.
 function payoutWhy(e, base) {
   const t = e.totals, aud = v => escape(money(v, 'aud'));
@@ -46,11 +36,11 @@ const postingRules = [['Disclose every post', 'Put #ad or the platform\'s paid p
 function rules(c, disclosure, result, csrf, quiz, nonce, opts) {
   const passed = !!c.quiz_passed_at;
   const form = `<form class="quiz" action="/hub/rules" method="post">${hidden('csrf', csrf)}${quiz.map((x, n) => `<fieldset><legend><span class="qn">${n + 1}</span>${escape(x.q)}</legend><label><input type="radio" name="q${x.i}" value="yes" required> Allowed</label><label><input type="radio" name="q${x.i}" value="no"> Not allowed</label></fieldset>`).join('')}<button class="btn primary" type="submit">Check my answers</button></form>`;
-  const res = result ? `<section class="block ${result.passed ? 'pass' : 'fail'}"><h2>${result.passed ? 'Passed.' : 'Not yet.'} ${result.score} of ${result.total}</h2><p>${result.passed ? 'Your links are unlocked.' : `You need ${result.total - 1} right. Read why below and try again.`}</p><ol class="answers">${result.results.map(r => `<li class="${r.right ? 'right' : 'wrong'}"><p>${escape(r.q)}</p><p class="meta">${r.ok ? 'Allowed' : 'Not allowed'}. ${escape(r.why)}</p></li>`).join('')}</ol>${result.passed ? `<a class="btn primary" href="${opts.base || ''}/hub/links">Go to your links</a>` : ''}</section>` : '';
+  const res = result ? `<section class="block ${result.passed ? 'pass' : 'fail'}"><h2>${result.passed ? 'Passed.' : 'Not yet.'} ${result.score} of ${result.total}</h2><p>${result.passed ? 'Your links are unlocked.' : `You need ${PASS_MARK} right. Read why below and try again.`}</p><ol class="answers">${result.results.map(r => `<li class="${r.right ? 'right' : 'wrong'}"><p>${escape(r.q)}</p><p class="meta">${r.ok ? 'Allowed' : 'Not allowed'}. ${escape(r.why)}</p></li>`).join('')}</ol>${result.passed ? `<a class="btn primary" href="${opts.base || ''}/hub/links">Go to your links</a>` : ''}</section>` : '';
   return page('Rules check', `${head('Rules check')}${res}
 <section class="block"><ol class="rules8">${postingRules.map(([t, why], i) => `<li><span class="num">${i + 1}</span><div><h3>${escape(t)}</h3><p>${escape(why)}</p></div></li>`).join('')}</ol></section>
 <section class="block"><h2>The full disclosure rules</h2><div class="prose">${markdown(disclosure.replace(/^# .*\n/, ''))}</div></section>
-<section class="block"><div class="bhead"><h2>Rules check</h2><span class="meta">${passed ? 'Passed ' + date(c.quiz_passed_at) : 'Nine of ' + quiz.length + ' to pass'}</span></div><p class="muted">Is each post allowed? ${passed ? 'You have passed. Take it again any time.' : 'Pass to unlock your links.'}</p>${form}</section>`, 'rules', nonce, opts);
+<section class="block"><div class="bhead"><h2>Rules check</h2><span class="meta">${passed ? 'Passed ' + date(c.quiz_passed_at) : quizRule()}</span></div><p class="muted">Is each post allowed? ${passed ? 'You have passed. Take it again any time.' : 'Pass to unlock your links.'}</p>${form}</section>`, 'rules', nonce, opts);
 }
 
 function links(c, env, data, csrf, nonce, opts) {
@@ -81,9 +71,9 @@ function hooks(list, nonce, opts) {
 function offer(nonce, opts) {
   return page('Know the offer', `${head('Content')}
 <section class="block"><h2>AI Distribution in one line</h2><p class="big">Partners resell established AI software like HighSale to US businesses, with a team of AI agents built on Grok doing the legwork.</p></section>
-<section class="block"><h2>The model</h2><ol class="model"><li><b>Find.</b><p>The AI agents find leads, make content and book calls.</p></li><li><b>Close.</b><p>The partner talks to the business and makes the sale.</p></li><li><b>Deliver.</b><p>The team installs, onboards, trains and supports every customer.</p></li></ol><p class="muted">The workshop also covers how partners are paid on the software sale and on the payment processing and financing each business uses.</p></section>
+<section class="block"><h2>The model</h2><ol class="model"><li><b>Find.</b><p>The AI agents find leads, make content and book calls.</p></li><li><b>Close.</b><p>The partner talks to the business and closes the deal.</p></li><li><b>Deliver.</b><p>The team installs, onboards, trains and supports every customer.</p></li></ol><p class="muted">The workshop also covers how partners are paid on the software they resell and on the payment processing and financing each business uses.</p></section>
 <section class="block"><h2>The agents people will see</h2><ul class="agents">${agents.map(([a, d]) => `<li><span class="dot" aria-hidden="true"></span><b>${a}</b>${d ? `<span>${d}</span>` : ''}</li>`).join('')}</ul></section>
 <section class="block"><h2>The workshop, start to finish</h2><ol class="model"><li><b>1</b><p>The AI agents working, live on screen.</p></li><li><b>2</b><p>The software partners resell and who buys it.</p></li><li><b>3</b><p>How partners get paid.</p></li><li><b>4</b><p>How to start, then open questions.</p></li></ol></section>
 <section class="block"><h2>Replying to comments</h2><dl class="faq">${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></section>`, 'offer', nonce, opts);
 }
-module.exports = { steps, postingRules, agents, faq, earnedSeries, payoutWhy, rules, links, reviewPage, drop, hooks, offer };
+module.exports = { postingRules, agents, faq, earnedSeries, payoutWhy, rules, links, reviewPage, drop, hooks, offer };

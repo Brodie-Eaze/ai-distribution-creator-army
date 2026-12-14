@@ -87,6 +87,21 @@ test('creator copy on a real database', { skip }, async t => {
   const store = c => system.store.decode(c);
   const msgs = async like => (await pool.query('SELECT * FROM messages WHERE idempotency_key LIKE $1 ORDER BY id', [like])).rows;
 
+  await t.test('the kit wording migration takes seat and sale out of console-written pieces, and keeps the rest of the text', async () => {
+    const sql = fs.readFileSync(path.join(__dirname, '../database/migrations/070-kit-no-seat-or-sale.sql'), 'utf8');
+    const add = (kind, title, body) => pool.query('INSERT INTO hub_items(kind,title,body) VALUES($1,$2,$3) RETURNING id', [kind, title, body]).then(r => r.rows[0].id);
+    const ids = [await add('content', 'Workshop night: save your seat', 'Free live workshop this Fri. Save your seat through my link.'),
+      await add('content', 'YouTube description block', 'Free live workshop. Save a seat here: /c/x'), await add('content', 'Close', 'The link to save a seat is in my bio. Save a free seat now.'),
+      await add('lesson', 'Hooks', 'Use the agents working live and the free seat.'), await add('announcement', 'Ready', 'A commission becomes ready 14 days after the sale.')];
+    for (let n = 0; n < 2; n++) await pool.query(sql);
+    const out = (await pool.query('SELECT title, body FROM hub_items WHERE id = ANY($1) ORDER BY id', [ids])).rows;
+    for (const r of out) assert.doesNotMatch(r.title + ' ' + r.body, /\bseats?\b|\bsales?\b/i);
+    assert.deepEqual(out.map(r => r.title + ' | ' + r.body), ['Workshop night: save your spot | Free live workshop this Fri. Save your spot through my link.',
+      'YouTube description block | Free live workshop. Save a spot here: /c/x', 'Close | The link to save a spot is in my bio. Save a free spot now.',
+      'Hooks | Use the agents working live and the free spot.', 'Ready | A commission becomes ready 14 days after they join.']);
+    await pool.query('DELETE FROM hub_items WHERE id = ANY($1)', [ids]);
+  });
+
   await t.test('the copy migration rewrites only the exact seeded strings, and twice is the same as once', async () => {
     const sql = fs.readFileSync(path.join(__dirname, '../database/migrations/065-creator-copy.sql'), 'utf8');
     const add = (kind, title, body, section = '') => pool.query('INSERT INTO hub_items(kind,title,body,section) VALUES($1,$2,$3,$4) RETURNING id', [kind, title, body, section]).then(r => r.rows[0].id);

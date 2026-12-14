@@ -1483,3 +1483,10 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 /* Content tiles: on a narrow tile the counts drop under "N posted" instead of running into it. */
 .kt .kt-info .kt-m{flex-wrap:wrap;row-gap:4px}
 .kt .kt-info .kt-m>span{white-space:nowrap}
+/* One dropdown look everywhere: no native arrow, a quiet chevron, dark options. Wrapped selects (.v-selw, .st-selw) draw their own. */
+select:not([multiple]){appearance:none;-webkit-appearance:none;color-scheme:dark;cursor:pointer;padding-right:40px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 16px center!important;background-size:10px 6px!important}
+.v-selw select,.st-selw select{background-image:none!important}
+select option{background:#141417;color:#fff}
+/* Date and time pickers match: dark calendar, a quiet icon. */
+input[type=date],input[type=time],input[type=datetime-local]{color-scheme:dark}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator,input[type=datetime-local]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}

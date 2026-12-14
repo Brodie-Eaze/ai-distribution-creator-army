@@ -180,7 +180,7 @@ function leaderboard(list, range, x, opts) {
   const rows = list.map(r => `<div class="v-row v-lbr${r.me ? ' mine' : ''}"><span class="k">${r.rank}</span><span class="v-who">${av(r.photo) || SIL}<span><b class="fw5">${e(r.name)}${r.me ? `<span class="sr"> (you, ${e(you)})</span>` : ''}</b>${r.me ? '<small aria-hidden="true">You</small>' : ''}</span></span><span class="r">${n0(r.partners)}</span><span class="r">${n0(r.registrations)}</span><span class="r">${n0(r.clicks)}</span></div>`).join('');
   const body = screen('s-lb', `${ph('Leaderboard', seg([['30', '30 days'], ['all', 'All time']], range, `${base}/hub/leaderboard?range=`))}${sum}
 <div class="v-list">${list.length ? `<div class="v-row v-lbr v-hd"><span>Rank</span><span>Creator</span><span class="r">New partners</span><span class="r">Sign-ups</span><span class="r">Clicks</span></div>${rows}` : empty('Nobody is on the board yet.')}</div>
-`);
+<p class="v-legal">Creators disclose every paid post. No results are promised or implied.</p>`);
   return shell({ title: 'Leaderboard', active: 'leaderboard', crumb: 'Leaderboard', body, x, opts });
 }
 

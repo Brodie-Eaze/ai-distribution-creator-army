@@ -1,5 +1,6 @@
 // GET /get-app: the one download link everywhere. A phone goes straight to its store once the owner sets IOS_APP_URL or ANDROID_APP_URL;
 // a computer, or a phone with no store link yet, gets a small page with a QR code of this address and the store buttons.
+// With no store link at all, the page opens the web app at /app/ so the welcome email's app link always leads somewhere.
 const { escape: e } = require('../../../backend/lib/portal-views');
 const { qrSvg } = require('./creator-preview');
 const { signin } = require('./hub-views');
@@ -21,6 +22,6 @@ function route(env, ua) {
   const any = s.ios || s.android;
   return { html: signin({ title: 'Get the app', heading: 'Get the app', body: any
     ? `<div class="si-qr">${qr(env)}</div><div class="si-stores">${buttons(s, 'si-btn si-g')}</div>`
-    : '<p class="si-sub">The app is coming soon.</p>' }) };
+    : '<div class="si-stores"><a class="si-btn si-g" href="/app/">Open the web app</a></div>' }) };
 }
 module.exports = { stores, platform, route, qr, buttons };

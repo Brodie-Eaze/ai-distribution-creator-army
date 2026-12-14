@@ -25,10 +25,10 @@ test('a computer gets the page: a QR of /get-app and both store buttons', () => 
   assert.doesNotMatch(html, /coming soon/); assert.doesNotMatch(html, /[–—]/);
 });
 
-test('with no store link yet nothing redirects and the page says coming soon', () => {
+test('with no store link yet nothing redirects and the page opens the web app', () => {
   for (const ua of [IPHONE, ANDROID, MAC]) {
     const r = getApp.route(env(), ua);
-    assert.equal(r.redirect, undefined); assert.match(r.html, /The app is coming soon\./); assert.doesNotMatch(r.html, /<svg[^>]+Scan to get the app|App Store|Google Play/);
+    assert.equal(r.redirect, undefined); assert.match(r.html, /href="\/app\/">Open the web app</); assert.doesNotMatch(r.html, /<svg[^>]+Scan to get the app|App Store|Google Play/);
   }
   // Only the matching store redirects: an iPhone with just the Play link set sees the page with that button.
   const only = getApp.route(env({ ANDROID_APP_URL: PLAY }), IPHONE);
@@ -40,5 +40,5 @@ test('an http, non-store or malformed URL is ignored', () => {
     assert.equal(getApp.stores({ IOS_APP_URL: bad }).ios, '', bad);
   assert.equal(getApp.stores({ ANDROID_APP_URL: 'https://apps.apple.com/x' }).android, '', 'each variable only takes its own store');
   const r = getApp.route(env({ IOS_APP_URL: 'http://apps.apple.com/app/id1', ANDROID_APP_URL: 'https://evil.example/' }), IPHONE);
-  assert.equal(r.redirect, undefined); assert.match(r.html, /coming soon/);
+  assert.equal(r.redirect, undefined); assert.match(r.html, /Open the web app/);
 });

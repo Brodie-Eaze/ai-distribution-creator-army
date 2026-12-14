@@ -128,7 +128,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.doesNotMatch(detail, /class="kpanel"|class="lnk"|characters with your link|class="kp-x"/, 'Higgsfield detail: no boxed panel, raw URL, character helper or close cross');
     assert.doesNotMatch(await get('/hub', ws), /Read and sign the creator agreement before you post|Nothing ready yet\./);
     const lb = await get('/hub/leaderboard', ws);
-    assert.doesNotMatch(lb, /class="v-legal"|No results are promised/); assert.match(lb, /class="v-av v-sil"/, 'a creator without a photo gets the silhouette');
+    assert.match(lb, /class="v-legal">Creators disclose every paid post. No results are promised or implied./, 'the disclosure line stays'); assert.match(lb, /class="v-av v-sil"/, 'a creator without a photo gets the silhouette');
     const rules = await get('/hub/rules', ws);
     assert.match(rules, /<h1>Rules check<\/h1>/); assert.doesNotMatch(rules, /class="num"|You have passed\. Take it again any time/);
     for (const [route, h1] of [['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer']]) {

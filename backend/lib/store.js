@@ -105,13 +105,25 @@ class Store {
         ? await first(db, `SELECT r.id,r.creator_id FROM registrations r JOIN workshop_registrants g ON g.registration_id=r.id WHERE g.workshop_id=$1 AND r.email_hmac=$2 ORDER BY r.id LIMIT 1`, [opts.workshopId, emailHmac])
         : opts.at || !cookies.ca_cid ? null : await first(db, 'SELECT id,creator_id FROM registrations WHERE email_hmac=$1 AND cookie_id=$2 AND ts>$3 ORDER BY ts DESC,id DESC LIMIT 1', [emailHmac, cookies.ca_cid, new Date(+now - REGISTRATION_DEDUPE_MS)]);
       if (again) return { id: again.id, creator: again.creator_id ? this.decode(await first(db, 'SELECT * FROM creators WHERE id=$1', [again.creator_id])) : null, existing: true };
-      const credit = await this.credit(db, a, cookies, emailHmac, ip, now);
+      // opts.held: a GHL post without the secret header, naming click id opts.held. Taken only for a counted click inside the window
+      // that no sign-up has used yet (one click, one sign-up), and never credited here: the click's creator is suggested and the owner
+      // decides in Queues. The click is not linked to the person, so no sale can reach the creator through it before that.
+      let held = null;
+      if (opts.held) {
+        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + opts.held]);
+        const k = await first(db, `SELECT k.creator_id FROM counted_clicks k JOIN creators c ON c.id=k.creator_id WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL
+          AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [opts.held, new Date(+now - WINDOW), now]);
+        if (!k || await first(db, 'SELECT 1 AS x FROM registrations WHERE cookie_id=$1 LIMIT 1', [opts.held])) fail(401);
+        held = { id: k.creator_id };
+      }
+      const credit = held ? { click: null, verified: false, creator: null, suggested: held, method: null, flags: [], code: null } : await this.credit(db, a, cookies, emailHmac, ip, now);
       const { click, verified, creator, suggested } = credit;
       const registration = await first(db, `INSERT INTO registrations(creator_id,suggested_creator_id,needs_review,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at,ts,referral_code,attribution_method,flags)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,now()),$10,$11,$12) RETURNING id`, [creator?.id || null, suggested?.id || null, !!suggested,
-        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || null, creator ? (verified ? click.ts : at) : null, opts.at ? at : null,
+        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || opts.held || null, creator ? (verified ? click.ts : at) : null, opts.at ? at : null,
         credit.code, creator ? credit.method : null, credit.flags]);
       if (verified) await db.query('UPDATE clicks SET email_hmac=$1 WHERE cookie_id=$2 AND email_hmac IS NULL', [emailHmac, cookies.ca_cid]);
+      if (held) await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('ghl sign-up held for review',$1,'no secret header')", [String(registration.id)]);
       // Spec 0.2 and 3.4: contact, first and last touch, then registration.created, all in this transaction. None of it touches money.
       const platform = require('./platform');
       let contact = null;

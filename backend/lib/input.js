@@ -31,13 +31,16 @@ const validApplication = a => !!(a.first_name && a.last_name && /^\S+@\S+\.\S+$/
 // Default: 5 hits per 10 minutes, for forms. Machine endpoints pass their own budget.
 function rateLimiter({ max = 5, window = 600000 } = {}) {
   const hits = new Map(); // shortcut: per-process limits reset at boot; use shared storage before adding replicas.
-  return (key, now = Date.now()) => {
+  const limited = (key, now = Date.now()) => {
     for (const [k, h] of hits) if (now - h.at(-1) >= window) hits.delete(k);
     const h = (hits.get(key) || []).filter(t => now - t < window);
     h.push(now); hits.set(key, h.slice(-max));
     if (hits.size > 10000) hits.delete(hits.keys().next().value);
     return h.length > max;
   };
+  // over(key): already at the limit, without counting this call (for limits that count only failures).
+  limited.over = (key, now = Date.now()) => (hits.get(key) || []).filter(t => now - t < window).length >= max;
+  return limited;
 }
 const submissionGuard = (b, ip, limited, now) => b.company ? 200 : limited(ip, now) ? 429 : 0;
 async function readBody(req, max = 20000) {

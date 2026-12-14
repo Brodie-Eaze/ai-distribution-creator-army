@@ -473,8 +473,26 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
       const raw = (body, headers = {}) => fetch(`${gbase}/hooks/ghl/registered`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
       const post = (body, headers = {}) => raw(body, { 'x-ghl-secret': env.GHL_INBOUND_SECRET, ...headers });
       const lead = { first_name: 'Lee', last_name: 'Ghl', email: 'lee@example.com', phone: '0400111222', consent: 'on', creator: creator.code, cid };
-      // money.md B6: without the shared secret a post could credit any buyer email, so it is refused unless the owner set the hook to open.
-      assert.equal((await raw(lead)).status, 401); assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong' })).status, 401);
+      // money.md B6: a wrong secret is refused. With no header at all (the owner cannot add one in GHL), a post is taken only for a fresh
+      // counted click that has not made a sign-up yet, and held for the owner in Queues; it is never credited by the hook itself.
+      const regs = async () => (await row('SELECT count(*)::int n FROM registrations')).n;
+      let n = await regs();
+      assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong' })).status, 401); assert.equal(await regs(), n, 'a wrong secret saves nothing');
+      const held = await raw({ ...lead, email: 'held@example.com' });
+      assert.equal(held.status, 200); assert.deepEqual(await held.json(), { creator: null, held: true });
+      const h = await row('SELECT id,creator_id,suggested_creator_id,needs_review,attributed_at FROM registrations ORDER BY id DESC');
+      assert.deepEqual([h.creator_id, String(h.suggested_creator_id), h.needs_review, h.attributed_at], [null, String(creator.id), true, null], 'held for review, not credited');
+      assert.ok((await ghl.system.store.queues()).unverified.some(r => String(r.id) === String(h.id)), 'in the console review queue');
+      assert.equal((await row("SELECT count(*)::int n FROM clicks WHERE cookie_id=$1 AND email_hmac IS NOT NULL", [cid])).n, 0, 'the click is not tied to the person, so no sale reaches the creator before review');
+      n = await regs();
+      assert.equal((await raw({ ...lead, email: 'again@example.com' })).status, 401, 'one click, one sign-up');
+      assert.equal((await raw({ ...lead, email: 'unknown@example.com', cid: 'y'.repeat(43) })).status, 401, 'a click id with no counted click');
+      assert.equal((await raw({ ...lead, email: 'nocid@example.com', cid: '' })).status, 401, 'no click id at all');
+      assert.equal(await regs(), n, 'none of the refused posts saved a sign-up');
+      // Review 14 Dec, finding 9: good posts never use up the per-address limit; refused posts do.
+      for (let i = 0; i < 65; i++) assert.equal((await post({ email: 'bad' }, { 'x-real-ip': '198.51.100.9' })).status, 400, `good secret ${i}`);
+      for (let i = 0; i < 60; i++) assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong', 'x-real-ip': '198.51.100.10' })).status, 401);
+      assert.equal((await post(lead, { 'x-real-ip': '198.51.100.10' })).status, 429, 'an address that keeps failing is stopped');
       await pool.query("INSERT INTO platform_settings(key,value) VALUES('ghl_registered_auth','open')");
       assert.equal((await raw({ ...lead, email: 'open@example.com' })).status, 200);
       await pool.query("DELETE FROM platform_settings WHERE key='ghl_registered_auth'"); await pool.query("DELETE FROM registrations WHERE email_hmac=$1", [require('../backend/lib/security').privacy(env).email('open@example.com')]);

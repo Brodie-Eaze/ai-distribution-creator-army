@@ -113,7 +113,7 @@ async function staticFile(req, res, u) {
 async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
   const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), staffLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
   // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
-  const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
+  const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 }), heldLimited = rateLimiter({ max: 3, window: 600000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
   if (!env.STRIPE_WEBHOOK_SECRET) log('stripe: STRIPE_WEBHOOK_SECRET not set');
   const cookie = (name, value, seconds) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`;
@@ -312,16 +312,23 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         if (u.pathname === '/hooks/ghl/registered') {
           // The workshop page lives in GHL; its workflow posts each sign-up back here so the creator is credited (we only read from GHL here).
-          // A forged post could credit any buyer email, so the X-GHL-Secret header is required unless the owner set ghl_registered_auth=open
-          // in Settings while adding the header in GHL. Rate limited per address either way.
-          if (ingestLimited(`ghlreg:${ip}`)) fail(429);
+          // A forged post could credit any buyer email. With the X-GHL-Secret header (or ghl_registered_auth=open) it is credited as before;
+          // a wrong header is refused. Without the header (the owner cannot add one in GHL) it is taken only for a fresh counted click
+          // that has not made a sign-up yet, and held for the owner in Queues, never credited (store.register opts.held).
+          // Only refused posts count toward the per-address limit, so a launch burst of good posts from GHL's few IPs is never refused.
+          if (ingestLimited.over(`ghlreg:${ip}`)) fail(429);
+          const refuse = () => { ingestLimited(`ghlreg:${ip}`); fail(401); };
           const open = system.ready && (await pool.query("SELECT value FROM platform_settings WHERE key='ghl_registered_auth'")).rows[0]?.value === 'open';
-          if (!open && !secretEqual(req.headers['x-ghl-secret'], env.GHL_INBOUND_SECRET)) fail(401);
+          const header = req.headers['x-ghl-secret'];
+          if (!open && header !== undefined && !secretEqual(header, env.GHL_INBOUND_SECRET)) refuse();
+          const unsigned = !open && header === undefined;
           let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
           const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
           const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
-          const { creator } = await store.register(a, cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip, { source: 'ghl_hook' });
-          return send(res, 200, JSON.stringify({ creator: creator?.code || null }), 'application/json');
+          if (unsigned && (!cid || heldLimited(`ghlcid:${cid}`))) refuse();
+          const { creator } = await store.register(a, unsigned ? {} : cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip, { source: 'ghl_hook', held: unsigned ? cid : null })
+            .catch(e => { if (unsigned && e.status === 401) refuse(); throw e; });
+          return send(res, 200, JSON.stringify(unsigned ? { creator: null, held: true } : { creator: creator?.code || null }), 'application/json');
         }
         if (u.pathname === '/hooks/ghl/attended') {
           if (!secretEqual(req.headers['x-ghl-secret'], env.GHL_INBOUND_SECRET)) fail(401);

@@ -164,7 +164,7 @@ class Store {
       .map(r => ({ ...r, data: JSON.parse(this.privacy.decrypt(r.payload_enc, 'registrations.payload_enc')) }));
     const unrelayed = [];
     for (const table of ['applications', 'registrations']) {
-      for (const r of await rows(this.pool, `SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS DISTINCT FROM 'Workshop funnel: not sent to GHL' ORDER BY id DESC`))
+      for (const r of await rows(this.pool, `SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS NOT NULL AND relay_error NOT IN ('Workshop funnel: not sent to GHL','GHL relays are off') ORDER BY id DESC`))
         unrelayed.push({ ...r, table, data: JSON.parse(this.privacy.decrypt(r.payload_enc, `${table}.payload_enc`)) });
     }
     const payments = await rows(this.pool, "SELECT * FROM payments WHERE status='needs_review' ORDER BY ts DESC,id DESC");

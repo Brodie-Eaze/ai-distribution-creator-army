@@ -148,6 +148,8 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     const w = await row('SELECT * FROM workshops WHERE id=$1', [id]), v = dates.values(w);
     const page = await (await fetch(`${base}/w/${slug}`)).text();
     assert.ok(page.includes(v.next_session_date_long) && page.includes(v.next_session_times), 'the public page carries the new date and times');
+    // money.md B3 / workshops-links.md B7: the form books this session, so the guest becomes its registrant and gets the Zoom link.
+    assert.match(page, new RegExp(`name="workshop_id" value="${id}"`)); assert.match(page, /We email you the Zoom link/);
     const file = await (await fetch(`${base}/w/event/${id}.ics`)).text();
     assert.match(file, /UID:workshop-\d+@localhost/); assert.match(file, /SEQUENCE:1/); assert.match(file, new RegExp(`DTSTART:${w.starts_at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`));
     assert.equal((await fetch(`${base}/w/event/99999.ics`)).status, 404);

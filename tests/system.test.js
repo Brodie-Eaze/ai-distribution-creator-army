@@ -410,6 +410,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1', [p.id])).amount), 470);
     assert.equal((await request(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1' }, { Cookie: adminCookie })).status, 403);
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`)).status, 400);
+    // money.md P2: a payout is only recorded to a creator with payout details on file.
+    await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [creator.id]);
     // Commission is payable 14 days after the sale: Pay all on the day of the sale records nothing for it.
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0' })).status, 303);
     assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending');
@@ -467,8 +469,14 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
       assert.equal(to.searchParams.get('utm_source'), 'tiktok'); assert.equal(to.searchParams.get('x'), '1');
       const cid = to.searchParams.get('cid'); assert.match(cid, /^[\w-]{43}$/);
       assert.equal(new URL((await fetch(`${gbase}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location')).searchParams.get('creator'), creator.code);
-      const post = (body, headers = {}) => fetch(`${gbase}/hooks/ghl/registered`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      const raw = (body, headers = {}) => fetch(`${gbase}/hooks/ghl/registered`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      const post = (body, headers = {}) => raw(body, { 'x-ghl-secret': env.GHL_INBOUND_SECRET, ...headers });
       const lead = { first_name: 'Lee', last_name: 'Ghl', email: 'lee@example.com', phone: '0400111222', consent: 'on', creator: creator.code, cid };
+      // money.md B6: without the shared secret a post could credit any buyer email, so it is refused unless the owner set the hook to open.
+      assert.equal((await raw(lead)).status, 401); assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong' })).status, 401);
+      await pool.query("INSERT INTO platform_settings(key,value) VALUES('ghl_registered_auth','open')");
+      assert.equal((await raw({ ...lead, email: 'open@example.com' })).status, 200);
+      await pool.query("DELETE FROM platform_settings WHERE key='ghl_registered_auth'"); await pool.query("DELETE FROM registrations WHERE email_hmac=$1", [require('../backend/lib/security').privacy(env).email('open@example.com')]);
       assert.deepEqual(await (await post(lead)).json(), { creator: creator.code });
       assert.equal((await row('SELECT creator_id FROM registrations ORDER BY id DESC')).creator_id, creator.id);
       assert.deepEqual(await (await post({ first_name: 'Ana', last_name: 'Url', email: 'ana@example.com', phone: '0400111333', page_url: to.toString() }, { 'x-ghl-secret': 'ghl-test' })).json(), { creator: creator.code });

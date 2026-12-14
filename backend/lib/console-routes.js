@@ -30,10 +30,13 @@ async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
   if (q.get('view') === 'classic') return null;
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
+  // console-controls.md 3: a task's Open link is dropped when the viewer's role cannot open that page, so it never leads to a 403.
+  const reach = list => who ? list.map(t => t.href && !team.can(who.perms, team.areaOf(t.href.split(/[?#]/)[0]), 'v') ? { ...t, href: '' } : t) : list;
   const extra = await settingsGet(s, u, csrf, said, who, page, count);
   if (extra) return extra;
   if (p === '/admin') {
     const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days); home.photo = await kitPhoto(s);
+    home.tasks = reach(home.tasks);
     return page(s, csrf, count, { title: 'Home', active: 'home', crumbs: [['Home']], body: V.homePage(home, csrf, said) }, { tasks: home.tasks });
   }
   if (p === '/admin/applications') {
@@ -67,7 +70,7 @@ async function get(s, u, csrf, said, count, who = null) {
   }
   if (p === '/admin/payouts') return page(s, csrf, count, { title: 'Payouts', active: 'payouts', crumbs: [['Payouts']], body: M.payoutsPage(await pg.payoutsPage(s), csrf, said, q.get('tab')) });
   if (p === '/admin/tasks') {
-    const list = await d.tasks(s);
+    const list = reach(await d.tasks(s));
     return page(s, csrf, count, { title: 'Tasks', active: 'tasks', crumbs: [['Tasks']], body: V.tasksPage(list, csrf, said) }, { tasks: list });
   }
   if (p === '/admin/content') return page(s, csrf, count, { title: 'Content', active: 'content', crumbs: [['Content']], body: M.contentPage(await pg.kitPage(s), csrf, said) });
@@ -197,4 +200,7 @@ const framed = (s, csrf, count, who, opts) => page0(s, csrf, count, { ...opts, w
 // The page shown once after Approve, Add creator or Reissue.
 const issued = async (s, csrf, p, who = null, again = false) => (await page0(s, csrf, 0, { title: again ? 'New private links' : 'Creator approved', active: 'creators', crumbs: [['Creators', '/admin/creators'], [again ? 'New private links' : 'Approved']], body: A.issuedPage(p, again), who })).html;
 
-module.exports = { get, post, issued, framed };
+// Connections after a token, Test or Fetch now: the console page with the token or the result on it.
+const connected = async (s, csrf, who, shown, note) => (await page0(s, csrf, 0, { title: 'Connections', active: 'settings', crumbs: [['Settings', '/admin/settings'], ['Connections']],
+  body: require('../../apps/admin-portal/backend/apps-views').connections(await connectionsData(s), csrf, note || '', shown), who })).html;
+module.exports = { get, post, issued, framed, connected };

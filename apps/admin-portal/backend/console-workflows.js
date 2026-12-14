@@ -98,7 +98,7 @@ ${steps.map(([t, sub], i) => `<div class="wf-l"></div><div class="wf-n"><span cl
 
 const runList = runs => runs.length ? `<div class="wf-h"><ul>${runs.map(r => {
   const st = r.status === 'done' ? ['', 'Done'] : r.status === 'failed' ? ['fl', 'Failed'] : ['sk', r.status === 'waiting' ? 'Waiting' : r.status === 'running' ? 'Running' : 'Stopped'];
-  return `<li><span>${e(day(r.started_at))} ${e(clock(r.started_at))}</span><span>Run ${e(r.id)}${r.why ? `<span class="w" style="display:block">${e(String(r.why).slice(0, 140))}</span>` : ''}</span><span class="wf-st ${st[0]}"><i></i>${st[1]}</span></li>`; }).join('')}</ul></div>` : '<p class="wf-hint">No runs yet.</p>';
+  return `<li><span>${e(day(r.started_at))} ${e(clock(r.started_at))}</span><span>Run ${e(r.id)}${r.why ? `<span class="w wf-wb">${e(String(r.why).slice(0, 140))}</span>` : ''}</span><span class="wf-st ${st[0]}"><i></i>${st[1]}</span></li>`; }).join('')}</ul></div>` : '<p class="wf-hint">No runs yet.</p>';
 
 async function builderPage(s, id, csrf, said) {
   const rule = /^rule-(sale|hold)$/.exec(String(id));
@@ -106,7 +106,10 @@ async function builderPage(s, id, csrf, said) {
   const w = await wf.get(s.pool, id), def = wf.cleanDef(w.draft) || wf.blankDef();
   const [runs, templates, stat] = await Promise.all([wf.runs(s.pool, id, 50), rows(s.pool, 'SELECT id::text,name,channel,subject,body,locked FROM message_templates WHERE deleted_at IS NULL ORDER BY name'), stats(s)]);
   const n = series(stat.runs, String(id)).reduce((a, b) => a + b, 0), { branched } = flow(def), on = w.status === 'published';
-  const data = { csrf, id: String(w.id), def, status: w.status, templates, branched, topics: wf.TOPICS, editable: EDITABLE, merge: MERGE_FIELDS, triggers: Object.entries(wf.TRIGGERS).map(([k, t]) => [k, t.label]),
+  // unpublished: the draft differs from the version that runs, so the builder offers Publish changes from the first load (console-controls.md 2).
+  const live = w.version ? await first(s.pool, 'SELECT def FROM workflow_versions WHERE workflow_id=$1 AND version=$2', [w.id, w.version]) : null;
+  const unpublished = !!live && JSON.stringify(wf.cleanDef(live.def)) !== JSON.stringify(def);
+  const data = { csrf, id: String(w.id), def, status: w.status, unpublished, templates, branched, topics: wf.TOPICS, editable: EDITABLE, merge: MERGE_FIELDS, triggers: Object.entries(wf.TRIGGERS).map(([k, t]) => [k, t.label]),
     labels: Object.fromEntries(Object.entries(wf.STEPS).map(([k, t]) => [k, t.label])) };
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}<a class="wf-back" href="/admin/workflows">‹ Workflows</a>
 <div class="wf-bh"><div><h1 id="wfT">${e(w.name)}</h1><p>${n} ${n === 1 ? 'run' : 'runs'} in the last 30 days · last ${e(when(stat.last.get(String(id))).toLowerCase())}</p></div>
@@ -161,7 +164,8 @@ async function post(s, u, b) {
   if (action === 'toggle') {
     const w = await wf.get(s.pool, id);
     if (b.on !== 'on') { if (w.status === 'published') await wf.setStatus(s.pool, id, 'pause'); return ok({ status: 'paused' }); }
-    if (w.status === 'paused') { await wf.setStatus(s.pool, id, 'resume'); return ok({ status: 'published' }); }
+    // Publish changes publishes the draft whatever the state; the switch alone resumes the published version.
+    if (w.status === 'paused' && b.publish !== 'on') { await wf.setStatus(s.pool, id, 'resume'); return ok({ status: 'published' }); }
     if (w.status === 'published' && b.publish !== 'on') return ok({ status: 'published' });
     const r = await wf.publish(s.pool, id, { confirm: b.confirm === 'on' });
     return r.errors.length ? bad(r.errors[0].msg) : ok({ status: 'published' });

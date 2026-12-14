@@ -22,10 +22,10 @@ function settingsPage(d, { csrf, flash, google }) {
   <form id="stF" novalidate data-save="/admin/settings/save">
   <section class="st-sec"><div class="st-h"><h2>Business</h2></div><div class="st-b">
     ${row('Business name', '', input('business_name', d.business_name, 'Business name', ' maxlength="200"'))}
-    ${row('Program name', 'Creators see this in the app.', input('program_name', d.program_name, 'Program name', ' maxlength="80" placeholder="Creator Army"'))}
-    ${row('Time zone', 'Workshops and payouts follow it.', `<select class="st-in" name="timezone" aria-label="Time zone">${zones}</select>`)}
+    ${row('Program name', '', input('program_name', d.program_name, 'Program name', ' maxlength="80" placeholder="Creator Army"'))}
+    ${row('Time zone', '', `<select class="st-in" name="timezone" aria-label="Time zone">${zones}</select>`)}
     ${row('Currency', '', '<span class="st-q">AUD</span>')}
-    ${row('Interview booking link', 'Sent to every applicant.', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
+    ${row('Interview booking link', '', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
   </div></section>
   <section class="st-sec"><div class="st-h"><h2>Commission</h2></div><div class="st-b st-rule">
     <p>Creators earn ${c.percent}% of the cash collected, net of Stripe fees. The last creator link clicked within ${c.windowDays} days gets the credit. Commission is held ${c.holdDays} days, then becomes payable.</p>
@@ -40,6 +40,11 @@ function settingsPage(d, { csrf, flash, google }) {
     <label class="st-r"><span><b>Email me when someone applies</b></span>${sw('notify_applications', d.notify.applications, 'Email me when someone applies')}</label>
     <label class="st-r"><span><b>Email me when a payout is requested</b></span>${sw('notify_payouts', d.notify.payouts, 'Email me when a payout is requested')}</label>
     <label class="st-r"><span><b>Email me when a connection fails</b></span>${sw('notify_connections', d.notify.connections, 'Email me when a connection fails')}</label>
+  </div></section>
+  <section class="st-sec" id="ghl"><div class="st-h"><h2>GoHighLevel</h2></div><div class="st-b">
+    ${d.ghl.hookAuth === 'require' ? `<p class="v-said" role="status"><span>${d.ghl.secretSet ? 'GoHighLevel sign-ups are refused unless its workflow webhook to /hooks/ghl/registered sends the header X-GHL-Secret with your inbound secret. Add that header in GoHighLevel.' : 'GHL_INBOUND_SECRET is not set, so every GoHighLevel sign-up post to /hooks/ghl/registered is refused.'}</span></p>` : '<p class="v-said" role="status"><span>The GoHighLevel sign-up hook accepts posts without the secret header. Add X-GHL-Secret in GoHighLevel, then switch this back to require it.</span></p>'}
+    ${row('Sign-up hook check', '', `<select class="st-in" name="ghl_registered_auth" aria-label="Sign-up hook check"><option value="require"${d.ghl.hookAuth === 'require' ? ' selected' : ''}>Require the X-GHL-Secret header</option><option value="open"${d.ghl.hookAuth === 'open' ? ' selected' : ''}>Accept without the header</option></select>`)}
+    <label class="st-r"><span><b>Send applications, approvals and sign-ups to GoHighLevel</b></span>${sw('ghl_relays', d.ghl.relays, 'Send applications, approvals and sign-ups to GoHighLevel')}</label>
   </div></section>
   </form>
   <div class="st-bar" id="stBar" role="region" aria-label="Unsaved changes" hidden><span>You have unsaved changes</span><button class="kb kb-t kb-s" type="button" data-stx>Discard</button><button class="kb kb-p kb-s" type="button" data-stok>Save changes</button></div>

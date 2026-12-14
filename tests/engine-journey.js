@@ -267,7 +267,14 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     const changed = await fetch(base+'/api/m/v1/payout-details',{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({step_up_code:mail.code,other:'Test transfer'})});
     await expect(changed,200,'change payout details');
     const key = {...headers,'Idempotency-Key':randomUUID()};
+    await pool.query("INSERT INTO platform_settings(key,value) VALUES('owner_notify_email','owner@example.test'),('notify_payouts','on') ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value");
+    await pool.query("DELETE FROM messages WHERE idempotency_key LIKE 'notify:payouts:%'");
+    const alerts = async () => (await row("SELECT count(*)::int n FROM messages WHERE idempotency_key LIKE 'notify:payouts:%'")).n, before = await alerts();
     const payoutRequest = await expect(await api('/payouts/request',{},key),201,'request payout');
+    // console-controls.md 1: an app payout request emails the owner like the web hub does.
+    for (let i = 0; i < 20 && await alerts() === before; i++) await new Promise(r => setTimeout(r,25));
+    assert.equal(await alerts(),before + 1,'the owner payouts alert is queued');
+    await pool.query("DELETE FROM platform_settings WHERE key='owner_notify_email'");
     assert.equal(await expect(await api('/payouts/request',{},key),201,'retry payout').then(JSON.parse).then(v=>v.id),JSON.parse(payoutRequest).id);
     await expect(await api('/auth/sign-out',{},headers),204,'sign out');
     await expect(await api('/me',undefined,headers),401,'revoked');

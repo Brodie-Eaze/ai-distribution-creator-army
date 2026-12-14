@@ -131,7 +131,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
   // Workshop funnel F5 (ADR-0014): the owner turns the GHL relays off in settings once the funnel is live. Until the
   // database is up nothing can be read, so the relays keep working as before.
-  const ghlOn = async () => !system.ready || (await system.pool.query("SELECT value FROM platform_settings WHERE key='funnel_ghl_relays'")).rows[0]?.value !== 'off';
+  // GHL relays post to GHL. The setting is read on every use; during a database outage the last value read is used,
+  // so relays switched off stay off, and an instance that never read it sends nothing.
+  let ghlLast = false;
+  const ghlOn = async () => {
+    if (system.ready) try { ghlLast = (await system.pool.query("SELECT value FROM platform_settings WHERE key='funnel_ghl_relays'")).rows[0]?.value !== 'off'; } catch { /* outage: keep the last value */ }
+    return ghlLast;
+  };
   const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
@@ -289,7 +295,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
             const error = await ghlRelay(env, 'GHL_HOOK', a, 'apply', log);
             if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
-            if (relayOnly && error) return send(res, error === 'GHL_HOOK not set' ? 503 : 502, '{}', 'application/json');
+            if (relayOnly && error) return send(res, ['GHL_HOOK not set', 'GHL relays are off'].includes(error) ? 503 : 502, '{}', 'application/json');
             return send(res, 200, '{}', 'application/json');
           }
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
@@ -300,11 +306,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const journey = system.ready && /^\d{1,18}$/.test(String(b.workshop_id ?? '')) && (await pool.query('SELECT journey FROM workshops WHERE id=$1', [b.workshop_id])).rows[0]?.journey;
           const error = journey ? 'Workshop funnel: not sent to GHL' : await ghlRelay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
           await store.relayResult('registrations', id, error);
-          return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks()) : send(res, 200, '{}', 'application/json');
+          return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks(/^\d{1,18}$/.test(String(b.workshop_id ?? '')))) : send(res, 200, '{}', 'application/json');
         }
         if (u.pathname === '/hooks/ghl/registered') {
-          // the workshop page lives in GHL; its workflow posts each sign-up back here so the creator is credited
-          // no shared secret: credit needs a real 43-char click id from that creator's link, so a forged post only lands in admin review
+          // The workshop page lives in GHL; its workflow posts each sign-up back here so the creator is credited (we only read from GHL here).
+          // A forged post could credit any buyer email, so the X-GHL-Secret header is required unless the owner set ghl_registered_auth=open
+          // in Settings while adding the header in GHL. Rate limited per address either way.
+          if (ingestLimited(`ghlreg:${ip}`)) fail(429);
+          const open = system.ready && (await pool.query("SELECT value FROM platform_settings WHERE key='ghl_registered_auth'")).rows[0]?.value === 'open';
+          if (!open && !secretEqual(req.headers['x-ghl-secret'], env.GHL_INBOUND_SECRET)) fail(401);
           let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
           const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
           const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
@@ -382,7 +392,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             else if (x[2] === 'tokens/issue') shown = await connectors.issue(pool, { purpose: 'ingest', connectorId: x[1], label: b.label });
             else note = connectors.describe(await (x[2] === 'test' ? connectors.test(system, x[1]) : connectors.fetchNow(system, x[1])), x[2]);
             if (!shown && !note) return redirect(res, '/admin/connectors/integrations');
-            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(who.cookie), shown, note));
+            return send(res, 200, await consoleRoutes.connected(system, csrf(who.cookie), who, shown, note));
           }
           x = /^\/admin\/(?:connector-tokens\/(\d{1,18})\/(rotate|revoke)|mcp-tokens\/(issue))$/.exec(u.pathname);
           if (x) {
@@ -391,7 +401,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             else if (x[2] === 'rotate') shown = await connectors.rotate(pool, x[1]);
             else await connectors.revoke(pool, x[1]);
             if (!shown) return redirect(res, '/admin/connectors/integrations');
-            return send(res, 200, contentViews.connectors(await connectors.list(store), csrf(who.cookie), shown));
+            return send(res, 200, await consoleRoutes.connected(system, csrf(who.cookie), who, shown, null));
           }
           if (u.pathname === '/admin/campaign-settings/save') { await content.saveSettings(pool, b); return redirect(res, '/admin/campaign-settings'); }
           x = /^\/admin\/campaign-settings\/terms\/(approve|withdraw)$/.exec(u.pathname);
@@ -585,7 +595,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (m && ghlPageOf() && await ghlOn()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) {
         const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
-        return send(res, 200, views.workshop(named, env, null, { session: await workshopDates.nextSession(pool).then(w => w && { ...workshopDates.values(w), title: w.title }), cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
+        // The form books the next open session (not full, registration open), so the guest becomes its registrant and gets the Zoom link.
+        // With no open session the page takes the sign-up without promising a link.
+        const [w] = await require('./lib/workshops').open(system), full = w && await pool.query('SELECT * FROM workshops WHERE id=$1', [w.id]).then(r => r.rows[0]);
+        return send(res, 200, views.workshop(named, env, full?.id || null, { session: full && { ...workshopDates.values(full), title: full.title }, cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
       }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {
@@ -714,7 +727,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname === '/admin/connectors') return redirect(res, '/admin/connectors/integrations');
         if (u.pathname === '/admin/campaign-settings') return send(res, 200, contentViews.settingsPage(await content.settings(pool), content.terms(), t));
         if (u.pathname === '/admin/payouts') return send(res, 200, adminViews.payouts(await hub.pendingPayouts(store), t, await payouts.requests(store), u.searchParams));
-        if (u.pathname === '/admin/payouts.csv') { res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8'); }
+        if (u.pathname === '/admin/payouts.csv') {
+          // The Payouts tab the owner is on: on hold and paid export their own rows; anything else is the classic pending export.
+          const tab = u.searchParams.get('tab'), cp = require('./lib/console-pages');
+          if (tab === 'hold' || tab === 'paid') { res.setHeader('Content-Disposition', `attachment; filename="payouts-${tab}.csv"`); return send(res, 200, cp.payoutsCsv(await cp.payoutsPage(system), tab), 'text/csv; charset=utf-8'); }
+          res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8');
+        }
         if (u.pathname === '/admin/sales.csv') { res.setHeader('Content-Disposition', 'attachment; filename="sales.csv"'); return send(res, 200, require('./lib/console-pages').salesCsv(await require('./lib/console-pages').salesPage(system)), 'text/csv; charset=utf-8'); }
         if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
         m = /^\/admin\/portfolio\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(u.pathname);

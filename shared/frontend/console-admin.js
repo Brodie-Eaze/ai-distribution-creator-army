@@ -220,7 +220,7 @@
     document.addEventListener('change', async e => {
       const sw = e.target.closest('[data-wfsw]'); if (!sw) return;
       const id = sw.dataset.wfsw, name = sw.dataset.name, want = sw.checked;
-      const apply = on => { sw.checked = on; sw.setAttribute('aria-checked', String(on)); sw.closest('.wf-r')?.classList.toggle('off', !on); if ($('#wfOnT')) $('#wfOnT').textContent = on ? 'On' : 'Off'; };
+      const apply = on => { if (W.def && String(W.id) === String(id)) W.status = on ? 'published' : 'paused'; sw.checked = on; sw.setAttribute('aria-checked', String(on)); sw.closest('.wf-r')?.classList.toggle('off', !on); if ($('#wfOnT')) $('#wfOnT').textContent = on ? 'On' : 'Off'; };
       const send = async confirm => {
         try {
           await post('/admin/workflows/' + id + '/toggle', { on: want ? 'on' : 'off', confirm: confirm ? 'on' : '' });
@@ -244,7 +244,7 @@
     }
 
     if (W.def) {
-      const def = W.def; let sel = null, menu = -1, saveT = 0, errs = [], dirtyPub = false, ran = null, tr = '';
+      const def = W.def; let sel = null, menu = -1, saveT = 0, errs = [], dirtyPub = !!W.unpublished && W.status !== 'draft', ran = null, tr = '';
       def.settings = def.settings || {}; def.steps = def.steps || {};
       const EDIT = W.editable, tmpl = ch => W.templates.filter(t => t.channel === ch);
       const chain = () => { const out = []; let at = def.start, n = 0; while (at && def.steps[at] && n++ < 60) { out.push(def.steps[at]); at = def.steps[at].next; } return out; };
@@ -262,7 +262,7 @@
       const save = () => {
         clearTimeout(saveT);
         saveT = setTimeout(async () => {
-          try { const j = await post('/admin/workflows/' + W.id + '/save', { def }); errs = j.errors || []; if (W.status === 'published') dirtyPub = true; draw(); } catch (err) { say('#wfSaid', err.message); }
+          try { const j = await post('/admin/workflows/' + W.id + '/save', { def }); errs = j.errors || []; if (W.status !== 'draft') dirtyPub = true; draw(); } catch (err) { say('#wfSaid', err.message); }
         }, 600);
       };
       const link = (a, b) => { if (a === 'start') def.start = b; else def.steps[a].next = b; };

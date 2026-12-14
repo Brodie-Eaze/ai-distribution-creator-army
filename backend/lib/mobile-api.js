@@ -214,6 +214,8 @@ function handler(s,limited) {
         await db.query('INSERT INTO mobile_requests(creator_id,key,path,response) VALUES($1,$2,$3,$4)',[c.id,key,p,JSON.stringify(response)]);
         return response;
       });
+      // The same owner alert the web hub sends (console-controls.md 1), queued after the request commits. Its key dedupes a retry.
+      if (p === '/payouts/request' && result[0] === 201) require('./team').notify(s,'payouts',c.id + ':' + new Date().toISOString().slice(0,13)).catch(() => s.log('notify: payouts alert not queued'));
       send(result);
     } catch (err) {
       const status = err.status || (/^(08|57P)|ECONN|ETIMEDOUT/.test(err.code || '') ? 503 : 500);

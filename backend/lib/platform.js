@@ -52,13 +52,14 @@ const SETTINGS = {
   funnel_sms_help: v => v.length <= 300,
   funnel_postal_address: v => v.length <= 300,
   funnel_probe_creator: v => /^[a-z0-9-]{1,100}$/.test(v),
-  funnel_ghl_relays: v => ['on', 'off'].includes(v)
+  funnel_ghl_relays: v => ['on', 'off'].includes(v),
+  ghl_registered_auth: v => ['require', 'open'].includes(v)
 };
 const SETTING_LABELS = { timezone: 'Timezone', owner_notify_email: 'Owner notify email', registration_host: 'Registration host',
   creator_sees_registrant_names: 'Creator sees registrant names', privacy_url: 'Privacy URL', terms_url: 'Terms URL',
   business_name: 'Business name', quiet_start_hour: 'Quiet start hour', quiet_end_hour: 'Quiet end hour',
   funnel_cutoff_minutes: 'Registration cutoff minutes', funnel_alert_window_minutes: 'Alert window minutes', funnel_sms_help: 'SMS help reply',
-  funnel_postal_address: 'Postal address', funnel_probe_creator: 'Probe creator slug', funnel_ghl_relays: 'GoHighLevel relays' };
+  funnel_postal_address: 'Postal address', funnel_probe_creator: 'Probe creator slug', funnel_ghl_relays: 'GoHighLevel relays', ghl_registered_auth: 'GoHighLevel sign-up hook' };
 // R-F44: sending is allowed from the quiet end hour to the quiet start hour, and that must sit inside 8am to 9pm recipient time (US TCPA).
 const quietOk = (start, end) => !start || !end || (+end >= 8 && +start <= 21 && +end < +start);
 

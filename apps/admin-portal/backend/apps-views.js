@@ -45,7 +45,8 @@ ${more.length ? `<details class="cx-more"><summary>More settings</summary>${more
 ${configured ? `<div class="v-acts">${toggle(base, on, csrf)}</div>` : ''}${c.error ? `<p class="cx-note">${e(c.error)}</p>` : ''}${events(d.events?.[c.id])}${configured && canDisconnect ? disconnect(`${base}/disconnect`, name || c.name, csrf) : ''}`);
 }
 
-function connections(d, csrf, said = '') {
+// shown: a token just created, displayed once inside the console (console-controls.md 7).
+function connections(d, csrf, said = '', shown = null) {
   const P = '/admin/connectors/integrations', tiles = [], sheets = [];
   const add = (c, html) => { tiles.push(c); if (html) sheets.push(html); };
   const stateOf = i => (i.missing || []).length ? 'none' : !i.enabled ? 'off' : i.status === 'error' ? 'error' : 'on';
@@ -84,7 +85,7 @@ function connections(d, csrf, said = '') {
   const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid">${list.map(tile).join('')}</div></section>` : ''; }).join('');
   return `<section class="screen" id="s-connections"><div class="wrap">${require('./console-team').tabs('connections')}
 <div class="ph"><div><h1>Connections</h1></div></div>
-${said ? `<p class="v-said" id="cxSaid" role="status"><span>${e(said)}</span></p>` : '<p class="v-said" id="cxSaid" role="status" hidden></p>'}
+${said ? `<p class="v-said" id="cxSaid" role="status"><span>${e(said)}</span></p>` : '<p class="v-said" id="cxSaid" role="status" hidden></p>'}${shown ? `<div class="v-said" id="token" role="status"><span>New token. This is the only time it is shown.</span><div class="cx-url"><code>${e(shown)}</code><button class="kb kb-g kb-s" type="button" data-copy="${e(shown)}">Copy</button></div></div>` : ''}
 ${groups}<p class="cx-dev"><a href="${P}?view=classic">Developer tools</a><span>Partner apps, webhooks, inbound hooks and the GoHighLevel import.</span></p>
 ${sheets.join('')}</div></section>`;
 }

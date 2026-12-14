@@ -32,7 +32,7 @@ test('AES-GCM authenticates the table and column as associated data', () => {
   assert.throws(() => p.decrypt(enc, 'registrations.payload_enc'));
   assert.throws(() => p.encrypt('private'));
 });
-test('missing or invalid configuration preserves the landing page and original relay-only apply statuses', async t => {
+test('missing or invalid configuration preserves the landing page; apply never relays to GHL without the relay setting read as on', async t => {
   let hookStatus = 200; const payloads = [];
   const hook = http.createServer(async (req, res) => { const chunks = []; for await (const c of req) chunks.push(c); payloads.push(JSON.parse(Buffer.concat(chunks))); res.writeHead(hookStatus).end(); });
   const hookBase = await listen(t, hook);
@@ -45,17 +45,15 @@ test('missing or invalid configuration preserves the landing page and original r
       for (const path of ['/c', '/w/', '/admin', '/start/x', '/me/x', '/api/register', '/hooks/stripe']) assert.equal((await fetch(base + path, { redirect: 'manual' })).status, 503, `${key}: ${path}`);
       assert.equal((await fetch(base + '/c/example', { redirect: 'manual' })).headers.get('location'), '/');
       const apply = () => fetch(base + '/api/apply', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://alternate.up.railway.app' }, body: JSON.stringify(applicant) });
-      assert.equal((await apply()).status, 200);
-      hookStatus = 500; assert.equal((await apply()).status, 502); hookStatus = 200;
+      // The relay setting cannot be read without the database, so nothing goes to GHL and the form says to try again.
+      assert.equal((await apply()).status, 503);
       env.GHL_HOOK = ''; assert.equal((await apply()).status, 503);
       assert.ok(logs.some(line => line.includes(key)), logs.join('\n'));
       assert.equal(logs.filter(line => line === 'stripe: STRIPE_WEBHOOK_SECRET not set').length, 1);
       assert.ok(!logs.join('\n').includes(good.DATA_KEY));
     }
   }
-  assert.ok(payloads.length);
-  assert.equal(payloads[0].email, applicant.email); assert.equal(payloads[0].phone, applicant.phone);
-  assert.deepEqual(payloads[0].utm, applicant.utm); assert.equal(Object.hasOwn(payloads[0], 'creator_code'), false);
+  assert.equal(payloads.length, 0, 'nothing was posted to GHL');
 });
 test('DB and migration failure do not delay listening; background retry enables routes', async t => {
   let failed = true, connections = 0;

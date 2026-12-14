@@ -16,6 +16,8 @@ async function load(s) {
     business_name: set.business_name || '', program_name: set.program_name || '', timezone: set.timezone || 'Australia/Brisbane', interview_url: set.interview_url || '',
     owner_notify_email: set.owner_notify_email || '', notify: Object.fromEntries(NOTIFY.map(k => [k, set['notify_' + k] !== 'off'])),
     questions: (await hub.questions(s.pool)).map(q => ({ id: String(q.id), label: q.label, required: q.required })),
+    // GoHighLevel is read only for us: relays post to it only when switched on; the sign-up hook needs the shared secret unless set to open.
+    ghl: { relays: set.funnel_ghl_relays !== 'off', hookAuth: set.ghl_registered_auth === 'open' ? 'open' : 'require', secretSet: !!s.env?.GHL_INBOUND_SECRET },
     commission: { percent: rules.RATE_BP / 100, windowDays: rules.WINDOW / 86400000, holdDays: rules.COMMISSION_HOLD_DAYS }, seatPriceCents: rules.SEAT_PRICE_CENTS
   };
 }
@@ -70,6 +72,11 @@ async function save(s, who, b) {
       const v = String(b.owner_notify_email).trim();
       if (v && (!EMAIL.test(v) || v.length > 200)) fail(400, 'That email address is not valid.');
       await put(db, 'owner_notify_email', v); changes.push('owner_notify_email');
+    }
+    if ('ghl_relays' in b) { await put(db, 'funnel_ghl_relays', ['on', 'true', '1'].includes(String(b.ghl_relays)) ? 'on' : 'off'); changes.push('funnel_ghl_relays'); }
+    if ('ghl_registered_auth' in b) {
+      if (!['require', 'open'].includes(b.ghl_registered_auth)) fail(400, 'Choose how the GoHighLevel sign-up hook is checked.');
+      await put(db, 'ghl_registered_auth', b.ghl_registered_auth); changes.push('ghl_registered_auth');
     }
     for (const k of NOTIFY) if ('notify_' + k in b) { await put(db, 'notify_' + k, ['on', 'true', '1'].includes(String(b['notify_' + k])) ? 'on' : 'off'); changes.push('notify_' + k); }
     if ('questions' in b) {

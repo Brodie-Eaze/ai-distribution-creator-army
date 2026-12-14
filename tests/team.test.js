@@ -272,6 +272,12 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.equal(sendsOnNoMessage.ok, false, 'a workflow with an unfinished step cannot go live');
     const saved = await (await asOwner(`/admin/workflows/${made.id}/save`, { def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'a', steps: { a: { id: 'a', type: 'notify_owner', config: { text: 'Sale for {{first_name}}', email: false }, next: null } } } })).json();
     assert.deepEqual(saved.errors, []);
+    // console-controls.md 2: a paused workflow with a saved draft shows Publish changes on load, and publishing from paused runs the newest draft.
+    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /"unpublished":true/);
+    const v0 = (await one('SELECT version FROM workflows WHERE id=$1', [made.id])).version;
+    assert.equal((await (await asOwner(`/admin/workflows/${made.id}/toggle`, { on: 'on', publish: 'on', confirm: 'on' })).json()).status, 'published');
+    assert.equal((await one('SELECT version FROM workflows WHERE id=$1', [made.id])).version, v0 + 1, 'Publish changes from paused publishes the draft');
+    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /"unpublished":false/);
     const bad = await (await asOwner(`/admin/workflows/${made.id}/save`, { def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'a', steps: { a: { id: 'a', type: 'notify_owner', config: { text: 'Hi {{not_a_field}}', email: false }, next: null } } } })).json();
     assert.ok(bad.errors.length, 'unknown merge fields are flagged');
     assert.equal((await asStaff(roles.member, `/admin/workflows/${made.id}/toggle`, { on: 'on' })).status, 403, 'staff without Settings access cannot touch workflows');

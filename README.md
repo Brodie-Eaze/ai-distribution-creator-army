@@ -83,10 +83,15 @@ One Node 22 server with no framework, one Postgres database, server-rendered HTM
 
 ```mermaid
 flowchart LR
-  Owner[Owner and team] --> Admin[Admin portal<br>/admin<br>apps/admin-portal]
-  Creator[Creators] --> Hub[Creator portal<br>/hub<br>apps/creator-portal]
+  subgraph People
+    Owner[Owner and team]
+    Creator[Creators]
+    Visitor[Visitors]
+  end
+  Owner --> Admin[Admin portal<br>/admin<br>apps/admin-portal]
+  Creator --> Hub[Creator portal<br>/hub<br>apps/creator-portal]
   Creator --> App[iPhone app<br>apps/mobile]
-  Visitor[Visitors] --> Landing[Landing and workshop pages<br>/, /c, /w, /j<br>apps/landing]
+  Visitor --> Landing[Landing and workshop pages<br>/, /c, /w, /j<br>apps/landing]
   Admin --> Server[One Node server<br>backend/server.js]
   Hub --> Server
   App -->|/api/m/v1| Server

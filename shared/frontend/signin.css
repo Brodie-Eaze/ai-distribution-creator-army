@@ -67,9 +67,11 @@ html,.si{background:#09090b}
 .si-wall::before{content:none}
 .si-field{-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 18%,#000 48%),linear-gradient(180deg,transparent 0%,#000 16%,#000 84%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 18%,#000 48%),linear-gradient(180deg,transparent 0%,#000 16%,#000 84%,transparent 100%);mask-composite:intersect}
 /* Narrow: the same one background, no overlays. The field fades in at the top and out well above the form, so text stays readable */
-@media (max-width:860px){.si-field{-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 12%,rgba(0,0,0,.6) 36%,rgba(0,0,0,.15) 56%,transparent 72%);-webkit-mask-composite:source-over;mask-image:linear-gradient(180deg,transparent 0%,#000 12%,rgba(0,0,0,.6) 36%,rgba(0,0,0,.15) 56%,transparent 72%);mask-composite:add}}
+@media (max-width:860px){.si-field{-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 10%,rgba(0,0,0,.45) 24%,transparent 40%);-webkit-mask-composite:source-over;mask-image:linear-gradient(180deg,transparent 0%,#000 10%,rgba(0,0,0,.45) 24%,transparent 40%);mask-composite:add}}
 /* Creator door: a second field under the first, and the quiet "Forgot password?" that opens the sign-in link form */
 .si form input+label{margin-top:18px}
+.si-form h1+form{margin-top:40px}
+@media (max-width:860px){.si-form h1+form{margin-top:28px}}
 .si-alt{margin-top:4px}
 .si-alt summary{display:inline-block;list-style:none;cursor:pointer;font-size:13px;color:#a1a1aa;text-decoration:underline;text-decoration-color:#3f3f46;text-underline-offset:3px}
 .si-alt summary::-webkit-details-marker{display:none}

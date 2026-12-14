@@ -37,3 +37,7 @@ One adapter interface per channel: `send(message) -> {provider_id}` or a typed e
 
 ## Research evidence
 - `research/ghl.md`: GHL handles STOP inside its own SMS; once messages leave GHL we must handle it ourselves.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Both designs split transactional from marketing mail onto separate streams or subdomains, and both leave the classification of each template to counsel. Kept as decided here. Quiet hours now use the owner's existing hour settings in the recipient's zone instead of hard-coded hours (WORKSHOP-FUNNEL R-F44). The alternative's idle second email provider is left out of v1: the adapter interface makes adding one a configuration change when the owner wants it.

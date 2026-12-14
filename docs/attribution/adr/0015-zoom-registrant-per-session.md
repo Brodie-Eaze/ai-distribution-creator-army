@@ -37,3 +37,7 @@ Every sign-up with a `w:` session creates one Zoom registrant through the existi
 
 ## Research evidence
 - No external source; based on the existing `zoom.js` integration.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Matches `alt/PROPOSAL.md` D5. Zoom emails stay off; the attended threshold is the existing per-workshop `attended_min_minutes` (`workshops.js:57`, used at `:405-408`), which the owner sets (OWNER-DECISIONS Z5). A time changed inside Zoom already raises an owner alert rather than moving our session (`zoom.js` webhook `updated` branch); that stays the rule, so our schedule is the one source of dates.

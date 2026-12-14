@@ -1,6 +1,6 @@
 # Attribution engine and workshop funnel: test plan
 
-Status: proposed. Date: 14 Dec 2026.
+Status: proposed. Date: 14 Dec 2026. Revision 2: updated for the merged design (`REVIEW.md`); new tests are marked (r2).
 Every rule in `DESIGN.md` (`R-xx`) and `WORKSHOP-FUNNEL.md` (`R-Fxx`) has at least one test here. Test ids are `T-<section><n>`. Tests run with `node --test` against a real Postgres, as the suite does today (`package.json` `test`). New files are listed per section.
 
 Conventions:
@@ -40,7 +40,7 @@ T-A5 (problem 3, pre-fill)
 
 T-A6 (problem 4, no id in URLs)
 - Given a click on `/c/<A slug>` with every destination type (funnel, template, `destination_url`, `WORKSHOP_URL`),
-- Then the `Location` header contains neither `cid=` nor `creator=`.
+- Then the `Location` header contains neither `cid=` nor `creator=`, and exactly one `k=` click ref (R-12).
 - And `Set-Cookie` has `ca_vid` matching `^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$` with `HttpOnly` and `SameSite=Lax`.
 
 T-A7 (problem 4, forged cookie)
@@ -85,12 +85,13 @@ T-A15 (problem 12, template link filters)
 - The same holds for bot user agents and self clicks.
 
 T-A16 (problem 13, dispute before charge)
-- Given `charge.dispute.created` for an unseen charge,
-- Then `attr_stripe_objects` stores it unapplied.
-- When `charge.succeeded` arrives, the action is created with the dispute already applied and reason `CONS_FRAUD`.
+- Given `charge.dispute.created` for an unseen charge, with the Stripe read mock returning the charge and its open dispute,
+- Then the payment is inserted from the fetched charge and the action is created with the dispute already applied and reason `CONS_FRAUD`.
+- When `charge.succeeded` arrives later, nothing changes (same totals).
+- With the Stripe read mock failing, the handler returns 500, `stripe_events` has no row for the event, and nothing is written.
 
 T-A17 (problem 13, refund decreases)
-- Given a refund of 10000 then `charge.refund.updated` with status `failed`,
+- Given a refund of 10000 then `charge.refund.updated` with status `failed` (the Stripe read mock returns `amount_refunded` 10000, then 0),
 - Then `refunded_amount` returns to 0 and the action's `current_amount_cents` returns to intended, with two `attr_action_changes` rows.
 
 T-A18 (problem 14, window constant)
@@ -113,12 +114,15 @@ T-A20 (problem 15, inactive creator)
 
 - T-B1 (R-10): a cookie's `Max-Age` equals `click_window_days * 86400` of the terms live at issue.
 - T-B2 (R-11): a legacy `ca_cid` with a matching `clicks.cookie_id` within the window is accepted, and ledger `identity.linked` has `data.quality='legacy_cookie'`. After the window it is ignored.
-- T-B3 (R-12): the `cah` token verifies only with the handoff key; tampering with `k` fails; an expired `e` fails.
-- T-B4 (R-12): a `cah` token for click 5 can only produce a `CLICK` candidate for click 5's creator.
+- T-B3 (R-12): the click ref `k` verifies only with the `clickref` key; tampering with the click id fails; an expired ref fails; a ref older than 12 h at submit fails. It contains no visitor id (decode and check).
+- T-B4 (R-12): a click ref for click 5 can only produce a `CLICK` candidate for click 5's creator, and creates no `attr_identity_links` row.
+- T-B10 (R-12, r2): X signs up with click ref for click 5 (lead A, CLICK). Y then signs up with the same ref in a different browser. Y's lead is `PAGE` for A with flag `shared_click`, and ledger has the flag.
+- T-B11 (R-17, r2): a request to `/c/<A slug>` with `Sec-Fetch-Dest: image` is `counted=false`, `filter_reason='prefetch'`, and gets no `Set-Cookie`. With `Sec-Fetch-Dest: document` it counts. With no header it counts.
+- T-B12 (R-12, r2): the in-app browser path. A click sets `ca_vid` in browser 1; the sign-up happens in browser 2 with no cookie and the `k` from the URL. The lead is A, `CLICK`, `locked`.
 - T-B5 (R-13): a repeat click with the same vid inside 60 minutes is `filter_reason='repeat'`. At 61 minutes it is counted.
 - T-B6 (R-14): a creator app login on vid V creates an identity link with `creator_id` and `source='login'`, and a later sign-up on V through that creator's link is held `self_referral`.
 - T-B7 (R-15): no column in any `attr_*` table holds a value equal to a raw test email (scan after the full suite).
-- T-B8 (R-17): `/c`, `/c/<campaign>`, `/w/<template>/<slug>` and `/w/<slug>` all write a `click.recorded` ledger row through the same handler. Each filter reason is reachable from each route.
+- T-B8 (R-17): `/c`, `/c/<campaign>`, `/w/<template>/<slug>` and `/w/<slug>` all write a `clicks` row through the same handler and no `attr_ledger` row. Each filter reason is reachable from each route.
 - T-B9 (R-18): `/w/<slug>` never redirects to a GHL host after phase F5.
 
 ## C. Credit rule (`tests/attribution-credit.test.js`)
@@ -137,6 +141,9 @@ T-A20 (problem 15, inactive creator)
 - T-C12 (R-29): CODE or PAGE for paused P is not a candidate.
 - T-C13 (R-30): `credited_at` equals the server receive time for app sign-ups and the source submission time for GHL sync.
 - T-C14: concurrent sign-ups for X from two processes produce one live lead (unique index `attr_leads_one_live` plus the advisory lock). Run 20 parallel attempts.
+- T-C15 (R-23a, r2): with terms `credit_policy='last_click_at_sale'`, X locked to A at t0, B's counted click on X's linked visitor at t0 + 5 days, and a sale at t0 + 6 days: the action is B's, A's lead is `superseded` with `SUPERSEDED_BY_CLICK`. With `lock_at_signup` the same fixture pays A. A lead credited under v1 keeps v1's policy after v2 flips it.
+- T-C16 (R-23b, r2): X signs up on visitor V through A's click (locked). Y signs up on V the next day with no other click. Y's lead is `provisional` with flag `shared_visitor`. A later click by B on Y's own visitor supersedes it.
+- T-C17 (R-23b, r2): one browser submits 20 different real-looking emails through A's link. Exactly one lead is `locked`; 19 are `provisional` with `shared_visitor`; R-82 flags are in the ledger.
 
 ## D. Sessions and attendance (`tests/attribution-sessions.test.js`)
 
@@ -146,13 +153,15 @@ T-A20 (problem 15, inactive creator)
 - T-D4 (R-33): parity. For a fixture of 200 sign-ups, the engine's per-session counts equal `console-pages.js:75-80` for every session, except the cases listed in DESIGN §22 item 11, which are reported as tagged diffs.
 - T-D5 (R-34): rescheduling S1 to a later time does not change existing `session_key` values.
 - T-D6 (R-34): cancelling S1 keeps the sign-ups on S1. The admin view shows them under a cancelled session.
-- T-D7 (R-35): a Zoom report marking X attended writes `attendance.recorded` with key `att:w:<id>:<X>`. Importing the report twice writes nothing new.
+- T-D7 (R-35): a Zoom report marking X attended writes `attendance.recorded` with key `att:w:<id>:<X>:attended:<run>`. Replaying the same import run writes nothing new.
+- T-D9 (R-35, r2): import run 1 marks X `no_show`; the owner lowers `attended_min_minutes` and re-imports (run 2), which marks X `attended`. The sign-up's outcome is `attended`, no `key_reuse` is logged, no alert is raised, and the per-session attended count is 1, not 2.
 - T-D8 (R-36): a GHL attended hook with no session started before it goes to `attr_unmatched` with reason `NO_SESSION`.
 
 ## E. Sales, actions, reversals (`tests/attribution-sales.test.js`)
 
-- T-E1 (R-40): each match type is reached in order. With all keys present, `STRIPE_REF` is used. Remove it, then `CUSTOMER`, `VISITOR`, `EMAIL`, then the unattributed queue.
-- T-E2 (R-41): with no live lead and a verified `ca_vid` whose click is inside the window, a CLICK lead is created at sale time.
+- T-E1 (R-40): each match type is reached in order. With all keys present, `STRIPE_REF` is used. Remove it, then `CUSTOMER`, `EMAIL`, then the unattributed queue.
+- T-E2 (R-41, r2): a charge carrying `metadata.ca_vid` and no lead goes to the unattributed queue; `ca_vid` in metadata is ignored.
+- T-E19 (R-41a, r2): a sale for X and a sign-up for X that supersedes X's provisional CODE lead run concurrently, 50 times with random interleaving. Every action points at the lead that was live when the sale took the person lock, never at a superseded lead, and no run deadlocks.
 - T-E3 (R-42): reference names lead A and email names lead B; A wins with hold `ref_email_conflict`.
 - T-E4 (R-43): a non-seat product creates no action. A `needs_review` payment creates none until approved.
 - T-E5 (R-44): two instalments 30 days apart each create an action. An instalment at sign-up + 91 days goes to unattributed with `OUTSIDE_WINDOW`.
@@ -163,11 +172,13 @@ T-A20 (problem 15, inactive creator)
 - T-E10 (R-52): owner approval of a held action before `lock_at` does not lock it early.
 - T-E11 (R-54): a 50% refund before payout halves `current_amount_cents` (rounded half-up), reason `ITEM_RETURNED`. A 100% refund sets `REVERSED`.
 - T-E12 (R-54): dispute opened, then won, restores the amount with reasons `CONS_FRAUD` then `DISPUTE_WON`.
-- T-E13 (R-55): events applied out of order (refund `created` 200 arrives before 100) end in the state of event 200. Event 100 is recorded and not applied.
+- T-E13 (R-55, r2): two refund events with the same `created` second, delivered in either order, end with Stripe's current total (from the read mock), because each event re-fetches the charge.
 - T-E14 (R-57): a full refund after the action is cleared opens one adjustment with negative `current_amount_cents` equal to the cleared amount, mirrored to `commissions.status='clawback_owed'`. A partial refund reversal of that refund lowers it.
+- T-E20 (R-57, r2): dispute after payout opens adjustment -X, the next payout settles it, then the dispute is won. A new adjustment of +X opens, and cleared plus open for the sale equals the intended amount.
 - T-E15 (R-57): the next payout nets the adjustment and sets its `cleared_at`. A second open adjustment for the same parent is impossible (unique index).
 - T-E16 (R-58): void of a PENDING action sets REVERSED with a reason. Void of a cleared action creates an adjustment.
-- T-E17 (R-59): the 21st change on one action raises one owner alert. The change still applies.
+- T-E17 (R-53, r2): a refund event and a payout run hit the same action at once. The refund ends as either a change before clearing or an adjustment after it, never both, and reconcile check 2 passes.
+- T-E21 (R-53a, r2): with reconcile check 2 failing, recording a payout is refused with a message naming the failing check.
 - T-E18: every row in `attr_action_changes` has a reason code from the closed list. Inserting another code fails the `CHECK`.
 
 ## F. Workshop funnel (`tests/workshop-funnel.test.js`)
@@ -192,6 +203,12 @@ T-A20 (problem 15, inactive creator)
 - T-F18 (R-F31): 6 failed attempts raise one owner alert.
 - T-F19 (R-F33): cancelling a session ends waiting runs and sends one cancellation per registrant.
 - T-F20 (R-F33): moving a session 2 hours later moves the hour-before reminder to the new time.
+- T-F21 (R-F33, r2): moving a session 2 days earlier, with runs parked on the day-before wait, wakes those runs on the next tick. The day-before reminder goes at the new day-before time, or is skipped as stale if that time has passed. No reminder is sent after the new start.
+- T-F22 (R-F33, r2): a reschedule sends exactly one "new time" message per registrant; a double submit of the same reschedule sends one.
+- T-F23 (R-F02, r2): with two active workshop types that each have a default funnel, approval creates two `creator_pages` rows; `/j/<slug>/<type>` renders each type's sessions only.
+- T-F24 (R-F06, r2): the smoke check after approval passes for a normal creator and raises one business-hours alert when the page renders without the display name.
+- T-F25 (R-F12, r2): a type with live creator pages and no bookable session raises one alert per type, not one per creator.
+- T-F26 (R-F13, r2): a Brisbane session renders "AEST" all year; a Sydney session renders its own zone with the right abbreviation on both sides of the April change.
 
 ## G. Messaging (`tests/messaging.test.js`)
 
@@ -200,10 +217,12 @@ T-A20 (problem 15, inactive creator)
 - T-G3 (R-F42): killing the process after the provider accepted a send and before the step effect committed, then restarting, sends once. The provider mock receives the same `dedupe_key` and is asked to dedupe on it.
 - T-G4 (R-F43): a person with a marketing opt-out still gets the confirmation and reminders, and does not get the replay.
 - T-G5 (R-F43): a hard-bounced address gets nothing on email, transactional included.
-- T-G6 (R-F44): a marketing SMS due at 21:30 recipient local time is sent at 08:00 next day local.
+- T-G6 (R-F44): with owner quiet hours 20 to 8, a marketing SMS due at 21:30 recipient local time is sent at 08:00 next day local. With the settings unset, no window applies.
+- T-G16 (R-F43, r2): a workflow with `send_window` and `daily_cap` set holds a marketing step and does not hold a transactional reminder. A person with no marketing consent gets the transactional reminder.
+- T-G17 (R-F44, r2): saving quiet hours outside 8am to 9pm is refused.
 - T-G7 (R-F44): a recipient in America/New_York is evaluated in their zone, including on the US daylight saving change day.
 - T-G8 (R-F47): every marketing email has an unsubscribe link and a postal address. The first marketing SMS to a number has the STOP line.
-- T-G9 (R-F48): a click on `/m/<token>` writes `msg.clicked` and leaves `ca_vid` unchanged.
+- T-G9 (R-F48): a click on `/mt/<token>` records the click on the `messages` row and leaves `ca_vid` unchanged. `/m/auth` still serves the sign-in page.
 - T-G10 (R-F50): a `retryable` error is retried with the existing backoff. `invalid_address` is not retried and adds a suppression.
 - T-G11 (R-F53): inbound `STOP` sets `sms_opted_out_at`, writes `consent.withdrawn`, and the next queued SMS for that number is suppressed. `START` reverses it. `HELP` replies once. Other text emits `message.replied`.
 - T-G12 (R-F53): an inbound webhook with a bad signature is rejected with 401 and changes nothing. A replayed provider event id changes nothing.
@@ -233,6 +252,7 @@ For each key in DESIGN R-62:
 - T-I5: the lock job runs on two processes at once. Each action is locked once (`lock:<action_id>`).
 - T-I6: the backfill run is stopped halfway and restarted. Final state equals a single uninterrupted run (compare projection digests).
 - T-I7: the rebuild script replays the ledger into empty projections and produces rows equal to the live projections.
+- T-I8 (R-63, r2): a double submit where the second fixes a typo in the first name is a plain replay: same thank-you, no `key_reuse`, no alert.
 
 ## J. Ledger integrity (`tests/attribution-ledger.test.js`)
 
@@ -251,6 +271,7 @@ For each key in DESIGN R-62:
 - T-K6 (R-93): a partner who attended S2 after signing up for S1 is counted under S2 in per-session partner counts.
 - T-K7 (R-94): a self-referral sign-up appears in the admin view with its flag and in no creator count.
 - T-K5: the creator portal, hub creator views and mobile API responses contain no money fields (HTTP-level test on each route).
+- T-K8 (R-95, r2): with `creator_credit_states='off'`, no creator route returns partner counts by payment state. No creator route returns attended or partner counts grouped by day.
 
 ## L. Fraud (`tests/attribution-fraud.test.js`)
 
@@ -269,6 +290,9 @@ For each key in DESIGN R-62:
 - T-M6: switching to `engine` makes `compat.js` write `commissions` rows that `payouts.js` reads unchanged (run the existing payout tests against engine-written rows).
 - T-M7: switching from `engine` back to `shadow` resumes legacy writes for the next event, and engine-written commissions remain valid.
 - T-M8: the diff writer is idempotent. Running the same event twice updates `last_seen_at` only.
+- T-M9 (r2): backfill to `T0`, then shadow. A returning person locked to A in history signs up again through B's click after `T0`. The engine keeps A (`LEAD_LOCKED`), proving shadow sees backfilled leads.
+- T-M10 (r2): after the flip to `engine`, a sale by a person whose only lead was written during backfill or shadow is credited to that lead. No sale for a known person goes to the unattributed queue because of the flip.
+- T-M11 (r2): a `LEGACY` action pending at the flip locks at the legacy `payable_at` with the legacy amount.
 
 ## N. Reconciliation (`tests/attribution-reconcile.test.js`)
 
@@ -280,6 +304,15 @@ One test per check in DESIGN §19:
 
 ---
 
+## O. Alerts (`tests/attribution-alerts.test.js`, r2)
+
+- T-O1: a forced 500 on `POST /j/.../register` in engine mode raises a page-now alert; the same fault in shadow mode does not reach the guest and raises a business-hours alert.
+- T-O2: a failing reconcile check 1, 2, 3 or 7 raises a business-hours alert and never a page.
+- T-O3: three provider failures with no transactional step due inside the window raise a business-hours alert; the same failures with a reminder due for a session inside the window raise a page.
+- T-O4: the synthetic probe failing once raises nothing; twice in a row raises a page.
+
+---
+
 ## Coverage map
 
 | Rule range | Section |
@@ -287,7 +320,9 @@ One test per check in DESIGN §19:
 | R-10 to R-18 | A, B |
 | R-20 to R-31 | A, C, H |
 | R-32 to R-36 | A, D |
-| R-40 to R-59 | A, E |
+| R-40 to R-58, R-41a, R-53a | A, E |
+| R-23a, R-23b | C |
+| R-95 | K |
 | R-60 to R-66 | A, I, J |
 | R-70 to R-73 | A, J |
 | R-80 to R-82 | L (R-83 is out of scope for v1) |
@@ -296,4 +331,5 @@ One test per check in DESIGN §19:
 | R-F01 to R-F34 | F |
 | R-F40 to R-F55 | G |
 | DESIGN §21 | M |
-| DESIGN §19 | N |
+| DESIGN §19 | N, O |
+| ADR-0017 alerts | O |

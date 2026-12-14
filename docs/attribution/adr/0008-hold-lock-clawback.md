@@ -36,3 +36,11 @@ Actions follow impact: state `PENDING`, `APPROVED`, `REVERSED`, with `lock_at` a
 ## Research evidence
 - `research/impact.md` §3: action states, LockingDate, IntendedAmount, disposition codes.
 - `research/saas-trackers.md` "mistakes": treat disputes as refunds; never delete on transient errors.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Two corrections from review.
+- Ordering refunds by `event.created` fails when two events share a second. The engine now re-fetches the charge, with its refunds and disputes, from the Stripe API (read only) under the charge lock on every money event, and applies Stripe's current totals (DESIGN R-55). Order stops mattering, orphan disputes disappear (the fetch creates the payment), and the `attr_stripe_objects` table is deleted.
+- Adjustments after payment may be positive. A dispute that is lost, clawed back and then won must give the money back; revision 1's `CHECK (current_amount_cents <= 0)` made that impossible. The invariant moves to reconciliation: cleared plus open amounts per sale stay between 0 and intended (DESIGN R-57, §19 check 2).
+- The payout run is refused while a money check is red (R-53a), and the payout and lock job lock action rows, so a refund during a payout lands wholly before or wholly after it.
+- `alt/PROPOSAL.md` D7 moves pending actions to a separate `payable` state and keeps amounts as a sum of entries. The `current_amount_cents` plus `attr_action_changes` pair here gives the same audit with one fewer state; kept.

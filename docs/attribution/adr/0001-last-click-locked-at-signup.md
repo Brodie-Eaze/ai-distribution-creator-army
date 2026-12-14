@@ -1,7 +1,7 @@
 # ADR-0001: Last counted click wins, credit locks at sign-up
 
 **Date**: 2026-12-14
-**Status**: proposed
+**Status**: proposed, amended in revision 2
 **Deciders**: owner, engineering lead
 
 ## Context
@@ -45,3 +45,10 @@ The latest counted click inside `click_window_days` before the sign-up wins the 
 - `research/impact.md` §3 and §4: actions inherit from the referring event; contract fixes the window.
 - `research/networks.md` rule 6 and 8: one winner, losers recorded.
 - `research/saas-trackers.md` "PartnerStack": attribute once at customer level.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Judged against `alt/PROPOSAL.md` D2 ("first qualifying registration wins"). The two rules agree on the core: credit is decided at the first creator-credited sign-up and frozen for the sale window, and a sale inherits it. The differences and the outcome:
+- Lock at sign-up versus last touch at payment is a business policy, so it is now a terms field, `credit_policy` (`lock_at_signup` default, `last_click_at_sale` optional, DESIGN R-23a). A lead pins its terms version, so a flip never rewrites an earlier lead. The owner decides (OWNER-DECISIONS C1).
+- Typed codes and page context stay as provisional, held leads (this ADR and ADR-0005). The alternative drops them ("nothing else credits anyone"). Keeping them reviewable is cheaper than losing word-of-mouth sign-ups; the owner can still choose to ignore codes (OWNER-DECISIONS C3).
+- New risk found in review: lock at sign-up makes it worth registering other people's emails early to lock them (lead squatting). A browser already linked to another person's lead now produces only a provisional lead (DESIGN R-23b), and a URL click reference reused by a second person produces only a `PAGE` candidate (R-12). Whether a lead should lock only after the person confirms their email is OWNER-DECISIONS C2.

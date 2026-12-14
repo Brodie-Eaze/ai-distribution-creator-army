@@ -1,7 +1,8 @@
 # Workshop funnel: design
 
 Status: proposed. Date: 14 Dec 2026. Branch: `wire-engines`.
-This is the funnel that sits in front of the attribution engine in `DESIGN.md`. Rule ids here are `R-Fxx`. Decisions are in `adr/0011` to `adr/0015`. Tests are in `TEST-PLAN.md` section F.
+This is the funnel that sits in front of the attribution engine in `DESIGN.md`. Rule ids here are `R-Fxx`. Decisions are in `adr/0011` to `adr/0018`. Tests are in `TEST-PLAN.md` sections F and G.
+Revision 2, 14 Dec 2026: merged with `alt/PROPOSAL.md` and hardened after review (`REVIEW.md`). Owner choices are in `OWNER-DECISIONS.md`.
 
 The goal: the owner approves a creator, and with no further step that creator has a live workshop page with their name and photo and the upcoming sessions. Registrations go to Zoom. Confirmation, reminders, follow-ups and the replay go out from our system. Everything is attributed in the ledger. GoHighLevel is read only and plays no part in it.
 
@@ -44,24 +45,25 @@ Status key: **exists** works end to end; **partial** some parts work; **missing*
 owner approves creator
    |  provision(creator)  (R-F01..R-F05)   -> creator_pages row, default link -> master funnel
    v
-creator shares /c/<slug>  -> click.js (DESIGN R-17) -> 302 to /j/<page slug>
+creator shares /c/<slug>  -> click.js (DESIGN R-17) -> 302 to /j/<creator slug>[/<type slug>]?k=<click ref>
    v
-/j/<page slug>  master template v<N> + creator fields + upcoming sessions   (R-F10..R-F16)
+/j/<creator>/<type>  type template v<N> + creator fields + upcoming sessions (R-F10..R-F16)
    v
-POST /j/<page slug>/register   session chosen, consent captured             (R-F20..R-F26)
+POST /j/<creator>/<type>/register   session chosen, consent captured       (R-F20..R-F26)
    |  attribution.signup.record  (DESIGN §6, §7)
    |  workshops.register -> Zoom registrant (inline, else job)             (R-F30..R-F34)
    v
 event registration.created  -> workflow "Workshop journey" run             (R-F40..R-F48)
-   |  confirm now (email + SMS, transactional)
+   |  confirm now (email + SMS, transactional, join link + calendar file)
    |  wait until_workshop -1440 -> reminder (day before)
    |  wait until_workshop -60   -> reminder (hour before)
    |  wait until_workshop 0     -> "starting now" (stale after 15 min)
+   |  (reschedule: waiting runs re-evaluate at once, one "new time" message, R-F33)
    |  wait_event attendance.recorded | attendance.no_show (after report import)
    |     attended -> thank-you + replay + sales handover (marketing)
    |     no_show  -> replay + next session invite (marketing)
    v
-every step -> attr_ledger (msg.* kinds)  -> read API -> creator and admin per-session views
+credit -> attr_ledger; messages, views, consent -> their own tables (§8) -> read API -> creator and admin views
 ```
 
 ---
@@ -71,23 +73,26 @@ every step -> attr_ledger (msg.* kinds)  -> read API -> creator and admin per-se
 R-F01. `Store.approve` (`store.js:205-228`) calls `funnel.provision(db, creatorId)` in the same transaction, after `ensureLinks`. Provisioning is an upsert. Running it again changes nothing that already exists and fills anything missing.
 
 R-F02. Provisioning creates exactly:
-- One `creator_pages` row: `creator_id` (unique), `slug` (the creator's live slug from `links.resolveCreator`), `template_funnel_id` (the funnel flagged default for workshops), `fields` jsonb (display name, photo asset id, short bio, all optional), `enabled=true`.
+- One `creator_pages` row per active workshop type that has a published default funnel (`funnels.workshop_type_id`, `017-link-templates.sql:34`): `creator_id`, `workshop_type_id`, `template_funnel_id`, `fields` jsonb (display name, photo asset id, short bio, all optional), `enabled=true`. Revision 1 assumed a single master funnel; the repo already models workshop types (`016-custom-values.sql:9`) with their own funnels and link templates, so pages follow types, as `alt/PROPOSAL.md` D1 proposed. With one type today this is one row. Whether a new type auto-provisions for every creator is OWNER-DECISIONS R4.
 - On the creator's default link: `setLinkFunnel` (`funnels.js:321`) to the master funnel, only when the link has no destination set by the owner.
-- One `funnel.provisioned` ledger entry, key `provision:<creator_id>`.
+- One `admin_audit` row per page, key `provision:<creator_id>:<workshop_type_id>`.
 
 Nothing else is copied. No page HTML, no workflow and no Zoom object belongs to one creator.
 
 R-F03. The display name defaults to the creator's first name. The photo defaults to the creator's profile photo if one exists, else the template's neutral placeholder. The creator edits these fields in onboarding and the portal. The owner can override them in the console. No other field is editable by the creator.
 
-R-F04. Slug changes. When a creator's slug changes, `creator_pages.slug` follows it, and the old slug keeps resolving through the retired-slug path `links.resolveCreator` already has (`links.js:222-229`). Links already posted keep working.
+R-F04. Slug changes. Pages are addressed by the creator's live slug and the type slug, resolved at request time, so `creator_pages` stores no slug and has nothing to keep in step. The old creator slug keeps resolving through the retired-slug path `links.resolveCreator` already has (`links.js:222-229`). Links already posted keep working.
 
-R-F05. Template rollout. The master template is a funnel with published versions (`funnel_versions`). Publishing a new version changes every creator page on the next request, because pages render from the latest published version (ADR-0011). Restore uses `funnels.restore` (`funnels.js:206`), which gets a console route as part of this work. A page never stores the version it rendered with; the registration records `template_version` in the ledger so analytics can split results by version.
+R-F05. Template rollout. The master template is a funnel with published versions (`funnel_versions`). Publishing a new version changes every creator page on the next request, because pages render from the latest published version (ADR-0011). Restore uses `funnels.restore` (`funnels.js:206`), which gets a console route as part of this work. Publishing first renders the new version on the owner's preview (`funnels.preview`, `funnels.js:272`, which gets a route) for one real creator page; the owner confirms before the version goes live for all. That is the canary `alt/PROPOSAL.md` D1 asks for, without a percentage rollout system.
+
+R-F06. Smoke check (from `alt/PROPOSAL.md`). After approval commits, a job fetches the new creator's page through the real `/c/<slug>` redirect and checks for a 200, the display name in the HTML, and the session list or the notify form. A failure is an owner alert in business hours. A page never stores the version it rendered with; the registration records `template_version` in the ledger so analytics can split results by version.
 
 Schema (migration 053):
 ```
 creator_pages(id bigserial PRIMARY KEY,
-  creator_id bigint NOT NULL UNIQUE REFERENCES creators(id),
-  slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9-]{2,60}$'),
+  creator_id bigint NOT NULL REFERENCES creators(id),
+  workshop_type_id bigint NOT NULL REFERENCES workshop_types(id),
+  UNIQUE (creator_id, workshop_type_id),
   template_funnel_id bigint NOT NULL REFERENCES funnels(id),
   fields jsonb NOT NULL DEFAULT '{}' CHECK (pg_column_size(fields) <= 4096),
   enabled boolean NOT NULL DEFAULT true,
@@ -107,22 +112,22 @@ ALTER TABLE workflow steps config: send steps require class IN ('transactional',
 
 ## 4. Page template and custom fields
 
-R-F10. URL. `/j/<page slug>` on the registration host (`registration_host` setting). Creator links send people there through `/c/<slug>`, which records the click and sets `ca_vid` first. A direct visit to `/j/<slug>` with no click still renders and still counts as a `PAGE` candidate only (DESIGN R-25).
+R-F10. URL. `/j/<creator slug>/<type slug>` on the registration host (`registration_host` setting). `/j/<creator slug>` serves the creator's page for the default workshop type. Creator links send people there through `/c/<slug>`, which records the click, sets `ca_vid`, and appends the click ref `k` (DESIGN R-12). A direct visit with no click still renders and counts as a `PAGE` candidate only (DESIGN R-25). The existing `/w/<template>/<creator>` link-template route (`engine-routes.js:280`) keeps working and, from phase F5, redirects through the same click handler to `/j/`.
 
 R-F11. Render inputs:
 - the master funnel's latest published version for the step `register`;
 - `creator_pages.fields`;
 - the session list from R-F12;
-- a signed page token (`ca_v`, as `html-serve.js` issues today) carrying `creator_id`, `page_id`, `template_version`, issue time.
+- a signed page token (`ca_v`, as `html-serve.js` issues today) carrying `creator_id`, `page_id`, `template_version`, the verified click ref from `k` if any, and issue time.
 
-R-F12. Session picker. It shows `workshops` rows with:
-- `status='scheduled'`;
+R-F12. Session picker. It shows `workshops` rows of the page's workshop type (index `workshops_type_next`, `016-custom-values.sql:19`) with:
+- `status='scheduled'` and `registration_open`;
 - `starts_at > now() + registration_cutoff_minutes` (owner setting, Q-F4);
 - not full, when a capacity is set.
 
-They are ordered by `starts_at` and capped at the next 6. With no session listed, the page shows a "Get notified of the next session" form that creates a sign-up with `session_key='none'`, and the journey's "new session" branch invites them when one is published.
+They are ordered by `starts_at` and capped at the next 6. With no session listed, the page shows a "Get notified of the next session" form that creates a sign-up with `session_key='none'`, and the journey's "new session" branch invites them when one is published. When a workshop type with live creator pages has no session in the picker, the owner gets one business-hours alert per type, because every creator of that type is sharing a page with nothing to book (from `alt/PROPOSAL.md`).
 
-R-F13. Times. The server renders each session's start in Australia/Brisbane (`metrics.js` `TZ`) as text, for example "Tue 6 Jan, 7:00 pm AEST", using `Intl.DateTimeFormat` with the session's own `timezone` column. The page also emits the start as an ISO instant in a `<time datetime>` element. A 20-line inline script rewrites a second line under it in the visitor's own zone with `Intl.DateTimeFormat().resolvedOptions().timeZone`. With script off, the Brisbane line still shows. The visitor's zone is posted with the form (R-F22) and used for their quiet hours.
+R-F13. Times. The server renders each session's start in the session's own `timezone` column, with its abbreviation, for example "Tue 6 Jan, 7:00 pm AEST" for a Brisbane session, using `Intl.DateTimeFormat` as `workshops.js:27` does. Dates, days and times are never typed into a page; they come from `workshops.starts_at` only. The page also emits the start as an ISO instant in a `<time datetime>` element. A 20-line inline script rewrites a second line under it in the visitor's own zone with `Intl.DateTimeFormat().resolvedOptions().timeZone`. With script off, the session-zone line still shows. The visitor's zone is posted with the form (R-F22), checked with the existing timezone validator (`platform.js:41`), and used for their quiet hours. An invalid zone is dropped, not stored.
 
 R-F14. Custom fields use the existing tag system in `custom-values.js` (one-pass `{{namespace.key}}` replacement). New tags are `{{creator.display_name}}`, `{{creator.photo_url}}`, `{{creator.bio}}`, `{{session.list}}`, `{{session.next.day}}`, `{{session.next.date}}` and `{{session.next.time}}`. Every value is HTML-escaped. The photo URL is served from our media store only.
 
@@ -134,13 +139,13 @@ R-F16. Performance and caching. The page is rendered per request (sessions and f
 
 ## 5. Registration and Zoom
 
-R-F20. `POST /j/<page slug>/register` accepts: first name, email, mobile (optional unless the template marks it required), `session_id` or `none`, email consent (required), SMS consent (separate box, unticked by default), the `ca_v` token, visitor zone, and a `form_nonce`.
+R-F20. `POST /j/<creator slug>/<type slug>/register` accepts: first name, email, mobile (optional unless the template marks it required), `session_id` or `none`, email consent (required), SMS consent (separate box, unticked by default), the `ca_v` token, visitor zone, and a `form_nonce`.
 
 R-F21. Validation at the boundary:
 - email must be syntactically valid and not suppressed for transactional mail;
 - mobile is parsed to E.164 with country from the visitor zone, else `+61`;
 - `session_id` must be in the list R-F12 would show at submit time;
-- the `ca_v` token must verify and must be under 12 h old.
+- the `ca_v` token must verify and must be under 12 h old; the click ref inside it is checked again (DESIGN R-12).
 
 Failures re-render the page with field errors and keep the typed values.
 
@@ -156,7 +161,7 @@ R-F24. Zoom. After commit, `workshops.connect` tries the Zoom registrant within 
 
 R-F25. Duplicate submit. A second submit for the same person and session returns the same thank-you page and sends nothing new. Idempotency key: DESIGN R-62 sign-up key. A submit for a different session by the same person is a new sign-up and a new registrant. Leaving the first session is a separate "change session" link in the confirmation.
 
-R-F26. Abuse. The existing `/p` limit (5 per 10 min per IP HMAC) applies, moved to the shared `rate_limits` table (DESIGN migration 051). A honeypot field that must stay empty is added. CAPTCHA is not added in v1; R-81 observe rules show whether it is needed.
+R-F26. Abuse. The existing `/p` limit (5 per 10 min per IP HMAC) applies, through the existing in-process limiter (`input.js:32`); the shared table is deferred until a second instance exists (DESIGN §20 limit 1). A honeypot field that must stay empty is added. CAPTCHA is not added in v1; R-81 observe rules show whether it is needed.
 
 R-F30. Zoom down. While the job retries, the registrant has no join link. The journey's confirm step waits up to 30 minutes for `zoom.connected` (a new event emitted by `connect`), then sends the confirmation without the link and says it will follow. When the link arrives later, a "your join link" message is sent once, key `ws:<w>:link:<g>`.
 
@@ -168,7 +173,10 @@ R-F33. Cancel or reschedule. A cancelled session:
 - ends every journey run waiting on it (`if_past` handling, `workflows.js:375`);
 - sends a "session cancelled, pick another" message, class transactional, once per registrant, key `ws:<w>:cancel:<g>`.
 
-A rescheduled session keeps its id, and the `until_workshop` waits re-read `starts_at` on the next tick, so reminders follow the new time.
+A rescheduled session keeps its id. Revision 1 said waits re-read `starts_at` on the next tick. They do not: a parked `until_workshop` wait re-reads the workshop only when it wakes at its old time (`workflows.js:783-797`). Moving a session later works. Moving it earlier is broken: the run wakes after the new start, finds the time passed, and "carries on" (`workflows.js:794`), sending the day-before reminder after the session. Fix:
+- `workshops.reschedule` already emits `workshop.rescheduled` per registrant (`workshops.js:118`). The workflow engine handles it by setting `resume_at=now()` on every run parked on an `until_workshop` wait for that workshop, in the same transaction. Each run re-evaluates against the new time on the next tick.
+- Steps whose new due time has passed are skipped by `stale_after` (R-F41), never sent late.
+- The journey sends one "new time" message per registrant, class transactional, key `ws:<w>:moved:<g>:<new start epoch>` (from `alt/PROPOSAL.md`).
 
 R-F34. Join links are stored encrypted (`join_url_enc`, existing) and only decrypted at send time.
 
@@ -180,12 +188,12 @@ One seeded workflow, "Workshop journey", trigger `registered` (`workflows.js:69-
 
 | Step | Wait | Channel | Class | Skip when |
 |---|---|---|---|---|
-| Confirm | none (after `zoom.connected` or 30 min, R-F30) | email, then SMS if consented | transactional | |
-| Day before | `until_workshop` offset -1440 | email, SMS | transactional | signed up less than 26 h before start |
-| Hour before | `until_workshop` offset -60 | SMS, else email | transactional | signed up less than 90 min before start |
+| Confirm, with join link and calendar file (`/w/event/<id>.ics`, `engine-routes.js:276`) | none (after `zoom.connected` or 30 min, R-F30) | email, then SMS if consented | transactional | |
+| Day before | `until_workshop` offset -1440 | email, SMS | transactional | due time already passed at sign-up (`if_past=specific_step` to the next wait) |
+| Hour before | `until_workshop` offset -60 | SMS, else email | transactional | due time already passed at sign-up |
 | Starting now | `until_workshop` offset 0 | SMS, else email | transactional | more than 15 min late (`stale_after`) |
 | Outcome | `wait_event` `attendance.recorded` or `attendance.no_show`, timeout 24 h after end | | | |
-| Attended: thanks and replay | none | email | marketing | no replay URL on the session |
+| Attended: thanks and replay | none | email | marketing until counsel says otherwise (OWNER-DECISIONS M3) | no replay URL on the session |
 | Attended: sales handover | none | internal (`team.notify`) plus event `handover.ready` | internal | |
 | No show: replay and next session | none | email, then SMS next day | marketing | |
 | No outcome by timeout | | owner alert: report import failed | | |
@@ -200,9 +208,11 @@ R-F43. Class rules at drain (`platform.js:462-521`):
 - **transactional**: requires a valid address and no hard bounce or complaint suppression. It ignores marketing opt-out. Quiet hours do not apply because the person chose the session time.
 - **marketing**: requires channel consent and no opt-out. Quiet hours apply.
 
-Today every workflow message is marketing (`workflows.js:580`). The class becomes a required field on each send step.
+Today every workflow message is marketing (`workflows.js:580`). The class becomes a required field on each send step. Two more workflow checks must follow the class, or a transactional reminder can be held past the session:
+- the workflow `send_window` and `daily_cap` (`workflows.js:806-811`) apply to marketing steps only;
+- the per-step consent check (`workflows.js:574-575`) requires marketing consent only for marketing steps. Transactional email needs a valid, unsuppressed address; transactional SMS still needs SMS consent, because the person ticked or did not tick that box (R-F22).
 
-R-F44. Quiet hours are per recipient. Zone: the visitor zone captured at sign-up, else the contact's phone country default, else Australia/Brisbane. Window: no marketing SMS before 08:00 or after 20:00 local, and none on days the owner excludes. A message due inside quiet hours is moved to the next allowed minute. These hours sit inside the US TCPA calling window of 8am to 9pm recipient time. Counsel confirms them for AU (Q-F6).
+R-F44. Quiet hours are per recipient. Zone: the visitor zone captured at sign-up, else the contact's phone country default, else Australia/Brisbane. Window: the owner's existing `quiet_start_hour` and `quiet_end_hour` settings (`platform.js:47-48`), evaluated in the recipient's zone instead of the one platform timezone (`platform.js:422-430`). Revision 1 hard-coded 08:00 to 20:00; that was an invented pair of numbers and is removed. The owner's hours must sit inside the US TCPA window of 8am to 9pm recipient time for US numbers; the settings form refuses hours outside it. Counsel confirms AU (OWNER-DECISIONS M4). A message due inside quiet hours moves to the next allowed minute, computed with the zoned arithmetic `quietUntil` already does, so a daylight-saving change in the recipient's zone moves it correctly.
 
 R-F45. Handover to sales emits `handover.ready` with the contact id, session key and creator id (no PII in the event). The sales team sees it in the console queue and through `team.notify`. Nothing is sent to GHL. If the owner wants sales to work in GHL, a person copies the lead across. That is their call and outside this system.
 
@@ -213,7 +223,7 @@ R-F47. Every message carries:
 - for marketing, an unsubscribe link (`/u/<token>`, existing);
 - for SMS, "Reply STOP to opt out" on the first marketing SMS to a number and at least once a month after that. Counsel confirms the cadence (Q-F6).
 
-R-F48. Links inside messages go through `/m/<message token>`, which records a `msg.clicked` ledger entry and redirects. It never sets or changes attribution cookies, so a forwarded email cannot move credit.
+R-F48. Links inside messages go through `/mt/<message token>`, which records the click on the `messages` row and redirects. Revision 1 used `/m/`, which shares a prefix with `/m/auth`, the iOS universal-link path in the app site association (`engine-routes.js:289-292`). It never sets or changes attribution cookies, so a forwarded email cannot move credit.
 
 ---
 
@@ -246,33 +256,31 @@ R-F55. Failure handling. A provider outage shows as `provider_down` retryable er
 - transactional messages keep retrying until their step's `stale_after`;
 - marketing messages keep retrying for 24 h, then fail.
 
-No silent drops. Every terminal state is a ledger entry.
+No silent drops. Every terminal state is recorded on the `messages` row.
 
 ---
 
-## 8. Ledger events from the funnel
+## 8. Where funnel facts are stored
 
-Every step writes to `attr_ledger` (DESIGN §11) with no PII. New kinds:
+Revision 1 wrote every page view, message status and consent change into `attr_ledger`. That copied facts which already have an append-only or audited home, and made the credit ledger grow with page traffic. The ledger stays the credit and money record (DESIGN §11). Funnel facts live here:
 
-| Kind | Key | Written by |
+| Fact | Stored in | Key |
 |---|---|---|
-| `funnel.provisioned` | `provision:<creator_id>` | R-F02 |
-| `page.viewed` | `pv:<ca_v token id>` | page render, every view |
-| `zoom.connected` | `zoom:reg:<workshop_id>:<contact_id>` | `workshops.connect` |
-| `msg.queued` | `msg:<run>:<step>:<channel>` | journey send step |
-| `msg.sent`, `msg.delivered`, `msg.failed`, `msg.bounced`, `msg.complained` | `msgev:<provider event id>` | drain and inbound webhooks |
-| `msg.clicked` | `msgclick:<message token>:<minute>` | `/m/` redirect |
-| `consent.granted`, `consent.withdrawn` | `consent:<contact_id>:<channel>:<class>:<event id>` | R-F22, R-F53 |
-| `handover.ready` | `handover:<contact_id>:<session_key>` | R-F45 |
+| creator page provisioned | `admin_audit` | `provision:<creator_id>:<workshop_type_id>` |
+| page viewed | `funnel_views` (`014-funnels.sql:51`) | existing |
+| Zoom registrant connected | `workshop_registrants`, event `zoom.connected` | `zoom:reg:<workshop_id>:<contact_id>` |
+| message queued, sent, delivered, failed, bounced, complained, clicked | `messages` row and its status history | `msg:<run>:<step>:<channel>`, `msgev:<provider event id>` |
+| consent granted or withdrawn | `consent_records` (append only) | `consent:<contact_id>:<channel>:<class>:<event id>` |
+| ready for sales | event `handover.ready` | `handover:<contact_id>:<session_key>` |
 
-Each carries `creator_id` from the person's live lead (if any), `workshop_id` and `contact_id`, so per-creator message funnels are a ledger query.
+Per-creator message funnels are a `read.js` query that joins `messages` to the registrant's sign-up and its lead.
 
 ---
 
 ## 9. Analytics
 
 Creator view (portal, hub, app), per session the creator has sign-ups in, counts only:
-- page views, sign-ups, confirmed (got a join link), attended, no-show, partners.
+- page views (from `funnel_views`), sign-ups, confirmed (got a join link), attended, no-show, partners. Attended and partners follow DESIGN R-95: per session and total, never by day.
 
 There are no names, emails or amounts. This extends `read.creatorWorkshops` (DESIGN R-91) with `page_views` and `confirmed`.
 
@@ -292,7 +300,7 @@ These run alongside the attribution phases in DESIGN §21. Funnel phases do not 
 
 | Phase | Ships | Removes | Gate |
 |---|---|---|---|
-| F1 Foundations | `creator_pages`, `provision` in approve, `/j/<slug>` render with session picker, consent records, `rate_limits` | nothing | the owner previews three creator pages |
+| F1 Foundations | `creator_pages`, `provision` in approve, smoke check, `/j/` render with session picker, consent records | nothing | the owner previews three creator pages |
 | F2 Registration | `/j/.../register` to engine plus Zoom, `zoom.connected` event | `referral_code` pre-fill (`views.js:29`) | a test registration appears in Zoom and the ledger |
 | F3 Messaging | provider adapters, inbound webhooks, message class, per-recipient quiet hours, `/m/` links | nothing | owner receives every journey message on a test session |
 | F4 Journey on | seeded journey enabled per workshop, owner turns off the matching GHL workflow by hand | `GHL_WORKSHOP_HOOK` relay (`server.js:294`), `workshop_reminders` sends for that workshop | one live session runs with zero GHL sends and zero duplicate messages |
@@ -305,17 +313,25 @@ Rollback per phase: F1 to F3 are additive. F4 rollback re-enables the GHL workfl
 
 ## 11. What pages someone at 3am
 
-| Alert | Condition | Action |
-|---|---|---|
-| Join links missing | a session starts within 60 min with registrants lacking a join URL | check Zoom status; retry from console; send the room link by hand |
-| Provider down | 3 consecutive retryable failures on a channel | check provider status page; nothing to do if retries clear |
-| Journey stalled | journey runs with due steps older than 5 minutes | the tick or the process is down; restart; stale steps skip safely |
-| Report import failed | no attendance outcome 24 h after a session ended | re-run import from console |
-| Bounce or complaint spike | owner-set threshold after two weeks of data (Q-F7) | pause marketing class; check domain reputation |
+Policy (ADR-0017): only what hurts a guest in the next few hours pages someone. Everything else goes to the business-hours queue or the weekly digest. The minute values below are engineering defaults for DevOps to tune, not business figures.
+
+| Alert | Condition | When | Action |
+|---|---|---|---|
+| Registration failing | any 5xx on `POST /j/.../register`, or an engine error that rolls a registration back (engine mode, R-F23) | page now | roll back with `attribution_mode='shadow'`, which takes the engine out of the request path; then investigate |
+| Synthetic probe failing | a scripted request follows a test creator link, renders the page, and finds a session list or notify form; two failures in a row | page now | check the app and database |
+| Join links missing | a session starts within the owner-set window (OWNER-DECISIONS Z3) with registrants lacking a join URL | page now | check Zoom status; retry from console; send the room link by hand |
+| Transactional sends failing | 3 consecutive retryable failures on a channel while a transactional step is due for a session starting within the same window | page now | check provider status; the drain keeps retrying until `stale_after` |
+| Journey stalled | transactional steps due more than 5 minutes ago for a session starting within the same window | page now | the tick or the process is down; restart; stale steps skip safely |
+| Provider down, nothing urgent queued | 3 consecutive retryable failures, no transactional step at risk | business hours | check provider status |
+| Report import failed | no attendance outcome 24 h after a session ended | business hours | re-run import from console |
+| Session list empty for a type | R-F12 | business hours | schedule a session |
+| Bounce or complaint spike | owner-set threshold after two weeks of data | business hours | pause marketing class; check domain reputation |
 
 ---
 
 ## 12. Open questions for the owner (funnel)
+
+All of these are now in `OWNER-DECISIONS.md`, merged with the other designs' questions. Map: Q-F1 to M1, Q-F2 to M2, Q-F3 to Z1, Q-F4 to Z2, Q-F5 to M5, Q-F6 to M3 and M4, Q-F7 to R5, Q-F8 to Z4, Q-F9 to R6, Q-F10 to R7. The list below is kept for reference.
 
 - Q-F1. Email provider and sending domain. We need a domain you control and DNS access for SPF, DKIM and DMARC.
 - Q-F2. SMS: which countries you text. For AU, a dedicated number or alphanumeric sender ID. For US, a 10DLC brand and campaign registration in your business name. Who holds the Twilio account?

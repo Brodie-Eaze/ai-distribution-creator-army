@@ -10,7 +10,7 @@ Sales match by the charge email only (`payments.js:33-40`). `metadata.ca_cid` is
 
 ## Decision
 
-Match a charge in this order: `STRIPE_REF` (our signed lead reference in `client_reference_id` or metadata), `CUSTOMER` (known Stripe customer), `VISITOR` (signed `ca_vid` in metadata), `EMAIL` (charge email HMAC), else the unattributed queue (R-40). A match selects a person; the creator always comes from the lead (R-41). If the reference and the email disagree, the reference wins and the action is held (R-42). Phase G adds an engine-created Checkout Session per lead so the reference exists, subject to owner questions Q1 and Q2.
+Match a charge in this order: `STRIPE_REF` (our signed lead reference in `client_reference_id` or metadata), `CUSTOMER` (known Stripe customer), `EMAIL` (charge email HMAC), else the unattributed queue (R-40). A match selects a person; the creator always comes from the lead (R-41). If the reference and the email disagree, the reference wins and the action is held (R-42). Phase G adds an engine-created Checkout Session per lead so the reference exists, subject to owner questions Q1 and Q2.
 
 ## Alternatives Considered
 
@@ -37,3 +37,7 @@ Match a charge in this order: `STRIPE_REF` (our signed lead reference in `client
 ## Research evidence
 - `research/saas-trackers.md` "Rewardful", "Tolt": `client_reference_id` and customer metadata as durable keys.
 - `research/networks.md` rule 8.
+
+## Revision 2 amendment (14 Dec 2026)
+
+`VISITOR` (signed `ca_vid` in charge metadata) is deleted. Nothing can set it: ids stay out of URLs, Payment Links cannot carry our cookie, and a Checkout Session we create carries `STRIPE_REF` instead. The sale path now takes the person lock after the charge lock (DESIGN R-41a), so a sale cannot attach to a lead that a concurrent sign-up is superseding. `alt/PROPOSAL.md` also matched on phone HMAC; that is left out until shadow data shows email misses that a phone would catch.

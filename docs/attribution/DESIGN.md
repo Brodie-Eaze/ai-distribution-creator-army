@@ -1,9 +1,10 @@
 # Attribution engine: design
 
 Status: proposed, for CTO, engineering lead and DevOps review. Date: 14 Dec 2026. Branch: `wire-engines`.
+Revision 2, 14 Dec 2026: merged with the competing proposal `alt/PROPOSAL.md` and hardened after an adversarial review. `REVIEW.md` records every change and why. `OWNER-DECISIONS.md` holds every choice only the owner can make.
 Companion files: `WORKSHOP-FUNNEL.md` (the funnel this engine sits behind), `adr/` (one record per decision), `TEST-PLAN.md` (every rule as a test).
 
-How to read this. Every binding rule has an id (`R-xx`). Tests in `TEST-PLAN.md` cite these ids. A rule says "must" and means it. Anything that needs the owner is in section 23, not decided here. File references are `path:line` on this branch as read on 14 Dec 2026.
+How to read this. Every binding rule has an id (`R-xx`). Tests in `TEST-PLAN.md` cite these ids. A rule says "must" and means it. Anything that needs the owner is in `OWNER-DECISIONS.md` (section 23 maps the old question ids), not decided here. File references are `path:line` on this branch as read on 14 Dec 2026.
 
 Research used: `research/impact.md` (primary model), `research/networks.md`, `research/saas-trackers.md`, `research/ghl.md`. Citations look like `[impact §3]` or `[networks rule 6]`.
 
@@ -66,8 +67,9 @@ What is good and stays:
 
 | Term | Meaning | Stored in |
 |---|---|---|
-| Visitor | One browser, named by a server-issued id `vid` (43 chars, same shape as today's `ca_cid`) | `attr_visitors`, cookie `ca_vid` |
+| Visitor | One browser, named by a server-issued id `vid` (43 chars, same shape as today's `ca_cid`) | cookie `ca_vid`; `clicks.cookie_id` |
 | Click | One request to a creator entry URL, recorded server side | `clicks` (existing) |
+| Click ref | A signed reference to one click, carried in the landing URL as `k` (R-12). Holds no visitor id | URL, `ca_v` page token |
 | Counted click | A click with `counted=true` (`043-affiliate-links.sql:69-73`) | view `counted_clicks` |
 | Person | One human, keyed by `contacts.id` (unique on `email_hmac`, `010-platform-foundations.sql:31`) | `contacts` |
 | Sign-up | One person registering for one session | `attr_signups` |
@@ -89,16 +91,16 @@ What is good and stays:
      v
  GET /c/<slug>[/<campaign>]  or  /w/<template>/<slug>   (one handler, R-17)
      |  filter: bot, prefetch, paused, onboarding, link state, self   (link-click.js:15-27)
-     |  insert clicks row; ledger click.recorded
+     |  insert clicks row (no ledger row: clicks is the fact, section 11)
      |  Set-Cookie ca_vid=<vid>.<mac> (HttpOnly, Secure, SameSite=Lax)    (R-10)
      v
- workshop page (our host)  ---------------->  cross host? append ?cah=<handoff token>   (R-12)
+ 302 to the workshop page with ?k=<signed click ref>  (no visitor id, R-12)
      |
      v
  POST registration  (/p/_register, /f/.../register, /api/register, GHL hook)
      |  identity: vid -> person (attr_identity_links)                      (R-16)
      |  sign-up: dedupe on (person, session_key)                            (R-32)
-     |  credit rule: CLICK > CODE > PAGE, lock on CLICK                     (R-20..R-27)
+     |  credit rule: CLICK > CODE > PAGE, lock on CLICK per credit_policy   (R-20..R-27)
      |  session: registered session, else first scheduled after             (R-33)
      |  ledger signup.received, lead.credited | lead.contender
      v
@@ -109,7 +111,8 @@ What is good and stays:
      |
      v
  Stripe charge.succeeded
-     |  match: STRIPE_REF > CUSTOMER > VISITOR > EMAIL > none -> unattributed queue  (R-40)
+     |  re-fetch the charge from Stripe (read only) under the charge lock   (R-55)
+     |  match: STRIPE_REF > CUSTOMER > EMAIL > none -> unattributed queue    (R-40)
      |  window: lead.credited_at <= sale <= lead.expires_at                  (R-31)
      |  action PENDING, intended = current = 5% of net, lock_at = sale + 14d (R-50)
      |  fraud and review holds                                               (R-28, R-80)
@@ -139,14 +142,16 @@ A server-set HTTP cookie avoids Safari's 7-day cap on script-written cookies [gh
 
 R-11. A `ca_vid` whose mac does not verify is ignored and a new `vid` is issued. A legacy unsigned `ca_cid` is accepted for one `click_window_days` after cutover, only when a `clicks` row with that `cookie_id` exists. It yields match quality `legacy_cookie` in the ledger. After that period the reader is removed.
 
-R-12. No click id or visitor id in URLs. Destination URLs carry neither `cid` nor `creator`.
+R-12. No visitor id in URLs, and no unsigned id of any kind. Destination URLs carry neither `cid` nor `creator` (today `links.js:262-266` and `link-templates.js:73-80` append both).
 
-Today `links.js:262-266` and `link-templates.js:73-80` append both. When the destination is not on our cookie host (the `pages_host` setting, or an external URL during the GHL transition), the redirect appends one parameter, `cah=<handoff>`:
-- `handoff` is `base64url(JSON{v:vid,k:click_id,e:expires_epoch}).<mac>` under `deriveKey(HMAC_KEY,'handoff')`;
-- `e` is the click time plus `click_window_days`;
-- the receiving page or hook verifies it and treats it like the cookie.
+The redirect appends exactly one parameter to every destination, on our host or not: `k=<click ref>`. This is grafted from `alt/PROPOSAL.md` D3 because the realistic path is a tap inside the Instagram or TikTok in-app browser followed by "Open in browser", and a cookie set inside the in-app browser does not reach Safari or Chrome. A URL parameter does.
+- `click ref` is `base64url(click_id, expires_epoch).<mac>` under `deriveKey(HMAC_KEY,'clickref')`. It carries no visitor id, so a copied URL can never join two people's browsers.
+- It is accepted for a sign-up only while the page token is valid (12 h, `SESSION_MS` in `html-serve.js:28`), and never past `click_window_days`.
+- The page copies it into the signed page token `ca_v` and the form posts it back. The GHL hook reads it from `page_url` during the transition.
+- It never creates an identity link (R-14). Only the `ca_vid` cookie does.
+- Reuse. A click ref that already produced a lead for person P1 yields only a `PAGE` candidate for any other person P2, and the lead gets flag `shared_click`. So a landing URL pasted into a group chat cannot hand one click's credit to everyone who opens it.
 
-The token names a click our server recorded. Replaying it can only credit that click's creator. R-82 flags one click crediting many people.
+`cah` from revision 1 is retired; `k` replaces it everywhere.
 
 R-13. CGNAT. A repeat click is decided on `vid`, never on IP plus user agent alone.
 - A request with a valid `ca_vid` that has a counted click for the same creator inside `repeat_window_minutes` (`links.js:19`, default 60) is recorded with `filter_reason='repeat'`.
@@ -172,9 +177,10 @@ R-16. No email on clicks. `clicks.email_hmac` is no longer written: remove `stor
 
 R-17. Every creator entry URL runs the same handler, `engine/attribution/click.js` (today `link-click.js`). That covers `/c/<slug>`, `/c/<slug>/<campaign>`, `/w/<template>/<slug>` and `/w/<slug>`.
 - The filter order is `link-click.js:15-27`: bot, prefetch, creator paused or inactive, onboarding, link archived, paused or expired, self.
+- Prefetch also covers subresource loads: a request whose `Sec-Fetch-Dest` header is present and is not `document` is filtered `prefetch` (from `alt/PROPOSAL.md`). An `<img>` or `<iframe>` pointing at a creator link therefore never counts and never sets a cookie, which closes cookie stuffing in browsers that send the header.
 - `/w/<template>/<slug>` (`engine-routes.js:276-285`) gets the same filters, and cookies are set only when the click is counted or a repeat (`link-click.js:61`).
 
-R-18. `/w/<slug>` is a creator entry. It records a click, then serves our workshop page (`WORKSHOP-FUNNEL.md`). The GHL redirect at `server.js:578` is removed at funnel cutover. Until then it redirects with `cah`, never with `cid`.
+R-18. `/w/<slug>` is a creator entry. It records a click, then serves our workshop page (`WORKSHOP-FUNNEL.md`). The GHL redirect at `server.js:578` is removed at funnel cutover. Until then it redirects with `k`, never with `cid`.
 
 ---
 
@@ -182,11 +188,11 @@ R-18. `/w/<slug>` is a creator entry. It records a click, then serves our worksh
 
 This decides the lead. A sale only inherits from a lead (section 8).
 
-R-20. Inputs at sign-up: the person `P`; the sign-up time `t` (the server's receive time, or the source's own submission time for GHL sync, `store.js:94`); the verified visitor `V` (cookie, `cah` token, or form-carried `cah`); a typed code `C`; the page creator `G`, meaning the creator whose page rendered the form, taken from the signed page token `ca_v` (`html-serve.js:205`); and the source.
+R-20. Inputs at sign-up: the person `P`; the sign-up time `t` (the server's receive time, or the source's own submission time for GHL sync, `store.js:94`); the verified visitor `V` (the `ca_vid` cookie only); the verified click ref `K` (R-12); a typed code `C`; the page creator `G`, meaning the creator whose page rendered the form, taken from the signed page token `ca_v` (`html-serve.js:205`); and the source.
 
 R-21. Candidates. Each is computed independently:
 - `CLICK`: the latest counted click `k` such that:
-  - `k.cookie_id` is `V`, or is a `vid` linked to `P` in `attr_identity_links` with `first_seen_at <= t`;
+  - `k.id` is `K`, or `k.cookie_id` is `V`, or is a `vid` linked to `P` in `attr_identity_links` with `first_seen_at <= t`;
   - `k.creator` is active;
   - `t - click_window_days <= k.ts <= t`.
   Ties on `ts` break on the higher `clicks.id`.
@@ -198,6 +204,10 @@ R-22. Precedence: `CLICK` over `CODE` over `PAGE`. One winner. The losers are wr
 R-23. Lock. A person has at most one live lead, meaning `state in ('provisional','locked')` and `expires_at > t`.
 - A `CLICK` lead is `locked`. A later sign-up by the same person inside the lead's life never changes the creator. New candidates are written as `lead.contender` with reason `LEAD_LOCKED`.
 - A `CODE` or `PAGE` lead is `provisional`. A later `CLICK` candidate for a different creator supersedes it: the old lead goes to `superseded` with reason `SUPERSEDED_BY_CLICK`, and a new locked lead is created. A later `CODE` or `PAGE` candidate never supersedes a provisional lead.
+
+R-23a. Credit policy is a terms field, not code. `attr_terms.credit_policy` is `lock_at_signup` (default, the rule above, which `alt/PROPOSAL.md` D2 reaches independently as "first qualifying registration wins") or `last_click_at_sale` (today's behaviour). Under `last_click_at_sale`, at sale time the engine also looks for the latest counted click by a different active creator on any visitor linked to the buyer with `L.credited_at < k.ts <= s` inside `click_window_days`. If one exists it supersedes the lead (reason `SUPERSEDED_BY_CLICK`) and the sale inherits the new lead. A lead pins its terms version, so flipping the policy only affects leads credited afterwards. The choice is the owner's (OWNER-DECISIONS C1).
+
+R-23b. Shared browser. When the winning `CLICK` candidate's visitor `V` is already linked to a different person's live lead, the new lead is created `provisional` with flag `shared_visitor`, never `locked`. A real click on the person's own device later supersedes it. This stops one browser registering many real people's emails to lock them to one creator (lead squatting), without blocking a household that shares a laptop from being credited at all.
 
 R-24. Expiry. A lead's `expires_at` is `credited_at + sale_window_days` from its terms. When a sign-up arrives after `expires_at`, the old lead moves to `expired` (reason `WINDOW_ENDED`) in the same transaction and the rule runs fresh.
 
@@ -269,7 +279,7 @@ This is the rule at `console-pages.js:75-80`, moved into the engine. Three diffe
 
 R-34. When a session is cancelled, sign-ups keep their `session_key`. When a session is rescheduled, `session_key` does not change because the id does not change. Assignment is fixed at sign-up and never recomputed. A later re-registration for another session is a new sign-up row.
 
-R-35. Zoom attendance. `workshops.importReport` (`workshops.js:381-422`) sets `workshop_registrants.outcome`. The engine writes `attendance.recorded` or `attendance.no_show` for the sign-up `(contact_id, 'w:'||workshop_id)`, with idempotency key `att:w:<workshop_id>:<contact_id>`.
+R-35. Zoom attendance. `workshops.importReport` (`workshops.js:381-422`) sets `workshop_registrants.outcome`. The engine writes `attendance.recorded` or `attendance.no_show` for the sign-up `(contact_id, 'w:'||workshop_id)`, with idempotency key `att:w:<workshop_id>:<contact_id>:<outcome>:<import_run>`. The sign-up's `outcome` is the latest import's value. A manual re-import that changes `no_show` to `attended` is a new fact, not a key reuse, so it applies and raises no alert. Reports read the projection, so a flipped outcome is counted once.
 
 R-36. GHL attendance hook (`server.js:307-311`, email only). The engine attaches attendance to the person's sign-up whose session has `started_at` (or `starts_at` when `started_at` is null) at or before the hook's receive time. Of those, the latest session wins. If none exists, the event goes to `attr_unmatched` with reason `NO_SESSION` for owner review. The latest registration for the email is no longer used (`store.js:177-178`). Attendance never changes a lead's creator.
 
@@ -283,13 +293,16 @@ R-40. Match order for one Stripe charge, first hit wins:
 |---|---|---|---|
 | 1 | `STRIPE_REF` | `client_reference_id` or `metadata.ca_lead` = `l-<lead_id>-<mac>` | Checkout Session we create (ADR-0007), read by PaymentIntent through `stripe.js:23` |
 | 2 | `CUSTOMER` | Stripe customer id found in `attr_stripe_customers` | set when a `STRIPE_REF` sale links the customer |
-| 3 | `VISITOR` | `metadata.ca_vid` with a valid mac, then `attr_identity_links`, then the person's live lead | Checkout Session metadata |
-| 4 | `EMAIL` | charge email HMAC (`payments.js:18`), then `contacts`, then the person's live lead | charge billing, receipt or metadata email |
-| 5 | none | | goes to the unattributed queue (`unattributed.js:26-32`) with reason `NO_LEAD` or `OUTSIDE_WINDOW` |
+| 3 | `EMAIL` | charge email HMAC (`payments.js:18`), then `contacts`, then the person's live lead | charge billing, receipt or metadata email |
+| 4 | none | | goes to the unattributed queue (`unattributed.js:26-32`) with reason `NO_LEAD` or `OUTSIDE_WINDOW` |
 
 R-41. A match only selects a person or lead. The creator always comes from the lead. No sale is ever matched to a click directly. This retires the `counted_clicks` email branch at `payments.js:34-36`.
 
-The one exception, kept for parity with that branch: if no live lead exists and the charge carries a verified `ca_vid` whose latest counted click falls inside `click_window_days` before the sale, the engine creates a `CLICK` lead at sale time (`credited_at = s`) and continues.
+Revision 1 had a `VISITOR` match on `metadata.ca_vid` and a sale-time click lead. Both are deleted: nothing sets `ca_vid` on a charge (R-12 keeps ids out of URLs, and a Checkout Session we create carries `STRIPE_REF`), so the branch could never run. The only sale-time click lookup left is the `last_click_at_sale` policy (R-23a), which goes through identity links, not charge metadata.
+
+`CUSTOMER` only matches once phase G links a Stripe customer to a lead, so it is inert until then.
+
+R-41a. Lock order. The sale path takes the charge lock (`payments.js:118`), resolves the person, then takes the person lock (`pg_advisory_xact_lock(hashtextextended(email_hmac,0))`, the lock sign-up uses) before reading the live lead. Sign-up never takes a charge lock, so the order is always charge then person and the two cannot deadlock. Without this, a sale and a sign-up for the same person in the same second could attach the sale to a lead that the sign-up is superseding.
 
 R-42. Conflict. If the order-1 key names lead A and the email resolves to a person whose live lead B has a different creator, A wins. The action gets hold reason `ref_email_conflict`. Both are in the ledger.
 
@@ -308,7 +321,8 @@ R-50. Creation. One sale action per `(payment_id, mode)`:
 - `current_amount_cents` starts equal to the intended amount;
 - `state='PENDING'`;
 - `lock_at = event_at + hold_days`;
-- `referring_at` is the lead's `click_at` or its `credited_at`.
+- `referring_at` is the lead's `click_at` or its `credited_at`;
+- `currency` and `base_net_cents` are the balance transaction's settlement currency and net. A charge whose settlement currency differs from its charge currency keeps today's route to review (`payments.js:13-14`).
 
 R-51. Holds. `hold_reasons` is the union of:
 - the lead's holds (`unverified_code`, `page_only`, `self_referral`, `code_click_conflict`);
@@ -325,7 +339,11 @@ R-52. Lock. A job every tick (60 s, `platform.js:11`) moves `PENDING` to `APPROV
 
 Approving early does not move `lock_at` [impact §3, networks §8]. Ledger: `action.locked`, actor `job:lock`.
 
-R-53. Paid. `payouts.js` marks commissions paid (`payouts.js:154`). The engine mirrors that to `attr_actions.cleared_at` and writes ledger `action.cleared`, actor `owner`. The engine never initiates a payout.
+The job selects candidates `FOR UPDATE SKIP LOCKED`, so two processes never lock the same action and a refund holding the row is waited for on the next tick, not raced.
+
+R-53. Paid. `payouts.js` marks commissions paid (`payouts.js:154`). The engine mirrors that to `attr_actions.cleared_at` and writes ledger `action.cleared`, actor `owner`. The engine never initiates a payout. The payout transaction locks the actions it clears `FOR UPDATE`, so a refund that lands during a payout is applied either before (as a change) or after (as an adjustment), never half to each.
+
+R-53a. A payout run is refused while any money reconciliation check (section 19, checks 1 to 3 and 7) is failing. That is the control that replaces paging a person at night for money problems: nothing is paid on a red ledger.
 
 R-54. Before payment, refunds and disputes change `current_amount_cents` in place:
 - `current = intended - refundReversal(intended, gross, min(gross, refunded + disputed))`, the formula at `payments.js:64-65`, `rules.js:17-21`;
@@ -334,15 +352,13 @@ R-54. Before payment, refunds and disputes change `current_amount_cents` in plac
 
 This keeps today's edit-until-paid behaviour, and it departs from impact, which freezes edits at lock (ADR-0008).
 
-R-55. Refund amounts come from Stripe's current `charge.amount_refunded` on every `charge.refunded` or `charge.refund.updated` event, ordered by event `created`. `GREATEST` (`payments.js:121`) is removed, so a failed or cancelled refund lowers the amount. Each refund and dispute object is kept in `attr_stripe_objects` with `last_event_created`. An event older than the stored one for the same object is recorded and not applied.
+R-55. Re-fetch, do not order. On every charge, refund or dispute event, after taking the charge lock, the engine fetches the charge with its refunds and disputes from the Stripe API (a GET, read only) and applies Stripe's current totals: `amount_refunded`, and the sum of disputes not won. The event body is only a trigger. `GREATEST` (`payments.js:121`) is removed, so a failed or cancelled refund lowers the amount. Revision 1 ordered events by `event.created`, which is in whole seconds, so two events in one second could leave the older state applied. Re-fetching makes order irrelevant and deletes the `attr_stripe_objects` table. If the fetch fails, the handler returns 500 and Stripe retries, and the event is not marked seen. The fetch runs inside the lock with the existing Stripe client timeout, which holds one charge's lock for at most that long.
 
-R-56. A dispute for a charge we have not seen is stored in `attr_stripe_objects` with `charge_id` and applied when the charge arrives in the same transaction as the payment insert. Today it is dropped at `payments.js:150`. Orphans that stay unmatched past `hold_days` raise an owner alert.
+R-56. A dispute for a charge we have not seen fetches the charge (R-55) and inserts the payment in the same transaction, so there is no orphan to store. Today it is dropped at `payments.js:150`.
 
-R-57. After payment, a reversal creates or updates one open adjustment per sale. That is `kind='adjustment'`, `current_amount_cents` negative, linked by `parent_action_id`. The amount moves both ways with refunds and disputes until it is settled by the next payout (today's clawback, `payments.js:54-62`). It maps to the `commissions` row `status='clawback_owed'`.
+R-57. After payment, a change creates or updates one open adjustment per sale: `kind='adjustment'`, linked by `parent_action_id`, amount = the recomputed current amount minus what has already been cleared for that sale (parent plus settled adjustments). It is usually negative (today's clawback, `payments.js:54-62`, mapped to `commissions.status='clawback_owed'`). It can be positive: a dispute lost and clawed back, then won, gives the creator the money back through a positive adjustment. Revision 1 forbade positive adjustments, which left that case with no way to pay. The invariant, checked nightly (section 19 check 2), is that cleared plus open amounts for one sale stay between 0 and the intended amount. What happens to a clawback the creator never earns back is the owner's call (OWNER-DECISIONS P3).
 
 R-58. Void. The owner can void any non-cleared action with a reason, which sets `state='REVERSED'` and reason `NOT_COMPLIANCE_TERMS` or `CONS_FRAUD`. Voiding a cleared action creates an adjustment.
-
-R-59. Modification cap. More than 20 changes to one action raises an owner alert. The action keeps working. 20 is a review threshold, not a business number, and the owner may change it. impact caps at 1,000 [impact §3]; we expect a handful.
 
 Reason codes (closed list, a `CHECK` constraint): `ORDER_UPDATE`, `ITEM_RETURNED`, `CONS_FRAUD`, `DISPUTE_WON`, `CONS_ERROR`, `ORDER_ERROR`, `CREATOR_DISPUTE`, `NOT_COMPLIANCE_TERMS`, `CREATOR_NOT_ACTIVE`, `TEST_ACTION`, `SELF_REFERRAL`, `LOST_PRECEDENCE`, `LEAD_LOCKED`, `SUPERSEDED_BY_CLICK`, `WINDOW_ENDED`, `OUTSIDE_WINDOW`, `NO_LEAD`, `NO_SESSION`, `REVIEW_APPROVED`, `REVIEW_VOIDED`, `LEGACY_IMPORT`, `RESET`, `OTHER`. These are impact's list [impact §3, "what we copy" 12] plus the engine's own credit reasons.
 
@@ -376,7 +392,7 @@ R-60 to R-63 cover webhooks and idempotency (section 14). The ledger rules:
 R-64. `attr_ledger` is append-only. A trigger rejects `UPDATE` and `DELETE`, as `041-db-audit-append-only.sql` does for `admin_audit`. Every row has:
 - `idempotency_key` (unique);
 - `kind`;
-- `mode` (`shadow`, `live`, `backfill`);
+- `mode` (`shadow`, `live`, `backfill`), which says which path wrote the row. It is provenance only; projections carry no mode (R-65);
 - `occurred_at`, `recorded_at`;
 - `actor`;
 - `reason_code` (nullable only for kinds that record a plain fact);
@@ -386,11 +402,13 @@ R-64. `attr_ledger` is append-only. A trigger rejects `UPDATE` and `DELETE`, as 
 
 `data` passes `platform.checkData` (`platform.js:288-296`), which rejects PII keys and non-integer money.
 
-R-65. Projections (`attr_signups`, `attr_leads`, `attr_actions`, `attr_action_changes`, `attr_identity_links`) are written in the same transaction as their ledger row. There is no asynchronous tailer, so the bigserial commit-order gap cannot drop an entry. A rebuild script replays the ledger by `id` into empty projection tables and diffs them against the live ones.
+R-65. Projections (`attr_signups`, `attr_leads`, `attr_actions`, `attr_action_changes`, `attr_identity_links`) are written in the same transaction as their ledger row. Projections are not split by mode. There is one engine view of leads and sign-ups from the first backfill onwards, and one table of actions that mirrors legacy until money cutover and is engine-owned after it (section 21). There is no asynchronous tailer, so the bigserial commit-order gap cannot drop an entry. A rebuild script replays the ledger by `id` into empty projection tables and diffs them against the live ones.
 
 R-66. Checkpoint. A nightly job writes `attr_ledger_checkpoints(day, first_id, last_id, row_count, digest)`. `digest` is SHA-256 over the canonical JSON of the day's rows in `id` order. The reconciliation job recomputes every past digest weekly, and a mismatch is a P1 alert. This is tamper evidence without per-row chain contention (ADR-0003).
 
-Ledger kinds (closed list): `click.recorded`, `visitor.issued`, `identity.linked`, `signup.received`, `signup.duplicate`, `session.assigned`, `lead.credited`, `lead.contender`, `lead.superseded`, `lead.expired`, `lead.confirmed`, `lead.rejected`, `lead.voided`, `attendance.recorded`, `attendance.no_show`, `sale.received`, `sale.matched`, `sale.unmatched`, `action.created`, `action.modified`, `action.held`, `action.reviewed`, `action.locked`, `action.reversed`, `action.cleared`, `adjustment.opened`, `adjustment.modified`, `adjustment.settled`, `stripe.object`, `terms.published`, `forget.applied`.
+The ledger is the credit and money record. It does not copy facts that already have an append-only home: clicks stay in `clicks`, page views in `funnel_views` (`014-funnels.sql:51`), messages in `messages`, consent in `consent_records`, provisioning in `admin_audit`. Revision 1 wrote all of those into the ledger too; that doubled the write cost of every click and page view for no question anyone asks of the ledger.
+
+Ledger kinds (closed list): `identity.linked`, `signup.received`, `signup.duplicate`, `session.assigned`, `lead.credited`, `lead.contender`, `lead.superseded`, `lead.expired`, `lead.confirmed`, `lead.rejected`, `lead.voided`, `attendance.recorded`, `attendance.no_show`, `sale.received`, `sale.matched`, `sale.unmatched`, `action.created`, `action.modified`, `action.held`, `action.reviewed`, `action.locked`, `action.reversed`, `action.cleared`, `adjustment.opened`, `adjustment.modified`, `adjustment.settled`, `terms.published`, `forget.applied`.
 
 ---
 
@@ -413,7 +431,7 @@ R-81. Rules and their state at launch:
 
 No threshold is invented here. In `observe` the console shows each distribution, so the owner can set a threshold from real data.
 
-R-82. One click crediting more than one person is always flagged in the ledger, whatever the rule's mode.
+R-82. One click, one click ref or one visitor crediting more than one person is always flagged in the ledger, whatever the rule's mode, and the later leads follow R-12 (click ref) and R-23b (visitor).
 
 R-83. Data-center and proxy IP checks are not in v1. They need the raw IP at click time and a maintained ASN list, which is a new data dependency. This is listed in section 24.
 
@@ -447,7 +465,7 @@ R-87. Consent. Attribution cookies are set by our server for the creator program
 R-60. `/hooks/ghl/registered` requires header `x-ghl-secret` equal to `GHL_INBOUND_SECRET`, compared with `secretEqual`, as `/hooks/ghl/attended` already does (`server.js:308`).
 - The owner adds the header in the GHL workflow's webhook action. That is configuration the owner does inside GHL. We do not write to GHL.
 - It is rate limited with the existing machine-endpoint limiter values (`ingestLimited`, 60 per minute, `server.js:115`), keyed on the secret, not the IP, because GHL posts from shared IPs.
-- Click credit from this hook requires a valid `cah` token in `page_url`. A raw `cid` is ignored. With no token, the hook's `creator` field is a `PAGE` candidate.
+- Click credit from this hook requires a valid `k` click ref in `page_url`. A raw `cid` is ignored. With no token, the hook's `creator` field is a `PAGE` candidate.
 
 R-61. A request without the header gets 401. A request over the limit gets 429. Both are written to `attr_ingest_log` (source, status, reason, received_at, body SHA-256; never the body).
 
@@ -456,14 +474,13 @@ R-62. Idempotency keys. Every write carries one, and a replay returns the stored
 | Write | Key |
 |---|---|
 | Click | `click:<clicks.id>`, the row id from the insert (`store.js:47`) |
-| App or funnel sign-up | `signup:app:<sha256(email_hmac, session_key, form_nonce)>`, where `form_nonce` is the `ca_v` token id or a hidden nonce minted per page view |
+| App or funnel sign-up | `signup:app:<sha256(email_hmac, session_key, form_nonce)>`, where `form_nonce` is the `ca_v` token id or a hidden nonce minted per page view. The payload hash for R-63 covers only the decision inputs (person, session, `K`, `V`, code, page creator), so a resubmit that fixes a typo in a first name is a plain replay, not a `key_reuse` alert |
 | GHL registered hook | `signup:ghl:<sha256(raw body)>` |
 | GHL sync | `signup:ghlsync:<GHL submission id>` |
 | Owner confirm or void | `review:<entity>:<id>:<decision>:<request nonce>` |
-| Zoom attendance | `att:w:<workshop_id>:<contact_id>` |
+| Zoom attendance | `att:w:<workshop_id>:<contact_id>:<outcome>:<import_run>` (R-35) |
 | GHL attendance | `att:ghl:<sha256(raw body)>` |
 | Stripe | `stripe:<event.id>` (today's `stripe_events` table stays the first gate) |
-| Stripe object | `stripeobj:<object id>:<event.created>` |
 | Lock job | `lock:<action_id>` |
 | Payout clear | `clear:<action_id>:<payout_request_id>` |
 | Terms | `terms:<version>` |
@@ -495,11 +512,13 @@ attr_terms(
   sale_window_days int NOT NULL CHECK (sale_window_days > 0),
   hold_days int NOT NULL CHECK (hold_days >= 0),
   notice_days int NOT NULL DEFAULT 0 CHECK (notice_days >= 0),
+  credit_policy text NOT NULL DEFAULT 'lock_at_signup' CHECK (credit_policy IN ('lock_at_signup','last_click_at_sale')),
   effective_from timestamptz NOT NULL UNIQUE,
   reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 300),
   created_by text NOT NULL CHECK (length(created_by) <= 80),
   created_at timestamptz NOT NULL DEFAULT now())
-seed: (1, 500, 90, 90, 14, 0, '1970-01-01Z', 'Values in force before the engine (rules.js)', 'system')
+seed: (1, 500, 90, 90, 14, 0, 'lock_at_signup', '1970-01-01Z', 'Values in force before the engine (rules.js); credit policy per OWNER-DECISIONS C1', 'system')
+Shadow and backfill run on the seeded default. The owner answers C1 before phase F; if the answer is `last_click_at_sale`, version 1 is reseeded before cutover (no lead has paid on it yet), so no terms change notice is needed.
 trigger attr_terms_append_only: BEFORE UPDATE OR DELETE -> raise
 down: DROP TABLE attr_terms (only before phase E)
 ```
@@ -536,9 +555,8 @@ attr_ingest_log(id bigserial PRIMARY KEY, source text NOT NULL, status int NOT N
 
 ### 047-attr-identity.sql
 ```
-attr_visitors(vid text PRIMARY KEY CHECK (vid ~ '^[A-Za-z0-9_-]{43}$'),
-  created_at timestamptz NOT NULL DEFAULT now(), first_click_id bigint REFERENCES clicks(id))
-attr_identity_links(id bigserial PRIMARY KEY, vid text NOT NULL REFERENCES attr_visitors(vid),
+-- No attr_visitors table: a vid proves itself with its mac (R-10), and clicks.cookie_id already records first use.
+attr_identity_links(id bigserial PRIMARY KEY, vid text NOT NULL CHECK (vid ~ '^[A-Za-z0-9_-]{43}$'),
   contact_id bigint REFERENCES contacts(id),            -- nulled by forget
   creator_id bigint REFERENCES creators(id),            -- set for source='login'
   source text NOT NULL CHECK (source IN ('signup','checkout','login','ghl_hook','ghl_sync','backfill')),
@@ -556,7 +574,6 @@ attr_stripe_customers(stripe_customer_id text PRIMARY KEY CHECK (stripe_customer
 attr_leads(id bigserial PRIMARY KEY,
   contact_id bigint NOT NULL REFERENCES contacts(id),
   creator_id bigint NOT NULL REFERENCES creators(id),
-  mode text NOT NULL CHECK (mode IN ('shadow','live','backfill')),
   state text NOT NULL CHECK (state IN ('provisional','locked','superseded','expired','rejected','void')),
   match_type text NOT NULL CHECK (match_type IN ('CLICK','CODE','PAGE','MANUAL','LEGACY')),
   click_id bigint REFERENCES clicks(id), click_at timestamptz,
@@ -568,26 +585,28 @@ attr_leads(id bigserial PRIMARY KEY,
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (match_type <> 'CLICK' OR (click_id IS NOT NULL AND click_at IS NOT NULL)),
   CHECK (expires_at > credited_at))
-unique attr_leads_one_live (contact_id, mode) WHERE state IN ('provisional','locked')
+unique attr_leads_one_live (contact_id) WHERE state IN ('provisional','locked')
 index attr_leads_creator (creator_id, credited_at)
 index attr_leads_contact (contact_id, credited_at DESC)
 attr_signups(id bigserial PRIMARY KEY,
   contact_id bigint NOT NULL REFERENCES contacts(id),
-  mode text NOT NULL CHECK (mode IN ('shadow','live','backfill')),
   session_key text NOT NULL CHECK (session_key ~ '^(w:[0-9]+|d:[0-9]+|none)$'),
   session_rule text NOT NULL CHECK (session_rule IN ('registered','next_scheduled','none')),
   workshop_id bigint REFERENCES workshops(id),
   registration_id bigint REFERENCES registrations(id),
   lead_id bigint REFERENCES attr_leads(id),
   source text NOT NULL CHECK (source IN ('app','funnel','page','ghl_hook','ghl_sync','manual','backfill')),
-  vid text REFERENCES attr_visitors(vid),
+  vid text CHECK (vid ~ '^[A-Za-z0-9_-]{43}$'),
+  click_ref_click_id bigint REFERENCES clicks(id),      -- the K used, for the R-12 reuse rule
+  template_version int,
   signed_up_at timestamptz NOT NULL,
   outcome text CHECK (outcome IN ('attended','no_show')), outcome_at timestamptz,
   forgotten_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((session_rule = 'registered') = (workshop_id IS NOT NULL)))
-unique attr_signups_once (contact_id, session_key, mode) WHERE session_key <> 'none'
-index attr_signups_session (session_key, mode)
+unique attr_signups_once (contact_id, session_key) WHERE session_key <> 'none'
+index attr_signups_session (session_key)
+index attr_signups_click_ref (click_ref_click_id) WHERE click_ref_click_id IS NOT NULL
 index attr_signups_lead (lead_id)
 attr_unmatched(id bigserial PRIMARY KEY, kind text NOT NULL, reason text NOT NULL, ledger_id bigint REFERENCES attr_ledger(id),
   created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, resolved_by text, resolution text)
@@ -599,13 +618,12 @@ attr_unmatched(id bigserial PRIMARY KEY, kind text NOT NULL, reason text NOT NUL
 ```
 attr_actions(id bigserial PRIMARY KEY,
   kind text NOT NULL CHECK (kind IN ('sale','adjustment')),
-  mode text NOT NULL CHECK (mode IN ('shadow','live','backfill')),
   payment_id bigint NOT NULL REFERENCES payments(id),
   parent_action_id bigint REFERENCES attr_actions(id),
   lead_id bigint REFERENCES attr_leads(id),
   creator_id bigint NOT NULL REFERENCES creators(id),
   contact_id bigint REFERENCES contacts(id),
-  match_type text NOT NULL CHECK (match_type IN ('STRIPE_REF','CUSTOMER','VISITOR','EMAIL','MANUAL','LEGACY')),
+  match_type text NOT NULL CHECK (match_type IN ('STRIPE_REF','CUSTOMER','EMAIL','MANUAL','LEGACY')),
   state text NOT NULL CHECK (state IN ('PENDING','APPROVED','REVERSED')),
   review text NOT NULL DEFAULT 'none' CHECK (review IN ('none','held','approved','voided')),
   hold_reasons text[] NOT NULL DEFAULT '{}',
@@ -620,13 +638,13 @@ attr_actions(id bigserial PRIMARY KEY,
   commission_id bigint REFERENCES commissions(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (kind = 'adjustment' OR (current_amount_cents BETWEEN 0 AND intended_amount_cents)),
-  CHECK (kind = 'sale' OR (current_amount_cents <= 0 AND parent_action_id IS NOT NULL)),
+  CHECK (kind = 'sale' OR parent_action_id IS NOT NULL),           -- adjustments may be either sign (R-57)
   CHECK ((state = 'APPROVED') = (locked_at IS NOT NULL) OR state = 'REVERSED'),
   CHECK (cleared_at IS NULL OR state <> 'PENDING'))
-unique attr_actions_sale (payment_id, mode) WHERE kind = 'sale'
+unique attr_actions_sale (payment_id) WHERE kind = 'sale'
 unique attr_actions_open_adj (parent_action_id) WHERE kind = 'adjustment' AND cleared_at IS NULL
 index attr_actions_creator (creator_id, event_at)
-index attr_actions_lockable (lock_at) WHERE state = 'PENDING' AND mode = 'live'
+index attr_actions_lockable (lock_at) WHERE state = 'PENDING'
 attr_action_changes(id bigserial PRIMARY KEY, action_id bigint NOT NULL REFERENCES attr_actions(id),
   field text NOT NULL CHECK (field IN ('current_amount_cents','state','review','hold_reasons','base_net_cents')),
   old jsonb, new jsonb, reason_code text NOT NULL, actor text NOT NULL,
@@ -635,16 +653,8 @@ trigger attr_action_changes_append_only
 ALTER TABLE attr_ledger ADD FOREIGN KEY (lead_id) REFERENCES attr_leads(id) NOT VALID, ... (signup_id, action_id), then VALIDATE
 ```
 
-### 050-attr-stripe.sql
-```
-attr_stripe_objects(object_id text PRIMARY KEY CHECK (object_id ~ '^(re|dp|ch|cs|pi)_'),
-  kind text NOT NULL CHECK (kind IN ('refund','dispute','charge','checkout_session','payment_intent')),
-  charge_id text, status text NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents >= 0),
-  last_event_id text NOT NULL, last_event_created bigint NOT NULL,
-  applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())
-index attr_stripe_objects_charge (charge_id)
-index attr_stripe_objects_orphan (updated_at) WHERE NOT applied
-```
+### 050 (deleted in revision 2)
+`attr_stripe_objects` is gone. Re-fetching the charge (R-55) replaces per-object ordering and orphan storage. The number 050 is left unused so later file names stay as reviewed.
 
 ### 051-attr-ops.sql
 ```
@@ -661,7 +671,6 @@ attr_shadow_diffs(id bigserial PRIMARY KEY,
   UNIQUE (entity, entity_ref, diff_kind))
 attr_reconcile_runs(id bigserial PRIMARY KEY, started_at timestamptz NOT NULL, finished_at timestamptz,
   checks jsonb NOT NULL DEFAULT '{}', failures int NOT NULL DEFAULT 0)
-rate_limits(key text NOT NULL, window_start timestamptz NOT NULL, n int NOT NULL, PRIMARY KEY (key, window_start))
 platform_settings: add 'attribution_mode' to the key CHECK (010-platform-foundations.sql:7); value IN ('legacy','shadow','engine'); default row 'legacy'
 ```
 
@@ -686,7 +695,7 @@ How the new tables relate to the existing ones:
 backend/engine/attribution/
   README.md        pipeline diagram (section 4), rule ids, how to add a source
   index.js         wiring: mode switch (legacy | shadow | engine), exports the stages
-  ids.js           vid issue and verify, cah handoff sign and verify, lead ref sign and verify (R-10..R-12, R-40)
+  ids.js           vid issue and verify, click ref sign and verify, lead ref sign and verify (R-10..R-12, R-40)
   terms.js         live(x), publish(...)                                (R-70..R-73)
   ledger.js        append(db, entry) with idempotency, checkData, replay return (R-62..R-65)
   click.js         entry handler (moved from link-click.js), repeat rule   (R-13, R-17, R-18)
@@ -696,7 +705,7 @@ backend/engine/attribution/
   attendance.js    fromZoom, fromGhl                                    (R-35, R-36)
   sale.js          match order, window, lead-at-sale exception          (R-40..R-44)
   action.js        create, recompute, hold, review, void                (R-50, R-51, R-54, R-58)
-  stripe.js        object store, ordering, orphans                      (R-55, R-56)
+  stripe.js        re-fetch charge, apply current totals                (R-55, R-56)
   lock.js          tick job                                             (R-52)
   clawback.js      adjustments after payment                            (R-57)
   fraud.js         rules table, observe and hold                        (R-80..R-82)
@@ -726,10 +735,11 @@ R-91. Read API (all take `db` and a time range `[since, until)` in UTC, built wi
 | `creatorWorkshops(db, creatorId, range)` | creator | `[{session_key, title, starts_at, signups, attended, no_show, partners}]` |
 | `creatorLinks(db, creatorId, range)` | creator | `[{link_id, clicks, signups, attended, partners}]` |
 | `creatorCreatives(db, creatorId, range)` | creator | `[{item_id, clicks, signups, partners}]` |
-| `creatorCredits(db, creatorId)` | creator | `{partners_pending, partners_ready, partners_paid, partners_reversed}` counts only |
+| `creatorCredits(db, creatorId)` | creator | `{partners_pending, partners_ready, partners_paid, partners_reversed}` counts only. Off by default behind `creator_credit_states`; see R-95 |
 | `adminCreators(db, range)` | admin | creator rows with the creator fields plus `cash_net_cents`, `commission_cents` by state, by currency |
 | `adminSession(db, sessionKey)` | admin | `[{creator_id, signups, attended, no_show, partners, cash_net_cents, commission_cents}]` plus an unattributed row |
-| `adminSessions(db, range)` | admin | session tiles with totals |
+| `adminSessions(db, range)` | admin | session rows with totals |
+| `adminActivity(db, range)` | admin | recent sign-ups and sales from the ledger, self-referrals flagged |
 | `adminOwed(db)` | admin | payable now, held, waiting on fees, open adjustments |
 | `explain(db, ref)` | admin | evidence list (17.3) |
 
@@ -755,6 +765,11 @@ R-92. Creator scope functions select no money column, no rate and no person-leve
 R-93. Which session a partner belongs to: the latest session with `outcome='attended'` for that person before `event_at`. Failing that, the session of the sign-up that created the lead.
 
 R-94. Self-referral sign-ups are excluded from creator counts, as `counted_registrations` does today (`043-affiliate-links.sql:98`). They show only in admin views with their flag.
+
+R-95. Inference guard on creator surfaces (from `alt/PROPOSAL.md` "a real leak to flag").
+- Creators are paid by a person, so a creator who sees "2 partners paid" next to a bank transfer can divide and learn the per-partner commission, and from the published rate, the price. Splitting partner counts by payment state makes that division exact. `creatorCredits` therefore ships off (`creator_credit_states='off'`) and the owner decides (OWNER-DECISIONS D1).
+- Partner and attendance counts are given to creators per session and as a total only, never as a daily series. A daily partner series would tell a creator on which day a friend they referred bought a seat.
+- Clicks and sign-ups may be shown by day, because they describe the creator's own audience and carry no purchase.
 
 ### 17.2 Creator per-workshop view (portal, hub, app)
 One row per session the creator has at least one sign-up in, newest first: session title, start time in Brisbane and in the viewer's own zone, signups, attended, no_show, partners. A total row sits at the bottom. There are no names, emails, amounts or rates, and no percentage that implies money.
@@ -799,7 +814,7 @@ Whether to suppress small counts is question Q10. The design does not invent a m
 - Stripe:
   - The signature is verified first (`server.js:262`).
   - `stripe_events` dedupe comes next (`payments.js:117`).
-  - Then the per-charge advisory lock (`payments.js:118`).
+  - Then the per-charge advisory lock (`payments.js:118`), then the charge re-fetch (R-55), then the person lock (R-41a).
   - The engine runs inside the payment transaction under a savepoint in shadow mode (the `reportSale` pattern, `payments.js:103-107`), and without a savepoint in engine mode. In engine mode a failure rolls back the whole event, Stripe retries it, and the event is not marked seen.
 - Zoom: as today (`zoom.js:147-215`). Attendance goes to the engine through `importReport`.
 - GHL: R-60, R-61. These are best-effort sources. A failure never loses a sign-up, because the app path is primary after funnel cutover.
@@ -813,11 +828,11 @@ Metrics are structured log lines `attr.metric name=value tags` and rows in `attr
 - `signups{source}`, `leads{match_type,state}`, `contenders{reason}`;
 - `sales.matched{match_type}`, `sales.unmatched{reason}`;
 - `actions{state}`, `holds{reason}`;
-- `stripe.orphans`, `ingest.rejected{source,status}`, `shadow.diffs{known_problem}`.
+- `stripe.refetch_failed`, `ingest.rejected{source,status}`, `shadow.diffs{known_problem}`.
 
 Nightly reconciliation (`reconcile.js`, job `attr_reconcile`, 03:00 Brisbane) checks:
 1. Every `payments` row with `status='seat'` has exactly one live sale action, or one `attr_unmatched` row with a reason.
-2. Every action's `current_amount_cents` equals the formula in R-54 recomputed from its payment.
+2. Every action's `current_amount_cents` equals the formula in R-54 recomputed from its payment, and for each sale the cleared amount plus open adjustments lies between 0 and the intended amount (R-57).
 3. Every live action with a `commission_id` matches that commission's `creator_id`, `amount`, `reversed_amount` and status mapping.
 4. No locked `CODE` or `PAGE` lead lacks a `lead.confirmed` ledger row.
 5. At most one live lead per person (also enforced by the unique index).
@@ -826,14 +841,13 @@ Nightly reconciliation (`reconcile.js`, job `attr_reconcile`, 03:00 Brisbane) ch
 8. Stripe cross-check: list charges for the last `hold_days` through the Stripe API, which is read only, and confirm each seat charge has a `payments` row.
 9. Shadow: unexplained diffs count, while in shadow mode.
 
-Alerts go through `owner_alerts` (`023-workflow-team-steps.sql`) and an outbox email to `owner_notify_email`:
+Alert policy (ADR-0017, taken from `alt/PROPOSAL.md`): a person is woken only for something that hurts a guest in the next few hours. Money never pays out automatically, so money problems wait for daylight, and R-53a stops any payout run while a money check is red. Alerts go through `owner_alerts` (`023-workflow-team-steps.sql`) and an outbox email to `owner_notify_email`; the paging channel for the first row is DevOps' choice.
 
 | Severity | Condition | Who acts |
 |---|---|---|
-| P1, page now | checks 2, 3 or 7 fail; check 1 finds a seat payment with neither action nor unmatched row; ledger insert error rate above zero for an hour in engine mode | owner plus engineering lead |
-| P1 | lock job last success older than 3 ticks while `PENDING` actions with `lock_at` in the past exist | engineering |
-| P2, next business day | unexplained shadow diffs; orphan Stripe objects older than `hold_days`; `key_reuse`; GHL hook 401s | engineering |
-| P3, weekly | fraud rule observations above their threshold once set; modification cap hits | owner |
+| Page now | the funnel alerts in `WORKSHOP-FUNNEL.md` §11 (registration failing, join links missing, transactional sends failing or stalled before a session, synthetic probe failing) | on-call |
+| Business hours, same day | checks 1, 2, 3 or 7 fail; ledger insert errors in engine mode; lock job last success older than 3 ticks while due `PENDING` actions exist; `key_reuse` | engineering lead, owner sees the payout block |
+| Weekly digest | unexplained shadow diffs; GHL hook 401s; fraud rule observations above their threshold once set | owner |
 
 Runbook entries ship in `backend/engine/attribution/README.md`, one per alert: what it means, the query to inspect, the safe action, and how to roll back.
 
@@ -850,15 +864,15 @@ SELECT max(c) FROM (SELECT date_trunc('minute', ts) m, count(*) c FROM clicks WH
 ```
 
 Cost per event, by design:
-- A click is one transaction: one advisory lock, one indexed lookup for repeat, one insert into `clicks`, one into `attr_ledger`, at most one into `attr_visitors`, plus `touches` as today.
+- A click is one transaction: one advisory lock, one indexed lookup for repeat, one insert into `clicks`, plus `touches` as today. No ledger row.
 - A sign-up is one transaction under the person lock: about ten indexed reads and four inserts.
 - A sale is one transaction under the charge lock.
 
 Every read path is index-backed (section 15).
 
 Known limits, in the order they bite as volume grows:
-1. **Single Node instance.** `rateLimiter` is in process (`input.js:32`), and `workshop-settings` copies settings into `process.env` (comment at `workshop-settings.js:3`). The engine therefore requires one instance until `rate_limits` (migration 051) replaces the in-process limiter. That swap is phase B work, so horizontal scale is possible afterwards.
-2. **Ledger size.** `attr_ledger` grows by one row per click. When its size makes autovacuum or the checkpoint job slow (measured, not guessed), partition by month on `occurred_at`. The unique `idempotency_key` then becomes `(idempotency_key, occurred_at)` plus a lookup table. This is a planned contract change, not a v1 cost.
+1. **Single Node instance.** `rateLimiter` is in process (`input.js:32`), and `workshop-settings` copies settings into `process.env` (comment at `workshop-settings.js:3`). The engine runs on one instance, as the app does today. Revision 1 added a shared `rate_limits` table in phase B; it is deleted from v1 because nothing runs a second instance, and it made funnel phase F1 depend on attribution phase B. When DevOps adds a second instance, that change brings the shared limiter with it. `shortcut: one instance, upgrade when a second instance is deployed.`
+2. **Ledger size.** `attr_ledger` grows by one row per sign-up, lead decision and money change. Clicks and page views no longer write to it (section 11), so it grows far slower than revision 1 assumed. When its size makes autovacuum or the checkpoint job slow (measured, not guessed), partition by month on `occurred_at`. The unique `idempotency_key` then becomes `(idempotency_key, occurred_at)` plus a lookup table. This is a planned contract change, not a v1 cost.
 3. **Read API.** It is views and indexed aggregates. When `pg_stat_statements` shows a read function above the page's time budget, add the rollup table `attr_daily(creator_id, day, session_key, metric, n)`. The lock and reconcile jobs maintain it, and it rebuilds from projections.
 4. **Click burst from one viral post.** The repeat lookup is keyed on `vid` plus creator, so the advisory lock no longer serialises one IP across all its visitors. Bursts are bounded by Postgres insert throughput, not by lock contention.
 
@@ -868,25 +882,27 @@ Known limits, in the order they bite as volume grows:
 
 `platform_settings.attribution_mode` controls everything:
 - `legacy`: today's code only;
-- `shadow`: legacy decides, the engine writes `mode='shadow'` rows and diffs;
-- `engine`: the engine decides, writes `mode='live'`, and mirrors `commissions` and `registrations.creator_id`.
+- `shadow`: legacy decides money. The engine owns leads and sign-ups (its own view, which no screen pays from), mirrors every legacy commission into `attr_actions` as `match_type='LEGACY'`, and records its own would-be action for each sale only as a diff;
+- `engine`: the engine decides, owns `attr_actions`, and mirrors `commissions` and `registrations.creator_id`.
+
+Why no `mode` on projections (revision 2, ADR-0009 amended). Revision 1 split every projection by mode and ran shadow (phase C) before backfill (phase D). Two failures follow. Shadow decided every returning person's credit without their history, so its diffs were mostly noise. And on the day of money cutover the live engine had no leads at all, because every lead was a `shadow` or `backfill` row, so every sale from an existing person fell to the unattributed queue. One projection set, filled by backfill first, then kept current by shadow, then made authoritative by a setting, has neither failure and needs no copy step.
 
 | Phase | What ships | Behaviour change | Exit gate |
 |---|---|---|---|
 | A. Guards | The section 22 "now" items, each its own flag, owner-approved one by one | yes, listed | owner sign-off per item |
-| B. Schema | migrations 045 to 052, `rate_limits`, modules with no callers | none | migrations applied, reconcile runs green on empty tables |
-| C. Shadow | engine runs in savepoints after legacy at every call site; `attr_shadow_diffs` written; console page "Attribution parity" | none | the owner sets the period; zero unexplained diffs across it |
-| D. Backfill | `backfill.js` replays history (below) | none | every historic diff tagged with a known problem or accepted by the owner |
+| B. Schema | migrations 045 to 052, modules with no callers | none | migrations applied, reconcile runs green on empty tables |
+| C. Backfill | `backfill.js` replays history up to the instant `T0` (below) | none | every historic diff tagged with a known problem or accepted by the owner |
+| D. Shadow | from `T0`, the engine runs in savepoints after legacy at every call site, on top of the backfilled projections; `attr_shadow_diffs` written; console page "Attribution parity" | none | the owner sets the period; zero unexplained diffs across it |
 | E. Read cutover | screens move to `read.js` one at a time behind `read_api_<screen>` flags; each screen shows old and new side by side to the owner for one week | numbers change where section 22 says | owner accepts each screen |
 | F. Money cutover | `attribution_mode='engine'`; `syncCommission` no longer writes; `compat.js` mirrors actions to `commissions` | the credit rules in section 22 take effect | first lock run and first payout reconcile clean |
 | G. Checkout reference | engine-created Checkout Sessions with `client_reference_id` (ADR-0007), if Q2 says yes | sales match by reference first | reference match rate reported |
 | H. Contract | stop writing `registrations.attributed_at`, `clicks.email_hmac`, `payments.touch_method` for credit; payouts read `attr_actions` directly | none visible | one full payout cycle green |
 
 Shadow details:
-- Each call site runs legacy, then `SAVEPOINT attr_shadow`, then the engine with `mode='shadow'`, then `RELEASE`. On error it rolls back to the savepoint and logs `attr.shadow.error`. The legacy write is never affected, the same guarantee `reportSale` gives (`payments.js:103-107`).
+- Each call site runs legacy, then `SAVEPOINT attr_shadow`, then the engine (ledger rows marked `mode='shadow'`), then `RELEASE`. On error it rolls back to the savepoint and logs `attr.shadow.error`. The legacy write is never affected, the same guarantee `reportSale` gives (`payments.js:103-107`).
 - The diff writer compares the following, and upserts `attr_shadow_diffs` keyed by `(entity, entity_ref, diff_kind)`:
   - registration: legacy `creator_id` against the engine lead creator;
-  - payment: legacy commission creator, amount, status and `payable_at` against the action's creator, `current_amount_cents`, state and `lock_at`;
+  - payment: legacy commission creator, amount, status and `payable_at` against the engine's would-be action, computed in memory and never stored as an action: creator, `current_amount_cents`, state and `lock_at`;
   - session_count: `console-pages` counts against `adminSessions`;
   - creator_metric: `groupedMetrics` against `adminCreators`.
 - `known_problem` is filled when the diff matches a signature:
@@ -896,14 +912,19 @@ Shadow details:
   - two legacy registrations for one person and session: problem 10;
   - legacy sale matched through `clicks.email_hmac` set by another creator's registration: problem 6.
 
-Backfill (phase D):
+Backfill (phase C):
+- `T0` is fixed when backfill starts. Backfill replays rows with `ts < T0`, and shadow handles every event at or after `T0`. Shadow is switched on at `T0`, before backfill finishes, so no event falls in a gap; a shadow sign-up for a person whose history is not yet replayed is marked `pending_backfill` in its diff and re-diffed when backfill completes.
 - Order of replay: `clicks` by id, then `registrations` and `workshop_registrants` by ts, then `payments` by ts, `commissions`, `payment_credits`, and payouts.
 - Everything is written with `mode='backfill'` and keys `backfill:<table>:<id>`.
 - Historic commissions are imported as actions with `match_type='LEGACY'`, reason `LEGACY_IMPORT`, and their exact legacy amounts and states. The engine's own recomputation of the same payment is stored only as a shadow diff. Past money is never rewritten.
 - It is resumable from its last key and bounded per batch.
 
+Money cutover (phase F) details:
+- `LEGACY` actions still pending at the flip keep their legacy amount and `lock_at = commissions.payable_at`. From the flip on, the lock job, refunds and disputes handle them with the same formula legacy used, so no promised amount moves.
+- The credit rules in section 22 apply to leads and sales from the flip onwards. Past money is never re-decided.
+
 Rollback:
-- From F to C: set `attribution_mode='shadow'`. Legacy `syncCommission` resumes for new events.
+- From F to D: set `attribution_mode='shadow'`. Legacy `syncCommission` resumes for new events, and the engine goes back to mirroring them as `LEGACY` actions.
 - Commissions written by `compat.js` stay valid rows of the same shape, so `payouts.js` and legacy recompute keep working on them.
 - Live actions created during F stay in the ledger. Reconcile check 3 reports any that legacy later changes.
 - Rolling back from E is per-screen flags. Phases A and B need no rollback beyond flags, because the schema is additive.
@@ -927,11 +948,15 @@ At money cutover (phase F):
 9. Hand credits get review holds (R-51).
 10. Inactive creators' new sales are held (R-51).
 11. Session counts exclude sign-ups already tied to a Zoom session from date windows (R-33).
-12. Creator portal and app stop showing amounts, and show counts of credits by state instead (R-92). Today `portal.js:10,60-64` show earned, gross and net to creators.
+12. Creator portal and app stop showing amounts (R-92). Today `portal.js:10,60-64` show earned, gross and net to creators. Counts of credits by state stay off until the owner answers D1 (R-95).
+13. A URL click ref used by a second person gives only a `PAGE` candidate (R-12), and a browser already linked to another person's lead gives only a provisional lead (R-23b).
+14. A sale's commission base and refund amounts follow Stripe's current charge totals on every event (R-55). Today refunds only ever go up.
 
 ---
 
 ## 23. Open questions for the owner
+
+All owner questions now live in `OWNER-DECISIONS.md`, merged with the competing proposal's and grouped. The old ids map as follows, so tests and ADRs that cite them still resolve: Q1 and Q2 to P1, Q3 to C4, Q4 to C6, Q5 to C5, Q6 to C7, Q7 to C8, Q8 to R2, Q9 to M6, Q10 to D2, Q11 to R1, Q12 to R3. The text below is kept for reference only.
 
 - Q1. Stripe checkout today: Payment Link, Checkout Session from another system, invoice, or a GHL order form? ADR-0007 phase G depends on it. If a GHL order form takes the payment, metadata is GHL's and only `EMAIL` matching is possible.
 - Q2. May the engine create Stripe Checkout Sessions (customer pays; the engine never moves money) for a per-lead pay link used by sales?

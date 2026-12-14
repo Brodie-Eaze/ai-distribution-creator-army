@@ -33,3 +33,7 @@ Remove each relay at the funnel cutover phase that replaces what it triggered (W
 
 ## Research evidence
 - `research/ghl.md`: inbound webhooks and API reads are enough to mirror GHL data without writing.
+
+## Revision 2 amendment (14 Dec 2026)
+
+`alt/PROPOSAL.md` D9 enforces read-only in three places. Checked against the repo: `ghl-sync.js` is already the only way out to GHL, has no method parameter and always sends `GET` with a path allowlist (`ghl-sync.js:23-34`). Added: the owner creates the GHL token with read scopes only (OWNER-DECISIONS R3), and the suite-wide outbound test (T-G15) stays. A runtime outbound allowlist is not added: there is one outbound GHL client and the test already fails on any other request.

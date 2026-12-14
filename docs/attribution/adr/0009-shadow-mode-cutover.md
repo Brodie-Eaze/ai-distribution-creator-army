@@ -10,7 +10,7 @@ The brief forbids silent behaviour change. Commissions feed real payouts that pe
 
 ## Decision
 
-`platform_settings.attribution_mode` is `legacy`, `shadow` or `engine`. In shadow the engine runs after legacy inside a savepoint, writes `mode='shadow'` rows and records every disagreement in `attr_shadow_diffs`, tagged with the known problem it matches (DESIGN §21). History is backfilled with `mode='backfill'`; historic commissions are imported as `LEGACY` and never rewritten. Cutover needs zero unexplained diffs over an owner-set period. Rollback is setting the mode back to `shadow`.
+`platform_settings.attribution_mode` is `legacy`, `shadow` or `engine`. History is backfilled first, up to an instant `T0`. From `T0` the engine runs after legacy inside a savepoint, keeps its own leads and sign-ups current, mirrors legacy commissions into `attr_actions` as `LEGACY`, and records every disagreement in `attr_shadow_diffs`, tagged with the known problem it matches (DESIGN §21). Projections carry no mode; the ledger's `mode` column records provenance only. Historic commissions are never rewritten. Cutover needs zero unexplained diffs over an owner-set period. Rollback is setting the mode back to `shadow`.
 
 ## Alternatives Considered
 
@@ -38,3 +38,7 @@ The brief forbids silent behaviour change. Commissions feed real payouts that pe
 
 ## Research evidence
 - `research/saas-trackers.md` "migration mistakes": run old and new side by side before switching.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Revision 1 split every projection by mode and ran shadow before backfill. Shadow therefore decided returning people's credit with no history, and at money cutover the live engine started with zero leads, so every sale from an existing person would have gone to the unattributed queue. Fix: backfill first, one projection set, actions mirror legacy until the flip. The flip is a setting with no copy step. `alt/PROPOSAL.md` rolls out per workshop type (`ghl`, `shadow`, `live`); that granularity is kept for the funnel (WORKSHOP-FUNNEL §10 flags per workshop) and rejected for money, for the reason under "Feature flag per creator".

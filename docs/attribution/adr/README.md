@@ -1,6 +1,6 @@
 # Attribution and workshop funnel: decision records
 
-Format: Nygard, as in the `architecture-decision-records` skill. Every record is `proposed` until the owner and the engineering lead accept it. Research citations point at `../research/`.
+Format: Nygard, as in the `architecture-decision-records` skill. Every record is `proposed` until the owner and the engineering lead accept it. Research citations point at `../research/`. Revision 2 (14 Dec 2026) amended 0001, 0002 and 0007 to 0015 after the merge with `../alt/PROPOSAL.md`; each amended record ends with a "Revision 2 amendment" section. `../REVIEW.md` lists why.
 
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
@@ -19,3 +19,6 @@ Format: Nygard, as in the `architecture-decision-records` skill. Every record is
 | [0013](0013-messaging-providers-and-consent.md) | Provider adapters, message classes and consent | proposed | 2026-12-14 |
 | [0014](0014-remove-ghl-writes.md) | Remove every write to GoHighLevel | proposed | 2026-12-14 |
 | [0015](0015-zoom-registrant-per-session.md) | One Zoom registrant per sign-up, product type set by licence | proposed | 2026-12-14 |
+| [0016](0016-signed-click-ref-in-url.md) | A signed click reference in the landing URL, never a visitor id | proposed | 2026-12-14 |
+| [0017](0017-page-only-for-guest-harm.md) | Page a person only for guest harm in the next few hours | proposed | 2026-12-14 |
+| [0018](0018-ledger-holds-credit-and-money-only.md) | The ledger holds credit and money facts only | proposed | 2026-12-14 |

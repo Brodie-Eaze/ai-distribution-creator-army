@@ -10,7 +10,7 @@
 
 ## Decision
 
-Issue `ca_vid=<vid>.<mac>` from the server on the click redirect, HttpOnly, Secure, SameSite=Lax, lifetime from terms (DESIGN R-10). Ignore an unverified cookie (R-11). Never put a click or visitor id in a URL. Cross-host hops carry a short signed handoff token `cah` that names one recorded click (R-12). Repeat detection keys on `vid`, never on IP alone (R-13).
+Issue `ca_vid=<vid>.<mac>` from the server on the click redirect, HttpOnly, Secure, SameSite=Lax, lifetime from terms (DESIGN R-10). Ignore an unverified cookie (R-11). Never put a visitor id or an unsigned id in a URL. The landing URL carries one signed click reference `k` that names one recorded click and no visitor (R-12, ADR-0016). Repeat detection keys on `vid`, never on IP alone (R-13).
 
 ## Alternatives Considered
 
@@ -45,3 +45,7 @@ Issue `ca_vid=<vid>.<mac>` from the server on the click redirect, HttpOnly, Secu
 - `research/impact.md` §1.7, §1.8: server-set first-party cookie, identify step.
 - `research/ghl.md` "weak points": client-only capture, Safari limits.
 - `research/networks.md` rule 1: opaque server click id.
+
+## Revision 2 amendment (14 Dec 2026)
+
+The cookie stays the only thing that creates an identity link. The cross-host `cah` token, which carried the visitor id, is replaced by the click reference in ADR-0016, which carries no visitor id and is used on every landing URL so credit survives an in-app browser handing off to the phone's real browser.

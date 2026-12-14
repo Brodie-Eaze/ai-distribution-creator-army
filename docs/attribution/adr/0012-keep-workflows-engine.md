@@ -37,3 +37,10 @@ Keep it. Seed a default "Workshop journey" workflow (WORKSHOP-FUNNEL §6) and re
 
 ## Research evidence
 - No external source; this weighs existing code against named alternatives.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Judged against `alt/PROPOSAL.md` D4, which adds a separate time-anchored planner (`journey_plan`) beside `workflows.js`. Kept one engine: two schedulers sending to one person is the thing to avoid. Two defects the alternative's framing exposed are fixed instead:
+- A parked `until_workshop` wait re-reads the workshop only when it wakes at its old time (`workflows.js:783-797`), so moving a session earlier sent reminders after the start. Reschedule now wakes every run waiting on that workshop at once (WORKSHOP-FUNNEL R-F33).
+- `send_window`, `daily_cap` and the marketing-consent check applied to every send. They now apply to marketing steps only (R-F43).
+The alternative's "how many reminders go out in the next hour" view is a query over parked runs (`workflow_runs` waiting with a resume time), added to the admin journey health view. No new table.

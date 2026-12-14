@@ -33,3 +33,7 @@ About ten screens compute creator stats with their own SQL (DESIGN §17.4). The 
 
 ## Research evidence
 - `research/networks.md` rule 18: one reporting source for partner and advertiser views.
+
+## Revision 2 amendment (14 Dec 2026)
+
+Grafted from `alt/PROPOSAL.md`: counts can leak what amounts hide. A creator who sees partners split by payment state next to a bank transfer can divide and learn the per-partner commission. `creatorCredits` ships off until the owner decides (DESIGN R-95, OWNER-DECISIONS D1). Attended and partner counts are shown per session and in total, never as a daily series.

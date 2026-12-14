@@ -19,6 +19,8 @@ Status as of 14 Dec 2026. "Done" means built and checked, with the evidence link
 
 Runbooks: [failed deploy](runbooks/failed-deploy.md), [Stripe webhooks stopped](runbooks/stripe-webhooks-stopped.md), [wrong payout](runbooks/wrong-payout.md), [GHL down](runbooks/ghl-down.md), [Zoom down](runbooks/zoom-down.md), [email or SMS provider down](runbooks/messaging-provider-down.md), [database restore](runbooks/database-restore.md), [rollback](runbooks/rollback.md). Database detail: [docs/database/README.md](../database/README.md).
 
+Code that can only go after the attribution cutover, and classic console pages still kept: [debt.md](debt.md).
+
 ## What changed in the product
 
 Only operations code, no feature: `GET /healthz`; JSON log lines from the server entry; `backend/lib/ops.js` alerts for failed jobs, failed outgoing webhooks, a commission above its sale, Stripe fees pending over a day, and Stripe webhook signature or processing failures, all through the existing owner alert queue. The scheduler records when its tick last finished. Deployed to demo, not to live.

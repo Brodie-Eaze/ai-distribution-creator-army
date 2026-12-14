@@ -222,13 +222,24 @@ class Store {
         [id, this.privacy.encrypt('', 'content_accounts.handle')]);
       await db.query("UPDATE creator_pages SET fields='{}',enabled=false,updated_at=now() WHERE creator_id=$1", [id]);
       await db.query("UPDATE agreement_acceptances SET typed_name_enc='erased' WHERE creator_id=$1 AND typed_name_enc<>'erased'", [id]);
-      // Every email or text to them (as creator or applicant): address, subject and body redacted; anything still queued never goes out.
+      // Every email or text to them (as creator or applicant), and the owner's "stuck in setup" alert that names them: address, subject and body redacted; anything still queued never goes out.
       await db.query(`UPDATE messages SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE status END,payload_enc=$3,to_hmac='erased'
-        WHERE creator_id=$1 OR (channel='email' AND to_hmac=$2)`, [id, c.email_hmac || '', this.privacy.encrypt('{}', 'messages.payload_enc')]);
-      // Post links carry their handle (tiktok.com/@name/...). The rows stay as the earnings record; the URL does not.
+        WHERE creator_id=$1 OR (channel='email' AND to_hmac=$2) OR idempotency_key='stuck:'||$1`, [id, c.email_hmac || '', this.privacy.encrypt('{}', 'messages.payload_enc')]);
+      // The same person as a workshop contact: name, email and device traces gone, only the keyed hash kept, and on the suppression
+      // list for email (and SMS when a phone was on file), so no workflow, reminder or campaign reaches them again (owner, 15 Dec).
+      if (c.email_hmac) {
+        const k = await first(db, 'SELECT id,phone_hmac FROM contacts WHERE email_hmac=$1', [c.email_hmac]);
+        for (const [channel, h] of [['email', c.email_hmac], ['sms', k?.phone_hmac]]) if (h)
+          await db.query("INSERT INTO suppressions(channel,to_hmac,reason) VALUES($1,$2,'owner') ON CONFLICT (channel,to_hmac) DO UPDATE SET reason='owner'", [channel, h]);
+        if (k) {
+          await require('./platform').contacts.forgetIn(db, { privacy: this.privacy, log: this.env?.log }, k.id);
+          await db.query('UPDATE touches SET ip_hmac=NULL,ua=NULL WHERE contact_id=$1', [k.id]);
+        }
+      }
+      // Post links carry their handle (tiktok.com/@name/...), and a post id rebuilds that link. The rows stay as the earnings record; the URL and id do not.
       await db.query("UPDATE submissions SET url='erased' WHERE creator_id=$1", [id]);
-      await db.query("UPDATE content_submissions SET url='erased' WHERE creator_id=$1", [id]);
-      await db.query("UPDATE content_account_posts p SET url='erased' FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
+      await db.query("UPDATE content_submissions SET url='erased',post_key='erased:'||id WHERE creator_id=$1", [id]);
+      await db.query("UPDATE content_account_posts p SET url='erased',post_key='erased:'||p.id FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
       await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
       await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
       return { already: false, tokens };

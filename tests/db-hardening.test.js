@@ -67,6 +67,27 @@ test('migrations, no-transaction runner, append-only audit and integrity check o
     for (const sc of ['race_a', 'race_b']) assert.equal((await pool.query(`SELECT count(*)::int n FROM ${sc}.schema_migrations`)).rows[0].n, 2, sc);
   } finally { await Promise.all(schemaPools.map(p => p.end())); fs.rmSync(race, { recursive: true, force: true }); }
 
+  // Review 15 Dec 2, finding 3: a failed run never pools its connection (it could still hold the lock), and a long wait for the lock is logged once.
+  const extra = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-lock-'));
+  const one = new Pool({ ...pool.options, max: 1 });
+  try {
+    fs.writeFileSync(path.join(extra, '901-bad.sql'), 'SELECT 1/0;\n');
+    await assert.rejects(migrate(one, extra), /division by zero/);
+    assert.equal(one.totalCount, 0, 'the failed connection was destroyed, not returned to the pool');
+    assert.equal((await pool.query('SELECT pg_try_advisory_lock(724196318) AS ok')).rows[0].ok, true, 'the lock is free');
+    await pool.query('SELECT pg_advisory_unlock_all()');
+    fs.rmSync(path.join(extra, '901-bad.sql'));
+    fs.writeFileSync(path.join(extra, '902-ok.sql'), 'SELECT 1;\n');
+    const holder = await pool.connect(), said = [];
+    await holder.query('SELECT pg_advisory_lock(724196318)');
+    const waiting = migrate(one, extra, { log: m => said.push(m), waitLogMs: 200 });
+    await new Promise(r => setTimeout(r, 700));
+    await holder.query('SELECT pg_advisory_unlock(724196318)'); holder.release();
+    await waiting;
+    assert.equal(said.length, 1, 'said once, not every 100ms'); assert.match(said[0], /waited over \d+s for the migration lock/);
+    await pool.query("DELETE FROM schema_migrations WHERE name='902-ok.sql'");
+  } finally { await one.end(); fs.rmSync(extra, { recursive: true, force: true }); }
+
   // audit tables refuse update, delete and truncate; insert still works
   await pool.query("INSERT INTO admin_audit(action,target) VALUES('probe','1')");
   await assert.rejects(pool.query("UPDATE admin_audit SET action='x'"), /append-only/);

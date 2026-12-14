@@ -541,4 +541,23 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
     assert.equal(calls.filter(x=>x[1]==='PUT').length,1);
     await platform.integrations.toggle(zsys,'zoom',false);
   });
+
+  await t.test('owner 15 Dec: erasing a creator forgets and suppresses them as a contact, so a workflow cannot email them again',async () => {
+    const who = {email:'erase-wf@example.test',first_name:'Ezra',last_name:'Gone',phone:'0400999888'};
+    const made = (await store.approve((await store.apply(cleanApplication({...who,consent:true,platforms:[{name:'Instagram',link:'https://instagram.com/ezra',audience:'1k to 10k'}]}),'ip')).id)).creator;
+    const k = await transaction(pool,db => platform.contacts.upsert(db,system,{...who,consent:true,sms_consent:true}));
+    const wid = await workflow([step('s','send_email',{subject:'Hi',body:'Hi {{first_name}}',class:'transactional'})]);
+    const sends = async () => { const r = await enter(wid,{contactId:k.id}); await wf.advance(system,r.id,new Date()); return Number((await row('SELECT count(*) AS n FROM messages WHERE idempotency_key LIKE $1',[`wf:${r.id}:%`])).n); };
+    assert.equal(await sends(),1,'before erasure the workflow emails them');
+    await pool.query('INSERT INTO deletion_requests(creator_id) VALUES($1)',[made.id]);
+    await store.erase(made.id);
+    const gone = await row('SELECT profile_enc,forgotten_at,email_hmac,phone_hmac FROM contacts WHERE id=$1',[k.id]);
+    assert.ok(gone.forgotten_at); assert.equal(gone.phone_hmac,null); assert.deepEqual(JSON.parse(p.decrypt(gone.profile_enc,'contacts.profile_enc')),{},'name, email and phone gone');
+    assert.equal(gone.email_hmac,p.email(who.email),'only the keyed hash stays');
+    assert.equal(await platform.outbox.suppressionOf(pool,'email',gone.email_hmac),'owner');
+    assert.equal(await sends(),0,'a workflow cannot email the forgotten contact');
+    // They sign up for a workshop again with consent: the contact comes back, the suppression holds.
+    await transaction(pool,db => platform.contacts.upsert(db,system,{...who,consent:true}));
+    assert.equal(await sends(),0,'still never emailed');
+  });
 });

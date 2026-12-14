@@ -225,6 +225,19 @@ test('mail and onboarding on a real database', { skip }, async t => {
     assert.equal((await msgs(`onb:${late.id}:1`))[0].status, 'cancelled', 'finishing cancels the queued reminder');
   });
 
+  await t.test('review 15 Dec 2: "commission payable, no payout details" reads each line\'s payable date, not a fixed 14 days', async () => {
+    const c = await creator('hold7@example.test'), later = await creator('hold30@example.test');
+    const sale = async (who, daysAgo, holdDays) => {
+      const pay = (await pool.query("INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES($1,'h',10000,300,9700,'aud',$2,'seat') RETURNING id", ['ch_hold_' + who.id, new Date(Date.now() - daysAgo * day)])).rows[0];
+      await pool.query('INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,payable_at) VALUES($1,$2,485,$3,500,$4)', [pay.id, who.id, new Date(Date.now() - daysAgo * day), new Date(Date.now() - (daysAgo - holdDays) * day)]);
+    };
+    await sale(c, 8, 7); await sale(later, 20, 30); // payable since yesterday; still on a 30 day hold although 20 days old
+    const flagged = (await ob.needsAttention(pool)).no_payout;
+    assert.ok(flagged.includes(String(c.id)), 'past a 7 day hold'); assert.ok(!flagged.includes(String(later.id)), 'inside a 30 day hold');
+    await mail.reminders(system);
+    assert.equal((await msgs(`onb:${c.id}:payout`)).length, 1); assert.equal((await msgs(`onb:${later.id}:payout`)).length, 0);
+  });
+
   await t.test('outbox: account emails reach an unsubscribed creator, reminders do not; html and text both go to the transport', async () => {
     const c = await creator('u1@example.test'); sent.length = 0;
     await platform.outbox.optOut(system, { channel: 'email', to: 'u1@example.test', reason: 'unsubscribed' });

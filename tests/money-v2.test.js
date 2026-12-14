@@ -253,6 +253,16 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.ok(await row("SELECT 1 AS x FROM admin_audit WHERE action='attribution terms published' AND target=$1", ['v' + v.version]), 'audit logged');
     const after = await buy('terms-3@example.test', 1);
     assert.deepEqual([after.rate_bp, Number(after.amount), after.hold], [800, 776, 7], 'new sales take the new rate and hold');
+    // Review 15 Dec 2: a corrected payment time moves an unpaid line by the hold in force (7 days), never a fixed 14. A paid line keeps its date.
+    const holdOf = id => row('SELECT round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold,c.payable_at FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.id=$1', [id]);
+    const moved = await buy('terms-move@example.test', 1), kept = await buy('terms-kept@example.test', 1);
+    const [mv, kp] = await Promise.all(['terms-move@example.test', 'terms-kept@example.test'].map(e => row('SELECT c.id,c.payment_id FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.email_hmac=$1', [p.email(e)])));
+    assert.deepEqual([moved.hold, kept.hold], [7, 7]);
+    await pool.query("UPDATE commissions SET status='paid',paid_at=now() WHERE id=$1", [kp.id]);
+    const keptAt = (await holdOf(kp.id)).payable_at;
+    await pool.query("UPDATE payments SET ts=ts+interval '1 hour' WHERE id=ANY($1::bigint[])", [[mv.payment_id, kp.payment_id]]);
+    assert.equal((await holdOf(mv.id)).hold, 7, 'the unpaid line follows the corrected time with its 7 day hold');
+    assert.equal(+(await holdOf(kp.id)).payable_at, +keptAt, 'the paid line keeps its date');
     // Review 15 Dec, finding 3: the creator Earnings page, the bell and the classic profile state the terms in force, not the fixed 5%, 90 and 14.
     const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cx, []);
     const earnHtml = require('../apps/creator-portal/backend/portal-pages').earnings(cx, en, px, 'x', {}, 'pending');
@@ -287,6 +297,11 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const count = (await row('SELECT count(*)::int n FROM attr_terms')).n;
     await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), { status: 409, publicMessage: /Nothing changed/ });
     assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count, 'no duplicate version');
+    // Review 15 Dec 2, finding 1: 11% is scheduled in 10 days. A 12% raise today would make that version a cut with 10 days notice, not 30.
+    const soon = new Date(Date.now() + 10 * DAY).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+    await settings.commission(S, owner, { ...ok, rate: '11', starts: soon });
+    await assert.rejects(settings.commission(S, owner, { ...ok, rate: '12' }), e => e.status === 409 && /^The terms from .+ would then be a cut with less than the 30 days notice creators were promised\. Choose a day after /.test(e.publicMessage));
+    assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count + 1, 'the raise was not published');
   });
 
   await t.test('review 15 Dec, finding 7: a shorter window later never strips credit from a sign-up locked under the old one', async () => {
@@ -325,4 +340,13 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const html = require('../apps/admin-portal/backend/console-views-more').linksPage(d, 'x', { PUBLIC_URL: 'https://x.test' }, '', {});
     assert.match(html, />90d<\/a>/); assert.doesNotMatch(html, />All<\/a>/);
   });
+});
+
+// Review 15 Dec 2, finding 5: the hold is versioned, so each commission has its own. No console line states a fixed 14 days.
+test('review 15 Dec 2, finding 5: no console line states a fixed 14 day hold', () => {
+  assert.doesNotMatch(require('../backend/lib/results').line('/admin/unattributed/5/credit'), /\d+ day/);
+  const page = require('../apps/admin-portal/backend/admin-views').payouts([{ creator_id: 1, display_name: 'A', code: 'a', n: 1, payable: 100, currency: 'aud', lines: 'x'.repeat(22) }], 'x', [], new URLSearchParams('tab=pending'));
+  assert.match(page, /Payable now/); assert.doesNotMatch(page, /14 day/);
+  for (const f of ['../apps/admin-portal/backend/admin-views.js', '../apps/admin-portal/backend/links-control-views.js'])
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, f), 'utf8'), /14 day hold/, f);
 });

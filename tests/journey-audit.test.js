@@ -236,6 +236,25 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.equal((await request(`/start/${again.onboarding}`)).status, 200);
   });
 
+  await t.test('migration 072: a welcome token written the old way, with no expiry, gets 14 days', async () => {
+    const { token, tokenHash } = require('../backend/lib/security');
+    const c = await make('ja-oldway@example.test'), id = c.creator.id;
+    const days = async (who = id) => (await pool.query('SELECT round(extract(epoch FROM onboarding_expires_at-now())/86400)::int d FROM creators WHERE id=$1', [who])).rows[0].d;
+    await pool.query("UPDATE creators SET onboarding_expires_at=now()-interval '1 day' WHERE id=$1", [id]);
+    const fresh = token();
+    await pool.query('UPDATE creators SET onboarding_token_hash=$1 WHERE id=$2', [tokenHash(fresh), id]); // the old reissue: a new token, nothing else
+    assert.equal(await days(), 14);
+    assert.equal((await request(`/start/${fresh}`)).status, 200, 'and the link works');
+    await pool.query("UPDATE creators SET onboarding_token_hash=$1,onboarding_expires_at=now()+interval '2 days' WHERE id=$2", [tokenHash(token()), id]);
+    assert.equal(await days(), 2, 'an expiry set in the same statement is kept');
+    await pool.query("UPDATE creators SET display_name=display_name WHERE id=$1", [id]);
+    assert.equal(await days(), 2, 'other updates leave it alone');
+    const app = await store.apply(cleanApplication({ ...applicant, email: 'ja-oldway-insert@example.test' }), 'test-ip');
+    const old = (await pool.query("INSERT INTO creators(application_id,code,display_name,dashboard_token_hash,onboarding_token_hash) VALUES($1,'ja-oldway-x',$2,$3,$4) RETURNING id",
+      [app.id, p.encrypt('Old Way', 'creators.display_name'), tokenHash(token()), tokenHash(token())])).rows[0].id; // the old approve: no expiry column
+    assert.equal(await days(old), 14);
+  });
+
   await t.test('audit 10: the Send test result shows on an email page whose path looks like a file, then clears', async () => {
     const { cookie } = await adminLogin();
     const res = await request('/admin/emails/creator.paid', undefined, { Cookie: `${cookie}; ca_said=Test%20sent%20to%20you.` });

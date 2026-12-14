@@ -77,11 +77,11 @@ async function disconnect(store, id) {
   });
 }
 
-// Posts a connector may fetch: pending or approved, on an active account, on its platforms, tracking window still open. Public URLs only, no creator identity.
+// Posts a connector may fetch: pending or approved, on an active account, on its platforms, tracking window still open, not erased. Public URLs only, no creator identity.
 // Least recently read first, so every open post gets a turn when there are more than the limit.
 const work = (pool, platforms, limit = 500) => rows(pool, `SELECT s.id AS submission_id,s.platform,s.url AS post_url,s.post_key,
   s.submitted_at + s.tracking_window_days*interval '1 day' AS tracking_ends_at FROM content_submissions s JOIN content_accounts a ON a.id=s.account_id AND a.status='active'
-  WHERE s.status IN ('pending','approved') AND s.platform=ANY($1) AND s.submitted_at + s.tracking_window_days*interval '1 day' > now()
+  WHERE s.status IN ('pending','approved') AND s.platform=ANY($1) AND s.post_key NOT LIKE 'erased:%' AND s.submitted_at + s.tracking_window_days*interval '1 day' > now()
   ORDER BY (SELECT max(v.observed_at) FROM content_view_snapshots v WHERE v.submission_id=s.id AND v.source_kind='connector') ASC NULLS FIRST,s.id LIMIT $2`, [platforms, limit]);
 // Short and safe: never a response body, never a secret.
 const safeError = e => e?.safe ? String(e.safe).slice(0, 200) : e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'The request timed out' : 'The request failed';

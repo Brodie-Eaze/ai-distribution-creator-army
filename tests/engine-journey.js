@@ -342,7 +342,12 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await pool.query("INSERT INTO messages(channel,audience,to_hmac,payload_enc,marketing,idempotency_key,source,status) VALUES('email','owner','owner-hmac','v2:stuck-name',false,'stuck:'||$1::text,'notification','queued')",[c.id]);
     await pool.query("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@janesmith/video/1','tiktok')",[c.id]);
     await pool.query("INSERT INTO content_account_posts(account_id,post_key,url,found_by) VALUES($1::bigint,'instagram:erase-'||$1::text,'https://www.instagram.com/janesmith/p/1','test')",[acct.id]);
+    // A live post a connector would read: approved, active account, window open.
+    const live = await row("UPDATE content_submissions s SET submitted_at=now(),status='approved',approved_at=COALESCE(approved_at,now()),reason_code=NULL FROM content_accounts a WHERE a.id=s.account_id AND a.status='active' AND s.id=(SELECT id FROM content_submissions WHERE creator_id=$1 ORDER BY id LIMIT 1) RETURNING s.id,s.platform",[c.id]);
+    const conn = require('../backend/lib/connectors');
+    assert.ok((await conn.work(pool,[live.platform],100000)).some(w=>String(w.submission_id)===String(live.id)),'the live post is read before erasure');
     await post('creators/'+c.id+'/erase',{confirm:'on'});
+    assert.ok(!(await conn.work(pool,[live.platform],100000)).some(w=>String(w.submission_id)===String(live.id)),'connectors skip erased posts');
     const ms = (await pool.query("SELECT status,payload_enc,to_hmac FROM messages WHERE idempotency_key LIKE 'erase-_-'||$1 ORDER BY idempotency_key",[c.id])).rows;
     assert.deepEqual(ms.map(m=>m.status),['cancelled','sent'],'queued messages to them are cancelled');
     assert.ok(ms.every(m=>m.payload_enc!=='v2:secret' && m.to_hmac==='erased'),'address, subject and body redacted');

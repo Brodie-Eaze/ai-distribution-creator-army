@@ -275,17 +275,16 @@ async function contactProfile(system, id, viewer) {
 }
 // Right to be forgotten: wipes profile, phone lookup and attribution, cancels queued messages. email_hmac stays so a
 // suppression and dedupe still hold; it is a keyed hash, not the address.
-async function forgetContact(system, id) {
-  await transaction(system.pool, async db => {
-    const c = await first(db, `UPDATE contacts SET profile_enc=$2,phone_hmac=NULL,attribution_source=NULL,last_attribution_source=NULL,
-      email_consent_at=NULL,sms_consent_at=NULL,forgotten_at=now(),updated_at=now() WHERE id=$1 RETURNING id`, [id, system.privacy.encrypt('{}', PROFILE_CTX)]) || fail(404);
-    await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE contact_id=$1 AND status='queued'", [c.id]);
-    await db.query('DELETE FROM contact_notes WHERE contact_id=$1', [c.id]);
-    await db.query('DELETE FROM owner_tasks WHERE contact_id=$1', [c.id]);
-    await db.query('DELETE FROM owner_alerts WHERE contact_id=$1', [c.id]);
-    await audit(db, 'contact forgotten', String(c.id));
-    await require('../engine/attribution/shadow').afterForget(db, system.log, c.id);
-  });
+const forgetContact = (system, id) => transaction(system.pool, db => forgetContactIn(db, system, id));
+async function forgetContactIn(db, system, id) {
+  const c = await first(db, `UPDATE contacts SET profile_enc=$2,phone_hmac=NULL,attribution_source=NULL,last_attribution_source=NULL,
+    email_consent_at=NULL,sms_consent_at=NULL,forgotten_at=now(),updated_at=now() WHERE id=$1 RETURNING id`, [id, system.privacy.encrypt('{}', PROFILE_CTX)]) || fail(404);
+  await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE contact_id=$1 AND status='queued'", [c.id]);
+  await db.query('DELETE FROM contact_notes WHERE contact_id=$1', [c.id]);
+  await db.query('DELETE FROM owner_tasks WHERE contact_id=$1', [c.id]);
+  await db.query('DELETE FROM owner_alerts WHERE contact_id=$1', [c.id]);
+  await audit(db, 'contact forgotten', String(c.id));
+  await require('../engine/attribution/shadow').afterForget(db, system.log, c.id);
 }
 // Boot backfill (spec 0.1), idempotent, recorded as contacts-v1. Wire it next to upgradePrivacy in runtime when ready.
 async function backfillContacts(system) {
@@ -689,7 +688,7 @@ module.exports = {
   TICK_MS, CLAIM_BATCH, REAPER_MINUTES, BACKOFF_MINUTES, MAX_ATTEMPTS,
   settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl, KEYS: Object.keys(SETTINGS) },
   integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, disconnect: disconnectIntegration, mark: markIntegration },
-  contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, backfill: backfillContacts, attribution, GHL_KEYS },
+  contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, forgetIn: forgetContactIn, backfill: backfillContacts, attribution, GHL_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },
   outbox: { MERGE_FIELDS, CONTACT_BUILTINS, checkTemplate, checkTemplateRefs, render, mergeContext, queue, drain, quietUntil, optOut, optOutIn, unsubscribeToken, readUnsubscribe,
     recipientZone, linkToken, readLink, suppressionOf, SUPPRESS_REASONS },

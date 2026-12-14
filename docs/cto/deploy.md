@@ -12,11 +12,14 @@ It refuses, before anything is uploaded, when:
 
 1. a tracked file has staged or unstaged changes,
 2. the commit is not on `origin`,
-3. the GitHub Actions `CI` run for that exact commit is not `success`. The one exception is `--ref` to a commit that Railway has run before (its sha is in a deployment message), so a rollback is never blocked by an older commit predating CI.
+3. the GitHub Actions `CI` run for that exact commit is not `success`. The one exception is `--ref` to a commit that this script deployed before (Railway keeps its `git <sha>` tag; the script reads the whole history, not only the newest 20). A commit that predates CI and was never deployed by this script, such as `1d3cb645`, is refused: the way back to it is the Railway dashboard Rollback (see [runbooks/rollback.md](runbooks/rollback.md)). Every deploy since `14269064` (live, 14 Dec 2026) is tagged, so `--ref` works for each of them.
+4. with `--live`, the commit is not on `origin/wire-engines`, the reviewed branch. Green CI on another branch is not a review.
 
-Then it uploads `git archive <commit>`, not the working folder, so untracked files on the machine can never reach Railway. Each deployment is tagged `git <sha>` (Railway keeps it in `meta.cliMessage`), so `railway deployment list -s <service> --json` shows exactly which commit is serving. It waits for Railway to report `SUCCESS` (or fails on `FAILED`, `CRASHED`, `REMOVED`, or 15 minutes), then runs `scripts/check-live.sh`.
+Then it uploads `git archive <commit>`, not the working folder, so untracked files on the machine can never reach Railway. Each deployment is tagged `git <sha>` (Railway keeps it in `meta.cliMessage`), so `railway deployment list -s <service> --limit 1000 --json` shows exactly which commit is serving. If `railway up` fails it stops at once. Otherwise it notes the deployment ids that existed before the upload and waits on the one new deployment with this tag, so an older deployment of the same commit (a redeploy, a rollback, demo then live) can neither pass nor fail it. It waits for `SUCCESS` (or fails on `FAILED`, `CRASHED`, `REMOVED`, or 15 minutes), then runs `scripts/check-live.sh`.
 
-For `--live` it also runs `scripts/db-backup.sh --railway Postgres-GMSw` before the upload, because migrations run at boot. If the backup fails, live is not deployed.
+These rules are checked by `tests/deploy-script.test.js`, which runs the script against fake `railway` and `gh` commands in a throw-away repository (it never reaches Railway or GitHub).
+
+For `--live` it also runs `scripts/db-backup.sh --railway Postgres-GMSw` before the upload, because migrations run at boot. The dump is read back in full (`pg_restore -f /dev/null`) inside the Postgres container, by that server's own pg_restore, and the copy on this machine must match the SHA-256 taken there. If any of that fails, live is not deployed.
 
 `scripts/check-live.sh demo|live|<url>` is read-only (GET only, nothing written, no alert raised): `/healthz` must say `"ok":true`, and the landing page, admin sign-in, creator sign-in, app web build and an unknown creator link must answer as expected.
 
@@ -33,7 +36,7 @@ Full output: [evidence/deploy-rollback-2026-12-14.txt](evidence/deploy-rollback-
 | Roll forward to `dc6c3959` | deployed, smoke passed, 54 s |
 | Availability during a deploy | `/healthz` polled every second for 150 s: 84 answered 200, 2 got no answer within 3 s. The app has a volume attached, so Railway stops the old container before the new one serves. Expect a few seconds of failed requests per deploy. |
 
-`--live` was not run. Live is still on the deployment made before this pack (no commit tag).
+Live was first deployed by this script at `14269064` (14 Dec 2026).
 
 ## Owner items
 

@@ -6,14 +6,14 @@ Tested on demo on 14 Dec 2026: roll back from `dc6c3959` to `2fc6fdb5`, smoke pa
 
 1. Find the last good commit. Railway tags every deployment made by `scripts/deploy.sh` with it:
    ```
-   railway deployment list -s creator-army --json | jq -r '.[:8][] | "\(.createdAt) \(.status) \(.meta.cliMessage // "untagged")"'
+   railway deployment list -s creator-army --limit 1000 --json | jq -r '.[:8][] | "\(.createdAt) \(.status) \(.meta.cliMessage // "untagged")"'
    ```
 2. Deploy it, demo first:
    ```
    scripts/deploy.sh --ref <sha>            # demo
    scripts/deploy.sh --ref <sha> --live     # then live
    ```
-   `--ref` is allowed without a green CI run only when that commit ran on Railway before. The tree must still be clean.
+   `--ref` is allowed without a green CI run only when this script deployed that commit before (every deploy from `14269064` on). Older commits, such as `1d3cb645`, are refused: use the dashboard Rollback below. The tree must still be clean, and `--live` takes only commits on `origin/wire-engines`.
 3. `scripts/check-live.sh live`.
 4. Fix forward on a new commit, CI, deploy as normal.
 

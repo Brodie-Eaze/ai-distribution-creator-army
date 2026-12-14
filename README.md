@@ -16,15 +16,9 @@ The public landing page is served at `/` and the web build of the app at `/app/`
 
 Engineering (run, test, deploy, backups, runbooks, security): [docs/cto/README.md](docs/cto/README.md).
 
-Screenshots below are from the demo instance (`DEMO_MODE=1`, `scripts/demo-seed.js`), which runs on sample data only and never calls GHL, Stripe, Zoom, email or SMS.
-
 ## The three products
 
 ### 1. Admin portal
-
-![Admin console home](docs/screenshots/demo/admin-home-1440.png)
-
-![Creators](docs/screenshots/demo/admin-creators-1440.png)
 
 The owner console. The owner approves creators, runs workshops, builds links and funnels, reviews posts, watches attribution and pays commission.
 
@@ -49,10 +43,6 @@ Code:
 
 ### 2. Creator portal
 
-![Creator hub home](docs/screenshots/demo/portal-home-1440.png)
-
-![Leaderboard](docs/screenshots/demo/portal-leaderboard-1440.png)
-
 The web hub for approved creators. It walks a new creator through the agreement, the rules check and their first posts, then becomes their dashboard.
 
 Who uses it: creators, signed in with their own account.
@@ -66,8 +56,6 @@ Code:
 - Business logic in `backend/lib/hub.js`, `portal.js`, `payouts.js`
 
 ### 3. iPhone app
-
-![iPhone app home](docs/screenshots/mobile-v2/01-home.png)
 
 The creator app, built with Expo, React Native and Expo Router. Two jobs: new creatives feed in, results and earnings come out. Creators copy a post with their link, share it, and get a push when a sign-up or sale lands.
 
@@ -88,8 +76,6 @@ New design mock-ups for the admin console and the creator portal are being built
 
 - Console: [docs/comp/console-comp.html](docs/comp/console-comp.html) ([home](docs/comp/shots/01-console-home.jpg), [creators](docs/comp/shots/02-console-creators.jpg), [workshops](docs/comp/shots/03-console-workshops.jpg), [links](docs/comp/shots/04-console-links.jpg), [payouts](docs/comp/shots/05-console-payouts.jpg), [tasks](docs/comp/shots/06-console-tasks.jpg))
 - Creator portal: [docs/comp/creator-comp.html](docs/comp/creator-comp.html) ([home](docs/comp/shots/07-portal-home.jpg), [content](docs/comp/shots/08-portal-content.jpg), [app celebration](docs/comp/shots/09-app-celebrate.jpg))
-
-![Console mock-up](docs/comp/shots/01-console-home.jpg)
 
 ## Architecture
 

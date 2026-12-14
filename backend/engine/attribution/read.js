@@ -35,15 +35,20 @@ async function sessionRows(db, where, values) {
 }
 // 17.2: per session totals only, never a daily partner series (R-95).
 const creatorWorkshops = (db, creatorId, { since, until }) => sessionRows(db, { signups: 'AND l.creator_id=$1 AND s.signed_up_at>=$2 AND s.signed_up_at<$3', actions: 'AND a.creator_id=$1 AND a.event_at>=$2 AND a.event_at<$3' }, [creatorId, since, until]);
+// Each count is its own event in the window: a sign-up today counts even when its click came before the window
+// (owner notes 14 Dec, Links), so the rows add up to creatorSummary for the same window.
 async function creatorLinks(db, creatorId, { since, until }) {
-  return rows(db, `SELECT k.link_id::text link_id,count(*)::int clicks,
-      (SELECT count(DISTINCT (s.contact_id,s.session_key)) FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE l.creator_id=$1 AND ${COUNTED} AND c.link_id IS NOT DISTINCT FROM k.link_id AND s.signed_up_at>=$2 AND s.signed_up_at<$3)::int signups,
-      (SELECT count(*) FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE l.creator_id=$1 AND ${COUNTED} AND c.link_id IS NOT DISTINCT FROM k.link_id AND s.outcome='attended' AND s.outcome_at>=$2 AND s.outcome_at<$3)::int attended,
-      (SELECT count(DISTINCT ${person}) FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
-        WHERE a.creator_id=$1 AND ${PARTNER} AND c.link_id IS NOT DISTINCT FROM k.link_id AND a.event_at>=$2 AND a.event_at<$3)::int partners
-    FROM clicks k WHERE k.counted AND k.creator_id=$1 AND k.ts>=$2 AND k.ts<$3 GROUP BY k.link_id ORDER BY 2 DESC`, [creatorId, since, until]);
+  return rows(db, `WITH k AS (SELECT link_id,count(*)::int n FROM clicks WHERE counted AND creator_id=$1 AND ts>=$2 AND ts<$3 GROUP BY 1),
+      s AS (SELECT c.link_id,count(DISTINCT (s.contact_id,s.session_key))::int n FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE l.creator_id=$1 AND ${COUNTED} AND s.signed_up_at>=$2 AND s.signed_up_at<$3 GROUP BY 1),
+      t AS (SELECT c.link_id,count(*)::int n FROM attr_signups s JOIN attr_leads l ON l.id=s.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE l.creator_id=$1 AND ${COUNTED} AND s.outcome='attended' AND s.outcome_at>=$2 AND s.outcome_at<$3 GROUP BY 1),
+      p AS (SELECT c.link_id,count(DISTINCT ${person})::int n FROM attr_actions a JOIN attr_leads l ON l.id=a.lead_id JOIN clicks c ON c.id=l.click_id
+        WHERE a.creator_id=$1 AND ${PARTNER} AND a.event_at>=$2 AND a.event_at<$3 GROUP BY 1)
+    SELECT i.link_id::text link_id,COALESCE(k.n,0) clicks,COALESCE(s.n,0) signups,COALESCE(t.n,0) attended,COALESCE(p.n,0) partners
+    FROM (SELECT link_id FROM k UNION SELECT link_id FROM s UNION SELECT link_id FROM t UNION SELECT link_id FROM p) i
+    LEFT JOIN k ON k.link_id IS NOT DISTINCT FROM i.link_id LEFT JOIN s ON s.link_id IS NOT DISTINCT FROM i.link_id
+    LEFT JOIN t ON t.link_id IS NOT DISTINCT FROM i.link_id LEFT JOIN p ON p.link_id IS NOT DISTINCT FROM i.link_id ORDER BY 2 DESC,3 DESC`, [creatorId, since, until]);
 }
 // Each creative's link carries utm_content=k<id>; a sign-up belongs to the creative of the click that won its lead.
 async function creatorCreatives(db, creatorId, { since, until }) {

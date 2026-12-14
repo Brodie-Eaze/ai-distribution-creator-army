@@ -114,6 +114,23 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
     same(home, 'home');
   });
 
+  await t.test('owner notes 14 Dec, Links: each range counts the sign-ups made in it, the rows add up to the hero, legacy and read API agree', async () => {
+    const pg = require('../backend/lib/console-pages'), V = require('../apps/admin-portal/backend/console-views-more');
+    const B = (await make()).creator, kb = cid();
+    // Clicked three days ago, signed up now: the sign-up belongs to the 24 hour range even though the click does not.
+    await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [B.id, new Date(Date.now() - 3 * DAY), kb]);
+    await guest(301, { ca_cid: kb, ca_ref: B.code });
+    const want = { 1: [0, 1], 7: [1, 1], 30: [1, 1], all: [1, 1] };
+    for (const r of ['1', '7', '30', 'all']) for (const read of [false, true]) {
+      const d = await pg.linksPage(s, r, null, read), mine = d.links.filter(l => l.creatorId === String(B.id));
+      assert.deepEqual([mine.reduce((n, l) => n + l.clicks, 0), mine.reduce((n, l) => n + l.signups, 0)], want[r], `range ${r}, read ${read}`);
+      const html = V.linksPage(d, 'x', { PUBLIC_URL: 'https://x.test' }, '', { cr: String(B.id) });
+      const hero = /<div class="v-big">([\d,]+)<small>[^<]*<\/small><\/div><p>([\d,]+) workshop sign-ups?/.exec(html), tot = /v-tot"><span>Total[^<]*<\/span><span><\/span><span class="r">([\d,]+)<\/span><span class="r">([\d,]+)<\/span>/.exec(html);
+      assert.ok(hero, 'hero figures'); if (mine.length) assert.deepEqual([hero[1], hero[2]], [tot[1], tot[2]], `hero equals the sum of the rows, range ${r}`);
+      assert.deepEqual([+hero[1], +hero[2]], want[r], `hero for range ${r}, read ${read}`);
+    }
+  });
+
   // Owner session and CSRF token, as journeys-admin does.
   const first = await get('/admin'), loginCsrf = /name="csrf" value="([a-f0-9]+)"/.exec(await first.text())[1];
   const admin = cookieOf(await form('/admin/login', { password: 'cutover-password', csrf: loginCsrf }, cookieOf(first)));

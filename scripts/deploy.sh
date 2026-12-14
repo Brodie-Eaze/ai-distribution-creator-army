@@ -83,7 +83,7 @@ if [ "$live" != 1 ]; then echo "DEMO DEPLOYED: $short. Live untouched (add --liv
 
 # Live: a fresh logical backup first, because migrations run at boot.
 "$here/db-backup.sh" --railway Postgres-GMSw || die "live backup failed, live not deployed"
-deploy creator-army || die "live deploy failed. The previous live deployment keeps serving until a new one is healthy. See docs/cto/runbooks/failed-deploy.md"
+deploy creator-army || die "live deploy failed. The previous live deployment keeps serving until a new one is healthy. See docs/engineering/runbooks/failed-deploy.md"
 sleep 5
-"$here/check-live.sh" live || die "LIVE SMOKE CHECK FAILED for $short. Roll back now: docs/cto/runbooks/rollback.md"
+"$here/check-live.sh" live || die "LIVE SMOKE CHECK FAILED for $short. Roll back now: docs/engineering/runbooks/rollback.md"
 echo "LIVE DEPLOYED: $short"

@@ -14,7 +14,7 @@ There are three products and one backend behind them.
 
 The public landing page is served at `/` and the web build of the app at `/app/`.
 
-Engineering (run, test, deploy, backups, runbooks, security): [docs/cto/README.md](docs/cto/README.md).
+Engineering (run, test, deploy, backups, runbooks, security): [docs/engineering/README.md](docs/engineering/README.md).
 
 ## The three products
 

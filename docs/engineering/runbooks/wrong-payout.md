@@ -31,7 +31,7 @@ The record in Creator Army is correct if it shows what was owed. Recover the mon
 
 ### Payout recorded against the wrong creator or with the wrong reference
 
-Paid payouts and `admin_audit` are final by design (audit rows are append-only, migration 041). There is no undo button. Do not delete or update rows by hand. Record what happened in `docs/cto/evidence/` with the payout ids, and recover the real money as above. A fix in the app for this case is a product change and is not built.
+Paid payouts and `admin_audit` are final by design (audit rows are append-only, migration 041). There is no undo button. Do not delete or update rows by hand. Record what happened in `docs/engineering/evidence/` with the payout ids, and recover the real money as above. A fix in the app for this case is a product change and is not built.
 
 ## After
 

@@ -81,7 +81,7 @@ Afterwards: run `scripts/db-check-railway.sh creator-army`, then reconcile Strip
 2. Run `scripts/db-backup.sh --railway Postgres-GMSw` daily from a machine that stays on, or approve a small Railway cron service to do it. Off-site copy needs a bucket and a key limited to it (`BACKUP_S3_URI`); none exists.
 3. Install PostgreSQL 18 client binaries on the operator machine (`brew install postgresql@18`) so `scripts/db-restore-drill.sh` can read dumps from the version-18 server.
 4. Keep `DATA_KEY` and `HMAC_KEY` in the password manager, apart from the dumps.
-5. Run `scripts/restore-drill-railway.sh` monthly and file the output in `docs/cto/evidence/`.
+5. Run `scripts/restore-drill-railway.sh` monthly and file the output in `docs/engineering/evidence/`.
 
 ## Backup check, 14 Dec 2026
 

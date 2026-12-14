@@ -52,7 +52,7 @@ async function alertsPass(system, now = new Date()) {
   // Only lines that can still be paid: a paid or reversed line cannot be stopped, so it must not page every day.
   const over = await first(db, `SELECT count(*)::int AS n,max(c.id)::text AS last FROM commissions c JOIN payments p ON p.id=c.payment_id
     WHERE c.status='pending' AND c.paid_at IS NULL AND c.amount > p.net`);
-  if (over.n) await alert({ key: `ops-money-over-net:${over.last}`, severity: 'page', subject: 'Needs you now: a commission is larger than its sale', text: `${over.n} commission${over.n === 1 ? ' is' : 's are'} larger than the sale it came from. Do not pay them. Run scripts/db-check-railway.sh and see docs/cto/runbooks/wrong-payout.md.` });
+  if (over.n) await alert({ key: `ops-money-over-net:${over.last}`, severity: 'page', subject: 'Needs you now: a commission is larger than its sale', text: `${over.n} commission${over.n === 1 ? ' is' : 's are'} larger than the sale it came from. Do not pay them. Run scripts/db-check-railway.sh and see docs/engineering/runbooks/wrong-payout.md.` });
   const fees = await first(db, `SELECT count(*)::int AS n FROM payments WHERE fee_pending AND ts < $1::timestamptz - interval '1 day'`, [now]);
   if (fees.n) await alert({ key: `ops-money-fee-pending:${day}`, text: `${fees.n} sale${fees.n === 1 ? '' : 's'} older than a day still wait for the Stripe fee, so their commission is an estimate. Check the Stripe key and the fee reconciliation log line.` });
   return raised;
@@ -69,8 +69,8 @@ async function stripeProblem(system, kind, now = new Date()) {
   if (said.get(kind) === hour || !system.ready || !system.privacy) return false;
   said.set(kind, hour);
   const text = kind === 'signature'
-    ? 'A Stripe webhook arrived with a signature that does not match STRIPE_WEBHOOK_SECRET, or that variable is not set. Sales from Stripe are not being recorded until it matches. See docs/cto/runbooks/stripe-webhooks-stopped.md.'
-    : 'A Stripe webhook failed while it was being recorded. Stripe retries for up to 3 days. Check the app log for the error, then see docs/cto/runbooks/stripe-webhooks-stopped.md.';
+    ? 'A Stripe webhook arrived with a signature that does not match STRIPE_WEBHOOK_SECRET, or that variable is not set. Sales from Stripe are not being recorded until it matches. See docs/engineering/runbooks/stripe-webhooks-stopped.md.'
+    : 'A Stripe webhook failed while it was being recorded. Stripe retries for up to 3 days. Check the app log for the error, then see docs/engineering/runbooks/stripe-webhooks-stopped.md.';
   return transaction(system.pool, t => platform.alerts.owner(t, system, { key, text })).catch(() => false);
 }
 

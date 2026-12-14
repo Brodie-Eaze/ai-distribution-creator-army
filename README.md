@@ -83,14 +83,23 @@ One Node 22 server with no framework, one Postgres database, server-rendered HTM
 
 ```mermaid
 flowchart LR
-  Browser[Browser: landing, /hub, /admin] --> Server
-  Phone[iPhone app] -->|/api/m/v1| Server
-  Stripe -->|webhook| Server
-  Zoom -->|webhook| Server
-  Server[backend/server.js] --> Lib[backend/lib: business logic]
+  Owner[Owner and team] --> Admin[Admin portal<br>/admin<br>apps/admin-portal]
+  Creator[Creators] --> Hub[Creator portal<br>/hub<br>apps/creator-portal]
+  Creator --> App[iPhone app<br>apps/mobile]
+  Visitor[Visitors] --> Landing[Landing and workshop pages<br>/, /c, /w, /j<br>apps/landing]
+  Admin --> Server[One Node server<br>backend/server.js]
+  Hub --> Server
+  App -->|/api/m/v1| Server
+  Landing --> Server
+  Server --> Lib[Business logic<br>backend/lib, backend/engine]
   Lib --> DB[(Postgres)]
-  Server --> Views[apps/*/backend: page renderers]
-  Server --> Static[Static files: shared/frontend, apps/*/frontend]
+  Lib --> Jobs[Background jobs and workflows]
+  Server --> Files[(Uploads volume)]
+  Stripe -->|sales webhook| Server
+  Zoom -->|registrants, attendance| Server
+  GHL[GoHighLevel] -->|sign-up hook| Server
+  Jobs -->|email| Postmark
+  Jobs -->|SMS| Twilio
 ```
 
 Frontend. Pages are rendered on the server by the view modules in `apps/admin-portal/backend` and `apps/creator-portal/backend`, on top of a shared page shell in `backend/lib/portal-views.js`. Browser assets are plain CSS and JS. Shared ones (`base.css`, `system.css`, `ui.js`, brand, images, video) are in `shared/frontend/`. Each product keeps its own in `apps/<product>/frontend/`. URLs stay flat (`/hub.css`, `/workflows/builder.js`): `backend/paths.js` lists the folders and the static handler looks in each in turn.

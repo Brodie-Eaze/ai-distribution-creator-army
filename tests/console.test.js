@@ -73,6 +73,23 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.equal(ok.body.item.media_url, item.media_url);
   });
 
+  await t.test('workshop sessions: a sign-up lands in the first session after it, and each tile counts its own list', async () => {
+    const day = 864e5, now = Date.now();
+    const [a, b] = [(await row('INSERT INTO workshop_dates(starts_at,title) VALUES($1,$2) RETURNING id', [new Date(now + 40 * day), 'Session A'])).id, (await row('INSERT INTO workshop_dates(starts_at,title) VALUES($1,$2) RETURNING id', [new Date(now + 50 * day), 'Session B'])).id];
+    const reg = (await row("INSERT INTO registrations(email_hmac,payload_enc,ip_hmac,ts,creator_id) VALUES('ws-test','x','x',$1,$2) RETURNING id", [new Date(now + 45 * day), creator.creator.id])).id;
+    try {
+      const html = async q => (await request('/admin/workshops?session=' + q, undefined, { Cookie: cookie })).text();
+      const inB = await html('d' + b), inA = await html('d' + a), all = await html('all');
+      const tile = (h, id) => new RegExp(`session=d${id}"[^>]*>[\\s\\S]*?<em>(\\d+)</em>`).exec(h)?.[1];
+      assert.equal(tile(inB, b), '1', 'B counts the sign-up made between A and B');
+      assert.equal(tile(inA, a), String((await row('SELECT count(*)::int n FROM registrations WHERE ts<=$1', [new Date(now + 40 * day)])).n), 'A counts only what came before it');
+      assert.match(inB, /class="v-dt on"[^>]*href="\/admin\/workshops\?session=d\d+"|href="\/admin\/workshops\?session=d\d+" aria-current/);
+      assert.match(all, /Guests, every session/);
+    } finally {
+      await pool.query('DELETE FROM registrations WHERE id=$1', [reg]); await pool.query('DELETE FROM workshop_dates WHERE id=ANY($1::bigint[])', [[a, b]]);
+    }
+  });
+
   await t.test('mobile kit carries banner and the owner order', async () => {
     const [x, y] = [await mk('Mobile X'), await mk('Mobile Y')];
     await pool.query("UPDATE hub_items SET media_url='/media/'||repeat('a',40)||'.jpg',media_kind='image' WHERE id=ANY($1::bigint[])", [[x, y]]);

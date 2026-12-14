@@ -63,25 +63,37 @@ async function creatorProfile(s, id) {
 
 // ---- Workshops: the guest list comes from sign-ups; sessions come from Zoom when there are any.
 async function workshopsPage(s, sessionId) {
-  const [ws, zoom, ended] = await Promise.all([nextWorkshop(s), require('./workshops').open(s),
-    rows(s.pool, "SELECT id,title,starts_at FROM workshops WHERE status='ended' ORDER BY starts_at DESC LIMIT 12")]);
-  const sessions = [...zoom.map(w => ({ id: String(w.id), title: w.title, startsAt: new Date(w.starts_at), next: false })), ...ended.map(w => ({ id: String(w.id), title: w.title, startsAt: new Date(w.starts_at), next: false }))];
-  if (sessions.length) { const n = new Map((await rows(s.pool, "SELECT workshop_id::text id,count(*)::int n FROM workshop_registrants WHERE workshop_id=ANY($1::bigint[]) AND status IN ('registered','pending') GROUP BY 1", [sessions.map(x => x.id)])).map(r => [r.id, r.n])); for (const x of sessions) x.count = n.get(x.id) || 0; }
-  const pick = /^\d{1,18}$/.test(sessionId || '') ? sessions.find(x => x.id === sessionId) : null;
+  const [ws, zoom, ended, dated] = await Promise.all([nextWorkshop(s), require('./workshops').open(s),
+    rows(s.pool, "SELECT id,title,starts_at FROM workshops WHERE status='ended' ORDER BY starts_at DESC LIMIT 12"),
+    rows(s.pool, "SELECT id,title,starts_at FROM workshop_dates WHERE starts_at > now() - interval '120 days' ORDER BY starts_at")]);
+  // Every session we know of: Zoom sessions keep their own registrant list; scheduled dates (and the env date) take sign-ups by time.
+  const at = x => +new Date(x), sessions = [...zoom, ...ended].map(w => ({ id: String(w.id), kind: 'zoom', title: w.title, startsAt: new Date(w.starts_at) }));
+  const taken = t => sessions.some(x => Math.abs(+x.startsAt - t) < 60000);
+  for (const w of dated) if (!taken(at(w.starts_at))) sessions.push({ id: 'd' + w.id, kind: 'date', title: w.title || 'Free live workshop', startsAt: new Date(w.starts_at) });
+  if (ws && !ws.zoom && !taken(+ws.startsAt)) sessions.push({ id: 'next', kind: 'date', title: ws.title, startsAt: ws.startsAt });
+  sessions.sort((a, b) => a.startsAt - b.startsAt);
+  // A sign-up outside Zoom belongs to the first session that starts after it: the one it was signing up for.
+  sessions.forEach((x, k) => { x.from = k ? sessions[k - 1].startsAt : null; x.next = !!ws && Math.abs(+x.startsAt - +ws.startsAt) < 60000; });
+  const zIds = sessions.filter(x => x.kind === 'zoom').map(x => x.id);
+  const zc = zIds.length ? new Map((await rows(s.pool, "SELECT workshop_id::text id,count(*)::int n FROM workshop_registrants WHERE workshop_id=ANY($1::bigint[]) AND status IN ('registered','pending') GROUP BY 1", [zIds])).map(r => [r.id, r.n])) : new Map();
+  for (const x of sessions) x.count = x.kind === 'zoom' ? zc.get(x.id) || 0
+    : (await first(s.pool, 'SELECT count(*)::int n FROM registrations WHERE ts<=$1 AND ($2::timestamptz IS NULL OR ts>$2)', [x.startsAt, x.from])).n;
+  const all = sessionId === 'all', pick = all ? null : sessions.find(x => x.id === sessionId) || sessions.find(x => x.next) || null;
   let guests;
-  if (pick) {
+  if (pick?.kind === 'zoom') {
     guests = (await rows(s.pool, `SELECT r.id,r.created_at,r.status,r.outcome,r.last_creator_id,k.profile_enc,k.forgotten_at,(SELECT count(*) FROM payments p WHERE p.contact_id=r.contact_id AND p.status='seat')::int AS bought
       FROM workshop_registrants r JOIN contacts k ON k.id=r.contact_id WHERE r.workshop_id=$1 AND r.status IN ('registered','pending') ORDER BY r.created_at DESC LIMIT 500`, [pick.id]))
       .map(r => ({ id: String(r.id), name: contactName(s, r.profile_enc, r.forgotten_at) || 'Guest', creatorId: r.last_creator_id ? String(r.last_creator_id) : '', at: r.created_at, attended: r.outcome === 'attended', noShow: r.outcome === 'no_show', joined: r.bought > 0 }));
   } else {
     guests = (await rows(s.pool, `SELECT r.id,r.ts,r.attended_at,r.creator_id,r.payload_enc,r.email_hmac,EXISTS(SELECT 1 FROM payments p WHERE p.email_hmac=r.email_hmac AND p.status='seat') AS bought
-      FROM registrations r ORDER BY r.ts DESC,r.id DESC LIMIT 500`))
+      FROM registrations r WHERE ($1::timestamptz IS NULL OR r.ts<=$1) AND ($2::timestamptz IS NULL OR r.ts>$2) ORDER BY r.ts DESC,r.id DESC LIMIT 500`, [pick ? pick.startsAt : null, pick ? pick.from : null]))
       .map(r => ({ id: String(r.id), name: registrationName(s, r.payload_enc) || 'Guest', creatorId: r.creator_id ? String(r.creator_id) : '', at: r.ts, attended: !!r.attended_at, noShow: false, joined: r.bought }));
   }
+  const total = all ? guests.length : (await first(s.pool, 'SELECT count(*)::int n FROM registrations')).n;
   const by = new Map(); for (const g of guests) by.set(g.creatorId, (by.get(g.creatorId) || 0) + 1);
-  // The hero counts the next session's own sign-ups when it is a Zoom session; otherwise every sign-up so far.
-  const nextCount = ws?.zoom ? (await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n : null;
-  return { next: ws, nextCount, dates: (await require('./workshop-settings').load(s.pool)).dates, sessions, pick, guests, by: [...by].sort((a, b) => b[1] - a[1]), people: (await creatorsById(s)).by };
+  // The hero counts the next session's own sign-ups, the same number its tile shows.
+  const nextCount = sessions.find(x => x.next)?.count ?? null;
+  return { next: ws, nextCount, total, all, dates: (await require('./workshop-settings').load(s.pool)).dates, sessions, pick, guests, by: [...by].sort((a, b) => b[1] - a[1]), people: (await creatorsById(s)).by };
 }
 
 // ---- Links: one row per creator link with clicks, sign-ups and a sparkline. range: '1' (hours), '7', '30' or 'all' (90 days).

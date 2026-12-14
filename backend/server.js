@@ -301,8 +301,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
             // An alert that fails to queue must never fail the application.
             if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
+            // Saved applications relay after the reply, so a new email answers as fast as a repeat one (no timing tell).
+            if (saved) {
+              ghlRelay(env, 'GHL_HOOK', a, 'apply', log).then(error => store.relayResult('applications', saved.id, error)).catch(() => system.disable());
+              return send(res, 200, '{}', 'application/json');
+            }
             const error = await ghlRelay(env, 'GHL_HOOK', a, 'apply', log);
-            if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
             if (relayOnly && error) return send(res, ['GHL_HOOK not set', 'GHL relays are off'].includes(error) ? 503 : 502, '{}', 'application/json');
             return send(res, 200, '{}', 'application/json');
           }
@@ -577,8 +581,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // The button on the sign-in link page: spends the one-use token, then goes on without it in the address.
         const spend = /^\/start\/([\w-]{43})$/.exec(u.pathname);
         if (spend) {
+          if (!c.ca_signin || !secretEqual(c.ca_signin, csrf(spend[1]))) fail(403);
           const once = await store.useSignin(spend[1]);
-          if (!once) fail(404);
+          if (!once) throw Object.assign(new Error('Sign-in link used or expired'), { status: 404, publicMessage: 'This sign-in link was used or has expired. Ask for a new one on the sign in page.' });
           sessionCookie(once, res); return redirect(res, '/start?next=hub', 302);
         }
         if (u.pathname.startsWith('/hub/')) {
@@ -782,7 +787,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           // The Payouts tab the owner is on: on hold and paid export their own rows; anything else is the classic pending export.
           const tab = u.searchParams.get('tab'), cp = require('./lib/console-pages');
           if (tab === 'hold' || tab === 'paid') { res.setHeader('Content-Disposition', `attachment; filename="payouts-${tab}.csv"`); return send(res, 200, cp.payoutsCsv(await cp.payoutsPage(system), tab), 'text/csv; charset=utf-8'); }
-          res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv(await hub.pendingPayouts(store)), 'text/csv; charset=utf-8');
+          res.setHeader('Content-Disposition', 'attachment; filename="pending-payouts.csv"'); return send(res, 200, adminViews.payoutsCsv((await hub.pendingPayouts(store)).filter(r => !r.below)), 'text/csv; charset=utf-8');
         }
         if (u.pathname === '/admin/sales.csv') { res.setHeader('Content-Disposition', 'attachment; filename="sales.csv"'); return send(res, 200, require('./lib/console-pages').salesCsv(await require('./lib/console-pages').salesPage(system)), 'text/csv; charset=utf-8'); }
         if (u.pathname === '/admin/queues') return send(res, 200, adminViews.queues(await store.queues(), t));
@@ -868,7 +873,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         // A login page sign-in link works once: it signs in, then goes on without the token (setup for a creator not yet set up).
         if (!creator && m[1] === 'start' && m[2]) {
-          if (!await store.signinValid(m[2])) fail(404);
+          if (!await store.signinValid(m[2])) throw Object.assign(new Error('Sign-in link used or expired'), { status: 404, publicMessage: 'This sign-in link was used or has expired. Ask for a new one on the sign in page.' });
+          // Only a browser that opened this page can press its button: a page elsewhere cannot sign someone into the wrong account.
+          res.setHeader('Set-Cookie', `ca_signin=${csrf(m[2])}; Path=/start; HttpOnly; SameSite=Strict; Max-Age=1800${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`);
           return send(res, 200, hubViews.signinLinkPage(m[2]));
         }
         if (!creator) fail(404);

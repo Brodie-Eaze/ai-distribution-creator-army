@@ -88,6 +88,8 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
       assert.match(html, /Below the \$50\.00 minimum/); assert.doesNotMatch(html, new RegExp(`data-post="/admin/creators/${id}/pay"`), 'no pay checkbox');
       const classic = require('../apps/admin-portal/backend/admin-views').payouts([{ ...g, name: 'Below', code: 'x' }], 'k', [], new URLSearchParams('tab=pending'));
       assert.match(classic, /Below the \$50\.00 minimum/); assert.doesNotMatch(classic, new RegExp(`/admin/creators/${id}/pay`));
+      const csv = await (await request('/admin/payouts.csv', undefined, { Cookie: cookie })).text();
+      assert.ok(!csv.includes(g.code), 'the payouts export leaves out a balance under the minimum');
     } finally { await minimum('0'); }
     assert.equal((await hub.pendingPayouts(store)).find(r => String(r.creator_id) === id).below, false, 'over the minimum it is payable again');
   });
@@ -181,20 +183,23 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     const one = await store.signinLink(fresh.creator.id);
     const page = await request(`/start/${one.signin}?next=hub`);
     assert.equal(page.status, 200); assert.match(await page.text(), new RegExp(`action="/start/${one.signin}" method="post"`), 'opening the link only shows a Sign in button');
+    const opened = cookies(page); assert.match(opened, /ca_signin=/);
     assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 200, 'a mail scanner opening the link first does not spend it');
-    const hop = await request(`/start/${one.signin}`, {});
+    assert.equal((await request(`/start/${one.signin}`, {})).status, 403, 'a form posted from another site, without the page cookie, cannot spend it');
+    const hop = await request(`/start/${one.signin}`, {}, { Cookie: opened });
     assert.equal(hop.status, 302); assert.equal(hop.headers.get('location'), '/start?next=hub', 'a creator not set up goes back into setup');
     const cookie = cookies(hop); assert.match(cookie, /ca_creator=/);
     assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /Setup: \d of 8/, 'signed in on the setup page');
-    assert.equal((await request(`/start/${one.signin}`, {})).status, 404, 'the second use is refused');
-    assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 404, 'and the spent link no longer opens');
+    assert.equal((await request(`/start/${one.signin}`, {}, { Cookie: opened })).status, 404, 'the second use is refused');
+    const spent = await request(`/start/${one.signin}?next=hub`);
+    assert.equal(spent.status, 404); assert.match(await spent.text(), /Ask for a new one on the sign in page/, 'and the spent link says how to get a new one');
     assert.equal((await request(welcome)).status, 200, 'the welcome link still works');
-    const late = await store.signinLink(fresh.creator.id);
+    const late = await store.signinLink(fresh.creator.id), lateCookie = cookies(await request(`/start/${late.signin}`));
     await pool.query("UPDATE creators SET signin_expires_at=now()-interval '1 second' WHERE id=$1", [fresh.creator.id]);
     assert.equal((await request(`/start/${late.signin}?next=hub`)).status, 404, 'past 30 minutes it is refused');
-    assert.equal((await request(`/start/${late.signin}`, {})).status, 404, 'and cannot be spent');
+    assert.equal((await request(`/start/${late.signin}`, {}, { Cookie: lateCookie })).status, 404, 'and cannot be spent');
     const done = await make('ja-signin-done@example.test'); await pool.query('UPDATE creators SET onboarding_completed_at=now() WHERE id=$1', [done.creator.id]);
-    const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}`, {});
+    const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}`, {}, { Cookie: cookies(await request(`/start/${link.signin}`)) });
     const hub2 = await request('/start?next=hub', undefined, { Cookie: cookies(first) });
     assert.equal(hub2.status, 302); assert.equal(hub2.headers.get('location'), '/hub', 'a set-up creator lands on the hub');
   });

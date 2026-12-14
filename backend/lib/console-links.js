@@ -88,23 +88,23 @@ async function rotate(pool, actor, id) {
 // Restores the snapshot a change recorded, only when the link still matches what that change left behind, so a later edit is never overwritten.
 async function undo(pool, actor, changeId) {
   if (!ID.test(String(changeId))) fail(404);
-  return transaction(pool, async db => {
-    const ch = await first(db, "SELECT * FROM config_changes WHERE id=$1 AND entity='creator_link' FOR UPDATE", [changeId]) || fail(404);
-    if (!ch.before) fail(400, 'This change created the link, so there is nothing to go back to.');
-    const cur = await lockLink(db, ch.entity_id), norm = o => JSON.stringify(Object.entries(JSON.parse(JSON.stringify(o))).sort());
-    if (norm(links.linkSnapshot(cur)) !== norm(ch.after)) fail(409, 'This link has changed since. Undo the newer change first.');
-    const b = ch.before;
-    // Undo of a rotation puts the old campaign name back and ends the alias the rotation made for it (workshops-links B3).
-    if (b.campaign && b.campaign !== cur.campaign) {
-      await db.query('DELETE FROM creator_link_aliases WHERE creator_id=$1 AND campaign=$2 AND link_id=$3', [cur.creator_id, b.campaign, cur.id]);
-      await db.query('UPDATE creator_links SET campaign=$2 WHERE id=$1', [cur.id, b.campaign]);
-    }
-    await db.query(`UPDATE creator_links SET status=$2,status_reason=$3,destination_url=$4,expires_at=$5,expired_url=$6,archived_at=CASE WHEN $2='archived' THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1`,
-      [cur.id, b.status, b.status_reason, b.destination_url, b.expires_at, b.expired_url]);
-    const after = await first(db, 'SELECT * FROM creator_links WHERE id=$1', [cur.id]);
-    await record(db, cur, after, actor, 'undo');
-    return after;
-  });
+  return transaction(pool, async db => undoOne(db, actor, await first(db, "SELECT * FROM config_changes WHERE id=$1 AND entity='creator_link' FOR UPDATE", [changeId]) || fail(404)));
+}
+async function undoOne(db, actor, ch) {
+  if (!ch.before) fail(400, 'This change created the link, so there is nothing to go back to.');
+  const cur = await lockLink(db, ch.entity_id), norm = o => JSON.stringify(Object.entries(JSON.parse(JSON.stringify(o))).sort());
+  if (norm(links.linkSnapshot(cur)) !== norm(ch.after)) fail(409, 'This link has changed since. Undo the newer change first.');
+  const b = ch.before;
+  // Undo of a rotation puts the old campaign name back and ends the alias the rotation made for it (workshops-links B3).
+  if (b.campaign && b.campaign !== cur.campaign) {
+    await db.query('DELETE FROM creator_link_aliases WHERE creator_id=$1 AND campaign=$2 AND link_id=$3', [cur.creator_id, b.campaign, cur.id]);
+    await db.query('UPDATE creator_links SET campaign=$2 WHERE id=$1', [cur.id, b.campaign]);
+  }
+  await db.query(`UPDATE creator_links SET status=$2,status_reason=$3,destination_url=$4,expires_at=$5,expired_url=$6,archived_at=CASE WHEN $2='archived' THEN COALESCE(archived_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1`,
+    [cur.id, b.status, b.status_reason, b.destination_url, b.expires_at, b.expired_url]);
+  const after = await first(db, 'SELECT * FROM creator_links WHERE id=$1', [cur.id]);
+  await record(db, cur, after, actor, 'undo');
+  return after;
 }
 
 // ---------- Bulk ----------
@@ -149,13 +149,19 @@ async function bulkApply(pool, actor, f, b) {
     return { id: bulk.id, count: t.length };
   });
 }
-// Undo the whole bulk change: every link that still matches what the bulk left behind goes back; the rest are listed, not forced.
+// Undo one bulk change: only the rows that bulk wrote (same transaction time and actor, written after its own row), all or
+// nothing. If any of those links was edited since, nothing is undone and the owner is told to undo the newer edits first.
 async function bulkUndo(pool, actor, bulkId) {
   if (!ID.test(String(bulkId))) fail(404);
-  const done = await rows(pool, `SELECT id FROM config_changes WHERE entity='creator_link' AND actor=$1 AND ts>=(SELECT ts FROM config_changes WHERE id=$2 AND entity='link_bulk') ORDER BY id DESC`, [actor, bulkId]);
-  let restored = 0, skipped = 0;
-  for (const c of done) { try { await undo(pool, actor, c.id); restored++; } catch (e) { if (e.status === 409 || e.status === 400) skipped++; else throw e; } }
-  return { restored, skipped };
+  return transaction(pool, async db => {
+    const bulk = await first(db, "SELECT id,actor FROM config_changes WHERE id=$1 AND entity='link_bulk' FOR UPDATE", [bulkId]) || fail(404);
+    const own = await rows(db, "SELECT * FROM config_changes WHERE entity='creator_link' AND ts=(SELECT ts FROM config_changes WHERE id=$1) AND actor=$2 AND id>$1 ORDER BY id DESC FOR UPDATE", [bulk.id, bulk.actor]);
+    let changed = 0;
+    // A refused row throws before it writes, so the transaction stays usable; any refusal rolls the whole undo back below.
+    for (const ch of own) { try { await undoOne(db, actor, ch); } catch (e) { if (e.status !== 409 && e.status !== 400) throw e; changed++; } }
+    if (changed) fail(409, `${changed === 1 ? 'One of these links was' : changed + ' of these links were'} changed after this bulk change, so nothing was undone. Undo those changes first.`);
+    return { restored: own.length, skipped: 0 };
+  });
 }
 
 // ---------- Creator level ----------

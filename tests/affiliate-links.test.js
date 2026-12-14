@@ -325,8 +325,19 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     assert.equal(done.count, 6); assert.equal(await count("SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND status='paused'", [T.creator.id]), 6);
     assert.equal(await count("SELECT count(*) n FROM config_changes WHERE entity='link_bulk' AND id=$1", [done.id]), 1);
     assert.equal(await count("SELECT count(*) n FROM config_changes WHERE entity='creator_link' AND actor='owner' AND after->>'status'='paused' AND entity_id=ANY($1::bigint[])", [made.map(m => m.id)]), 5);
+    // Review 14 Dec, finding 6: an edit made after the bulk, to a link the bulk did not touch, survives the bulk undo.
+    const O = await makeCreator('Bystander'), by = await row('SELECT id FROM creator_links WHERE creator_id=$1 AND is_default', [O.creator.id]);
+    await consoleLinks.update(pool, 'owner', by.id, { destination_url: 'https://example.com/kept' });
     const undone = await consoleLinks.bulkUndo(pool, 'owner', done.id);
     assert.equal(undone.restored, 6); assert.equal(await count("SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND status='active'", [T.creator.id]), 6);
+    assert.equal((await row('SELECT destination_url FROM creator_links WHERE id=$1', [by.id])).destination_url, 'https://example.com/kept', 'the later unrelated edit is kept');
+    // A bulk whose own link was edited since is refused whole: nothing is undone, the edit stays.
+    const again = await consoleLinks.bulkApply(pool, 'owner', f, { ...body, expected: 6 });
+    await consoleLinks.update(pool, 'owner', made[0].id, { status: 'active' });
+    await refuses(consoleLinks.bulkUndo(pool, 'owner', again.id), /changed after this bulk change, so nothing was undone/);
+    assert.equal(await count("SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND status='paused'", [T.creator.id]), 5, 'nothing undone');
+    await pool.query("UPDATE creator_links SET status='active',status_reason=NULL WHERE creator_id=$1", [T.creator.id]);
+    await pool.query('UPDATE creator_links SET destination_url=NULL WHERE id=$1', [by.id]);
     await refuses(consoleLinks.bulkPreview(pool, { creators: [] }, body), /Choose/);
     const dest = await consoleLinks.bulkApply(pool, 'owner', f, { action: 'destination', destination_url: 'https://example.com/promo', expected: 6 });
     assert.equal(await count("SELECT count(*) n FROM creator_links WHERE creator_id=$1 AND destination_url='https://example.com/promo'", [T.creator.id]), 6);

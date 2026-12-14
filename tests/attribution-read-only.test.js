@@ -30,11 +30,11 @@ const ALLOW = {
   'backend/server.js': [3, 'read_api_home, read_api_creators'],
   'backend/lib/hub.js': [9, 'read_api_home, read_api_portal_leaderboard, commission celebration (phase H)'],
   'backend/lib/links.js': [5, 'read_api_mobile'],
-  'backend/lib/portal.js': [11, 'read_api_portal_results, read_api_mobile'],
-  'backend/lib/mobile-data.js': [9, 'read_api_mobile, earnings (phase H)'],
+  'backend/lib/portal.js': [12, 'read_api_portal_results, read_api_mobile, reversal lines'],
+  'backend/lib/mobile-data.js': [10, 'read_api_mobile, earnings (phase H), reversal inbox'],
   'backend/lib/console-pages.js': [15, 'read_api_creators, read_api_workshops, read_api_links, read_api_sales, read_api_kit'],
   'backend/lib/console-data.js': [5, 'read_api_home, read_api_tasks; held review task and next payable date, phase H'],
-  'apps/creator-portal/backend/portal-data.js': [5, 'read_api_portal_home, earnings (phase H)'],
+  'apps/creator-portal/backend/portal-data.js': [7, 'read_api_portal_home, earnings (phase H), reversal bell'],
 };
 
 function files(dir, out = []) {

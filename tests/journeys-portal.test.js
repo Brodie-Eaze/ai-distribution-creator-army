@@ -6,7 +6,7 @@ const hub = require('../backend/lib/hub');
 
 // Creator and visitor web journeys, server side: public link to workshop, sign-in, onboarding, the portal pages on one shell,
 // brand-new creator empty states, and the wording rule that no creator-facing page shows the sale price.
-module.exports = async function journeysPortalTests(t, { pool, env, request, cookies, csrf, applicant }) {
+module.exports = async function journeysPortalTests(t, { pool, env, server, request, cookies, csrf, applicant }) {
   const p = privacy(env), store = new Store(pool, p);
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const fresh = await make('jp-fresh@example.test'), other = await make('jp-other@example.test');
@@ -56,25 +56,42 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     const page = await request('/login'), res = await request('/login', { csrf: csrf(await page.text()), email: 'nobody@example.test', password: 'definitely-not-it-1' }, { Cookie: cookies(page) });
     assert.ok([401, 429].includes(res.status)); if (res.status === 401) assert.match(await res.text(), /That email and password do not match\./);
     assert.equal((await request('/login', { email: 'a@example.test', password: 'x' })).status, 403, 'CSRF is required');
-    // creator-lifecycle 20: a self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new setup link.
-    const lost = await make('jp-lost@example.test'), before = (await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h;
-    // Timing parity: the reply never waits on the outbox or GHL. A send that never finishes must not hold the creator's reply.
-    const mail = require('../backend/lib/mail'), realApproved = mail.approved; let sends = 0;
-    mail.approved = () => { sends++; return new Promise(() => {}); };
+    // creator-lifecycle 20: a self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new link.
+    const lost = await make('jp-lost@example.test'), hash = async () => (await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, before = await hash();
+    const ask = async email => { const pg = await request('/login'), token_ = csrf(await pg.text());
+      return Promise.race([request('/login/link', { csrf: token_, email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) }),
+        new Promise((_, no) => setTimeout(() => no(new Error(`reply for ${email} waited on the send`)), 3000))]); };
+    const body = async r => (await r.text()).replace(/name="csrf" value="[^"]*"/g, '');
+    const mail = require('../backend/lib/mail'), realApproved = mail.approved, realSignin = mail.signin; let sends = 0, welcomes = 0;
+    mail.approved = async () => { welcomes++; return null; };
+    mail.signin = () => { sends++; return new Promise(() => {}); };
     try {
-      const bodies = [];
-      for (const email of ['jp-lost@example.test', 'stranger@example.test']) {
-        const pg = await request('/login'), token_ = csrf(await pg.text());
-        const r = await Promise.race([request('/login/link', { csrf: token_, email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) }),
-          new Promise((_, no) => setTimeout(() => no(new Error(`reply for ${email} waited on the send`)), 3000))]);
-        assert.equal(r.status, 200, email); bodies.push((await r.text()).replace(/name="csrf" value="[^"]*"/g, ''));
-      }
-      assert.match(bodies[0], /If that email belongs to a creator, a sign-in link is on its way\./);
-      assert.equal(bodies[0], bodies[1], 'the same body for a creator and a stranger');
-      for (let i = 0; i < 50 && !sends; i++) await new Promise(r => setTimeout(r, 20));
-      assert.equal(sends, 1, 'only the creator gets a send, after the reply');
-    } finally { mail.approved = realApproved; }
-    assert.notEqual((await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, before, 'a new setup link was made');
+      // No email provider: say so plainly, the same words for everyone, and make no link nobody will get.
+      const none = [];
+      for (const email of ['jp-lost@example.test', 'stranger@example.test']) { const r = await ask(email); assert.equal(r.status, 200); none.push(await body(r)); }
+      assert.match(none[0], /Email sign-in is not set up yet\. Ask the team for a new link\./); assert.doesNotMatch(none[0], /on its way/);
+      assert.equal(none[0], none[1], 'the same body with no provider'); assert.equal(await hash(), before, 'no new link when nothing can send it');
+      // Email connected: the same reply either way; only the creator gets the sign-in email, never the welcome email.
+      const platform = require('../backend/lib/platform'), sys = server.system, realFetch = sys.fetch;
+      sys.fetch = async () => new Response(JSON.stringify({ MessageID: 'pm-1', ErrorCode: 0 }), { status: 200 });
+      await platform.integrations.save(sys, 'postmark', { server_token: 'pm-test', from_address: 'hello@example.test', transactional_stream: 'outbound', marketing_stream: 'broadcast', webhook_token: 'pm-hook' });
+      await platform.integrations.toggle(sys, 'postmark', true);
+      try {
+        const bodies = [];
+        for (const email of ['jp-lost@example.test', 'stranger@example.test']) { const r = await ask(email); assert.equal(r.status, 200, email); bodies.push(await body(r)); }
+        assert.match(bodies[0], /If that email belongs to a creator, a sign-in link is on its way\./);
+        assert.equal(bodies[0], bodies[1], 'the same body for a creator and a stranger');
+        for (let i = 0; i < 50 && !sends; i++) await new Promise(r => setTimeout(r, 20));
+        assert.equal(sends, 1, 'only the creator gets a send, after the reply'); assert.equal(welcomes, 0, 'never the welcome email');
+      } finally { await platform.integrations.toggle(sys, 'postmark', false); sys.fetch = realFetch; }
+    } finally { mail.approved = realApproved; mail.signin = realSignin; }
+    assert.notEqual(await hash(), before, 'a new sign-in link was made');
+    // The sign-in email: its own words and a link that opens the hub for a set-up creator.
+    const T = require('../backend/lib/mail-templates'), out = T.compose('creator.signin', T.sample(), { business: {}, origin: 'https://app.example.com' });
+    assert.equal(out.subject, 'Your sign-in link'); assert.doesNotMatch(out.text, /You're in|how to start/);
+    const done = await make('jp-done@example.test'); await pool.query('UPDATE creators SET onboarding_completed_at=now() WHERE id=$1', [done.creator.id]);
+    const hop = await request(`/start/${done.onboarding}?next=hub`);
+    assert.equal(hop.status, 302); assert.equal(hop.headers.get('location'), '/hub', 'a set-up creator lands on the hub, not setup');
     assert.equal((await request('/login/link', { email: 'jp-fresh@example.test' })).status, 403, 'CSRF is required');
   });
 

@@ -195,6 +195,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   pool = new Pool({ ...config, options: `-c search_path=${schema}` });
   pool2 = new Pool({ ...config, options: `-c search_path=${schema}` });
   await migrate(pool); await migrate(pool);
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // these money tests use amounts under the A$50 default minimum
   const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'test-key-'.repeat(4), PUBLIC_URL: 'http://localhost' };
   const p = privacy(env), system = { pool, privacy: p, env, log: () => {} }, system2 = { ...system, pool: pool2 };
   const store = new Store(pool, p);
@@ -530,7 +531,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const m = await row("SELECT * FROM messages WHERE audience='creator' AND idempotency_key=$1", [`wf:${r.id}:n:email`]);
     const body = JSON.parse(p.decrypt(m.payload_enc, 'messages.payload_enc'));
     assert.equal(body.to, 'wf-creator@example.test'); assert.equal(m.marketing, false);
-    assert.equal(body.body, `Your link http://localhost/c/${creator.code} and the hub http://localhost/hub. Commission $123.45.`);
+    assert.equal(body.body, `Your link http://localhost/c/${await require('../backend/lib/links').publicSlug(pool, creator)} and the hub http://localhost/hub. Commission $123.45.`);
     const detail = (await wf.runDetail(system, r.id)).log.map(l => l.detail);
     assert.ok(detail.includes('in app, email'));
     // no built in creator message: a chosen channel without its template does not publish

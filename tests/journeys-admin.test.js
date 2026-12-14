@@ -45,6 +45,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_SEAT_PRODUCT_IDS: 'prod_seat', PUBLIC_URL: 'http://localhost' };
   server = await createServer({ pool, env, log: () => {} });
   await new Promise(r => server.listen(0, '127.0.0.1', r)); await server.system?.initial;
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // these money tests use amounts under the A$50 default minimum
   const base = `http://127.0.0.1:${server.address().port}`;
   const store = new Store(pool, privacy(env));
   const get = (route, cookie = '') => fetch(base + route, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });

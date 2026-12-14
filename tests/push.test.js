@@ -112,7 +112,8 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   await hub.saveItem(pool, 'content', { title: 'Plain', body: 'No disclosure yet', published: true }, { url: '/media/b.mp4', kind: 'video' });
   const fit = await one('SELECT * FROM creators WHERE id=$1', [fitness]);
   const kit = await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams());
-  assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + fit.code)), 'copied captions open with #ad');
+  const slug = await require('../backend/lib/links').publicSlug(pool, fit);
+  assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + slug + '?')), 'copied captions open with #ad and carry the main link');
   assert.ok(kit.items.every(i => !/#ad #ad/.test(i.copy_text)), 'never disclosed twice');
 
   // The app's banner is the console's banner flag, and its Home line reads the creator's own streak.

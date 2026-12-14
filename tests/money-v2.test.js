@@ -42,7 +42,8 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   await control.query(`CREATE SCHEMA ${schema}`);
   pool = new Pool({ ...config, options: `-c search_path=${schema}` });
   await migrate(pool);
-  const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'test-key-'.repeat(4) };
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // these money tests use amounts under the A$50 default minimum
+  const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'test-key-'.repeat(4), PUBLIC_URL: 'http://localhost' };
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000;
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
   const applicant = { first_name: 'Pat', last_name: 'Creator', phone: '0400123456', consent: true, platforms: [{ name: 'Instagram', link: 'https://instagram.com/pat', audience: '1k to 10k' }] };
@@ -171,7 +172,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const l = e.lines.find(x => x.kind === 'sale'); assert.equal(l.held, true); assert.equal(l.available_on, null);
     assert.deepEqual([e.totals.available, e.totals.pending, e.totals.review, e.totals.next], [0, 485, 485, null]);
     // B2: Home tasks and the Sales page both point at the review.
-    const S = { pool, store, privacy: p, env: {} }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
+    const S = { pool, store, privacy: p, env }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
     assert.ok((await cd.tasks(S, { quiet: true })).some(x => x.id === 'review-held' && x.href === '/admin/commissions'));
     assert.equal((await cp.salesPage(S, false)).sales.find(x => x.creatorId === String(c.id)).state, 'review');
     const pp = await cp.payoutsPage(S, false);
@@ -181,7 +182,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
 
   await t.test('B4: a payment that needs review shows as a task and can be counted as a seat from the console route', async () => {
     const pay = await row(`INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES('ch_nr',$1,10000,300,9700,'aud',now(),'needs_review') RETURNING id`, [p.email('nr@example.test')]);
-    const S = { pool, store, privacy: p, env: {} };
+    const S = { pool, store, privacy: p, env };
     assert.ok((await require('../backend/lib/console-data').tasks(S, { quiet: true })).some(x => x.id === 'review-payments'));
     const r = await require('../backend/lib/console-links-routes').post(S, new URL('http://x/admin/commissions/payments/' + pay.id + '/approve'), {}, { by: 'owner' });
     assert.equal(r.location, '/admin/commissions?msg=approved');
@@ -197,11 +198,11 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     // M3: lines in the open request are "requested", not "ready to request".
     const e = await payouts.earnings(pool, { ...c, payout_details_enc: 'v2:x' });
     assert.deepEqual([e.totals.available, e.totals.requested], [0, 970]); assert.ok(e.lines.filter(x => x.kind === 'sale').every(x => x.state === 'requested'));
-    const cc = { ...c, payout_details_enc: 'v2:x' }, x = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cc, []);
+    const cc = { ...c, payout_details_enc: 'v2:x' }, x = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env }, cc, []);
     const html = require('../apps/creator-portal/backend/portal-pages').earnings(cc, e, x, 'x', {}, 'ready');
     assert.match(html, /<p class="v-k">Payout requested<\/p>/); assert.doesNotMatch(html, /Ready to request/);
     // M2: Home "ready" equals the Payouts "To pay" total, open requests included.
-    const S = { pool, store, privacy: p, env: {} }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
+    const S = { pool, store, privacy: p, env }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
     const pp = await cp.payoutsPage(S, false), o = await cd.owed(S);
     assert.equal(o.ready, pp.pay.reduce((n, x) => n + x.amount, 0)); assert.ok(pp.pay.some(x => x.type === 'request' && x.id === String(req.id)));
     // B5: the request row offers Cancel, and cancelling frees the lines.
@@ -225,13 +226,13 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   await t.test('M8 and P2: fee-pending lines are on hold, and Pay all refuses a creator with no payout details', async () => {
     const c = await make('money-fee@example.test');
     await sale(c, (HOLD / DAY) + 1, { fee_pending: true }); await sale(c, (HOLD / DAY) + 1);
-    const S = { pool, store, privacy: p, env: {} }, pp = await require('../backend/lib/console-pages').payoutsPage(S, false);
+    const S = { pool, store, privacy: p, env }, pp = await require('../backend/lib/console-pages').payoutsPage(S, false);
     assert.ok(pp.hold.some(x => x.creatorId === String(c.id) && x.why === 'fees'));
     await assert.rejects(payouts.payAll(pool, c.id, 'TX-NODETAILS'), e => e.status === 409 && /no payout details/.test(e.publicMessage));
   });
 
   await t.test('owner notes 14 Dec: Settings, Commission publishes a terms version that new sales use from its start; past commissions keep theirs', async () => {
-    const settings = require('../backend/lib/console-settings'), S = { pool, store, privacy: p, env: {} }, owner = { role: 'owner' };
+    const settings = require('../backend/lib/console-settings'), S = { pool, store, privacy: p, env }, owner = { role: 'owner' };
     const c = await make('money-terms@example.test');
     // A sale under version 1, made now: 5%, held 14 days.
     const buy = async (email, clickDaysAgo) => {
@@ -264,7 +265,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.equal((await holdOf(mv.id)).hold, 7, 'the unpaid line follows the corrected time with its 7 day hold');
     assert.equal(+(await holdOf(kp.id)).payable_at, +keptAt, 'the paid line keeps its date');
     // Review 15 Dec, finding 3: the creator Earnings page, the bell and the classic profile state the terms in force, not the fixed 5%, 90 and 14.
-    const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cx, []);
+    const cx = { ...c, payout_details_enc: 'v2:x' }, en = await payouts.earnings(pool, cx), px = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env }, cx, []);
     const earnHtml = require('../apps/creator-portal/backend/portal-pages').earnings(cx, en, px, 'x', {}, 'pending');
     assert.doesNotMatch(earnHtml.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' '), /\d\s?%|\bnet of\b|\bfees?\b/, 'the rate is never shown to creators'); assert.match(earnHtml, /you earn a commission on what they pay/); assert.match(earnHtml, /For 90 days, a new partner/); assert.match(earnHtml, /refund period ends, 7 days/);
     const joined = px.bell.find(b => b.kind === 'joined');
@@ -316,7 +317,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   });
 
   await t.test('review 15 Dec, finding 8: Sales, the credit chain and the workflow stats date a commission from its own hold, as Payouts does', async () => {
-    const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), wf = require('../apps/admin-portal/backend/console-workflows');
+    const S = { pool, store, privacy: p, env }, cp = require('../backend/lib/console-pages'), wf = require('../apps/admin-portal/backend/console-workflows');
     const c = await make('money-due@example.test'); await setDetails(c);
     const cleared = (await wf.stats(S)).hold.n;
     // Sold 8 days ago under a 7 day hold: payable since yesterday.
@@ -331,7 +332,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   });
 
   await t.test('review 15 Dec, findings 9 and 11: the 24 hour chart holds no clicks from this hour yesterday; the 90 day range says 90d', async () => {
-    const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), c = await make('money-hours@example.test');
+    const S = { pool, store, privacy: p, env }, cp = require('../backend/lib/console-pages'), c = await make('money-hours@example.test');
     // Just inside 24 hours ago and the same Brisbane hour as now, a day earlier. "Now" is pinned to half past the hour and handed
     // to linksPage, so the click cannot slip into the next hour when the test runs in the last second of one.
     const now = Math.floor(Date.now() / 3600000) * 3600000 + 1800000;
@@ -344,7 +345,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   });
 
   await t.test('the 24 hour chart at the last millisecond of an hour: window, buckets and totals agree', async () => {
-    const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), c = await make('money-hour-edge@example.test');
+    const S = { pool, store, privacy: p, env }, cp = require('../backend/lib/console-pages'), c = await make('money-hour-edge@example.test');
     const now = Math.floor(Date.now() / 3600000) * 3600000 - 1, ago = now - DAY + 1000; // 1 s inside 24 hours, so already in the next hour yesterday
     const add = (ts) => pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [c.id, new Date(ts), crypto.randomBytes(32).toString('base64url').slice(0, 43)]);
     await add(ago); await add(now - 1000); await add(now + 2000); // the oldest hour, this hour, and the next hour (after "now")

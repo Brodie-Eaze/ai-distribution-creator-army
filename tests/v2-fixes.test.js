@@ -71,6 +71,7 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   await control.query(`CREATE SCHEMA ${schema}`);
   pool = new Pool({ ...config, options: `-c search_path=${schema}` });
   await migrate(pool);
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // these money tests use amounts under the A$50 default minimum
   const env = { DATA_KEY: 'ab'.repeat(32), HMAC_KEY: 'test-key-'.repeat(4), PUBLIC_URL: 'http://localhost', STRIPE_SEAT_PRODUCT_IDS: 'prod_seat' };
   const z = fakeZoom(), p = privacy(env), system = { pool, privacy: p, env, log: () => {}, fetch: z.fetch }, store = new Store(pool, p, env);
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];

@@ -60,6 +60,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   const charge = { id: 'ch_one', created: Math.floor(Date.now() / 1000), amount: 10000, amount_refunded: 0, currency: 'aud',
     billing_details: { email: 'KIM@EXAMPLE.COM' }, metadata: { product_id: 'prod_seat' }, balance_transaction: { fee: 300, net: 9700 } };
 
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // these money tests use amounts under the A$50 default minimum
   await t.test('migrations rerun safely, static files remain available and private paths stay private', async () => {
     const { migrate } = require('../backend/lib/db'); await migrate(pool);
     assert.equal((await request('/')).status, 200);
@@ -204,7 +205,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // The accept flow itself is covered in onboarding-b.test.js. Later tests here need a signed creator, so record the older mirror columns.
     await pool.query("UPDATE creators SET agreement_accepted_at=now(),agreement_version='test',agreement_ip_hmac=$1", ['0'.repeat(64)]);
     const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.checklist.first_post, true);
-    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /id="bellPop"/); assert.doesNotMatch(html, /From the team|Welcome in\./, 'announcements live in the bell, not on Home');
+    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /id="bellPop"/); assert.doesNotMatch(html.replace(/<div class="tpop" id="bellPop"[\s\S]*?<\/div><\/div>/, ''), /From the team|Welcome in\./, 'announcements live in the bell, not on Home');
   });
   await t.test('late expanded fees correct provisional commissions without duplicate payments', async () => {
     await stripe('evt_fee_correction', 'charge.succeeded', { ...charge, id: 'ch_two' });
@@ -539,10 +540,12 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./hub.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./console.test')(t, { pool, env, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./portal-redesign.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge });
-  await require('./journeys-portal.test')(t, { pool, env, request, cookies, csrf, applicant });
+  await require('./journey-audit.test')(t, { pool, env, server, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await require('./journeys-portal.test')(t, { pool, env, server, request, cookies, csrf, applicant });
   await require('./onboarding-b.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./team.test')(t, { pool, env, server, request, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./preview.test')(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents','0') ON CONFLICT (key) DO UPDATE SET value='0'"); // the terms tests above reset it
   await require('./p0.test')(t, { pool, env, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./content.test')(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });
   await require('./connectors.test')(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin: async () => ({ cookie: adminCookie, key: adminCsrf }) });

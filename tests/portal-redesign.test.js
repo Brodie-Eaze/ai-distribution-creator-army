@@ -89,7 +89,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.ok(kit.includes(`<a class="kt" href="/hub/content/${id}"`)); assert.ok(kit.includes(`<video class="kt-v" src="${file}#t=0.5"`), 'the tile carries the playable reel');
     const one = await get(`/hub/content/${id}`, ws); assert.ok(one.includes(`<video class="kp-v" src="${file}"`)); assert.match(one, new RegExp(`href="${file}" download>Download video`));
     const { piece, mediaPath, videoPath } = require('../apps/creator-portal/backend/portal-data');
-    const p = piece({ id: 1, title: 't', body: 'b', platform: 'any', item_type: 'reel', media_url: file, media_kind: 'video' }, { PUBLIC_URL: 'https://x.test' }, { slug: 's' }, {}, { byItem: {} });
+    const p = piece({ id: 1, title: 't', body: 'b', platform: 'any', item_type: 'reel', media_url: file, media_kind: 'video' }, 'https://x.test/c/s', {}, { byItem: {} });
     assert.equal(p.video, file); assert.equal(p.download, file); assert.equal(p.art, '');
     assert.equal(videoPath('/media/../x.mp4'), ''); assert.equal(mediaPath(file), ''); assert.equal(videoPath('/media/' + 'c'.repeat(40) + '.mov'), '/media/' + 'c'.repeat(40) + '.mov');
     await pool.query('UPDATE hub_items SET deleted_at=now() WHERE id=$1', [id]);

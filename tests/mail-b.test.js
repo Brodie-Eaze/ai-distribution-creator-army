@@ -11,9 +11,9 @@ const DASH = /[–—]/, SEAT = /\bseats?\b/i, PRICE = /\$\s?6,?997|699700|6,997
 const day = 86400000;
 
 test('every system email renders: subject, html, plain text, one button, no banned words, no leftover merge tags', () => {
-  assert.equal(T.TEMPLATES.length, 29, '17 creator, 7 registrant, 5 owner');
+  assert.equal(T.TEMPLATES.length, 30, '18 creator, 7 registrant, 5 owner');
   const keys = T.TEMPLATES.map(t => t.key);
-  for (const k of ['creator.applied', 'creator.approved', 'creator.declined', 'creator.onboarding_1', 'creator.onboarding_2', 'creator.onboarding_3', 'creator.onboarded', 'creator.first_signup', 'creator.commission_created', 'creator.commission_payable', 'creator.commission_held', 'creator.commission_reversed', 'creator.paid', 'creator.agreement_updated', 'creator.workshop_changed', 'creator.link_paused', 'creator.inactive_30',
+  for (const k of ['creator.applied', 'creator.approved', 'creator.signin', 'creator.declined', 'creator.onboarding_1', 'creator.onboarding_2', 'creator.onboarding_3', 'creator.onboarded', 'creator.first_signup', 'creator.commission_created', 'creator.commission_payable', 'creator.commission_held', 'creator.commission_reversed', 'creator.paid', 'creator.agreement_updated', 'creator.workshop_changed', 'creator.link_paused', 'creator.inactive_30',
     'registrant.confirmed', 'registrant.reminder_24h', 'registrant.reminder_1h', 'registrant.reminder_10m', 'registrant.time_changed', 'registrant.cancelled', 'registrant.replay',
     'owner.new_application', 'owner.commission_held', 'owner.link_health_failing', 'owner.creator_stuck', 'owner.zoom_registration_failed']) assert.ok(keys.includes(k), k);
   const subjects = { 'creator.applied': 'We got your application', 'creator.approved': "You're in. Here's how to start", 'creator.declined': 'About your Creator Army application', 'creator.onboarding_1': 'Two steps left before your link works',

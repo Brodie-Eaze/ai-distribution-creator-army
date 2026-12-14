@@ -270,4 +270,15 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     await assert.rejects(settings.commission(S, owner, { ...ok, rate: '10' }), e => e.status === 409 && /Nothing changed/.test(e.publicMessage));
     assert.equal((await row('SELECT count(*)::int n FROM attr_terms')).n, count, 'no duplicate version');
   });
+
+  await t.test('review 15 Dec, finding 7: a shorter window later never strips credit from a sign-up locked under the old one', async () => {
+    const c = await make('money-lock@example.test'), h = p.email('locked-guest@example.test');
+    // Signed up through the creator 10 days ago, under a 90 day window. A 30 day window starts in 35 days; the guest buys in 60.
+    await pool.query("INSERT INTO registrations(creator_id,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at) VALUES($1,$2,'x','ip','lock-cookie',$3)", [c.id, h, new Date(Date.now() - 10 * DAY)]);
+    await pool.query(`INSERT INTO attr_terms(version,commission_bp,click_window_days,sale_window_days,hold_days,notice_days,credit_policy,effective_from,reason,created_by)
+      SELECT max(version)+1,500,30,30,14,0,'lock_at_signup',$1,'shorter window','test' FROM attr_terms`, [new Date(Date.now() + 35 * DAY)]);
+    const pay = await row("INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES('ch_locked',$1,10000,300,9700,'aud',$2,'needs_review') RETURNING id", [h, new Date(Date.now() + 60 * DAY)]);
+    await require('../backend/lib/payments').approvePayment(pool, pay.id).catch(() => {});
+    assert.equal(String((await row('SELECT creator_id FROM commissions WHERE payment_id=$1', [pay.id]))?.creator_id), String(c.id), 'the sale keeps the creator credited at sign-up');
+  });
 });

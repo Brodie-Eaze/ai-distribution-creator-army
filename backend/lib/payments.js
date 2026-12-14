@@ -44,7 +44,8 @@ async function legacySyncCommission(db, payment) {
         ${own('k')}
       UNION ALL SELECT r.creator_id,r.attributed_at AS ts,r.id FROM registrations r,payment p
         WHERE r.email_hmac=p.email_hmac AND r.creator_id IS NOT NULL AND ($2::bigint IS NULL OR r.creator_id=$2)
-        AND r.attributed_at BETWEEN p.ts-$3*interval '1 millisecond' AND p.ts
+        -- Credit is locked at sign-up, so a sign-up keeps the sale window of the terms live when it was made (review 15 Dec, 7).
+        AND r.attributed_at <= p.ts AND p.ts <= r.attributed_at + (SELECT t.sale_window_days FROM attr_terms t WHERE t.effective_from<=r.attributed_at ORDER BY t.effective_from DESC LIMIT 1) * interval '1 day'
         ${own('r')} ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null, t.windowMs]);
     // A creator buying through their own link earns nothing (no touch is found), so the sale stays unattributed.
     if (existing && !touch) { await db.query("UPDATE payments SET status='needs_review' WHERE id=$1", [payment.id]); return false; }

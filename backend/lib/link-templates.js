@@ -76,7 +76,7 @@ function resolveWith(ctx, template, creator, { incoming = {}, clickId = null, ov
     for (const [k, v] of tracked) url.searchParams.set(k, v);
     for (const [k, v] of extra) url.searchParams.set(k, v);
     for (const k of RESERVED) url.searchParams.delete(k);
-    url.searchParams.append('creator', creator.code);
+    url.searchParams.append('creator', creator.slug || creator.code); // the link name, as /c sends (links.publicSlug)
     if (clickId != null) url.searchParams.append('cid', String(clickId));
     return url;
   };
@@ -105,7 +105,7 @@ async function funnelsByType(db) {
 async function loadState(db) {
   return {
     templates: (await rows(db, `SELECT *,${cv.REV},${sessionColumn} FROM link_templates ORDER BY id`)).map(parseRow),
-    creators: await rows(db, "SELECT id::text AS id, code FROM creators WHERE status='active' ORDER BY id"),
+    creators: await rows(db, "SELECT c.id::text AS id, c.code, (SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c WHERE c.status='active' ORDER BY c.id"),
     overrides: (await rows(db, 'SELECT template_id::text AS template_id, creator_id::text AS creator_id, params, disabled FROM link_overrides')),
     funnels: await funnelsByType(db)
   };
@@ -313,7 +313,7 @@ async function override(pool, templateId, creatorId, b, { actor = 'owner', rev }
 async function resolve(pool, template, creator, { incoming = {}, clickId = null, override: ov, base } = {}) {
   const ctx = await cv.context(pool, { workshopTypeId: template.workshop_type_id });
   if (ov === undefined) ov = await first(pool, 'SELECT params, disabled FROM link_overrides WHERE template_id=$1 AND creator_id=$2', [template.id, creator.id]);
-  return resolveWith(ctx, template, creator, { incoming, clickId, override: ov, base, funnels: await funnelsByType(pool) });
+  return resolveWith(ctx, template, { ...creator, slug: await require('./links').publicSlug(pool, creator) }, { incoming, clickId, override: ov, base, funnels: await funnelsByType(pool) });
 }
 
 // Section 3.6. Logs no clicks. Writes checked_at and one audit row.

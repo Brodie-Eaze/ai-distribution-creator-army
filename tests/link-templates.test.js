@@ -52,6 +52,8 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     phone: '0400123456', consent: true, platforms: [{ name: 'Instagram', link: `https://instagram.com/ltp${n}`, audience: '1k to 10k' }] }), 'ip')).id)).creator;
   const go = async (template, creator, opts = {}) => lt.resolve(pool, await lt.get(pool, template.id), creator, { base, ...opts });
   const qs = url => Object.fromEntries(new URL(url).searchParams);
+  // creator= is the link name, the same one /c sends.
+  const name = c => require('../backend/lib/links').publicSlug(pool, c);
   const rev = async (sql, id) => (await row(sql.replace('$REV', cv.REV), [id])).rev;
 
   const typeA = await cv.workshopTypes.save(pool, { name: 'Partner Workshop', slug: 'partner' });
@@ -72,13 +74,13 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
       const q = qs(r.url);
       assert.equal(new URL(r.url).origin + new URL(r.url).pathname, 'https://ghl.test/workshop');
       assert.deepEqual({ x: q.x, utm_source: q.utm_source, utm_content: q.utm_content, utm_campaign: q.utm_campaign, when: q.when, ref: q.ref, creator: q.creator, cid: q.cid },
-        { x: '1', utm_source: 'partner', utm_content: 'reel', utm_campaign: 'dec-week-2', when: 'Tuesday 7pm', ref: c.code, creator: c.code, cid: '77' });
+        { x: '1', utm_source: 'partner', utm_content: 'reel', utm_campaign: 'dec-week-2', when: 'Tuesday 7pm', ref: c.code, creator: await name(c), cid: '77' });
       assert.equal(q.evil, undefined);
       assert.deepEqual([...new URL(r.url).searchParams.keys()].slice(-2), ['creator', 'cid']);
     }
     await lt.override(pool, tpl.id, sam.id, { params: [{ key: 'utm_source', value: 'sam-special' }, { key: 'extra', value: 'yes' }] });
     const q = qs((await go(tpl, sam, { clickId: 1 })).url);
-    assert.equal(q.utm_source, 'sam-special'); assert.equal(q.extra, 'yes'); assert.equal(q.creator, sam.code);
+    assert.equal(q.utm_source, 'sam-special'); assert.equal(q.extra, 'yes'); assert.equal(q.creator, await name(sam));
     for (const key of ['creator', 'cid']) {
       await rejects(lt.save(pool, { name: 'Bad', slug: 'bad', workshop_type_id: typeA.id, destination: 'app', params: [{ key, value: 'x' }] }), 400);
       await rejects(lt.override(pool, tpl.id, sam.id, { params: [{ key, value: 'x' }] }), 400);
@@ -143,7 +145,7 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     const dee = await row("SELECT c.id, c.code FROM creators c JOIN link_overrides o ON o.creator_id=c.id WHERE o.disabled");
     const r = await go(tpl, dee, { clickId: 5 });
     assert.equal(r.off, true);
-    assert.deepEqual(qs(r.url), { type: 'clinic', creator: dee.code, cid: '5' });
+    assert.deepEqual(qs(r.url), { type: 'clinic', creator: await name(dee), cid: '5' });
     const archived = await lt.get(pool, (await row("SELECT id FROM link_templates WHERE slug='tricky'")).id);
     assert.equal(new URL((await go(archived, pat, { clickId: 6 })).url).pathname, '/w');
     assert.equal(await lt.bySlug(pool, 'NOT A SLUG'), null);
@@ -155,7 +157,7 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     const tpl = await lt.save(pool, { name: 'Long', slug: 'long', workshop_type_id: typeA.id, destination: 'app', params });
     const r = await go(tpl, pat, { incoming: { utm_source: 'tiktok' }, clickId: 9 });
     assert.equal(r.truncated, true);
-    assert.deepEqual(qs(r.url), { type: 'partner', utm_source: 'tiktok', creator: pat.code, cid: '9' });
+    assert.deepEqual(qs(r.url), { type: 'partner', utm_source: 'tiktok', creator: await name(pat), cid: '9' });
     const problems = await lt.regenerate(pool, [tpl.id]);
     assert.ok(problems.some(x => x.template === 'long' && /over length/.test(x.problem)));
     await lt.archive(pool, tpl.id, { rev: await rev('SELECT $REV FROM link_templates WHERE id=$1', tpl.id) });

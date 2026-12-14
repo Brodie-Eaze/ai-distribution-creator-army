@@ -155,6 +155,7 @@ async function markPaid(pool, id, ref) {
     await db.query("UPDATE commissions SET settled_at=now() WHERE payout_request_id=$1 AND status='clawback_owed'", [id]);
     await payContent(db, id); await settleContent(db, 'payout_request_id=$1', [id]);
     await db.query("UPDATE payout_requests SET status='paid',paid_at=now(),reference=$2,paid_by='owner' WHERE id=$1", [id, value]);
+    await require('../engine/attribution/shadow').afterPayments(db, null, (await rows(db, 'SELECT payment_id FROM commissions WHERE payout_request_id=$1', [id])).map(r => r.payment_id));
     await db.query("INSERT INTO admin_audit(action,target) VALUES('payout request marked paid',$1)", [String(id)]);
   });
 }
@@ -197,13 +198,15 @@ async function payAll(pool, creatorId, ref, now = Date.now()) {
       await db.query("UPDATE commissions SET settled_at=now() WHERE payout_request_id=$1 AND status='clawback_owed'", [req.id]);
       await payContent(db, req.id); await settleContent(db, 'payout_request_id=$1', [req.id]);
       await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('pay all recorded',$1,$2)", [String(creatorId), `payout ${req.id}: ${amount} cents ${currency}`]);
+      await require('../engine/attribution/shadow').afterPayments(db, null, (await rows(db, 'SELECT payment_id FROM commissions WHERE payout_request_id=$1', [req.id])).map(r => r.payment_id));
     }
   });
 }
 // The owner recovered what a creator owed back outside the app.
 async function settleClawbacks(pool, creatorId) {
   await transaction(pool, async db => {
-    const r = await db.query("UPDATE commissions SET settled_at=now() WHERE creator_id=$1 AND status='clawback_owed' AND settled_at IS NULL AND payout_request_id IS NULL", [creatorId]);
+    const r = await db.query("UPDATE commissions SET settled_at=now() WHERE creator_id=$1 AND status='clawback_owed' AND settled_at IS NULL AND payout_request_id IS NULL RETURNING payment_id", [creatorId]);
+    await require('../engine/attribution/shadow').afterPayments(db, null, r.rows.map(x => x.payment_id));
     const n = await settleContent(db, 'creator_id=$1 AND payout_request_id IS NULL', [creatorId]);
     if (!r.rowCount && !n) fail(409, 'Nothing is owed back.');
     await db.query("INSERT INTO admin_audit(action,target) VALUES('clawbacks marked recovered',$1)", [String(creatorId)]);

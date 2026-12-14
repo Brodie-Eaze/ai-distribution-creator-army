@@ -134,6 +134,8 @@ class Store {
       const u = a.utm || {};
       await platform.events.emit(db, { type: 'registration.created', dedupeKey: `reg:${registration.id}`, creatorId: creator?.id || null, contactId: contact?.id || null, occurredAt: at,
         data: { registration_id: Number(registration.id), workshop_id: opts.workshopId || null, link_campaign: u.utm_campaign || null, utm_source: u.utm_source || null } });
+      // Attribution shadow (phase D): a no-op unless attribution_mode is 'shadow'; it can never fail this registration.
+      await require('../engine/attribution/shadow').afterRegister(db, this.env?.log, { a, cookies, ip, opts, result: { id: registration.id } });
       return { id: registration.id, creator };
     });
   }
@@ -141,6 +143,7 @@ class Store {
     const r = await first(this.pool, `UPDATE registrations SET creator_id=suggested_creator_id,attributed_at=ts,needs_review=false
       WHERE id=$1 AND needs_review AND suggested_creator_id IS NOT NULL AND creator_id IS NULL RETURNING id`, [id]);
     if (!r) fail(409);
+    await require('../engine/attribution/shadow').afterAttribute(this.pool, this.env?.log, id);
   }
   async relayResult(table, id, error) {
     if (!['applications', 'registrations'].includes(table)) fail(400);
@@ -179,6 +182,7 @@ class Store {
       // Only the first time attended_at is set (spec 0.2), so GHL-run workshops still drive workflows.
       if (r) await require('./platform').events.emit(db, { type: 'attendance.recorded', dedupeKey: `att:ghl:${r.id}`, creatorId: r.creator_id, contactId: r.contact_id,
         occurredAt: r.attended_at, data: { registration_id: Number(r.id) } });
+      await require('../engine/attribution/shadow').afterAttend(db, this.env?.log, r);
     });
   }
   async applications() {

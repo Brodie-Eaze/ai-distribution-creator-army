@@ -11,7 +11,7 @@ const SETTINGS = ['settings', '/admin/connectors/integrations', 'Settings', 'set
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
   workshops: [['workshops', '/admin/workshops', 'Sessions'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
-  links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution']],
+  links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution'], ['attribution/parity', '/admin/attribution/parity', 'Attribution parity']],
   content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
   payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],
   settings: [['connectors/integrations', '/admin/connectors/integrations', 'Apps'], ['workflows', '/admin/workflows', 'Workflows'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Advanced']]

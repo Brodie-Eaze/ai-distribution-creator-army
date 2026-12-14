@@ -404,9 +404,11 @@ async function importReport(job, system) {
     }
     const min = ws.attended_min_minutes, ended = ws.ended_at || new Date();
     let attended = 0;
+    const outcomes = [];
     for (const g of regs) {
       const s = seconds.get(g.zoom_registrant_id) || 0, outcome = s > 0 && (min == null || s >= min * 60) ? 'attended' : 'no_show';
       await db.query('UPDATE workshop_registrants SET attended_seconds=$2,outcome=$3,updated_at=now() WHERE id=$1', [g.id, s, outcome]);
+      outcomes.push({ contactId: g.contact_id, outcome, at: g.first_joined_at || ended });
       if (outcome === 'attended') {
         attended++;
         if (g.registration_id) await db.query('UPDATE registrations SET attended_at=COALESCE(attended_at,$2) WHERE id=$1', [g.registration_id, g.first_joined_at || ended]);
@@ -415,6 +417,7 @@ async function importReport(job, system) {
         creatorId: g.last_creator_id, contactId: g.contact_id, data: { registrant_id: Number(g.id), workshop_id: Number(wid), registration_id: g.registration_id && Number(g.registration_id),
           first_creator_id: g.first_creator_id && Number(g.first_creator_id), attended_seconds: s } });
     }
+    await require('../engine/attribution/shadow').afterReport(db, system.log, { workshopId: wid, importRun: job.id ?? `${manual ? 'manual' : 'auto'}:${Date.now()}`, outcomes });
     await db.query(`UPDATE workshops SET report_imported_at=now(),report_error=NULL,unmatched_participants=$2,
       status=CASE WHEN status='scheduled' THEN 'ended' ELSE status END,registration_open=false,ended_at=COALESCE(ended_at,$3),updated_at=now() WHERE id=$1`, [wid, unmatched.size, ended]);
     await audit(db, manual ? 'workshop attendance reimported' : 'workshop attendance imported', String(wid), `${attended} attended, ${regs.length - attended} no-show, ${unmatched.size} unmatched`);

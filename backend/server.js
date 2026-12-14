@@ -301,7 +301,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
           const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
           const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
-          const { creator } = await store.register(a, cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip);
+          const { creator } = await store.register(a, cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip, { source: 'ghl_hook' });
           return send(res, 200, JSON.stringify({ creator: creator?.code || null }), 'application/json');
         }
         if (u.pathname === '/hooks/ghl/attended') {

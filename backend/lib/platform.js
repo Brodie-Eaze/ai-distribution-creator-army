@@ -260,6 +260,7 @@ async function forgetContact(system, id) {
     await db.query('DELETE FROM owner_tasks WHERE contact_id=$1', [c.id]);
     await db.query('DELETE FROM owner_alerts WHERE contact_id=$1', [c.id]);
     await audit(db, 'contact forgotten', String(c.id));
+    await require('../engine/attribution/shadow').afterForget(db, system.log, c.id);
   });
 }
 // Boot backfill (spec 0.1), idempotent, recorded as contacts-v1. Wire it next to upgradePrivacy in runtime when ready.

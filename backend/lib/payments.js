@@ -20,7 +20,13 @@ function chargeData(charge, env, p) {
 }
 // Refunds plus any open dispute, capped at the charge.
 const reversalInput = p => Math.min(Number(p.gross), Number(p.refunded_amount) + Number(p.disputed_amount || 0));
+// Legacy credit, then the attribution shadow (phase D): a no-op unless attribution_mode is 'shadow', and it can never change this write.
 async function syncCommission(db, payment) {
+  const out = await legacySyncCommission(db, payment);
+  await require('../engine/attribution/shadow').afterPayment(db, null, payment.id);
+  return out;
+}
+async function legacySyncCommission(db, payment) {
   let existing = await first(db, "SELECT * FROM commissions WHERE payment_id=$1 AND status<>'clawback_owed' FOR UPDATE", [payment.id]);
   if (payment.status !== 'seat' && existing?.status !== 'paid') return;
   // A hand credit (payment_credits) is the attribution touch for its creator, so refunds and disputes recompute it like any other sale.
@@ -99,6 +105,7 @@ async function reviewCommission(db, id, decision, reason, actor) {
   await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', [`commission ${decision}`, String(id), `${actor}: ${why}`.slice(0, 500)]);
   await require('./links').logChange(db, { entity: 'commission_review', id, ref: `commission ${id}`, before: { review_status: 'held', flags: c.flags }, after: { review_status: decision === 'void' ? 'voided' : 'approved', reason: why }, actor });
   await require('./platform').events.emit(db, { type: 'commission.updated', dedupeKey: `commission:${id}:${decision}`, creatorId: c.creator_id, data: { commission_id: Number(id), review_status: decision === 'void' ? 'voided' : 'approved' } });
+  await require('../engine/attribution/shadow').afterPayment(db, null, c.payment_id);
 }
 async function reportSale(db, system, paymentId, opts) {
   await db.query('SAVEPOINT report_sale');

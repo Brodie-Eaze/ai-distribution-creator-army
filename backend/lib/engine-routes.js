@@ -337,6 +337,8 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
   return true;
 }
 async function tick(s) {
+  // Attribution reconcile: once a day after 03:00 Brisbane, only while attribution_mode is not 'legacy'. Never blocks the tick.
+  await require('../engine/attribution/reconcile').maybeRun(s).catch(e => s.log?.(`attr.reconcile.error ${String(e?.message || e).slice(0, 200)}`));
   await ghl.schedule(s);
   await workshops.reminders(s);
   await workflows.pass(s);

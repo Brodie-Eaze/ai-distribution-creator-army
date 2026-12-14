@@ -52,6 +52,8 @@ async function get(s, u, csrf, said, count, who = null) {
     const prof = await pg.creatorProfile(s, m[1]);
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
   }
+  if (p === '/admin/attribution/parity') return page(s, csrf, count, { title: 'Attribution parity', active: 'links', crumbs: [['Links', '/admin/links'], ['Attribution parity']],
+    body: require('../../apps/admin-portal/backend/attribution-views').parityPage(await require('../engine/attribution/reconcile').parity(s.pool)) });
   if (p === '/admin/sales') return page(s, csrf, count, { title: 'Sales', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Sales']], body: M.salesPage(await pg.salesPage(s), said) });
   if (p === '/admin/workshops') {
     const w = await pg.workshopsPage(s, q.get('session')); w.photo = await kitPhoto(s);

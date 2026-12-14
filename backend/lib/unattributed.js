@@ -60,6 +60,7 @@ async function credit(store, paymentId, b = {}) {
     await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('sale credited to creator',$1,$2)", [String(pid), `creator ${creatorId}, commission ${c.id}: ${amount} cents`]);
     // Records the manual touch on the sale when no link or email touch came first (reporting only).
     await reportSale(db, { pool: store.pool, privacy: store.privacy, env: store.env || {}, log: () => {} }, pid);
+    await require('../engine/attribution/shadow').afterPayment(db, null, pid);
     return c;
   });
 }

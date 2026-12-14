@@ -6,6 +6,7 @@ const onboarding = require('../../../backend/lib/onboarding');
 const agreement = require('../../../backend/lib/agreement');
 const payouts = require('../../../backend/lib/payouts');
 const getApp = require('./get-app');
+const LOGO = require('../../admin-portal/backend/logos');
 
 const date = d => new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Brisbane' });
 const field = (id, label, input, hint = '') => `<div class="st-fld"><label for="${id}">${e(label)}</label>${input}${hint ? `<small>${e(hint)}</small>` : ''}</div>`;
@@ -80,9 +81,9 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const open = s.items.filter(i => !i.done && ACTION[i.key]), done = s.items.filter(i => i.done);
   const first = String(x.who?.name || '').trim().split(/\s+/)[0];
   const art = {
-    app: () => getApp.stores(system.env).ios || getApp.stores(system.env).android ? `<span class="fin-qr">${getApp.qr(system.env)}</span>` : '<span class="fin-phone"><img src="/img/c5.jpg" alt=""></span>',
+    app: () => getApp.stores(system.env).ios || getApp.stores(system.env).android ? `<span class="fin-qr">${getApp.qr(system.env)}</span>` : '<span class="fin-phone"><span class="fin-scr"><img src="/brand/apple-touch-icon.png" width="60" height="60" alt=""><small>AI Distribution</small></span></span>',
     profile: () => x.who?.photo ? `<img class="fin-ph" src="${e(x.who.photo)}" alt="">` : `<span class="fin-word">${e(first || 'You')}</span>`,
-    social: () => '<span class="fin-fan"><img src="/img/c2.jpg" alt=""><img src="/img/c1.jpg" alt=""><img src="/img/c4.jpg" alt=""></span>',
+    social: () => `<span class="fin-logos">${['instagram', 'tiktok', 'youtube'].map(k => `<span class="fin-lg fin-${k}" title="${k === 'tiktok' ? 'TikTok' : k === 'youtube' ? 'YouTube' : 'Instagram'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${LOGO[k].path}"/></svg></span>`).join('')}</span>`,
     password: () => '<span class="fin-word fin-dots" aria-hidden="true">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>',
   };
   const tiles = open.length ? `<h2 class="st-gh">Optional</h2><div class="fin-tiles">${open.map(i => `<div class="fin-tile"><div class="fin-art">${art[i.key]()}</div><div class="fin-cap"><a class="fin-t" href="${base}/hub/start?step=${i.key}">${e(i.title)}</a><a class="kb kb-g kb-s" href="${e(actionHref(i.key, base))}">${e(ACTION[i.key][0])}</a></div></div>`).join('')}</div>` : '';

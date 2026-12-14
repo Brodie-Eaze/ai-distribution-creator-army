@@ -125,7 +125,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await expect(await request('/api/v1/creators/link-requests',{code:c.code},partner),202,'partner access request');
     const hubCookie = {Cookie:creatorCookie}, csrf = (await (await request('/hub/workshops',undefined,hubCookie)).text()).match(/name="csrf" value="([^"]+)"/)[1];
     await expect(await request('/hub/apps/'+app.id+'/approve',{csrf},hubCookie),303,'creator approval');
-    assert.equal((await partnerCreators())[0].code,c.code);
+    assert.equal((await partnerCreators())[0].code,await require('../backend/lib/links').publicSlug(pool,c),'partners get the link name the creator sees');
     await expect(await request('/hub/apps/'+app.id+'/revoke',{csrf},hubCookie),303,'creator revocation');
     assert.deepEqual(await partnerCreators(),[]);
     await post('unattributed/record',{sold_on:'2026-01-03',gross_cents:'10000',fee_cents:'300',note:'Engine transfer'});

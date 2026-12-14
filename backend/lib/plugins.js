@@ -11,6 +11,7 @@ const metrics = require('./metrics');
 const { token, tokenHash, secretEqual, verifyStripe } = require('./security');
 const { rateLimiter } = require('./input');
 const platform = require('./platform');
+const links = require('./links');
 
 // Engineering constants from spec 6.4 and 6.5.
 const PAUSE_AFTER = 20, TIMEOUT_MS = 10000, RESPONSE_BYTES = 1024, API_VERSION = 1;
@@ -112,12 +113,13 @@ const rateLimit = rateLimiter({ max: 120, window: 60000 });
 
 // ---------- Creator approval ----------
 // Always resolves the same way whether the code exists or not, so codes cannot be probed (route returns 202).
+// code: the creator's link name as their link shows it, a retired name, or the older creator code.
 async function requestLink(system, tok, code) {
   need(tok, 'creators:read');
   if (typeof code !== 'string' || code.length > 100) return;
   await transaction(system.pool, async db => {
-    const c = await first(db, "SELECT id FROM creators WHERE code=$1 AND status='active'", [code]);
-    if (!c) return;
+    const c = (await links.resolveCreator(db, code))?.creator;
+    if (c?.status !== 'active') return;
     const r = await first(db, `INSERT INTO partner_app_creators(partner_app_id,creator_id,status) VALUES($1,$2,'requested')
       ON CONFLICT (partner_app_id,creator_id) DO NOTHING RETURNING creator_id`, [tok.partner_app_id, c.id]);
     if (r) await audit(db, 'partner link request', `${tok.partner_app_id}:${c.id}`);
@@ -134,15 +136,20 @@ async function decideLink(system, creatorId, appId, decision) {
     await audit(db, `partner link ${decision === 'approved' ? 'approve' : 'revoke'}`, `${appId}:${creatorId}`);
   });
 }
-const approvedCreator = async (db, appId, code) => (await first(db, `SELECT c.id,c.code,c.display_name FROM creators c JOIN partner_app_creators l
-  ON l.creator_id=c.id AND l.partner_app_id=$1 AND l.status='approved' WHERE c.code=$2 AND c.status='active'`, [appId, String(code || '')])) || fail(404);
+// The creator behind a link name (live or retired) or older code, if this app is approved for them. slug: the name their link shows.
+async function approvedCreator(db, appId, code) {
+  const found = await links.resolveCreator(db, code);
+  const c = found && await first(db, `SELECT c.id,c.code,c.display_name FROM creators c JOIN partner_app_creators l
+    ON l.creator_id=c.id AND l.partner_app_id=$1 AND l.status='approved' WHERE c.id=$2 AND c.status='active'`, [appId, found.creator.id]);
+  return c ? { ...c, slug: found.slug } : fail(404);
+}
 
 // ---------- Envelope ----------
 const contactRef = (refKey, contactId) => crypto.createHmac('sha256', refKey).update(`contact:${contactId}`).digest('hex').slice(0, 32);
 const appRefKey = async (system, db, appId) => system.privacy.decrypt((await first(db, 'SELECT ref_key_enc FROM partner_apps WHERE id=$1', [appId])).ref_key_enc, REF_CTX);
 // Owner endpoints have no app; their refs use a key derived from HMAC_KEY so they still never carry the raw contact id.
 const ownerRefKey = env => crypto.createHmac('sha256', env.HMAC_KEY).update('partner-owner-ref').digest('hex');
-// e: an events row joined with creator code and contact attribution. pii: owner endpoint with include_pii only.
+// e: an events row joined with the creator's link name (creator_code) and contact attribution. pii: owner endpoint with include_pii only.
 // owner: true only for owner endpoints. Partners get the campaign fields of an attribution and a has_click_id flag, never the
 // per-browser identifiers (fbp, fbc, fbclid, gclid and the like), which are personal data.
 const PARTNER_ATTRIBUTION = ['campaign', 'utmSource', 'utmMedium', 'utmContent', 'utmKeyword', 'utmMatchType', 'utmCampaign'];
@@ -164,23 +171,23 @@ function envelope(e, refKey, pii = null, owner = false) {
   if (pii && cat.pii) Object.assign(data, { first_name: pii.first_name || '', last_name: pii.last_name || '', email: pii.email || '', phone: pii.phone || '' });
   return { id: `evt_${e.id}`, type: e.type, api_version: API_VERSION, occurred_at: new Date(e.occurred_at).toISOString(), data };
 }
-const EVENT_SELECT = `SELECT e.*,c.code AS creator_code,k.attribution_source,k.last_attribution_source,k.profile_enc,k.forgotten_at
+const EVENT_SELECT = `SELECT e.*,COALESCE((SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL),c.code) AS creator_code,k.attribution_source,k.last_attribution_source,k.profile_enc,k.forgotten_at
   FROM events e LEFT JOIN creators c ON c.id=e.creator_id LEFT JOIN contacts k ON k.id=e.contact_id`;
 const profile = (system, e) => !e.profile_enc || e.forgotten_at ? {} : JSON.parse(system.privacy.decrypt(e.profile_enc, 'contacts.profile_enc'));
 
 // ---------- Partner API reads ----------
+// code: the link name the creator's own links show; url: the same address the creator copies from their Links page.
 async function apiCreators(system, tok) {
   need(tok, 'creators:read');
-  const base = new URL(system.env.PUBLIC_URL).origin;
-  const list = await rows(system.pool, `SELECT c.id,c.code,c.display_name FROM creators c JOIN partner_app_creators l ON l.creator_id=c.id
-    AND l.partner_app_id=$1 AND l.status='approved' WHERE c.status='active' ORDER BY c.id`, [tok.partner_app_id]);
-  const links = list.length ? await rows(system.pool, 'SELECT creator_id,label,source,campaign FROM creator_links WHERE creator_id=ANY($1) AND archived_at IS NULL ORDER BY id', [list.map(c => c.id)]) : [];
-  return list.map(c => ({ code: c.code, display_name: system.privacy.decrypt(c.display_name, 'creators.display_name'),
-    links: links.filter(l => l.creator_id === c.id).map(l => {
-      const u = new URL(`/c/${c.code}`, base);
-      u.searchParams.set('utm_source', l.source); u.searchParams.set('utm_campaign', l.campaign);
-      return { label: l.label, source: l.source, campaign: l.campaign, url: u.toString() };
-    }) }));
+  const list = await rows(system.pool, `SELECT c.id,c.code,c.display_name,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug
+    FROM creators c JOIN partner_app_creators l ON l.creator_id=c.id AND l.partner_app_id=$1 AND l.status='approved' WHERE c.status='active' ORDER BY c.id`, [tok.partner_app_id]);
+  const all = list.length ? await rows(system.pool, 'SELECT creator_id,label,source,campaign,is_default,sub_id FROM creator_links WHERE creator_id=ANY($1) AND archived_at IS NULL ORDER BY is_default DESC,id', [list.map(c => c.id)]) : [];
+  const s = await links.settings(system.pool);
+  return Promise.all(list.map(async c => {
+    const slug = await links.publicSlug(system.pool, c);
+    return { code: slug, display_name: system.privacy.decrypt(c.display_name, 'creators.display_name'),
+      links: all.filter(l => l.creator_id === c.id).map(l => ({ label: l.label, source: l.source, campaign: l.campaign, url: links.urlFor(system.env, s, slug, l, { sub: l.sub_id }) })) };
+  }));
 }
 const RANGES = { 7: 7, 30: 30, 90: 90, all: null };
 // Straight from groupedMetrics, or read.js when read_api_partner is on. Money fields only with commissions:read; amounts are integer cents per currency.
@@ -190,7 +197,7 @@ async function apiStats(system, tok, code, range, now = new Date()) {
   const c = await approvedCreator(system.pool, tok.partner_app_id, code), days = RANGES[String(range)];
   const win = days ? metrics.window(days, now) : { since: new Date(0), until: null };
   const m = (await require('../engine/attribution/screens').grouped(system.pool, 'partner', c.id, win.since, win.until))[c.id] || emptyMetrics();
-  const out = { code: c.code, range: String(range), clicks: m.clicks, registrations: m.registrations, attended: m.attended, partners: m.partners };
+  const out = { code: c.slug, range: String(range), clicks: m.clicks, registrations: m.registrations, attended: m.attended, partners: m.partners };
   if (tok.scopes.includes('commissions:read')) out.money = Object.fromEntries(Object.entries(m.money).map(([cur, v]) =>
     [cur, { earned: Number(v.earned), pending: Number(v.pending), paid: Number(v.paid), reversed: Number(v.reversed), clawback_owed: Number(v.clawback_owed) }]));
   return out;

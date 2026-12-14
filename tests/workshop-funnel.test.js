@@ -409,7 +409,7 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
 
   await t.test('T-F53 email events: hard bounce and complaint suppress, delivery and click recorded, bad password refused', async () => {
     const c = await contactWith('ev@example.test', null);
-    const id = await queue({ channel: 'email', contactId: c, to: 'ev@example.test', subject: 'S', body: 'See http://localhost/j/x', marketing: false, transactional: true, trackLinks: true, idempotencyKey: 'ev1' });
+    const id = await queue({ channel: 'email', contactId: c, to: 'ev@example.test', subject: 'S', body: 'Join here: http://localhost/j/x.', marketing: false, transactional: true, trackLinks: true, idempotencyKey: 'ev1' });
     await drain();
     const m = await row('SELECT * FROM messages WHERE id=$1', [id]);
     const auth = pass => ({ authorization: 'Basic ' + Buffer.from('postmark:' + pass).toString('base64') });
@@ -423,8 +423,8 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.equal(await n("SELECT count(*) AS n FROM message_events WHERE kind='spamcomplaint'"), 1);
     // R-F48 /mt/: tracked link records the click, sets no cookie, and goes where the link said.
     const sentBody = calls.filter(x => x.host === 'api.postmarkapp.com').map(x => JSON.parse(x.opts.body)).find(b => b.Metadata.key === 'ev1').TextBody;
-    const tok = /http:\/\/localhost\/mt\/(\S+)/.exec(sentBody)[1];
-    assert.equal(await hooks.click(system, tok), 'http://localhost/j/x');
+    const tok = /http:\/\/localhost\/mt\/(\S+)\.$/.exec(sentBody)[1];
+    assert.equal(await hooks.click(system, tok), 'http://localhost/j/x', 'the full stop that ends the sentence stays out of the link');
     assert.ok((await row('SELECT clicked_at FROM messages WHERE id=$1', [id])).clicked_at);
     assert.equal(await hooks.click(system, tok.slice(0, -3) + 'abc'), null);
   });

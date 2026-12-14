@@ -522,7 +522,8 @@ function readLink(env, value) {
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"']+/g;
 function trackLinks(env, m, p) {
   const origin = new URL(env.PUBLIC_URL).origin, wrap = u => u.startsWith(origin + '/u/') || u.startsWith(origin + '/mt/') ? u : `${origin}/mt/${linkToken(env, m.id, u)}`;
-  p.body = p.body.replace(URL_IN_TEXT, wrap);
+  // A sentence that ends with a link keeps its full stop outside the link ("Join here: https://zoom.us/j/123.").
+  p.body = p.body.replace(URL_IN_TEXT, u => { const tail = /[.,;:!?)]+$/.exec(u)?.[0] || ''; return wrap(u.slice(0, u.length - tail.length)) + tail; });
   if (p.html) p.html = p.html.replace(/href="(https?:\/\/[^"]+)"/g, (_, u) => `href="${wrap(u.replace(/&amp;/g, '&'))}"`);
 }
 

@@ -129,8 +129,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const mobile = mobileApi.handler(system, limited);
   const csrf = value => system.privacy.csrf(value);
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
-  // Workshop funnel F5 (ADR-0014): the owner turns the GHL relays off in settings once the funnel is live. Until the
-  // database is up nothing can be read, so the relays keep working as before.
+  // Workshop funnel F5 (ADR-0014): the owner turns the GHL relays off in settings once the funnel is live.
   // GHL relays post to GHL. The setting is read on every use; during a database outage the last value read is used,
   // so relays switched off stay off, and an instance that never read it sends nothing.
   let ghlLast = false;

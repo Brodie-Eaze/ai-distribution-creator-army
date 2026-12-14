@@ -1375,3 +1375,21 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kt .kt-foot b{font-weight:500;color:#fff;font-variant-numeric:tabular-nums}
 .kt.hid .kt-foot,.kt.hid .kt-v{opacity:.55}.kt.hid{opacity:1}
 @media (prefers-reduced-motion:reduce){.kt:hover .kt-v{transform:none}}
+/* Content tiles, framed: hairline card, media inset, caption inside the frame (Higgsfield gallery) */
+#kgrid .kt:not(.khero){aspect-ratio:auto;overflow:visible;padding:6px;border-radius:16px;background:#111113;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);transition:background .2s,box-shadow .2s,transform .25s cubic-bezier(.2,.8,.2,1);filter:none}
+#kgrid .kt:not(.khero):hover{background:#17171a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 18px 40px rgba(0,0,0,.5);transform:translateY(-2px);filter:none}
+#kgrid .kt:not(.khero).on{outline:none;box-shadow:inset 0 0 0 1.5px #fff,0 18px 40px rgba(0,0,0,.5)}
+#kgrid .kt:not(.khero).hid{opacity:1}
+#kgrid .kt.hid .kt-media{opacity:.5}
+.kt-media{position:relative;aspect-ratio:4/5;border-radius:11px;overflow:hidden;background:var(--img) center/cover,linear-gradient(160deg,var(--a),var(--b));box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.kt-media .kt-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.kt-media .kt-top{left:10px;top:10px}
+.kt-media .kt-fs{position:absolute;left:10px;bottom:10px;z-index:1;display:flex;padding:3px;border-radius:999px;background:rgba(10,10,12,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.kt-media .kt-fs img{width:22px;height:22px;box-shadow:0 0 0 2px rgba(17,17,19,.9)}
+.kt-info{padding:12px 8px 6px}
+.kt .kt-info .kt-t{position:static;font-size:14px;line-height:19px;font-weight:500;letter-spacing:-.005em;color:#fff;text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kt .kt-info .kt-m{position:static;padding:0;margin-top:6px;background:none;display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:16px;color:rgba(255,255,255,.5);white-space:nowrap}
+.kt .kt-info .kt-m>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.kt .kt-info b{font-weight:500;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
+#kgrid .kt:not(.khero)::after{bottom:-15px}
+@media (prefers-reduced-motion:reduce){#kgrid .kt:not(.khero):hover{transform:none}}

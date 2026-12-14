@@ -150,9 +150,10 @@
       const el = document.createElement('div'), ban = x.banner && x.visible; el.draggable = true; el.dataset.i = i; el.dataset.id = x.id;
       el.className = 'kt' + (ban ? ' khero kban wide' : '') + (!x.visible ? ' hid' : '') + (i === open ? ' on' : ''); css(el, x);
       el.innerHTML = ban ? `<span class="kf-play"></span><div class="kh-copy"><p class="kp-k">Banner · ${esc(label(x))}</p><h2>${esc(x.title || 'Untitled banner')}</h2><p class="kh-cap">${esc(x.caption)}</p><div class="kp-a"><button class="kb kb-p kb-l" type="button" data-kopen="${i}">Open</button><button class="kb kb-g kb-l" type="button" data-kedit="${i}">Edit</button></div></div>`
-        : `${x.kind === 'video' && !x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? `<video class="kt-v" src="${x.media}#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : ''}
-<div class="kt-top"><span class="kt-chip">${esc(data.types[x.type] || 'Post')}</span>${x.platform && x.platform !== 'any' ? `<span class="kt-chip">${esc(data.platforms[x.platform] || x.platform)}</span>` : ''}${x.visible ? '' : '<span class="kt-chip">Hidden</span>'}</div>
-<div class="kt-foot"><p class="kt-t">${esc(x.title || 'Untitled')}</p><div class="kt-m"><span class="kt-by">${(x.faces || []).length ? `<span class="kt-fs">${x.faces.map(f => `<img src="${esc(f.photo)}" alt="" title="${esc(f.name)}">`).join('')}</span>` : ''}${x.creators ? `<b>${x.creators}</b> posted` : 'Not posted yet'}</span><span class="kt-n"><b>${x.clicks}</b> clicks<i></i><b>${x.signups || 0}</b> sign-ups</span></div></div>`;
+        : `<div class="kt-media">${x.kind === 'video' && !x.image && /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(x.media || '') ? `<video class="kt-v" src="${x.media}#t=0.5" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : ''}
+<div class="kt-top"><span class="kt-chip">${esc(data.types[x.type] || 'Post')}</span>${x.visible ? '' : '<span class="kt-chip">Hidden</span>'}</div>
+${(x.faces || []).length ? `<span class="kt-fs">${x.faces.map(f => `<img src="${esc(f.photo)}" alt="" title="${esc(f.name)}">`).join('')}</span>` : ''}</div>
+<div class="kt-info"><p class="kt-t">${esc(x.title || 'Untitled')}</p><p class="kt-m"><span>${x.platform && x.platform !== 'any' ? esc(data.platforms[x.platform] || x.platform) : 'All platforms'} · ${x.creators ? `${x.creators} posted` : 'Not posted yet'}</span><span class="kt-n"><b>${x.clicks}</b> clicks<i></i><b>${x.signups || 0}</b> sign-ups</span></p></div>`;
       return el;
     };
     const panel = (x, i) => {

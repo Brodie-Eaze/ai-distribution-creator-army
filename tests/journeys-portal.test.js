@@ -122,10 +122,10 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
   });
 
   await t.test('journey portal: every page sits on the one portal shell, the older ones included', async () => {
-    for (const route of ['/hub', '/hub/content', '/hub/results', '/hub/training', '/hub/leaderboard', '/hub/payouts']) {
+    for (const route of ['/hub', '/hub/content', '/hub/results', '/hub/links', '/hub/training', '/hub/leaderboard', '/hub/payouts']) {
       const html = await get(route, fs); assert.match(html, /<body class="cx cxp"/, route); assert.match(html, /console\.css/, route); assert.match(html, /<nav class="rail"/, route); assert.doesNotMatch(html, /class="sb-wrap"/, route);
     }
-    for (const route of ['/hub/settings', '/hub/rules', '/hub/links', '/hub/workshops', '/hub/campaigns', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/campaign-posts', '/hub/accounts']) {
+    for (const route of ['/hub/settings', '/hub/rules', '/hub/workshops', '/hub/campaigns', '/hub/drop', '/hub/hooks', '/hub/offer', '/hub/campaign-posts', '/hub/accounts']) {
       const html = await get(route, fs); assert.match(html, /<body class="cx cxp"/, route); assert.match(html, route === '/hub/settings' ? /id="s-settings"/ : /<div class="lg">/, route); assert.match(html, /portal-legacy\.css/, route);
       assert.doesNotMatch(html, /class="sb-wrap"|class="avatar"/, route); assert.doesNotMatch(visible(html), PRICE, route);
     }

@@ -142,3 +142,20 @@
 .cxp .kpanel .kp-st{margin-top:16px}
 /* The right side carries Copy my link and the creator's name, so it is wider than the owner's: let it take its width and the crumb give way, never overlap */
 @media (min-width:701px){.cxp .top{grid-template-columns:minmax(0,1fr) minmax(0,420px) minmax(max-content,1fr)}.cxp .crumb{overflow:hidden}}
+/* Tracking links: one row per link (Dub's links list), a one-line form to make one. */
+.cxp .v-lnk{grid-template-columns:minmax(0,1fr) 90px 90px 232px}
+.cxp .v-lnk small{font-variant-numeric:tabular-nums}
+.cxp .v-lact{display:grid;grid-template-columns:auto auto 84px;justify-content:end;align-items:center;gap:4px}.cxp .v-lact form{display:contents}
+.cxp .v-lnew{display:flex;align-items:center;gap:12px;margin:0 0 20px;padding:12px 0}
+.cxp .v-lnew input,.cxp .v-lnew select{min-width:0;height:38px;padding:0;background:none;border:0;border-bottom:1px solid transparent;color:#fff;font:400 15px Inter,sans-serif;color-scheme:dark;outline:none}
+.cxp .v-lnew input:focus{border-color:rgba(255,255,255,.5)}.cxp .v-lnew input::placeholder{color:var(--faint)}
+.cxp .v-lnew #link-label{flex:1}.cxp .v-lnew select{flex:none;width:auto;cursor:pointer;color:var(--t2)}.cxp .v-lnew #link-sub{flex:0 1 180px}
+.cxp .v-lslug{display:flex;align-items:center;gap:12px;margin:48px 0 0;padding:16px 0 0;border:0;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.cxp .v-lslug label{color:var(--mute)}.cxp .v-lslug .v-lpre{margin-left:auto;color:var(--faint)}.cxp form.v-lslug input{flex:0 1 200px}
+.cxp .v-larch{margin-top:24px}.cxp .v-larch summary{cursor:pointer;padding:12px 16px;font-size:14px;color:var(--mute);list-style:none}.cxp .v-larch summary::-webkit-details-marker{display:none}.cxp .v-larch summary:hover{color:#fff}
+.cxp .v-larch .v-row{opacity:.6}
+@media (max-width:700px){
+  .cxp .v-lnk{grid-template-columns:minmax(0,1fr) 52px 60px;row-gap:4px;padding:12px 0}.cxp .v-lnk .v-lact{grid-column:1/-1;justify-content:start;grid-template-columns:none;grid-auto-flow:column}.cxp .v-lact>i{display:none}.cxp .v-lnk.v-hd>:last-child{display:none}
+  .cxp .v-lnew{flex-wrap:wrap}.cxp .v-lnew #link-label{flex:1 1 100%}.cxp .v-lnew #link-sub{flex:1}
+  .cxp .v-lslug{flex-wrap:wrap}.cxp .v-lslug .v-lpre{margin-left:0}.cxp .v-larch summary{padding-left:0}
+}

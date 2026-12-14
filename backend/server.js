@@ -181,7 +181,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
     opts = await portalRender.bridge(system, cr, opts);
     if (name === 'workshops') return out(await engines.hubPage(system,cr,token_,nonce,opts));
     if (name === 'rules') return out(pathViews.rules(cr, views.content('disclosure'), extra.result, token_, hub.quiz().sort(() => Math.random() - .5), nonce, opts));
-    if (name === 'links') return out(pathViews.links(cr, env, await portal.report(pool, cr.id, params), token_, nonce, opts));
     if (name === 'drop') return out(pathViews.drop(await hub.items(pool, 'drop'), nonce, opts));
     if (name === 'hooks') return out(pathViews.hooks((await hub.items(pool, 'content')).filter(i => i.item_type === 'hook'), nonce, opts));
     if (name === 'offer') return out(pathViews.offer(nonce, opts));

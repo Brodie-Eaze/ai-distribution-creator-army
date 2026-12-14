@@ -7,6 +7,7 @@ const { markdown, pname, LIMITS } = require('./hub-views');
 const { videoEmbed } = require('../../../backend/lib/hub');
 const { detailsLabel } = require('../../../backend/lib/payouts');
 const { linkPath } = require('../../../backend/lib/links');
+const { platforms, platformNames } = require('../../../backend/lib/portal');
 const { mono, pts } = require('../../admin-portal/backend/console-views');
 const { comingUp } = require('../../admin-portal/backend/console-views-more');
 
@@ -114,10 +115,35 @@ function item(c, i, csrf, postedToday, x, opts) {
 // ---- RESULTS: the owner's Links page for one creator. Range, big figure, chart, a row per tracking link, then activity.
 const EVENT = { click: () => 'A click on your link', registration: () => 'A workshop sign-up through your link', attended: () => 'A referral attended the workshop', partner: () => 'A referral joined as a partner',
   commission: ev => `Commission earned ${dollars(ev.amount)}`, reversal: () => 'A refund reversed a commission', paid: ev => `Payout marked as paid ${dollars(ev.amount)}` };
+// A link's address, the same on Results and Tracking links (links.linkPath): /c/<slug>/<campaign>, on the main link's host.
+const urlOf = (r, x, l) => l.campaign ? new URL(linkPath(r.share.slug, l) + (l.sub_id ? '?sub=' + encodeURIComponent(l.sub_id) : ''), x.link).href : x.link;
+const short = url => url.replace(/^https?:\/\//, '');
+const qrOf = url => { const u = new URL(url); u.pathname += '/qr.svg'; return u.href; };
+
+// ---- TRACKING LINKS: one row per link (name, short address, clicks, sign-ups, Copy; QR and Archive quiet), a one-line form to make one.
+// Numbers are portal.report's, the same split Results uses. Laid out like Dub's links list.
+function links(c, r, x, csrf, opts) {
+  const base = opts.base || '', range = r.range.range, keep = hidden('csrf', csrf) + hidden('range', range);
+  if (!c.quiz_passed_at) return shell({ title: 'Tracking links', active: 'results', crumb: 'Tracking links', parent: ['Results', '/hub/results'], x, opts,
+    body: screen('s-links', `${ph('Tracking links')}<div class="v-setup"><p>Pass the rules check to unlock your links.</p><a class="kb kb-p" href="${base}/hub/rules">Take the rules check</a></div>`) });
+  const act = (l, to, name) => `<form method="post" action="/me/links/${l.id}/${to}">${keep}<button class="kb kb-t kb-s" type="submit">${name}</button></form>`;
+  const row = l => { const url = urlOf(r, x, l), paused = l.status === 'paused' ? `Paused by the team${l.status_reason ? ': ' + l.status_reason : ''}` : '';
+    return `<div class="v-row v-lnk"><span><b class="fw5">${e(l.label)}</b><small>${e(paused || short(url))}</small></span><span class="r">${n0(l.clicks)}</span><span class="r">${n0(l.registrations)}</span>
+<span class="v-lact">${l.archived_at ? '<i></i>' : copyBtn(url, 'kb-g kb-s', 'Copy')}<a class="kb kb-t kb-s" href="${e(qrOf(url))}" target="_blank" rel="noopener">QR</a>${l.campaign ? act(l, l.archived_at ? 'restore' : 'archive', l.archived_at ? 'Restore' : 'Archive') : '<i></i>'}</span></div>`; };
+  const live = r.links.filter(l => !l.archived_at), gone = r.links.filter(l => l.archived_at);
+  const make = `<form class="v-lnew" action="/me/links" method="post">${keep}<label class="sr" for="link-label">New link name</label><input id="link-label" name="label" maxlength="60" placeholder="Name a new link" required>
+<label class="sr" for="link-source">Platform</label><select id="link-source" name="source">${platforms.map(k => `<option value="${k}">${e(platformNames[k])}</option>`).join('')}</select>
+<label class="sr" for="link-sub">Sub-ID</label><input id="link-sub" name="sub_id" maxlength="64" pattern="[A-Za-z0-9_\\-]*" placeholder="Sub-ID"><button class="kb kb-p" type="submit">Create link</button></form>`;
+  const name = r.share.canChangeSlug ? `<form class="v-lnew v-lslug" action="/me/slug" method="post">${keep}<label for="slug">Your link name</label><span class="v-lpre">${e(short(new URL('/c/', x.link).href))}</span><input id="slug" name="slug" value="${e(r.share.slug)}" minlength="3" maxlength="30" pattern="[a-z0-9]+(-[a-z0-9]+)*" required><button class="kb kb-g" type="submit">Change</button></form>`
+    : `<p class="v-lslug"><span class="v-k">Your link name</span> <b class="fw5">${e(r.share.slug)}</b></p>`;
+  const head = `<div class="v-row v-lnk v-hd"><span>Link</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span></span></div>`;
+  const body = screen('s-links', `${ph('Tracking links', seg([['7', '7d'], ['30', '30d'], ['90', '90d'], ['all', 'All']], range, `${base}/hub/links?range=`))}${make}
+<div class="v-list">${head}${live.map(row).join('')}</div>${gone.length ? `<details class="v-larch"><summary>Archived <span class="m">${gone.length}</span></summary><div class="v-list">${gone.map(row).join('')}</div></details>` : ''}${name}`);
+  return shell({ title: 'Tracking links', active: 'results', crumb: 'Tracking links', parent: ['Results', '/hub/results'], body, x, opts });
+}
 function results(c, r, x, opts) {
   const base = opts.base || '', m = r.current, range = r.range.range, name = range === 'all' ? 'All time' : `Last ${range} days`;
-  // The same address /hub/links shows and copies (links.linkPath): /c/<slug>/<campaign>, on the main link's host.
-  const links = r.links.filter(l => !l.archived_at).map(l => ({ ...l, url: l.campaign ? new URL(linkPath(r.share.slug, l) + (l.sub_id ? '?sub=' + encodeURIComponent(l.sub_id) : ''), x.link).href : x.link }));
+  const links = r.links.filter(l => !l.archived_at).map(l => ({ ...l, url: urlOf(r, x, l) }));
   const rows = links.length ? `<div class="v-row v-lkc v-hd"><span>Link</span><span>Address</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span class="r">New partners</span><span></span></div>${links.map(l => `<div class="v-row v-lkc"><span><b class="fw5">${e(l.label)}</b></span><span class="m">${e(path(l.url))}</span><span class="r">${n0(l.clicks)}</span><span class="r">${n0(l.registrations)}</span><span class="r">${n0(l.partners)}</span><span class="r">${copyBtn(l.url, 'kb-g kb-s', 'Copy')}</span></div>`).join('')}` : '';
   const events = r.events.slice(0, 12).map(ev => `<div class="v-row v-evr"><span class="m">${e(day(ev.ts))}</span><span>${e(EVENT[ev.kind] ? EVENT[ev.kind](ev) : ev.kind)}</span><span class="m">${e(ev.label || (ev.platform ? pname[ev.platform] || ev.platform : ''))}</span></div>`).join('');
   const body = screen('s-results', `${ph('Results', `<a class="kb kb-g" href="${base}/hub/links">Make a tracking link</a>`)}
@@ -195,4 +221,4 @@ ${en.history.length ? `<h2 class="v-h2"><span class="v-t">Payout history</span><
   return shell({ title: 'Earnings', active: 'payouts', crumb: 'Earnings', body, x, opts });
 }
 
-module.exports = { home, content, item, results, training, leaderboard, earnings, chart, tile };
+module.exports = { home, content, item, links, results, training, leaderboard, earnings, chart, tile };

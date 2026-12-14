@@ -29,7 +29,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.equal(+r.since - +r.previous, 7 * 86400000); assert.equal(portal.period('all', now).previous, null);
   });
   await t.test('portal links validate, trim, suffix collisions and preserve UTM on redirects', async () => {
-    assert.ok(key); assert.match(html, /portal-legacy\.css/); assert.match(html, /Main link/);
+    assert.ok(key); assert.match(html, /Main link/);
     for (const body of [{ label: '', source: 'instagram' }, { label: '  ', source: 'email' }, { label: 'x'.repeat(61), source: 'x' }, { label: 'Valid', source: 'bad' }])
       assert.equal((await post('/me/links', body)).status, 400);
     assert.equal((await post('/me/links', { label: '  First post  ', source: 'instagram', creator_id: other.creator.id })).status, 303);
@@ -143,9 +143,9 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     const report = await portal.report(pool, owner.creator.id, new URLSearchParams('range=7'));
     assert.equal(report.events.length, 30); assert.ok(report.events.every((event, i) => !i || +event.ts <= +report.events[i - 1].ts));
   });
-  await t.test('copy buttons on the older pages point at their input, and the shared portal script copies that input\'s value', async () => {
+  await t.test('copy buttons carry the address, and the shared portal script copies an input\'s value when given its id', async () => {
     const html = await (await request('/hub/links', undefined, { Cookie: cookie })).text();
-    assert.match(html, /<input id="link-main"[^>]*readonly>/); assert.match(html, /data-copy="link-main"/);
+    assert.match(html, /data-copy="https?:\/\/[^"]+\/c\/[^"]+"/, 'Tracking links copies the address itself');
     const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '../shared/frontend/console.js'), 'utf8');
     assert.match(js, /getElementById\(cp\.dataset\.copy\)/); assert.match(js, /Copy is blocked here\. Select the text and copy it\./);
   });

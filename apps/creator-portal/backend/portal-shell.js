@@ -40,16 +40,16 @@ function updates(x) {
 }
 const HREF = { joined: '/hub/payouts', signup: '/hub/results', reversed: '/hub/payouts', paid: '/hub/payouts?show=paid', cancelled: '/hub/payouts', details: '/hub/settings#payout', note: '/hub', kit: '/hub/content', posted: '/hub/content' };
 
-// active: a NAV key (or 'settings'). crumb: the current page name. x: portal-data.context(). opts: { base, readonly, banner, csrf }.
+// active: a NAV key (or 'settings'). crumb: the current page name, under parent ([name, path]) when the page sits inside a NAV page. x: portal-data.context(). opts: { base, readonly, banner, csrf }.
 // legacy: an older page body (settings, rules, links...) that still needs its scoped stylesheet; wrap: false when the body is already console markup.
-function shell({ title, active, crumb, body, x, opts, extra = '', legacy = false, wrap = true, start = false }) {
+function shell({ title, active, crumb, parent = null, body, x, opts, extra = '', legacy = false, wrap = true, start = false }) {
   const base = opts.base || '', csrf = opts.csrf || '';
   const week = +Date.now() - 7 * 864e5, fresh = x.kit.filter(k => +new Date(k.created) > week).length, left = x.lessons.of - x.lessons.done;
   const badge = { content: fresh, training: left > 0 ? left : 0 };
   const link = ([k, h, t, ic]) => `<a class="ri" href="${base}${h}"${k === active ? ' aria-current="page"' : ''}><span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span><span class="tip">${t}</span>${badge[k] ? `<span class="ri-n">${badge[k]}</span>` : ''}</a>`;
   const ws = x.workshop;
   const strip = ws ? `<a class="rws" href="${base}/hub/workshops"${st({ '--img': 'url(/img/editorial.jpg)' })}><span><b>Next workshop</b><em class="rws-t">${e(day(ws.at))}, ${e(clock(ws.at))}</em></span></a>` : '';
-  const trail = active === 'home' ? '<b>Home</b>' : `<a href="${base}/hub">Home</a><i>/</i><b>${e(crumb)}</b>`;
+  const trail = active === 'home' ? '<b>Home</b>' : `<a href="${base}/hub">Home</a><i>/</i>${parent ? `<a href="${base}${parent[1]}">${e(parent[0])}</a><i>/</i>` : ''}<b>${e(crumb)}</b>`;
   const upd = updates(x), newest = upd[0] ? upd[0].ts : '';
   const feed = upd.length ? upd.map(n => `<a class="v-fe" href="${base}${HREF[n.kind] || '/hub'}"><span class="tx"><b>${e(n.t)}</b>${n.s ? ' · ' + e(n.s) : ''}</span><span class="when">${ago(n.ts)}</span></a>`).join('') : '<p class="tpe">Nothing new yet.</p>';
   const out = !opts.readonly && csrf ? `<div class="sep"></div><form action="/me/signout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>` : '';

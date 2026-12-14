@@ -7,8 +7,8 @@ const data = require('./portal-data');
 const pages = require('./portal-pages');
 const { shell } = require('./portal-shell');
 
-const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'payouts', 'start', 'agreement'];
-// Home, Content kit (and one piece), Training, Leaderboard, Results and Earnings. opts.csrf is the session token for the forms.
+const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement'];
+// Home, Content kit (and one piece), Training, Leaderboard, Results, Tracking links and Earnings. opts.csrf is the session token for the forms.
 async function render(system, name, cr, params, opts, extra = {}) {
   const { pool, store } = system, csrf = opts.csrf;
   const items = await data.kit(system, cr, await hub.postStats(pool, cr.id)), x = await data.context(system, cr, items);
@@ -37,11 +37,12 @@ async function render(system, name, cr, params, opts, extra = {}) {
   if (name === 'training') return pages.training(await hub.lessons(pool, cr.id), csrf, x, opts);
   if (name === 'leaderboard') { const range = params.get('range') === 'all' ? 'all' : '30'; return pages.leaderboard(await hub.leaderboard(store, cr.id, range), range, x, opts); }
   if (name === 'results') return pages.results(cr, await portal.report(pool, cr.id, params), x, opts);
+  if (name === 'links') return pages.links(cr, await portal.report(pool, cr.id, params), x, csrf, opts);
   return pages.earnings(cr, x.earnings, x, csrf, opts, params.get('show'));
 }
 // The older pages (settings, rules, links, workshops, campaigns...) build their own body and call page() in portal-views.
 // opts.px hands that body to the new shell, so they look and behave like the rest of the portal.
-const SHELF = { rules: 'training', links: 'results', drop: 'content', hooks: 'content', offer: 'content' };
+const SHELF = { rules: 'training', drop: 'content', hooks: 'content', offer: 'content' };
 async function bridge(system, cr, opts) {
   const x = await data.context(system, cr, await data.kit(system, cr, await hub.postStats(system.pool, cr.id)));
   return { ...opts, px: (title, body, active) => shell({ title, active: SHELF[active] || active, crumb: title, body, x, opts, legacy: true, wrap: active !== 'settings' }) };

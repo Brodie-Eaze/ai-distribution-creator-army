@@ -32,17 +32,22 @@ const LONG = 600000;
 // a session blocked in pg_advisory_lock holds a snapshot, and the holder's CREATE INDEX CONCURRENTLY waits for every snapshot,
 // so two instances booting together deadlocked (40P01) and the second stayed disabled until its next retry.
 const LOCK = 724196318;
-async function migrate(pool, folder = path.join(__dirname, '../../database/migrations')) {
+async function migrate(pool, folder = path.join(__dirname, '../../database/migrations'), { log = console.warn, waitLogMs = 60000 } = {}) {
   const files = (await fs.readdir(folder)).filter(f => f.endsWith('.sql')).sort();
   const applied = async q => (await q.query("SELECT to_regclass('schema_migrations') IS NOT NULL AS ok")).rows[0]?.ok
     ? new Set((await q.query('SELECT name FROM schema_migrations')).rows.map(r => r.name)) : new Set();
-  let client;
+  let client, failed = false;
   try { client = await pool.connect(); } catch (error) { error.database = true; throw error; }
   try {
     // An up-to-date instance (the 30 second refresh) takes no lock at all.
     const ready = await applied(client);
     if (files.every(f => ready.has(f))) return;
-    while ((await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK])).rows[0]?.ok === false) await new Promise(resolve => setTimeout(resolve, 100));
+    // A wait over a minute is said once, so a deploy stuck behind a lock that is never released shows why it stays at 503.
+    const start = Date.now(); let told = false;
+    while ((await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK])).rows[0]?.ok === false) {
+      if (!told && Date.now() - start > waitLogMs) { told = true; log(`migrate: waited over ${Math.round(waitLogMs / 1000)}s for the migration lock, another session holds it (pg_locks, objid ${LOCK})`); }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     try {
       await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
       const done = await applied(client);
@@ -59,9 +64,10 @@ async function migrate(pool, folder = path.join(__dirname, '../../database/migra
           await client.query('COMMIT');
         } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
       }
-    } finally { await client.query('SELECT pg_advisory_unlock($1)', [LOCK]).catch(() => {}); }
-  } catch (error) { if (!error.status) error.database = true; throw error; }
-  finally { client.release(); }
+    } finally { await client.query('SELECT pg_advisory_unlock($1)', [LOCK]).catch(() => { failed = true; }); }
+  } catch (error) { failed = true; if (!error.status) error.database = true; throw error; }
+  // A failed run may still hold the session lock (an unlock queued behind a timed-out statement): destroy the connection, never pool it.
+  finally { client.release(failed); }
 }
 // Runs on the migrating client, which holds the lock, one statement at a time outside a transaction.
 async function migrateOutside(client, file, sql) {

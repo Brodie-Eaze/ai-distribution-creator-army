@@ -75,12 +75,12 @@ test('html helpers (pure)', async t => {
     assert.equal((s.match(/<\/script>/g) || []).length, 1);
     assert.ok(!/\.value\b(?!=)|innerText|textContent/.test(s.replace(/i\.value=c\.v/, '')));
   });
-  await t.test('split: scaled bucket equals funnels.choose at total 100; paused skipped', () => {
+  await t.test('split: at total 100 each bucket maps to its variant; paused skipped and the rest scaled', () => {
     const vs = [{ id: 1, weight: 50, published_version_id: 1 }, { id: 2, weight: 30, published_version_id: 1 }, { id: 3, weight: 20, published_version_id: 1 }];
     const ids = Array.from({ length: 400 }, () => token());
-    for (const c of ids) assert.equal(serve.chooseLive(vs, c, 7).id, funnels.choose(vs, c, 7).id);
+    for (const c of ids) { const b = funnels.bucket(c, 7); assert.equal(funnels.choose(vs, c, 7).id, b < 50 ? 1 : b < 80 ? 2 : 3); }
     const paused = vs.map(v => v.id === 2 ? { ...v, paused_at: new Date() } : v), n = { 1: 0, 3: 0 };
-    for (const c of ids) n[serve.chooseLive(paused, c, 7).id]++;
+    for (const c of ids) n[funnels.choose(paused, c, 7).id]++;
     assert.equal(n[1] + n[3], 400);
     assert.ok(n[1] / 400 > 0.6 && n[1] / 400 < 0.82, `A gets about 50/70 of traffic, got ${n[1]}`);
   });

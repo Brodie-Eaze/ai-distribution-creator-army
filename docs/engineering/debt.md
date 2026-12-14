@@ -16,7 +16,10 @@ Each screen reads a `read_api_<screen>` flag (`backend/engine/attribution/screen
 | kit | legacy kit clicks and sign-ups | `backend/lib/console-pages.js`, `backend/lib/hub.js` |
 | tasks | legacy "sales with no creator" count | `backend/lib/console-data.js` |
 | partner | legacy figures in the partner API | `backend/lib/plugins.js` |
-| portal_home, portal_results | legacy creator figures on the web hub and the app | `apps/creator-portal/backend/portal-data.js`, `backend/lib/portal.js`, `backend/lib/mobile-data.js` |
+| portal_home | legacy figures on the creator Home and the all-time totals behind milestones and level (`renderHub`) | `apps/creator-portal/backend/portal-data.js`, `backend/server.js` |
+| portal_results | legacy figures on creator Results | `backend/lib/portal.js` (`report`) |
+| portal_leaderboard | legacy leaderboard counts | `backend/lib/hub.js` (`leaderboard`) |
+| mobile | legacy figures in the iPhone app API | `backend/lib/mobile-data.js` |
 
 When every flag is on: delete `screens.js` flag reads, the `read_api_*` settings rows (by a new migration, never by editing an old one), `console-pages.js` `screensParity`, and the parity page (`apps/admin-portal/backend/attribution-views.js`, the `/admin/attribution/parity` and `/admin/attribution/read-api` routes in `backend/lib/console-routes.js`, `docs/platform-map/console-parity.md`).
 

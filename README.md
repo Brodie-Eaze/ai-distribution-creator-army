@@ -155,7 +155,7 @@ shared/
 content/            Creator agreement, disclosure and content terms (markdown)
 tests/              Node test runner suites
 scripts/            Demo server, demo accounts, QA journeys, app web build
-docs/               Engineering (cto), attribution design and ADRs, platform map, journeys, reviews, research
+docs/               Engineering, attribution design and ADRs, platform map, journeys, reviews, research
 tools/              Claude skills used on this project
 package.json        Server package and the single deploy root
 ```

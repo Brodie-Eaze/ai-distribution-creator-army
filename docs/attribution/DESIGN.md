@@ -1,6 +1,6 @@
 # Attribution engine: design
 
-Status: proposed, for CTO, engineering lead and DevOps review. Date: 14 Dec 2026. Branch: `wire-engines`.
+Status: proposed, for engineering lead and DevOps review. Date: 14 Dec 2026. Branch: `wire-engines`.
 Revision 2, 14 Dec 2026: merged with the competing proposal `alt/PROPOSAL.md` and hardened after an adversarial review. `REVIEW.md` records every change and why. `OWNER-DECISIONS.md` holds every choice only the owner can make.
 Companion files: `WORKSHOP-FUNNEL.md` (the funnel this engine sits behind), `adr/` (one record per decision), `TEST-PLAN.md` (every rule as a test).
 

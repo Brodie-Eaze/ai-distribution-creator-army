@@ -9,10 +9,10 @@ One list of everything on the platform map that is not "works" or has no test pr
 | Admin console C (tasks, settings, team, connections, workflows, parity, classic) | 7 | 177 | 28 | 175 | 3 | 19 | 8 | 91 |
 | Creator web hub | 15 | 170 | 28 | 182 | 1 | 13 | 2 | 77 |
 | Mobile app | 13 | 160 | 27 | 132 | 6 | 15 | 7 | 95 |
-| Public pages and machine endpoints | 9 | 150 | 26 | 157 | 8 | 7 | 4 | 62 |
-| **All lanes** | 52 | 959 | 152 | 926 | 23 | 104 | 31 | 502 |
+| Public pages and machine endpoints | 9 | 150 | 26 | 158 | 8 | 6 | 4 | 61 |
+| **All lanes** | 52 | 959 | 152 | 927 | 23 | 103 | 31 | 501 |
 
-Bullets in this file: broken 26, unwired 31, misleading 112, works with proof MISSING 415. Total 584.
+Bullets in this file: broken 26, unwired 31, misleading 111, works with proof MISSING 415. Total 583.
 
 ## Fix first
 
@@ -817,7 +817,6 @@ Every broken and unwired item, all surfaces.
 - [broken][proof: ok] "First name", "Last name", "Email", "Phone" (inputs, all required) . form fields . funnel-render.js:139-144; server `cleanRegistration` and `validRegistration` backend/lib/input.js:9-15 . the form's error banner reads `ctx.formError`, which no caller sets (only comments name it), so server validation errors never come back to the form . new
 - [broken][proof: ok] "Choose a session" (radios `workshop_id`, block option `show_sessions`) . form field . funnel-render.js:145-146; sessions from `workshops.open` (engine-routes.js:325) . same error path as above . new
 - [broken][proof: MISSING] Job: A visitor makes a mistake in the form . see steps . see steps . broken (new) . new
-- [misleading][proof: MISSING] Paused variant . GET . `funnels.choose` funnels.js:229 skips archived and unweighted variants but not `paused_at` . (new), only if a block variant can be paused; html-pages.js:451 is the only writer of `paused_at` . new
 - [works][proof: MISSING] Hero button (block) . `#form` anchor or the next step URL . funnel-render.js `hero` . no test exercises this route or effect . new
 - [works][proof: MISSING] Countdown, FAQ (`<details>`) and footer "Privacy" and "Terms" links (blocks; links only when set to https) . anchors and links . funnel-render.js `RENDER`, footer line 154 . no test exercises this route or effect . new
 - [works][proof: MISSING] Honeypot "Company" (hidden) . `company` . `submissionGuard` engine-routes.js:336 . no test exercises this route or effect . new
@@ -827,7 +826,6 @@ Every broken and unwired item, all surfaces.
 
 - [works][proof: MISSING] Honeypot `ca_hp` filled . POST `/p/_register` . html-serve.js:248 . no test exercises this route or effect . new
 - [other finding, on a row marked works, not counted] POST /p/_register last-step thanks promises a Zoom link when the funnel has no workshop type and no session was booked . backend/lib/engine-routes.js:345 . new
-- [other finding, on a row marked works, not counted] /f variant choice (funnels.choose, backend/lib/funnels.js:229) compares a 0 to 99 bucket with raw weights that need not add to 100, so a split under 100 sends the rest to the last variant . new
 - [other finding, on a row marked works, not counted] an error return from /p/_register does not keep the typed values . backend/lib/html-serve.js:84 . new
 
 #### [public-sign-in.md](public-sign-in.md) (Public: Sign-in doors)

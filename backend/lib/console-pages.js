@@ -172,10 +172,13 @@ async function payoutsPage(s, read) {
       WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' ORDER BY p.ts,c.id`),
     rows(s.pool, `SELECT c.id,c.payout_request_id,p.ts AS payment_ts,k.profile_enc,k.forgotten_at FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN contacts k ON k.id=p.contact_id WHERE c.payout_request_id IS NOT NULL ORDER BY c.id`)]);
   const forSale = new Map(); for (const l of paidLines) if (!forSale.has(String(l.payout_request_id))) forSale.set(String(l.payout_request_id), { buyer: contactName(s, l.profile_enc, l.forgotten_at), on: l.payment_ts });
+  // A payable row names the first sale it pays and how many more: the commissions past their hold, not held and not waiting on fees.
+  const saleOf = cid => { const due = hold.filter(l => String(l.creator_id) === String(cid) && l.review_status !== 'held' && !l.fee_pending && +payouts.availableOn(l) <= Date.now());
+    return due.length ? { buyer: contactName(s, due[0].profile_enc, due[0].forgotten_at), on: due[0].payment_ts, more: due.length - 1 } : null; };
   const open = reqs.filter(r => r.status === 'requested');
   const pay = [
     ...open.map(r => ({ type: 'request', id: String(r.id), creatorId: String(r.creator_id), name: r.display_name, amount: num(r.amount_cents), currency: r.currency, at: r.requested_at, sale: forSale.get(String(r.id)), bank: !!r.details_hash })),
-    ...q.payable.map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, at: null, bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
+    ...q.payable.map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, at: null, sale: saleOf(g.creator_id), bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
   // On hold: the date hold (engine lock_at with read_api_sales on), plus lines held for review or waiting on Stripe fees, which are on hold whatever the date.
   const now = Date.now(), base = l => ({ creatorId: String(l.creator_id), name: by.get(String(l.creator_id))?.display_name || 'Creator', amount: num(l.amount), buyer: contactName(s, l.profile_enc, l.forgotten_at), soldAt: l.payment_ts });
   const blocked = hold.filter(l => l.review_status === 'held' || l.fee_pending).map(l => ({ ...base(l), on: null, why: l.review_status === 'held' ? 'review' : 'fees' }));

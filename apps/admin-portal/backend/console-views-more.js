@@ -86,23 +86,40 @@ ${sheets.join('')}</div></section>`;
 }
 
 // ---- PAYOUTS
-function payoutsPage(d, csrf, flash, tab) {
+// Coming up: today and the next 14 Brisbane days, built from each commission's payable date (the sale plus the hold).
+// Brisbane has no daylight saving, so a day is always 24 hours. One entry per creator per day, their amounts added up.
+const bizKey = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+function comingUp(hold, now = Date.now()) {
+  const days = Array.from({ length: 15 }, (_, k) => ({ key: bizKey(+now + k * 864e5), at: +now + k * 864e5, due: [] })), at = new Map(days.map(x => [x.key, x]));
+  for (const h of hold) {
+    const day = h.on && at.get(bizKey(h.on)); if (!day) continue;
+    const mine = day.due.find(x => x.creatorId === h.creatorId);
+    if (mine) mine.amount += h.amount; else day.due.push({ creatorId: h.creatorId, name: h.name, amount: h.amount });
+  }
+  return days;
+}
+function payoutsPage(d, csrf, flash, tab, now = Date.now()) {
   const total = a => a.reduce((n, x) => n + x.amount, 0), cur = ['pay', 'hold', 'paid'].includes(tab) ? tab : 'pay';
-  const payees = [...new Map(d.pay.map(p => [p.creatorId, d.people.get(p.creatorId)])).values()];
   const names = a => a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
-  const fig = `<div class="v-pbig" id="pFig"><p class="v-k">To pay</p><div class="v-ph1"><span class="v-big">${e(money(total(d.pay), 'aud'))}</span>${payees.length ? `<span class="v-stack">${payees.map(c => av(photoOf(c), 'lg')).join('')}</span>` : ''}</div></div>`;
-  const keys = Array.from({ length: 15 }, (_, k) => Date.now() + k * 864e5);
-  const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
-  const soon = `<section class="v-soon" aria-label="Coming up"><h2 class="v-h2">Coming up<span class="v-k">Next 14 days</span></h2><div class="v-tl14">${keys.map((t, k) => { const due = d.hold.filter(h => h.on && dayOf(h.on) === dayOf(t)), dd = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric' }), dn = new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short' });
-    return `<div class="v-day${k ? '' : ' today'}${due.length ? ' has' : ''}" title="${e(day(t))}">${due.map(h => `<div class="v-mk">${av(photoOf(d.people.get(h.creatorId)), 'sm')}<b>${e(money(h.amount, 'aud'))}</b></div>`).join('')}<i></i><span class="dn">${k ? dn : 'Today'}</span><span class="dd">${dd}</span></div>`; }).join('')}</div>
+  // The figure and what it is made of: asked for, ready but not asked for, and blocked until bank details are added.
+  const part = (list, label) => list.length ? `<span><b>${e(money(total(list), 'aud'))}</b> ${label}</span>` : '';
+  const asked = d.pay.filter(p => p.type === 'request'), ready = d.pay.filter(p => p.type !== 'request' && p.bank), nobank = d.pay.filter(p => p.type !== 'request' && !p.bank);
+  const fig = `<div class="v-pbig" id="pFig"><p class="v-k">To pay</p><span class="v-big">${e(money(total(d.pay), 'aud'))}</span>${d.pay.length ? `<p class="v-pbl">${part(asked, 'requested')}${part(ready, 'ready, not requested')}${part(nobank, 'waiting on bank details')}</p>` : ''}</div>`;
+  const bris = (t, o) => new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', ...o });
+  const soon = `<section class="v-soon" aria-label="Coming up"><h2 class="v-h2">Coming up<span class="v-k">Next 14 days</span></h2><div class="v-tl14">${comingUp(d.hold, now).map((x, k) => { const sum = x.due.reduce((n, y) => n + y.amount, 0);
+    const tip = x.due.map(y => `${y.name} ${money(y.amount, 'aud')}`).join(', ');
+    const mk = x.due.length ? `<div class="v-mk" title="${e(tip)}"><span class="v-stack">${x.due.slice(0, 3).map(y => av(photoOf(d.people.get(y.creatorId)), 'sm') || '<span class="v-avs sm"></span>').join('')}</span><b>${e(money(sum, 'aud'))}</b>${x.due.length > 1 ? `<span>${x.due.length} creators</span>` : ''}</div>` : '';
+    return `<div class="v-day${k ? '' : ' today'}${x.due.length ? ' has' : ''}" title="${e(day(x.at))}" data-day="${x.key}">${mk}<i></i><span class="dn">${k ? bris(x.at, { weekday: 'short' }) : 'Today'}</span><span class="dd">${bris(x.at, { day: 'numeric' })}</span></div>`; }).join('')}</div>
     ${d.hold.length ? `<p class="v-soonl">${e(money(total(d.hold), 'aud'))} on hold for ${e(names([...new Set(d.hold.map(h => h.name))]))}</p>` : ''}</section>`;
   const tb = (k, t, n) => `<a class="tab${cur === k ? ' on' : ''}" href="/admin/payouts?tab=${k}" role="tab" aria-selected="${cur === k}">${t}<span class="n">${n}</span></a>`;
   const post = p => p.type === 'request' ? `/admin/payouts/${p.id}/paid` : `/admin/creators/${p.creatorId}/pay`;
   // Request rows can be cancelled (markPaid refuses a request whose details or amounts changed and says to cancel it).
   const cancelSheet = p => `<dialog id="cx-${e(p.id)}" class="v-sheet" aria-labelledby="cxT-${e(p.id)}"><form class="v-sh" method="post" action="/admin/payouts/${e(p.id)}/cancel">${hidden('csrf', csrf)}<button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Cancel payout request</p><h2 id="cxT-${e(p.id)}">${e(p.name)}, ${e(money(p.amount, p.currency))}</h2>
     <p class="v-shnote">The commissions go back to ${e(p.name)}, who can request again.</p><label class="v-fld">Reason<input name="reason" maxlength="300" required autocomplete="off" placeholder="Shown to the creator"></label><div class="v-acts"><button class="kb kb-p" type="submit">Cancel request</button><button class="kb kb-t" type="button" data-close>Keep it</button></div></form></dialog>`;
-  const payRow = p => { const c = d.people.get(p.creatorId); return `<label class="v-row v-po go" id="pay-${p.type}-${p.id}"><span><input type="checkbox" data-po="${p.type}-${p.id}" data-post="${post(p)}" data-amt="${p.amount}" data-cur="${e(p.currency)}" data-name="${e(p.name)}" aria-label="Select ${e(p.name)} ${e(money(p.amount, p.currency))}"></span>
-    <span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(p.name)}</b><small><span class="v-dot"></span>Ready to pay</small></span></span><span class="m">${p.sale ? e((p.sale.buyer || 'New partner') + ', ' + day(p.sale.on)) : p.type === 'payable' ? 'Payable commission' : 'Requested payout'}</span><span class="m">${p.at ? e(day(p.at)) : 'Payable now'}${p.type === 'request' ? ` <button class="v-cp" type="button" data-open="cx-${e(p.id)}">Cancel</button>` : ''}</span><span class="m">${p.bank ? 'On file' : 'None on file'}</span><span class="r">${e(money(p.amount, p.currency))}</span></label>`; };
+  // A creator with no bank details cannot be selected: recording a payout for them is refused (payouts.payAll), so the row says why.
+  const forSale = p => p.sale ? `${p.sale.buyer || 'New partner'}, ${day(p.sale.on)}${p.sale.more ? ` and ${plural(p.sale.more, 'more sale')}` : ''}` : '';
+  const payRow = p => { const c = d.people.get(p.creatorId), ok = p.bank || p.type === 'request'; return `<label class="v-row v-po${ok ? ' go' : ' v-po-x'}" id="pay-${p.type}-${p.id}"><span><input type="checkbox" data-po="${p.type}-${p.id}" data-post="${post(p)}" data-amt="${p.amount}" data-cur="${e(p.currency)}" data-name="${e(p.name)}" aria-label="Select ${e(p.name)} ${e(money(p.amount, p.currency))}"${ok ? '' : ' disabled'}></span>
+    <span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(p.name)}</b><small>${ok ? '<span class="v-dot"></span>Ready to pay' : '<span class="v-dot am"></span>Needs bank details'}</small></span></span><span class="m">${e(forSale(p))}</span><span class="m">${p.at ? e(day(p.at)) : 'Not requested'}${p.type === 'request' ? ` <button class="v-cp" type="button" data-open="cx-${e(p.id)}">Cancel</button>` : ''}</span><span class="m">${p.bank ? 'On file' : 'None on file'}</span><span class="r">${e(money(p.amount, p.currency))}</span></label>`; };
   const holdRow = h => { const c = d.people.get(h.creatorId); return `<div class="v-row v-po"><span></span><span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(h.name)}</b><small><span class="v-dot am"></span>${h.why === 'review' ? 'Held for review' : 'On hold'}</small></span></span><span class="m">${e((h.buyer || 'New partner') + ', ' + day(h.soldAt))}</span><span class="m">${h.on ? e(day(h.on)) : h.why === 'review' ? '<a href="/admin/commissions">After review</a>' : 'When Stripe confirms fees'}</span><span class="m">${h.why === 'review' ? 'Held for review' : h.why === 'fees' ? 'Waiting on Stripe fees' : 'Held 14 days'}</span><span class="r">${e(money(h.amount, 'aud'))}</span></div>`; };
   const paidRow = p => { const c = d.people.get(p.creatorId); return `<div class="v-row v-po"><span></span><span class="v-who">${av(photoOf(c)) || '<span class="v-avs"></span>'}<span><b class="fw5">${e(p.name)}</b><small>Paid</small></span></span><span class="m">${p.sale ? e((p.sale.buyer || 'New partner') + ', ' + day(p.sale.on)) : ''}</span><span class="m">${e(day(p.paidAt))}</span><span class="m">${e(p.reference || 'None')}</span><span class="r">${e(money(p.amount, p.currency))}</span></div>`; };
   const col = cur === 'pay' ? ['Requested', 'Bank details'] : cur === 'hold' ? ['Payable from', 'Bank details'] : ['Paid on', 'Reference'];
@@ -163,4 +180,4 @@ function previewPage(list, selected, token, url, qr) {
   return `<section class="screen" id="s-preview"><div class="wrap"><div class="ph"><div><h1>Preview</h1></div></div>${pick}${body}</div></section>`;
 }
 
-module.exports = { workshopsPage, linksPage, payoutsPage, salesPage, previewPage, contentPage, spark };
+module.exports = { comingUp, workshopsPage, linksPage, payoutsPage, salesPage, previewPage, contentPage, spark };

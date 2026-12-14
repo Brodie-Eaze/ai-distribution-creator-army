@@ -118,6 +118,8 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.doesNotMatch(require('node:fs').readFileSync(require.resolve('../shared/frontend/ui.js'), 'utf8'), /Actions<\/summary>/, 'classic tables no longer fold row buttons into a menu');
     const prof = await (await request(`/admin/creators/${id}`, undefined, { Cookie: cookie })).text();
     for (const label of ['Pause creator', 'Reissue', 'Reset password', 'Preview their app']) assert.ok(prof.includes(label), label + ' is on the creator page');
+    const set = await (await request('/admin/settings', undefined, { Cookie: cookie })).text();
+    assert.match(set, /without the X-GHL-Secret header are held in Queues/, 'Settings says what the GHL hook does without the header'); assert.doesNotMatch(set, /refused unless/);
     const pay = await (await request('/admin/payouts', undefined, { Cookie: cookie })).text();
     assert.match(pay, /href="\/admin\/payouts\.csv\?tab=pay">Export CSV/);
     const ws = await (await request('/admin/workshops', undefined, { Cookie: cookie })).text();

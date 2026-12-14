@@ -14,6 +14,8 @@ There are three products and one backend behind them.
 
 The public landing page is served at `/` and the web build of the app at `/app/`.
 
+Engineering (run, test, deploy, backups, runbooks, security): [docs/cto/README.md](docs/cto/README.md).
+
 ## How the money and attribution work
 
 ```mermaid

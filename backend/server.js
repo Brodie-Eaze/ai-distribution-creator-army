@@ -889,10 +889,11 @@ async function main() {
   const demo = require('./lib/demo');
   if (demo.on()) demo.lock(process.env);
   // One JSON object per line on stderr, so Railway log search can filter on level and msg. Lines never carry request bodies.
-  const log = (msg, level = 'error') => console.error(JSON.stringify({ ts: new Date().toISOString(), level, msg: String(msg).slice(0, 500), service: process.env.RAILWAY_SERVICE_NAME || 'creator-army' }));
+  // shortcut: callers pass plain lines, so the level is read from the words in them; pass a level when it matters.
+  const log = (msg, level = /fail|error|unavailable|not set|invalid|missing|unhandled|refused|denied/i.test(String(msg)) ? 'error' : 'info') => console.error(JSON.stringify({ ts: new Date().toISOString(), level, msg: String(msg).slice(0, 500), service: process.env.RAILWAY_SERVICE_NAME || 'creator-army' }));
   process.on('unhandledRejection', e => log(`unhandledRejection: ${errorLabel(e || {})}`));
   const server = await createServer({ log });
-  server.listen(process.env.PORT || 3000, () => log('creator army ready', 'info'));
+  server.listen(process.env.PORT || 3000, () => log('creator army ready'));
   // Demo instance only: fill an empty database with sample data once the schema is ready. A failure is logged and the app keeps serving.
   if (demo.on()) server.system.initial.then(() => require('../scripts/demo-seed').seed(server.system)).catch(e => console.error('demo-seed failed', e?.message));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());

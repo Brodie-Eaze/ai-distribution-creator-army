@@ -1,0 +1,9 @@
+# Onboarding check from a clean clone, 14 Dec 2026
+clone + npm ci: 50 s (git clone over https, 14 packages)
+local Postgres 17 via initdb, DEMO_MODE=1 server: /healthz 200 {"ok":true,...}; / 200, /admin 200, /login 200, /hub 302, /app/ 200; admin sign-in 303; demo-seed done (8 creators)
+first run found: demo-seed needs DEMO_CREATOR_PASSWORD; added to the guide
+npm test from the clone: exit 0 in 53 s
+# tests 608
+# pass 606
+# fail 0
+# skipped 2

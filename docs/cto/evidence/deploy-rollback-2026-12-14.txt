@@ -1,0 +1,60 @@
+# Deploy gate and rollback test on creator-army-demo, 14 Dec 2026 (UTC). Live was not deployed.
+
+### deploy HEAD dc6c3959
+PASS  CI green for dc6c3959
+deploying dc6c3959 to creator-army-demo
+PASS  creator-army-demo deployment db20c453-6f6f-4346-9571-a8ab45ad284b is SUCCESS
+checking https://creator-army-demo-production.up.railway.app
+PASS  health: database and scheduler (200, 0.711199s)
+PASS  landing page (200, 0.791688s)
+PASS  admin sign-in page (200, 0.890746s)
+PASS  creator sign-in page (200, 0.693552s)
+PASS  app web build (200, 1.610314s)
+PASS  unknown creator link is a clean 404 or redirect (302, 0.587858s)
+SMOKE PASSED: https://creator-army-demo-production.up.railway.app
+DEMO DEPLOYED: dc6c3959. Live untouched (add --live to deploy live).
+exit 0 elapsed_s 53
+
+### refusal: old commit with no CI run and never deployed
+REFUSED: CI for 1d3cb645 is 'none', not success. See: gh run list --commit 1d3cb645c8a2a22a55544709d7143b7f695b953c
+exit 1
+### refusal: tracked file modified
+REFUSED: tracked files have uncommitted changes. Commit or stash them.
+exit 1
+tree restored clean
+### refusal: --live is never reached here; not run
+### rollback: deploy previous commit 2fc6fdb5 to demo
+PASS  CI green for 2fc6fdb5
+deploying 2fc6fdb5 to creator-army-demo
+PASS  creator-army-demo deployment 4bf500b9-c210-4f9d-b36a-6f8aba7155e0 is SUCCESS
+checking https://creator-army-demo-production.up.railway.app
+PASS  health: database and scheduler (200, 0.613363s)
+PASS  landing page (200, 0.802154s)
+PASS  admin sign-in page (200, 0.775880s)
+PASS  creator sign-in page (200, 0.645127s)
+PASS  app web build (200, 1.633827s)
+PASS  unknown creator link is a clean 404 or redirect (302, 0.593570s)
+SMOKE PASSED: https://creator-army-demo-production.up.railway.app
+DEMO DEPLOYED: 2fc6fdb5. Live untouched (add --live to deploy live).
+exit 0 elapsed_s 42
+demo now serving: git 2fc6fdb5189a339c84d7c69c4aafa5117c62660a SUCCESS
+### roll forward: deploy HEAD again
+PASS  CI green for dc6c3959
+deploying dc6c3959 to creator-army-demo
+PASS  creator-army-demo deployment a974cc56-9d6f-44bb-ba2b-40aa4ccb6f57 is SUCCESS
+checking https://creator-army-demo-production.up.railway.app
+PASS  health: database and scheduler (200, 1.649346s)
+PASS  landing page (200, 0.929568s)
+PASS  admin sign-in page (200, 0.759783s)
+PASS  creator sign-in page (200, 0.676493s)
+PASS  app web build (200, 0.590664s)
+PASS  unknown creator link is a clean 404 or redirect (302, 0.643021s)
+SMOKE PASSED: https://creator-army-demo-production.up.railway.app
+DEMO DEPLOYED: dc6c3959. Live untouched (add --live to deploy live).
+exit 0 elapsed_s 54
+demo now serving: git dc6c395996491b5a83fbf55bcd61f59b7dc7b6e9 SUCCESS
+
+### availability during one more demo deploy of dc6c3959: /healthz polled once a second for 150 s
+       2 000
+      84 200
+    000 = no answer within 3 s. Failed probes at unix seconds: 1797227935 1797227939 

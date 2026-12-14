@@ -195,6 +195,24 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.match(V.linksPage({ ...d, keys: d.keys.slice(0, 3), hourly: true, links: [] }, 'x', env, '', {}), /This hour so far/);
   });
 
+  await t.test('owner notes 14 Dec, Home: every funnel figure links to its page; no session in the window says so instead of 0 attended; figures from the read API', async () => {
+    const home = async () => (await (await request('/admin', undefined, { Cookie: cookie })).text()).match(/<div class="sub v-fun">([\s\S]*?)<\/div>/)[1];
+    await pool.query("DELETE FROM workshop_dates WHERE starts_at BETWEEN now()-interval '30 days' AND now()");
+    const ranIds = (await pool.query("SELECT id FROM workshops WHERE starts_at BETWEEN now()-interval '30 days' AND now()")).rows.map(r => r.id);
+    await pool.query("UPDATE workshops SET starts_at=starts_at-interval '400 days' WHERE id=ANY($1::bigint[])", [ranIds]);
+    try {
+      let f = await home();
+      assert.match(f, /href="\/admin\/links\?range=30"/); assert.match(f, /href="\/admin\/workshops\?session=all#guests"/); assert.match(f, /href="\/admin\/sales"/);
+      assert.match(f, /<span>no session in the last 30 days<\/span>/); assert.doesNotMatch(f, /attended/);
+      const ran = (await row("INSERT INTO workshop_dates(starts_at,title) VALUES(now()-interval '2 days','Ran') RETURNING id")).id;
+      f = await home(); assert.match(f, new RegExp(`href="/admin/workshops\\?session=d${ran}#guests">\\d+ attended`));
+      await pool.query('DELETE FROM workshop_dates WHERE id=$1', [ran]);
+      const d = await require('../backend/lib/console-data').home({ pool, store, privacy: store.privacy, env }, 30, true), A = require('../backend/engine/attribution/read');
+      const w = require('../backend/lib/metrics').window(30), all = await A.adminCreators(pool, w);
+      assert.deepEqual([d.funnel.clicks, d.funnel.signups], [all.reduce((n, r) => n + r.clicks, 0), all.reduce((n, r) => n + r.signups, 0)], 'the read API figures');
+    } finally { await pool.query("UPDATE workshops SET starts_at=starts_at+interval '400 days' WHERE id=ANY($1::bigint[])", [ranIds]); }
+  });
+
   await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
     assert.match(await page('/admin/links'), /href="\/admin\/links\/control"/);

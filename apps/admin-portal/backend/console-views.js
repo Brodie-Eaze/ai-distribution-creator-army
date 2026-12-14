@@ -41,10 +41,11 @@ function homePage(d, csrf, flash) {
   const n = d.keys.length, last = n - 1;
   const bySale = new Map(); for (const s of d.sales) (bySale.get(s.day) || bySale.set(s.day, []).get(s.day)).push(s);
   const rowFor = markerRows(n);
+  let used = -1;
   const cells = d.keys.map((key, k) => {
     const list = bySale.get(key) || [], lab = n <= 7 || k % 7 === (n - 1) % 7;
     const mk = list.map(s => {
-      const rt = k > n / 2, row = rowFor(k, rt);
+      const rt = k > n / 2, row = rowFor(k, rt); used = Math.max(used, row);
       const c = d.people.get(s.creatorId), name = c?.display_name || 'a creator';
       return `<a class="v-smk${rt ? ' rt' : ''}${row ? ' r' + row : ''}" href="${c ? '/admin/creators/' + c.id : '/admin/payouts'}">${av({ photo: c?.photo_url }, 'lg')}<span class="tx"><b>${e(money(s.gross, s.currency))}</b><span>${e(name)}</span></span><em class="v-stip">${e(s.buyer || 'A new partner')} joined as a partner through ${e(name)}, ${e(day(s.ts))}</em></a>`;
     }).join('');
@@ -73,9 +74,9 @@ function homePage(d, csrf, flash) {
     return `<div class="v-fe">${av({ photo: c?.photo_url }) || '<span class="v-avs"></span>'}<span class="tx">${feedText({ ...a, name: nm })}</span><span class="amt">${a.amount != null ? e(money(a.amount, a.currency)) : ''}</span><span class="when">${ago(a.ts)}</span></div>`; }).join('');
   const body = `<section class="screen" id="s-home"><div class="wrap"><div class="ph"><div><h1>Home</h1></div></div>${said(flash)}
 <div class="mh"><form class="balance" method="get" action="/admin"><div><div class="label">${label}</div><a class="figure" href="/admin/payouts">${e(money0(d.figure))}</a>
-<div class="sub v-fun"><a href="/admin/links">${n0(f.clicks)} ${f.clicks === 1 ? 'click' : 'clicks'}</a> → <a href="/admin/workshops">${n0(f.signups)} ${f.signups === 1 ? 'sign-up' : 'sign-ups'}</a> → <a href="/admin/workshops">${n0(f.attended)} attended</a> → <a href="/admin/creators">${n0(f.partners)} new ${f.partners === 1 ? 'partner' : 'partners'}</a></div></div>
+<div class="sub v-fun"><a href="/admin/links?range=${d.days}">${n0(f.clicks)} ${f.clicks === 1 ? 'click' : 'clicks'}</a> → <a href="/admin/workshops?session=all#guests">${n0(f.signups)} ${f.signups === 1 ? 'sign-up' : 'sign-ups'}</a> → ${d.ran ? `<a href="/admin/workshops?session=${e(d.ran.id)}#guests">${n0(f.attended)} attended</a>` : `<span>no session in the last ${d.days} days</span>`} → <a href="/admin/sales">${n0(f.partners)} new ${f.partners === 1 ? 'partner' : 'partners'}</a></div></div>
 <div class="v-per"><nav class="range" aria-label="Period"><button type="submit" name="range" value="7"${d.days === 7 ? ' class="on"' : ''}>7 days</button><button type="submit" name="range" value="30"${d.days === 30 ? ' class="on"' : ''}>30 days</button></nav></div></form>
-<section class="v-stl" aria-label="New sales through creators, by date">${d.sales.length ? '' : '<p class="v-more home-empty">No new sales through creators in this period.</p>'}<div class="v-stl-g"${st({ 'grid-template-columns': `repeat(${n},minmax(0,1fr))` })}>${cells}</div></section>
+<section class="v-stl" aria-label="New sales through creators, by date">${d.sales.length ? '' : '<p class="v-more home-empty">No new sales through creators in this period.</p>'}<div class="v-stl-g v-rows${used + 1}"${st({ 'grid-template-columns': `repeat(${n},minmax(0,1fr))` })}>${cells}</div></section>
 <h2 class="home-h">Needs you <a href="/admin/tasks">${d.tasks.length > 4 ? `See all ${d.tasks.length}` : 'Tasks'}</a></h2>${need}
 <h2 class="home-h">Money</h2><div class="v-money">${moneyBlock}</div>
 <h2 class="home-h">Next workshop <a href="/admin/workshops">All sessions</a></h2>${banner}

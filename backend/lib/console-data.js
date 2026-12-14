@@ -149,15 +149,19 @@ async function owed(s) {
 
 // ---- Home
 // read: flag read_api_home, or forced by the parity page. Counts, top creators and the sign-up feed come from read.js; money owed stays on payouts (phase H).
+// Each stage is counted by its own event in the window, from the read API once the owner turns read_api_home on (parity page),
+// as Workshops, Links and Sales do. ran is the latest session that started in the window, for the attended link.
 async function home(s, days, read) {
   read = await screens.on(s.pool, 'home', read);
   const win = metrics.window(days), keys = dayKeys(days);
+  const ran = await first(s.pool, `SELECT id FROM (SELECT id::text,starts_at FROM workshops WHERE status IN ('scheduled','ended') AND starts_at>=$1 AND starts_at<=now()
+    UNION ALL SELECT 'd'||id,starts_at FROM workshop_dates d WHERE starts_at>=$1 AND starts_at<=now() AND NOT EXISTS (SELECT 1 FROM workshops w WHERE abs(extract(epoch FROM w.starts_at-d.starts_at))<60)) x ORDER BY starts_at DESC LIMIT 1`, [win.since]);
   const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), screens.grouped(s.pool, 'home', null, win.since, win.until, read), owed(s), activity(s, 7, null, read), nextWorkshop(s)]);
   if (read) screens.apply(cr.list, await screens.grouped(s.pool, 'home', null, new Date(0), null, true));
   const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended, partners: a.partners + x.partners }), { clicks: 0, signups: 0, attended: 0, partners: 0 });
   const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
   const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
-  return { days, keys, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s, { quiet: true }), guests: ws ? await guestCount(s, ws) : 0 };
+  return { days, keys, ran, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s, { quiet: true }), guests: ws ? await guestCount(s, ws) : 0 };
 }
 async function guestCount(s, ws) {
   if (ws.zoom) return num((await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n);

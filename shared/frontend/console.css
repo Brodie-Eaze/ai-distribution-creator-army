@@ -1477,3 +1477,6 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .v-lr .pop{left:auto;right:0}
 #s-links .v-sum+.v-chart{margin-top:12px}
 #s-links .v-axis{margin-top:6px}
+/* Home: the sales timeline is only as tall as the label rows it uses. */
+#s-home .v-stl{margin-top:20px}
+.v-stl-g.v-rows0{height:84px}.v-stl-g.v-rows1{height:110px}.v-stl-g.v-rows2{height:168px}

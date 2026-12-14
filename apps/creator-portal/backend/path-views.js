@@ -1,6 +1,5 @@
 const { page, escape, hidden, trackingLinks, performance, money, day, emptyState, ptile } = require('../../../backend/lib/portal-views');
-const { markdown, meter, pname } = require('./hub-views');
-const { platforms, REJECT_REASONS } = require('../../../backend/lib/hub');
+const { markdown } = require('./hub-views');
 const metrics = require('../../../backend/lib/metrics');
 
 const head = (title, actions = '') => `<header class="ph"><div><h1>${title}</h1></div>${actions}</header>`;
@@ -58,13 +57,6 @@ function links(c, env, data, csrf, nonce, opts) {
   return page('Links', `${head('Links')}${trackingLinks(c, env, data, csrf).replace('class="card"', 'class="block"')}${performance('How each link is doing', 'links', data.links, data, (opts.base || '') + '/hub/links').replace('class="card"', 'class="block"')}`, 'links', nonce, opts);
 }
 
-function reviewPage(c, list, csrf, nonce, opts) {
-  const approved = list.filter(s => s.status === 'approved').length;
-  const label = { pending: 'Waiting for review', approved: 'Approved', changes: 'Needs changes', rejected: 'Not approved' };
-  return page('First three posts', `${head('First three posts')}
-<section class="block"><div class="bhead"><h2>${Math.min(approved, 3)} of 3 approved</h2></div>${meter(Math.min(approved, 3) / 3)}<form class="inline-form" action="/hub/review" method="post">${hidden('csrf', csrf)}<div class="field grow"><label for="url">Link to your live post</label><input id="url" name="url" type="url" placeholder="https://" required maxlength="500"></div><div class="field"><label for="platform">Platform</label><select id="platform" name="platform">${platforms.filter(p => p !== 'any').map(p => `<option value="${p}">${escape(pname[p])}</option>`).join('')}</select></div><button class="btn primary" type="submit">Send for review</button></form><p class="hint">Once a post is live, send us the link. We check it against the rules and tell you here. Your first three need a yes. If we ask for changes, take the post down within 24 hours and fix it.</p></section>
-<section class="block"><h2>Your posts</h2>${list.length ? `<ol class="subs">${list.map(s => `<li class="${s.status}"><div><a href="${escape(s.url)}" target="_blank" rel="noopener noreferrer">${escape(s.url.replace(/^https:\/\/(www\.)?/, '').slice(0, 70))}</a><p class="meta">${escape(pname[s.platform] || s.platform)} · sent ${date(s.created_at)}</p>${s.reason_code ? `<p class="reason">${escape(REJECT_REASONS[s.reason_code] || '')}</p>` : ''}${s.reason ? `<p class="reason">${escape(s.reason)}</p>` : ''}</div><span class="state">${label[s.status]}</span></li>`).join('')}</ol>` : '<p class="muted">Nothing sent yet.</p>'}</section>`, 'review', nonce, opts);
-}
 
 function dropItem(i) {
   return `<article class="post drop" id="drop-card-${i.id}"><div class="thumb" aria-hidden="true">${ptile('drop', 'ct')}</div><div class="thead">${ptile('drop')}<span class="tkind"><span>Weekly drop</span><b>${escape(i.section || 'Anyone')}</b></span><button class="btn primary small" type="button" data-copy="drop-${i.id}" data-toast="Script copied">Copy script</button></div><h3>${escape(i.title)}</h3><pre class="script" id="drop-${i.id}">${escape(i.body)}</pre><button class="tbtn" type="button" data-more="drop-${i.id}" data-label="Show script">Show script</button><p class="status" role="status"></p><div class="posted"><span class="meta">Script</span>${i.link_url ? `<a class="btn ghost push" href="${escape(i.link_url)}" target="_blank" rel="noopener noreferrer">Open the asset</a>` : ''}</div></article>`;
@@ -86,4 +78,4 @@ function offer(nonce, opts) {
 <section class="block"><h2>The workshop, start to finish</h2><ol class="model"><li><b>1</b><p>The AI agents working, live on screen.</p></li><li><b>2</b><p>The software partners resell and who buys it.</p></li><li><b>3</b><p>How partners get paid.</p></li><li><b>4</b><p>How to start, then open questions.</p></li></ol></section>
 <section class="block"><h2>Replying to comments</h2><dl class="faq">${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl></section>`, 'offer', nonce, opts);
 }
-module.exports = { steps, postingRules, agents, faq, earnedSeries, payoutWhy, rules, links, reviewPage, drop, hooks, offer };
+module.exports = { steps, postingRules, agents, faq, earnedSeries, payoutWhy, rules, links, drop, hooks, offer };

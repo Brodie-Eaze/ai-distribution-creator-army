@@ -11,7 +11,7 @@ const { Pool } = require('pg');
 const { createServer } = require('../backend/server');
 const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
-const { cleanApplication, cleanRegistration } = require('../backend/lib/input');
+const { cleanApplication } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
 const owed = async (id, st) => { const g = (await require('../backend/lib/hub').pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud'); return { amount: String(g?.payable ?? 0), currency: 'aud', lines: g?.lines ?? require('../backend/lib/payouts').lineKey([]) }; };
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;

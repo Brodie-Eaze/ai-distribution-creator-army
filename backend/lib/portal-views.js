@@ -77,8 +77,6 @@ const ptile = (v, cls = 'ptile') => `<span class="${cls} p-${GLYPH[v] ? v : 'any
 const icon = (name, size = 16) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 const initials = name => escape(String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?');
 // Our own brand glyph: blue tile with an upward A stroke. Not anyone else's logo.
-const MARK = '<img class="mark" src="/brand/mark-sm.svg" width="20" height="20" alt="">';
-const wordmark = (href, tag = 'a') => tag === 'a' ? `<a class="word" href="${href}">${MARK}AI Distribution</a>` : `<p class="word">${MARK}AI Distribution</p>`;
 // Empty state: body text is no longer shown: empty states are a light title and one action.
 const emptyState = (title, body = '', cta = '') => `<div class="empty"><h3>${title}</h3>${cta}</div>`;
 // Dialog (shadcn): a native <dialog> opened with showModal() by ui.js, so it sits in the top layer above sticky headers and
@@ -92,7 +90,6 @@ const rpills = (href, current, list) => `<nav class="rpills" aria-label="Chart r
 // Text rail, no icons (house rule). The collapsed rail shows the label's first letter; the label becomes a tooltip.
 const railLink = (href, label, ic, current) => `<a class="ri" href="${href}"${current ? ' aria-current="page"' : ''}>${ic && ICONS[ic] ? `<span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span>` : `<span class="ri-i" aria-hidden="true">${escape(String(label)[0])}</span>`}<span class="tip">${label}</span></a>`;
 // Rail group heading: shown with the labelled rail (1280 and wider), a small gap on the icon rail.
-const railGroup = label => `<p class="railgrp">${label}</p>`;
 // Search pill with the Cmd+K hint. ui.js focuses the input on Cmd+K or Ctrl+K.
 const KBD = '<kbd class="kbd" aria-hidden="true">⌘K</kbd>';
 // List toolbar: search filters the rows or cards on screen (ui.js) unless a server search form is passed in. Export downloads the visible rows unless a CSV route exists.
@@ -260,4 +257,4 @@ const ranges = (data, base) => `<nav class="ranges" aria-label="Report period">$
 function dashboard(c, env, data, csrf, nonce, opts = {}) {
   return page('Results', `<header class="ph"><div><h1>Results</h1></div>${ranges(data, (opts.base || '') + '/hub/results')}</header>${!data.current.clicks && !data.current.registrations && !data.current.partners ? '<p>No activity yet in this period.</p>' : ''}${headlines(data)}${trackingLinks(c, env, data, csrf)}${performance('Per-link performance', 'links', data.links, data)}${performance('Per-platform performance', 'platforms', data.platforms, data)}${chart(data.daily)}${feed(data)}`, 'results', nonce, opts);
 }
-module.exports = { HUB_CSS, eventText, LOCKUP, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, railGroup, KBD, toolbar, tfoot, wordmark, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };
+module.exports = { HUB_CSS, eventText, LOCKUP, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, KBD, toolbar, tfoot, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };

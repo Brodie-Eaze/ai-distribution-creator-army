@@ -2,7 +2,7 @@
 const { createHmac } = require('node:crypto');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { adminBinding, token, secretEqual, signSession, readSession, verifyStripe } = require('./lib/security');
-const { clientIp, cleanApplication, cleanRegistration, validApplication, validRegistration, validEmail, str, utm, rateLimiter, submissionGuard, readBody, parseBody } = require('./lib/input');
+const { clientIp, cleanApplication, cleanRegistration, validApplication, validRegistration, validEmail, str, rateLimiter, submissionGuard, readBody, parseBody } = require('./lib/input');
 const { runtime, errorLabel } = require('./lib/runtime');
 const { fail, emptyMetrics } = require('./lib/store');
 const portal = require('./lib/portal');

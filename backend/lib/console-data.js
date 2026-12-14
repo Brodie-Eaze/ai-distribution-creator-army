@@ -1,7 +1,7 @@
 // Read side of the owner console pages (Home, Creators, Workshops, Links, Payouts, Tasks, Content).
 // Everything here is a SELECT over data that already exists, behind the admin session. Nothing moves money and nothing is invented:
 // when a figure has no source it is simply not returned, and the view shows an honest empty state.
-const { rows, first, groupedMetrics, emptyMetrics } = require('./store');
+const { rows, first, emptyMetrics } = require('./store');
 const hub = require('./hub');
 const payouts = require('./payouts');
 const { HOLD } = require('./rules');

@@ -1,4 +1,4 @@
-const { LOCKUP, head, figTable, page, escape, hidden, dlg } = require('../../../backend/lib/portal-views');
+const { head, figTable, page, escape, hidden, dlg } = require('../../../backend/lib/portal-views');
 
 // Safe markdown subset: ## headings, paragraphs, - and 1. lists, **bold**, [text](https://link). Everything else is escaped.
 function markdown(src) {

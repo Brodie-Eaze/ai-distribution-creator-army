@@ -426,7 +426,6 @@ async function accrueIn(db, id) {
   }
   return grant;
 }
-const accrue = (pool, id) => transaction(pool, db => accrueIn(db, id));
 // What a post has earned net: every line less reversals, less anything already owed or recovered back.
 const net = async (db, id) => Number((await first(db, 'SELECT COALESCE(sum(amount-reversed_amount),0)::bigint n FROM content_earnings WHERE submission_id=$1', [id])).n);
 // Brings a post's earnings down to keep: unpaid lines come off newest first and go back to the budget; any paid excess becomes a clawback owed.
@@ -698,5 +697,5 @@ async function attention(pool) {
 
 module.exports = { PLATFORMS, PNAME, terms, settings, saveSettings, approveTerms, acceptTerms, termsVersion, parsePost, postKey, effectiveStatus, started, remaining,
   campaignForm, missing, saveCampaign, campaignAction, join, leave, memberAction, declareAccount, accounts, removeAccount, HANDLE_CTX, insertSubmission, member, uniqueViolation, cta, board,
-  campaignForCreator, submit, counted, target, accrue, accrueIn, reverseIn, reportable, recordSnapshot, recordSnapshotIn, reportViews, ownerViews, snapshotAction, approveIn, rejectIn,
+  campaignForCreator, submit, counted, target, accrueIn, reverseIn, reportable, recordSnapshot, recordSnapshotIn, reportViews, ownerViews, snapshotAction, approveIn, rejectIn,
   postAction, creatorPosts, postDetail, performance, platformBreakdown, members, reviewQueue, attention, audit, LINE_STATE, lockCampaign };

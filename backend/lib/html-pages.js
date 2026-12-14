@@ -221,7 +221,6 @@ function resolveRel(raw) {
   return { path: n, suffix };
 }
 const srcsetUrls = v => v.split(',').map(s => s.trim().split(/\s+/)[0]).filter(Boolean);
-const cssUrls = css => [...css.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)].map(m => m[2]);
 // Every asset reference in the page: { url, start, end } with offsets into html (attributes, style attributes and style blocks).
 function references(html) {
   const out = [], m = mask(html, { style: false });

@@ -1,5 +1,5 @@
 // Page data for Creators, the creator profile, Workshops, Links, Payouts and the Content gallery. Read only, behind the admin session.
-const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const { rows, first, emptyMetrics } = require('./store');
 const metrics = require('./metrics');
 const hub = require('./hub');
 const payouts = require('./payouts');

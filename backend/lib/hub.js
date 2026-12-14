@@ -424,7 +424,6 @@ async function answers(pool, given) {
 }
 
 // Starter content, written only from what the workshop page and rules say. Seeds once.
-const LINK = '[your link]';
 const STARTER = {
   announcement: [{ title: 'Welcome to the Creator Army', pinned: true, body: 'Welcome in. Start with Training, then grab a post from Content. Every post goes out with your own link so sign-ups are tracked to you. Questions? Reply to your welcome email.' }],
   content: [
@@ -486,4 +485,4 @@ async function seed2(pool) {
 }
 
 module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts, LINK };
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };

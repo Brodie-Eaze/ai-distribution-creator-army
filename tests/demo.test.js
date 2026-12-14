@@ -87,6 +87,14 @@ test('demo seed', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set 
     assert.equal((await one('SELECT count(*)::int n FROM payments')).n, 8);
   });
 
+  await t.test('owner notes 14 Dec: kit pieces creators posted have clicks and sign-ups through their own links; unposted pieces have none', async () => {
+    const tiles = await require('../backend/lib/console-pages').kitPage(system, false);
+    const posted = tiles.filter(x => x.creators > 0), unposted = tiles.filter(x => !x.creators);
+    assert.ok(posted.length && posted.every(x => x.clicks > 0), 'every posted piece has clicks');
+    assert.ok(posted.reduce((n, x) => n + x.signups, 0) > 0, 'and some sign-ups');
+    assert.ok(unposted.every(x => x.clicks === 0 && x.signups === 0));
+  });
+
   await t.test('creators: stages, photos on creators only, fake identities', async () => {
     const list = await system.store.creators();
     assert.equal(list.length, 8);

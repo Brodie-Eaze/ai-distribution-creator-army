@@ -1480,3 +1480,6 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 /* Home: the sales timeline is only as tall as the label rows it uses. */
 #s-home .v-stl{margin-top:20px}
 .v-stl-g.v-rows0{height:84px}.v-stl-g.v-rows1{height:110px}.v-stl-g.v-rows2{height:168px}
+/* Content tiles: on a narrow tile the counts drop under "N posted" instead of running into it. */
+.kt .kt-info .kt-m{flex-wrap:wrap;row-gap:4px}
+.kt .kt-info .kt-m>span{white-space:nowrap}

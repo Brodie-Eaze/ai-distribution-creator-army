@@ -213,6 +213,13 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     } finally { await pool.query("UPDATE workshops SET starts_at=starts_at+interval '400 days' WHERE id=ANY($1::bigint[])", [ranIds]); }
   });
 
+  await t.test('owner notes 14 Dec, Content tiles: an unposted piece shows only Not posted yet, and the meta line wraps instead of running together', async () => {
+    const fs = require('node:fs'), path = require('node:path'), js = fs.readFileSync(path.join(__dirname, '../shared/frontend/console.js'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '../shared/frontend/console.css'), 'utf8');
+    const meta = /<p class="kt-m">([\s\S]*?)<\/p><\/div>/.exec(js)[1];
+    assert.match(meta, /'Not posted yet'\}<\/span>\$\{x\.creators \? `<span class="kt-n">/, 'counts only for a posted piece');
+    assert.match(css, /\.kt \.kt-info \.kt-m\{flex-wrap:wrap;row-gap:4px\}/); assert.match(css, /\.kt \.kt-info \.kt-m>span\{white-space:nowrap\}/);
+  });
+
   await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
     assert.match(await page('/admin/links'), /href="\/admin\/links\/control"/);

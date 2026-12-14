@@ -214,17 +214,21 @@ const clickTimes = (p, now) => {
   }
   return out;
 };
-// One visitor: a click on the creator's link, and for some, a sign-up.
+// How many days each creator posted from the kit (engagement), and so which kit pieces their visitors can arrive from.
+const POSTS = { Maya: 14, Jordan: 8, Amara: 5, Lee: 4, Dana: 2 };
+// One visitor: a click on the creator's link, and for some, a sign-up. About a third of social clicks from a creator who posts kit
+// pieces come through a piece's own link (utm_content k<id>), as real kit links do, so Content shows real per-piece counts.
 async function visit(ctx, p, at, guest) {
   const { store, pool } = ctx, cid = crypto.randomBytes(32).toString('base64url').slice(0, 43), source = pick(['instagram', 'instagram', 'tiktok', 'youtube', 'direct']);
+  const posted = Math.min(POSTS[p.first] || 0, 6), piece = source !== 'direct' && posted && rand() < 0.35 ? { utm_content: 'k' + ctx.kit[Math.floor(rand() * posted)] } : {};
   // The real /c/ route saves the link id with every click. Without it the per-link counts in Links control read zero.
   p.linkId ??= (await pool.query('SELECT id FROM creator_links WHERE creator_id=$1 AND is_default', [p.creator.id])).rows[0].id;
-  await store.click(p.creator, cid, `ip-${crypto.randomBytes(4).toString('hex')}`, 'Mozilla/5.0 (demo)', source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' }, null, { linkId: p.linkId });
+  await store.click(p.creator, cid, `ip-${crypto.randomBytes(4).toString('hex')}`, 'Mozilla/5.0 (demo)', source === 'direct' ? {} : { utm_source: source, utm_medium: 'social', ...piece }, null, { linkId: p.linkId });
   await pool.query('UPDATE clicks SET ts=$2 WHERE cookie_id=$1', [cid, at]);
   if (!guest) return null;
   const regAt = new Date(Math.min(+at + (2 + rand() * 25) * 60000, Date.now() - 60000));
   const reg = await store.register(cleanRegistration({ first_name: guest.first, last_name: guest.last, email: guest.email, phone: guest.phone, consent: true, creator_code: p.code,
-    utm: source === 'direct' ? {} : { utm_source: source, utm_medium: 'social' } }), { ca_cid: cid, ca_ref: p.code }, 'demo-guest', { at: regAt });
+    utm: source === 'direct' ? {} : { utm_source: source, utm_medium: 'social', ...piece } }), { ca_cid: cid, ca_ref: p.code }, 'demo-guest', { at: regAt });
   await pool.query('UPDATE registrations SET attributed_at=$2 WHERE id=$1', [reg.id, at]);
   return { id: reg.id, at: regAt, creator: p, guest };
 }
@@ -311,8 +315,7 @@ async function engagement(ctx) {
   for (const [who, share] of Object.entries(progress)) {
     for (const l of lessons.slice(0, Math.round(lessons.length * share))) await hub.complete(pool, ctx.people.get(who).id, l.id);
   }
-  const posts = { Maya: 14, Jordan: 8, Amara: 5, Lee: 4, Dana: 2 };
-  for (const [who, days] of Object.entries(posts)) {
+  for (const [who, days] of Object.entries(POSTS)) {
     for (let d = 0; d < days; d++) {
       const item = ctx.kit[d % 6];
       const id = ctx.people.get(who).id;

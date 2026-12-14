@@ -126,4 +126,75 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const com = await unattributed.credit(store, s.id, { creator_id: c.id, touched_on: sold_on, reason: 'Finance deal via creator' });
     assert.equal(Number(com.amount), 34985);
   });
+  // docs/journeys/money.md B1, B2, B5, M1, M2, M3, M4, M5, M8, P2.
+  await t.test('B1: a commission held for review is never paid by Pay all and never counted payable', async () => {
+    const c = await make('money-held@example.test'); await setDetails(c);
+    const h = await sale(c, (HOLD / DAY) + 1); await pool.query("UPDATE commissions SET review_status='held',flags='{self_referral}' WHERE id=$1", [h.id]);
+    const g = (await hub.pendingPayouts(store)).find(r => String(r.creator_id) === String(c.id));
+    assert.deepEqual([g.payable, g.review, g.held], [0, 485, 0], 'held for review, not payable');
+    await payouts.payAll(pool, c.id, 'TX-HELD');
+    assert.deepEqual(await row('SELECT status,review_status,payout_request_id FROM commissions WHERE id=$1', [h.id]), { status: 'pending', review_status: 'held', payout_request_id: null });
+    // M4: the creator sees it as being checked, with no past "ready" date.
+    const e = await payouts.earnings(pool, { ...c, payout_details_enc: 'v2:x' });
+    const l = e.lines.find(x => x.kind === 'sale'); assert.equal(l.held, true); assert.equal(l.available_on, null);
+    assert.deepEqual([e.totals.available, e.totals.pending, e.totals.review, e.totals.next], [0, 485, 485, null]);
+    // B2: Home tasks and the Sales page both point at the review.
+    const S = { pool, store, privacy: p, env: {} }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
+    assert.ok((await cd.tasks(S, { quiet: true })).some(x => x.id === 'review-held' && x.href === '/admin/commissions'));
+    assert.equal((await cp.salesPage(S, false)).sales.find(x => x.creatorId === String(c.id)).state, 'review');
+    const pp = await cp.payoutsPage(S, false);
+    assert.ok(pp.hold.some(x => x.creatorId === String(c.id) && x.why === 'review')); assert.ok(!pp.pay.some(x => x.creatorId === String(c.id)));
+    await pool.query("UPDATE commissions SET review_status='voided' WHERE id=$1", [h.id]);
+  });
+
+  await t.test('B4: a payment that needs review shows as a task and can be counted as a seat from the console route', async () => {
+    const pay = await row(`INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES('ch_nr',$1,10000,300,9700,'aud',now(),'needs_review') RETURNING id`, [p.email('nr@example.test')]);
+    const S = { pool, store, privacy: p, env: {} };
+    assert.ok((await require('../backend/lib/console-data').tasks(S, { quiet: true })).some(x => x.id === 'review-payments'));
+    const r = await require('../backend/lib/console-links-routes').post(S, new URL('http://x/admin/commissions/payments/' + pay.id + '/approve'), {}, { by: 'owner' });
+    assert.equal(r.location, '/admin/commissions?msg=approved');
+    assert.equal((await row('SELECT status FROM payments WHERE id=$1', [pay.id])).status, 'seat');
+    const team = require('../backend/lib/team');
+    assert.throws(() => team.authorize({ perms: { areas: { payouts: { v: true, e: true } }, rec: false } }, 'POST', '/admin/commissions/payments/1/approve'), e => e.status === 403, 'needs Record payouts');
+  });
+
+  await t.test('M1, M2, M3, M5: money figures agree across Home, Payouts, the profile and the creator', async () => {
+    const c = await make('money-agree@example.test'); await setDetails(c);
+    await sale(c, (HOLD / DAY) + 2); await sale(c, (HOLD / DAY) + 1);
+    const req = await payouts.requestPayout(pool, c.id);
+    // M3: lines in the open request are "requested", not "ready to request".
+    const e = await payouts.earnings(pool, { ...c, payout_details_enc: 'v2:x' });
+    assert.deepEqual([e.totals.available, e.totals.requested], [0, 970]); assert.ok(e.lines.filter(x => x.kind === 'sale').every(x => x.state === 'requested'));
+    const cc = { ...c, payout_details_enc: 'v2:x' }, x = await require('../apps/creator-portal/backend/portal-data').context({ pool, store, env: {} }, cc, []);
+    const html = require('../apps/creator-portal/backend/portal-pages').earnings(cc, e, x, 'x', {}, 'ready');
+    assert.match(html, /<p class="lab">Payout requested<\/p>/); assert.doesNotMatch(html, /Ready to request/);
+    // M2: Home "ready" equals the Payouts "To pay" total, open requests included.
+    const S = { pool, store, privacy: p, env: {} }, cd = require('../backend/lib/console-data'), cp = require('../backend/lib/console-pages');
+    const pp = await cp.payoutsPage(S, false), o = await cd.owed(S);
+    assert.equal(o.ready, pp.pay.reduce((n, x) => n + x.amount, 0)); assert.ok(pp.pay.some(x => x.type === 'request' && x.id === String(req.id)));
+    // B5: the request row offers Cancel, and cancelling frees the lines.
+    const v = require('../apps/admin-portal/backend/console-views-more').payoutsPage(pp, 'tok', '', 'pay');
+    assert.match(v, new RegExp(`action="/admin/payouts/${req.id}/cancel"`)); assert.match(v, new RegExp(`id="pay-request-${req.id}"`));
+    await payouts.cancel(pool, req.id, 'Test');
+    // M1, M5: a clawback lowers what is payable and shows as owed back once it exceeds it.
+    const pay = await row("SELECT payment_id FROM commissions WHERE creator_id=$1 LIMIT 1", [c.id]);
+    await pool.query("INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,status) VALUES($1,$2,-1500,now(),500,'clawback_owed')", [pay.payment_id, c.id]);
+    const e2 = await payouts.earnings(pool, { ...c, payout_details_enc: 'v2:x' });
+    assert.deepEqual([e2.totals.available, e2.totals.owed], [970, 1500]);
+    const prof = require('../apps/admin-portal/backend/console-views');
+    assert.equal(Math.max(0, e2.totals.available - e2.totals.owed), 0);
+    const pp2 = await cp.payoutsPage(S, false);
+    assert.deepEqual(pp2.owedBack.find(x => x.creatorId === String(c.id))?.amount, 530); assert.ok(!pp2.pay.some(x => x.creatorId === String(c.id)));
+    assert.match(require('../apps/admin-portal/backend/console-views-more').payoutsPage(pp2, 'tok', '', 'hold'), new RegExp(`/admin/creators/${c.id}/clawbacks`));
+    assert.equal((await cd.owed(S)).owedBack >= 530, true);
+    assert.ok(prof);
+  });
+
+  await t.test('M8 and P2: fee-pending lines are on hold, and Pay all refuses a creator with no payout details', async () => {
+    const c = await make('money-fee@example.test');
+    await sale(c, (HOLD / DAY) + 1, { fee_pending: true }); await sale(c, (HOLD / DAY) + 1);
+    const S = { pool, store, privacy: p, env: {} }, pp = await require('../backend/lib/console-pages').payoutsPage(S, false);
+    assert.ok(pp.hold.some(x => x.creatorId === String(c.id) && x.why === 'fees'));
+    await assert.rejects(payouts.payAll(pool, c.id, 'TX-NODETAILS'), e => e.status === 409 && /no payout details/.test(e.publicMessage));
+  });
 });

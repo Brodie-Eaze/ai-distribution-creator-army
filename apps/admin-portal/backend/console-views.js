@@ -53,7 +53,7 @@ function homePage(d, csrf, flash) {
   const f = d.funnel, label = `New sales through creators, last ${d.days} days`;
   const o = d.money, pay = o.ready;
   const needs = d.tasks.slice(0, 4);
-  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href)}">${av(t.creator, '') || '<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
+  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href || '/admin/tasks')}">${av(t.creator, '') || '<span class="v-avs"><span class="v-dot"></span></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
     || '<p class="v-more home-empty">Nothing waiting on you.</p>';
   const w = (v, t) => (v / t * 100).toFixed(3) + '%';
   const seg = (v, c) => v ? `<i class="${c}"${st({ width: w(v, o.total) })}></i>` : '';
@@ -61,6 +61,7 @@ function homePage(d, csrf, flash) {
   const nx = o.next.map(x => { const c = d.people.get(x.creatorId); return `<span class="mo-it">${av({ photo: c?.photo_url }, 'sm')}<span>${e(day(x.on))}</span><span>${e(c?.display_name || 'Creator')}</span><b>${e(money(x.amount, 'aud'))}</b></span>`; }).join('');
   const moneyBlock = `<div class="mo-l"><p class="mo-k">Owed to creators</p><p class="mo-f">${e(money(o.total, 'aud'))}</p>
     ${o.total ? `<div class="mo-bar" role="img" aria-label="${e(money(pay, 'aud'))} ready now, ${e(money(o.hold, 'aud'))} on hold">${seg(pay, 'mo-rd')}${seg(o.hold, 'mo-oh')}</div><p class="mo-lg">${lg(pay, 'mo-rd', 'ready now')}${lg(o.hold, 'mo-oh', 'on hold')}</p>` : ''}
+    ${o.review || o.owedBack ? `<p class="mo-lg">${o.review ? `<a href="/admin/commissions">${e(money(o.review, 'aud'))} held for review</a>` : ''}${o.owedBack ? `<a href="/admin/payouts?tab=hold#owed">${e(money(o.owedBack, 'aud'))} owed back by creators</a>` : ''}</p>` : ''}
     ${nx ? `<div class="mo-nx"><span class="mo-k">Next payable</span>${nx}</div>` : ''}</div>
     <div class="mo-r">${pay ? `<a class="kb kb-p" href="/admin/payouts">Pay ${e(money(pay, 'aud'))}</a><a class="mo-a" href="/admin/payouts">See payouts</a>` : `<a class="kb kb-g" href="/admin/payouts">See payouts</a><span class="mo-s">Nothing to pay today.${o.next[0] ? ' Next on ' + e(day(o.next[0].on)) : ''}</span>`}</div>`;
   const ws = d.workshop;
@@ -143,13 +144,14 @@ function profilePage(d, csrf, env, flash, tab) {
   const c = d.creator, id = c.id, life = d.life, m = d.report.current, earn = d.earn, onboarded = c.agreement_accepted_at && c.password_hash;
   const at = 2 + (life.paid ? 5 : life.partners ? 4 : life.registrations ? 3 : d.posts ? 2 : onboarded ? 1 : 0);
   const stage = c.status !== 'active' ? 'Paused' : JOURNEY[Math.min(at, 7)];
-  const due = Math.max(0, earn.totals.available + earn.totals.owed), hold = earn.totals.pending, link = `${env.PUBLIC_URL}/c/${c.code}`;
+  const due = Math.max(0, earn.totals.available - earn.totals.owed), owesBack = Math.max(0, earn.totals.owed - earn.totals.available), hold = earn.totals.pending, link = `${env.PUBLIC_URL}/c/${c.code}`;
   const copy = (v, label = 'Copy') => `<button class="v-cp" type="button" data-copy="${e(v)}">${label}</button>`;
   const form = (path, label, cls, fields = {}) => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${label}</button></form>`;
   let next;
   if (c.status !== 'active') next = `<p>${e(c.display_name)} is paused. Their links do not credit them until you reactivate.</p>${form(`/admin/creators/${id}/reactivate`, 'Reactivate', 'kb-p')}`;
-  else if (earn.open) next = `<p>${e(c.display_name)} asked to be paid ${e(money(Number(earn.open.amount_cents), earn.open.currency))}.</p><a class="kb kb-p" href="/admin/payouts#pay-${earn.open.id}">Record the payout</a>`;
+  else if (earn.open) next = `<p>${e(c.display_name)} asked to be paid ${e(money(Number(earn.open.amount_cents), earn.open.currency))}.</p><a class="kb kb-p" href="/admin/payouts#pay-request-${earn.open.id}">Record the payout</a>`;
   else if (due > 0) next = `<p>${e(money(due, 'aud'))} is payable now. Send the transfer, then record it.</p><a class="kb kb-p" href="/admin/payouts">Open payouts</a>`;
+  else if (owesBack > 0) next = `<p>${e(c.display_name)} owes back ${e(money(owesBack, 'aud'))} from refunds after a payout. It comes off their next payout, or record it once they pay it back.</p>${form(`/admin/creators/${id}/clawbacks`, 'Mark owed back recovered', 'kb-g')}`;
   else if (!c.password_hash || !c.agreement_accepted_at) next = `<p>${e(c.display_name)} has not ${!c.password_hash && !c.agreement_accepted_at ? 'set a password or signed the agreement' : !c.password_hash ? 'set a password' : 'signed the agreement'}, so they cannot see their earnings.</p>${form('/admin/creators/bulk', 'Resend invite', 'kb-p', { one: `remind:${id}`, back: '' })}`;
   else next = `<p>${!d.posts ? 'Ready to post. Waiting on a first post.' : !life.registrations ? `${plural(d.posts, 'post')} so far. Waiting on the first sign-up.` : !life.partners ? `${plural(life.registrations, 'sign-up')} so far. Waiting on a partner.` : hold ? `${e(money(hold, 'aud'))} is on its 14 day hold.` : 'Everything is up to date.'}</p>`;
   const bestLink = [...d.report.links].sort((a, b) => b.clicks - a.clicks)[0];

@@ -89,7 +89,14 @@ async function tasks(s, { quiet = false, read } = {}) {
     body: 'No creator link was clicked inside the window before this sale. Assign a creator or leave it as a direct sale.', href: '/admin/unattributed', act: { label: 'Assign creator', href: '/admin/unattributed' } });
   const reqs = (await payouts.requests(s.store)).filter(r => r.status === 'requested');
   for (const r of reqs) { const c = who(r.creator_id); out.push({ id: 'pay-' + r.id, group: 'Pay', title: `${r.display_name} asked to be paid ${require('./portal-views').money(Number(r.amount_cents), r.currency)}`, state: 'Pay', dot: 'pk', ts: r.requested_at, name: r.display_name, creator: c,
-    body: 'Send the transfer from your bank, then record it here. This app never moves money.', href: '/admin/payouts', act: { label: 'Record as paid', href: '/admin/payouts#pay-' + r.id } }); }
+    body: 'Send the transfer from your bank, then record it here. This app never moves money.', href: '/admin/payouts', act: { label: 'Record as paid', href: '/admin/payouts#pay-request-' + r.id } }); }
+  // Review (spec 7.5): a held commission is never payable and a payment Stripe could not match to the seat has no commission, until the owner decides.
+  const rv = await first(s.pool, `SELECT h.held,h.held_ts,(SELECT count(*)::int FROM payments WHERE status='needs_review') pays,(SELECT min(ts) FROM payments WHERE status='needs_review') pays_ts
+    FROM (SELECT count(*)::int held,min(ts) held_ts FROM commissions WHERE review_status='held' AND status='pending') h`);
+  if (rv.pays) out.push({ id: 'review-payments', group: 'Decide', title: `${rv.pays === 1 ? 'A payment needs' : rv.pays + ' payments need'} checking before anyone earns commission`, state: 'Review', dot: 'pk', ts: rv.pays_ts, name: '',
+    body: 'Stripe did not match these to the partner seat product. Count each one as a seat, or leave it.', href: '/admin/commissions', act: { label: 'Review payments', href: '/admin/commissions' } });
+  if (rv.held) out.push({ id: 'review-held', group: 'Decide', title: `${rv.held === 1 ? 'A commission is' : rv.held + ' commissions are'} held for review`, state: 'Review', dot: 'pk', ts: rv.held_ts, name: '',
+    body: 'Held commissions are never paid until you approve or void them.', href: '/admin/commissions', act: { label: 'Review held sales', href: '/admin/commissions' } });
   const stuck = await hub.attention(s.store);
   for (const c of stuck) {
     const why = c.why.includes('agreement not accepted') ? 'has not signed the agreement' : c.why.includes('no password set') ? 'has no password' : null;
@@ -119,15 +126,23 @@ async function tasks(s, { quiet = false, read } = {}) {
   return out.sort((a, b) => order[a.group] - order[b.group] || +new Date(a.ts || 0) - +new Date(b.ts || 0));
 }
 
-// Money owed to creators, split into ready and on hold, with the next commissions to become payable.
+// What the owner has to pay now: every open request, then each creator without one whose payable lines (net of owed back) are above zero.
+// Home "Pay" and the Payouts "To pay" list both come from here, so they always agree.
+async function toPay(s, groups = null) {
+  const [g, open] = await Promise.all([groups || hub.pendingPayouts(s.store), rows(s.pool, "SELECT * FROM payout_requests WHERE status='requested' ORDER BY requested_at,id")]);
+  const asked = new Set(open.map(r => String(r.creator_id)));
+  return { groups: g, open, payable: g.filter(x => x.payable > 0 && x.currency === 'aud' && !asked.has(String(x.creator_id))) };
+}
+// Money owed to creators: ready (exactly Payouts "To pay"), on hold (date, Stripe fees or review), and money creators owe back.
 async function owed(s) {
-  const groups = await hub.pendingPayouts(s.store), aud = groups.filter(g => g.currency === 'aud');
-  const ready = aud.reduce((n, g) => n + Math.max(0, g.payable), 0), hold = aud.reduce((n, g) => n + g.held + g.waiting, 0);
-  const lines = await rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,p.ts AS payment_ts,p.fee_pending FROM commissions c JOIN payments p ON p.id=c.payment_id
-    WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' ORDER BY p.ts,c.id`);
-  const next = lines.filter(l => +new Date(l.payment_ts) + HOLD > Date.now()).slice(0, 3).map(l => ({ creatorId: String(l.creator_id), amount: num(l.amount), on: new Date(+new Date(l.payment_ts) + HOLD) }));
-  const open = (await rows(s.pool, "SELECT count(*)::int n FROM payout_requests WHERE status='requested'"))[0].n;
-  return { ready, hold, total: ready + hold, next, openRequests: open, groups };
+  const q = await toPay(s), aud = q.groups.filter(g => g.currency === 'aud');
+  const ready = q.open.filter(r => r.currency === 'aud').reduce((n, r) => n + num(r.amount_cents), 0) + q.payable.reduce((n, g) => n + g.payable, 0);
+  const hold = aud.reduce((n, g) => n + g.held + g.waiting + g.review, 0), review = aud.reduce((n, g) => n + g.review, 0), waiting = aud.reduce((n, g) => n + g.waiting, 0);
+  const back = aud.reduce((n, g) => n + Math.max(0, g.owed - Math.max(0, g.payable + g.owed)), 0);
+  const lines = await rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,COALESCE(c.payable_at,p.ts+$1::interval) AS on FROM commissions c JOIN payments p ON p.id=c.payment_id
+    WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' AND NOT p.fee_pending AND c.review_status IS DISTINCT FROM 'held' ORDER BY 4,c.id`, [`${HOLD / 1000} seconds`]);
+  const next = lines.filter(l => +new Date(l.on) > Date.now()).slice(0, 3).map(l => ({ creatorId: String(l.creator_id), amount: num(l.amount), on: new Date(l.on) }));
+  return { ready, hold, review, waiting, owedBack: back, total: ready + hold, next, openRequests: q.open.length, groups: q.groups };
 }
 
 // ---- Home
@@ -140,7 +155,7 @@ async function home(s, days, read) {
   const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended, partners: a.partners + x.partners }), { clicks: 0, signups: 0, attended: 0, partners: 0 });
   const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
   const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
-  return { days, keys, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s), guests: ws ? await guestCount(s, ws) : 0 };
+  return { days, keys, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s, { quiet: true }), guests: ws ? await guestCount(s, ws) : 0 };
 }
 async function guestCount(s, ws) {
   if (ws.zoom) return num((await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n);
@@ -156,4 +171,4 @@ async function shell(s, taskList = null) {
   return { creators: apps.n, payouts: reqs.n, tasks: (taskList || await tasks(s, { quiet: true })).length, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
 }
 
-module.exports = { DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, owed, home, shell, emptyMetrics };
+module.exports = { DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, toPay, owed, home, shell, emptyMetrics };

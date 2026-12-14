@@ -119,7 +119,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     await invariant(a);
     const d = await ready(a), s2 = await submit(d, a);
     await approve(s2); await views(s2, 2000); await age(s2);
-    await payouts.payAll(pool, d.cr.id, 'TX-content-1');
+    await payouts.saveDetails(store, d.cr, { account_name: 'Test Name', bsb: '062000', account_number: '12345678' }); await payouts.payAll(pool, d.cr.id, 'TX-content-1');
     assert.equal((await row('SELECT status FROM content_earnings WHERE submission_id=$1', [s2])).status, 'paid');
     const spent = Number((await camp(a)).spent_cents);
     await content.postAction(pool, s2, 'reject', { code: 'fake_or_manipulated_proof' });
@@ -278,7 +278,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     assert.ok((await connectors.work(pool, ['tiktok'], 100000)).some(w => String(w.submission_id) === String(s)));
     // Unpaid approved earnings block suspend; once paid out, suspend works.
     await assert.rejects(accounts.setStatus(pool, [c.acct.id], 'suspended'), e => e.status === 409 && /unpaid earnings/.test(e.publicMessage));
-    await age(s); await payouts.payAll(pool, c.cr.id, 'TX-17');
+    await age(s); await payouts.saveDetails(store, c.cr, { account_name: 'Test Name', bsb: '062000', account_number: '12345678' }); await payouts.payAll(pool, c.cr.id, 'TX-17');
     await accounts.setStatus(pool, [c.acct.id], 'suspended');
     const s2 = await submit(c, a).catch(e => e);
     assert.equal(s2.status, 400);
@@ -428,7 +428,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     assert.ok(await row("SELECT 1 FROM admin_audit WHERE action='snapshot void' AND target=$1", [`snapshot:${wrong.id} post:${s}`]));
     await invariant(a);
     // Paid, then voided: the paid excess is owed back.
-    await views(s, 3000); await age(s); await payouts.payAll(pool, c.cr.id, 'TX-23');
+    await views(s, 3000); await age(s); await payouts.saveDetails(store, c.cr, { account_name: 'Test Name', bsb: '062000', account_number: '12345678' }); await payouts.payAll(pool, c.cr.id, 'TX-23');
     const paidSnap = await row('SELECT id FROM content_view_snapshots WHERE submission_id=$1 AND verified_views=3000', [s]);
     await content.snapshotAction(pool, paidSnap.id, 'void', { note: 'Counted the wrong post' });
     assert.equal(Number((await row("SELECT amount FROM content_earnings WHERE submission_id=$1 AND status='clawback_owed'", [s])).amount), -400);

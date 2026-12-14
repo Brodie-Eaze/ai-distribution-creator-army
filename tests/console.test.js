@@ -116,7 +116,10 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.ok(seeAll && Number(seeAll) > 0, 'there is something waiting');
     const before = await audits();
     for (const route of ['/admin', '/admin/content', '/admin/workshops', '/admin/payouts', '/admin/links', '/admin/settings', '/admin/connectors/integrations', '/admin/creators']) assert.equal(await badge(route), seeAll, route);
-    assert.equal(await audits(), before + 2, 'only Home itself wrote its two audit rows; the badge on other pages is quiet');
+    // console-controls.md 23: Home and the badge are quiet; only opening Tasks itself is audited.
+    assert.equal(await audits(), before, 'Home and the badge on other pages write no audit rows');
+    await request('/admin/tasks', undefined, { Cookie: cookie });
+    assert.ok(await audits() > before, 'opening Tasks is audited');
   });
   await t.test('Tasks leaves out a workflow alert about someone who already has a task there', async () => {
     const name = [applicant.first_name, applicant.last_name].filter(Boolean).join(' ');

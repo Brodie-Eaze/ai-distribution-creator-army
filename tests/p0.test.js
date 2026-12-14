@@ -235,6 +235,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
 
   await t.test('a chargeback reverses the commission, a won dispute restores it, and after payout it is owed back', async () => {
     const f = await make('p0-f@example.test');
+    await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [f.creator.id]);
     const com = await sale(f, 'ch_p0_f', 'buyer-nine@example.test', 20);
     const dispute = (id, type, status) => stripe(id, 'charge.dispute.' + type, { id: 'dp_p0_f', object: 'dispute', charge: 'ch_p0_f', amount: 10000, currency: 'aud', status });
     const state = async () => row('SELECT status,amount,reversed_amount FROM commissions WHERE id=$1', [com.id]);

@@ -1,7 +1,7 @@
 // Links control (spec 9): list, one link, bulk change, settings, held commissions. Markup follows the console classes (Payouts rows, Settings rows, pill buttons); no cards, no icons.
 const { e, ago, money, hidden } = require('./console-shell');
 
-const MSG = { saved: 'Saved.', undone: 'Change undone.', paused: 'Creator paused. Their links stop crediting.', resumed: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.', rotated: 'Link rotated. The old name still works for a while.', bulk: 'Bulk change applied.', settings: 'Settings saved.' };
+const MSG = { approved: 'Counted as a partner seat. The commission is on its 14 day hold.', saved: 'Saved.', undone: 'Change undone.', paused: 'Creator paused. Their links stop crediting.', resumed: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.', rotated: 'Link rotated. The old name still works for a while.', bulk: 'Bulk change applied.', settings: 'Settings saved.' };
 const said = k => MSG[k] ? `<p class="v-said" role="status"><span>${e(MSG[k])}</span></p>` : '';
 const screen = inner => `<section class="screen" id="s-lc"><div class="wrap">${inner}</div></section>`;
 const head = (title, sub, acts = '') => `<div class="ph"><div><h1>${e(title)}</h1>${sub ? `<p>${e(sub)}</p>` : ''}</div>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
@@ -66,10 +66,20 @@ ${sec('Links', 'Where they point.', `${srow('A paused link goes to', '', 'paused
 }
 
 // Commissions held for a look (self-referral, a code that beat a cookie, a flagged sign-up, a paused creator). Nothing moves until the owner decides.
-function heldPage(list, csrf, msg) {
-  const rows = list.map(c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>${e(c.slug || '')}, ${(c.flags || []).map(e).join(', ') || 'held'}</small></span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
+// Why a commission is held, in words. Flags come from store.credit and payments.syncCommission.
+const FLAG = { self_referral: 'Buyer matches the creator', same_ip_as_creator: 'Same network as the creator', creator_paused: 'Creator was paused', creator_inactive: 'Creator was inactive',
+  disposable_email: 'Throwaway email address', code_cookie_conflict: 'Code and link point to different creators', no_agreement: 'Creator had not signed the agreement' };
+const why = flags => (flags || []).map(f => FLAG[f] || String(f).replace(/_/g, ' ')).join('. ') || 'Held for review';
+const dayOf = t => new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' });
+// Review: payments Stripe could not match to the seat product, then commissions held for review. Both need the owner before anything is payable.
+function heldPage(list, csrf, msg, pays = []) {
+  const rows = list.map(c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>Sale ${e(dayOf(c.ts))}. ${e(why(c.flags))}</small></span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
     ${form(csrf, `/admin/commissions/${c.id}/review`, `<input class="v-pin" name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" autocomplete="off"><button class="kb kb-p kb-s" type="submit" name="decision" value="approve">Approve</button><button class="kb kb-g kb-s" type="submit" name="decision" value="void">Void</button>`, 'v-hold')}</div>`).join('');
-  return screen(`${head('Held commissions', '')}${said(msg)}${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : '<p class="v-more crs-empty">Nothing is held.</p>'}`);
+  const prow = p => `<div class="v-row v-hc" id="payment-${e(p.id)}"><span><b class="fw5">${e(p.buyer || 'Unknown buyer')}</b><small>Paid ${e(dayOf(p.ts))}. Not matched to the partner seat product</small></span><span class="r">${e(money(Number(p.gross), p.currency))}</span>
+    ${form(csrf, `/admin/commissions/payments/${p.id}/approve`, '<button class="kb kb-p kb-s" type="submit">Count as a partner seat</button>', 'v-hold')}</div>`;
+  const payBlock = pays.length ? `<h2 class="v-h2">Payments to check</h2><div class="v-list"><div class="v-row v-hc v-hd"><span>Buyer</span><span class="r">Amount</span><span></span></div>${pays.map(prow).join('')}</div>` : '';
+  const heldBlock = `<h2 class="v-h2">Held commissions</h2>${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : '<p class="v-more crs-empty">Nothing is held.</p>'}`;
+  return screen(`${head('Review sales', '')}${said(msg)}${payBlock}${heldBlock}`);
 }
 
 module.exports = { heldPage, controlPage, bulkPreviewPage, linkPage, settingsPage, screen, head, form, btn, row, inp, sel, sec, said };

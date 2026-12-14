@@ -128,15 +128,22 @@
     const open = list => { dlg._list = list; const t = list.reduce((n, b) => n + +b.dataset.amt, 0); $('#dlgT').textContent = list.length === 1 ? list[0].dataset.name : list.length + ' payouts'; $('#dlgTot').textContent = money(t); $('#dlgS').textContent = list.length === 1 ? 'Payout' : list.map(b => b.dataset.name).join(', ');
       $('#dlgC').textContent = `I sent ${money(t)} from my bank`; $('#ref').value = ''; $('#sent').checked = false; $('#confirm').disabled = true; $('#payErr').hidden = true; dlg.showModal(); $('#ref').focus(); };
     $('#pbarGo').addEventListener('click', () => open(picked()));
-    pr.addEventListener('click', e => { const row = e.target.closest('.v-po[id^="pay-"]'); if (row && !e.target.closest('input')) { const b = $('input[data-po]', row); boxes().forEach(x => { x.checked = x === b; }); sync(); open([b]); e.preventDefault(); } });
+    pr.addEventListener('click', e => { const row = e.target.closest('.v-po[id^="pay-"]'); if (row && !e.target.closest('input,button,a,form')) { const b = $('input[data-po]', row); boxes().forEach(x => { x.checked = x === b; }); sync(); open([b]); e.preventDefault(); } });
     const ok = () => { $('#confirm').disabled = !($('#sent').checked && $('#ref').value.trim()); };
     $('#sent').addEventListener('change', ok); $('#ref').addEventListener('input', ok);
     $('#confirm').addEventListener('click', async () => {
       $('#confirm').disabled = true; const err = $('#payErr');
-      try { const list = dlg._list, ref = $('#ref').value.trim(), total = list.reduce((n, x) => n + +x.dataset.amt, 0); for (const x of list) await post(x.dataset.post, { reference: ref }); sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(total)}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
-      catch (x) { err.textContent = x.message; err.hidden = false; ok(); }
+      const list = dlg._list, ref = $('#ref').value.trim(), done = [];
+      try { for (const x of list) { await post(x.dataset.post, { reference: ref }); done.push(x); } sessionStorage.setItem('cxPaid', `Recorded ${list.length === 1 ? list[0].dataset.name : list.length + ' payouts'}, ${money(list.reduce((n, x) => n + +x.dataset.amt, 0))}, reference ${ref}. The app moved no money.`); location.href = '/admin/payouts?tab=paid'; }
+      catch (x) {
+        // Some rows may already be recorded. Say which, so nobody records them twice.
+        const left = list.slice(done.length), failed = left[0];
+        if (!done.length) { err.textContent = x.message; err.hidden = false; ok(); return; }
+        err.textContent = `Recorded ${done.map(b => b.dataset.name).join(', ')}. ${failed.dataset.name} was not recorded: ${x.message}${left.length > 1 ? ` ${left.slice(1).map(b => b.dataset.name).join(', ')} not tried.` : ''} Reload to see what is left.`;
+        err.hidden = false; done.forEach(b => { b.checked = false; b.disabled = true; }); dlg._list = left; ok();
+      }
     });
-    if (location.hash.startsWith('#pay-')) { const b = $(`${location.hash} input[data-po]`); if (b) { b.checked = true; sync(); } }
+    if (/^#pay-(request|payable)-\d+$/.test(location.hash)) { const b = $(`${location.hash} input[data-po]`); if (b) { b.checked = true; sync(); open([b]); } }
   }
 
   // Content kit: the malleable gallery. Every edit is saved to the server straight away.

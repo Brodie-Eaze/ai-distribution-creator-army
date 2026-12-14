@@ -10,6 +10,8 @@ function commissionState(r, now = Date.now()) {
   if (r.status === 'clawback_owed' || r.status === 'reversed') return 'reversed';
   if (r.status === 'paid') return 'paid';
   if (r.review_status === 'voided') return 'reversed';
+  // Inside an open payout request: already asked for, so it is not available to ask for again.
+  if (r.payout_request_id) return 'requested';
   // Payable needs a clear review as well as the date: a held commission never becomes payable on its own (spec 1.6).
   return !r.fee_pending && r.payment_status === 'seat' && r.review_status !== 'held' && +availableOn(r) <= +now ? 'available' : 'pending';
 }
@@ -23,6 +25,7 @@ const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amoun
 function contentState(r, now = Date.now()) {
   if (r.status === 'clawback_owed' || r.status === 'reversed') return 'reversed';
   if (r.status === 'paid') return 'paid';
+  if (r.payout_request_id) return 'requested';
   return r.sub_status === 'approved' && !r.flagged_at && +new Date(r.ts) + HOLD <= +now ? 'available' : 'pending';
 }
 const contentRows = (db, creatorId) => rows(db, `SELECT e.id,e.submission_id,e.campaign_id,e.status,e.amount,e.reversed_amount,e.capped,e.currency,e.ts,e.paid_at,e.settled_at,e.payout_request_id,
@@ -39,7 +42,8 @@ function lines(list, now = Date.now(), content = []) {
       refunded: Number(r.refunded_amount), fee_pending: r.fee_pending, rate_bp: r.rate_bp };
     if (r.status === 'clawback_owed') { out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: Number(r.amount), date: r.ts, owed: !r.settled_at }); continue; }
     const state = commissionState(r, now);
-    out.push({ ...sale, kind: 'sale', state, amount: Number(r.amount), paid_at: r.paid_at, reference: r.reference, available_on: state === 'pending' ? availableOn(r) : null });
+    const held = state === 'pending' && r.review_status === 'held';
+    out.push({ ...sale, kind: 'sale', state, amount: Number(r.amount), paid_at: r.paid_at, reference: r.reference, held, available_on: state === 'pending' && !held ? availableOn(r) : null });
     if (Number(r.reversed_amount)) out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: -Number(r.reversed_amount) });
   }
   for (const r of content) {
@@ -54,13 +58,15 @@ function lines(list, now = Date.now(), content = []) {
 }
 // AUD totals in cents. Seats are sold in AUD; other currencies stay in the ledger only.
 function totals(list, now = Date.now(), content = []) {
-  const t = { pending: 0, available: 0, paid: 0, owed: 0, next: null };
+  // requested: inside an open payout request. review: pending because the owner holds the sale for review (also counted in pending).
+  const t = { pending: 0, available: 0, requested: 0, paid: 0, owed: 0, review: 0, next: null };
   for (const r of list) {
     if (r.currency !== 'aud') continue;
     // A settled clawback was netted from a payout or recovered, so it reduces what was paid.
     if (r.status === 'clawback_owed') { if (r.settled_at) t.paid += Number(r.amount); else t.owed -= Number(r.amount); continue; }
     const s = commissionState(r, now), v = Number(r.amount) - Number(r.reversed_amount);
     if (s !== 'reversed') t[s] += v;
+    if (s === 'pending' && r.review_status === 'held') t.review += v;
     // Fee-pending rows wait on Stripe, not the calendar, so they set no date.
     if (s === 'pending' && !r.fee_pending && r.payment_status === 'seat' && r.review_status !== 'held' && (!t.next || availableOn(r) < t.next)) t.next = availableOn(r);
   }
@@ -142,7 +148,7 @@ async function markPaid(pool, id, ref) {
     if (req.status !== 'requested') fail(409, 'This request is already closed.');
     const c = await lockCreator(db, req.creator_id);
     await lockContentCampaigns(db, 'payout_request_id=$1', [id]);
-    if (destination(c)[2] !== req.details_hash) fail(409, 'The payout details changed after this request. Cancel it so the creator can request again.');
+    if (destination(c)[2] !== req.details_hash) fail(409, 'The payout details changed after this request. Use Cancel on this request in Payouts so the creator can request again.');
     // A base line is live only while its payment is still a seat sale; a refund or dispute under review blocks the payout.
     const covered = [...await rows(db, `SELECT c.status,c.amount,c.reversed_amount,c.settled_at,(c.status<>'pending' OR p.status='seat') AS live
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.payout_request_id=$1 FOR UPDATE OF c`, [id]),
@@ -150,7 +156,7 @@ async function markPaid(pool, id, ref) {
         FROM content_earnings e JOIN content_submissions s ON s.id=e.submission_id WHERE e.payout_request_id=$1 FOR UPDATE OF e`, [id])];
     const sum = covered.reduce((n, c) => n + Number(c.amount) - Number(c.reversed_amount), 0);
     if (!covered.length || covered.some(c => !(c.status === 'pending' && c.live) && !(c.status === 'clawback_owed' && !c.settled_at)) || sum !== Number(req.amount_cents))
-      fail(409, 'The amounts changed after this request. Cancel it so the creator can request again.');
+      fail(409, 'The amounts changed after this request. Use Cancel on this request in Payouts so the creator can request again.');
     await db.query("UPDATE commissions SET status='paid',paid_at=now() WHERE payout_request_id=$1 AND status='pending'", [id]);
     await db.query("UPDATE commissions SET settled_at=now() WHERE payout_request_id=$1 AND status='clawback_owed'", [id]);
     await payContent(db, id); await settleContent(db, 'payout_request_id=$1', [id]);
@@ -179,7 +185,8 @@ async function payAll(pool, creatorId, ref, now = Date.now()) {
     if (await first(db, "SELECT id FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creatorId]))
       fail(409, 'This creator has a payout request open. Mark that request paid instead.');
     await lockContentCampaigns(db, "creator_id=$1 AND payout_request_id IS NULL AND (status='pending' OR (status='clawback_owed' AND settled_at IS NULL))", [creatorId]);
-    const due = [...(await rows(db, `SELECT c.id,c.amount-c.reversed_amount AS v,p.currency,c.status,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts
+    // review_status and payable_at go to commissionState: without them a held commission reads as clear and the hold date as sale + 14 days.
+    const due = [...(await rows(db, `SELECT c.id,c.amount-c.reversed_amount AS v,p.currency,c.status,c.review_status,c.payable_at,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts
       FROM commissions c JOIN payments p ON p.id=c.payment_id
       WHERE p.status='seat' AND c.creator_id=$1 AND c.status='pending' AND c.payout_request_id IS NULL FOR UPDATE OF c`, [creatorId])).filter(r => commissionState(r, now) === 'available'),
       ...(await openClawbacks(db, creatorId)).map(r => ({ ...r, status: 'clawback_owed' })),
@@ -190,6 +197,7 @@ async function payAll(pool, creatorId, ref, now = Date.now()) {
     for (const currency of new Set(due.map(r => r.currency))) {
       const mine = due.filter(r => r.currency === currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount <= 0 || !mine.some(r => r.status === 'pending')) continue;
+      if (!c.payout_details_enc) fail(409, 'This creator has no payout details on file. Ask them to add them before you record a payout.');
       const req = await first(db, `INSERT INTO payout_requests(creator_id,amount_cents,currency,status,paid_at,reference,paid_by,payout_method,payout_last3,details_hash)
         VALUES($1,$2,$3,'paid',now(),$4,'owner',$5,$6,$7) RETURNING id`, [creatorId, amount, currency, value, ...destination(c)]);
       await link(db, req.id, mine.filter(r => !r.content).map(r => r.id));

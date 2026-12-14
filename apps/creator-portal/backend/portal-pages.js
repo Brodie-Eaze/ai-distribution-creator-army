@@ -140,27 +140,27 @@ ${rows([['Rank'], ['Creator'], ['New partners', 'n'], ['Sign-ups', 'n'], ['Click
 // ---- EARNINGS. Seat purchases are "new partners" here; the buyer is never shown.
 function earnings(c, en, x, csrf, opts, show) {
   const base = opts.base || '', t = en.totals, aud = en.lines.filter(l => l.currency === 'aud');
-  const sale = aud.filter(l => l.kind !== 'reversal'), pending = sale.filter(l => l.state === 'pending'), ready = sale.filter(l => l.state === 'available'), paid = sale.filter(l => l.state === 'paid');
+  const sale = aud.filter(l => l.kind !== 'reversal'), pending = sale.filter(l => l.state === 'pending'), ready = sale.filter(l => l.state === 'available' || l.state === 'requested'), paid = sale.filter(l => l.state === 'paid');
   const reversed = aud.filter(l => l.kind === 'reversal');
-  const hold = t.available > 0 ? ['Ready to request', t.available] : en.open ? ['Payout requested', Number(en.open.amount_cents)] : ['On hold', t.pending];
+  const hold = en.open ? ['Payout requested', Number(en.open.amount_cents)] : t.available > 0 ? ['Ready to request', t.available] : ['On hold', t.pending];
   const pendSale = pending.filter(l => !l.content && l.available_on);
   const from = t.next ? day(t.next) : '';
   const why = en.open ? `You asked for ${dollars(Number(en.open.amount_cents))} on ${day(en.open.requested_at)}. It shows as paid here once the transfer is sent.`
     : !en.details ? 'Add payout details to request a payout.' : t.available > 0 ? (t.owed >= t.available ? 'What you owe back from refunds is more than what is ready.' : `To your ${detailsLabel(c).toLowerCase()}.`)
-    : t.pending > 0 ? (from ? `You can request this from ${from}.` : 'You can request this once the fees are settled.') : 'Nothing to request yet.';
+    : t.pending > 0 ? (from ? `You can request this from ${from}.` : t.review ? 'A sale is being checked by the team. You can request it once that is done.' : 'You can request this once the fees are settled.') : 'Nothing to request yet.';
   let track = '';
   if (pendSale.length) {
     const start = Math.min(...pendSale.map(l => +new Date(l.date))), end = Math.max(...pendSale.map(l => +new Date(l.available_on))), at = Math.max(0, Math.min(100, (Date.now() - start) / (end - start) * 100)).toFixed(1);
     track = `<div class="track" role="img" aria-label="Held from ${e(day(start))}, payable ${e(day(end))}"><div class="ln"></div><div class="fl" data-w="${at}"></div><span class="head" data-l="${at}"></span>
 <div class="mk on first"><b>${plural(pendSale.length, 'new partner')}</b><i></i>${e(day(start))}</div><div class="mk last"><b>${e(dollars(pendSale.reduce((a, l) => a + l.amount, 0)))} payable</b><i></i>${e(day(end))}</div></div>`;
   }
-  const state = l => l.state === 'paid' ? `Paid${l.paid_at ? ' ' + day(l.paid_at) : ''}` : l.state === 'available' ? 'Ready now' : l.held ? 'On hold' : l.available_on ? `Ready ${day(l.available_on)}` : 'Waiting on fees';
+  const state = l => l.state === 'paid' ? `Paid${l.paid_at ? ' ' + day(l.paid_at) : ''}` : l.state === 'available' ? 'Ready now' : l.state === 'requested' ? 'Requested' : l.held ? (l.content ? 'On hold' : 'Being checked') : l.available_on ? `Ready ${day(l.available_on)}` : 'Waiting on fees';
   const line = l => `<div class="r ce-r"><span class="m">${e(day(l.date))}</span><span>${l.content ? `<a href="${base}/hub/campaign-posts/${l.submission_id}">${e(l.campaign)}</a>` : 'New partner through your link'}</span><span class="m hm">${e(state(l))}</span><span class="n">${e(dollars(l.amount))}</span></div>`;
   const view = { pending, ready, paid }[show] || pending, current = { pending, ready, paid }[show] ? show : 'pending';
   const empty = { pending: 'Nothing pending right now.', ready: 'Nothing ready to request.', paid: 'Nothing paid yet. Paid payouts show here with the transfer reference.' }[current];
   const status = { paid: 'Paid', cancelled: 'Cancelled' };
   const rate = (Number(c.commission_rate_bp ?? RATE_BP) / 100).toString();
-  const sheetBody = `<h2>Request payout</h2><p class="efig">${e(dollars(t.available))}</p><p class="esub">To your ${e(detailsLabel(c).toLowerCase() || 'payout details')}.</p><p class="shnote">The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p><form action="/hub/payouts/request" method="post">${hidden('csrf', csrf)}<button class="kb kb-p kb-l wide" type="submit">Request ${e(dollars(t.available))}</button></form>`;
+  const sheetBody = `<h2>Request payout</h2><p class="efig">${e(dollars(t.available - t.owed))}</p><p class="esub">To your ${e(detailsLabel(c).toLowerCase() || 'payout details')}.</p><p class="shnote">The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p><form action="/hub/payouts/request" method="post">${hidden('csrf', csrf)}<button class="kb kb-p kb-l wide" type="submit">Request ${e(dollars(t.available - t.owed))}</button></form>`;
   const can = en.canRequest && !opts.readonly;
   const body = `<div class="wrap"><p class="lab">${hold[0]}</p><p class="efig">${e(dollars(hold[1]))}</p>
 <p class="esub"><b>${e(dollars(t.pending))}</b> on hold · <b>${e(dollars(t.available))}</b> ready · <b>${e(dollars(t.paid))}</b> paid${t.owed ? ` · <b>${e(dollars(t.owed))}</b> owed back` : ''}</p>

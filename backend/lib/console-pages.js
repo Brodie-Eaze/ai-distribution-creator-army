@@ -164,18 +164,23 @@ async function creditChain(s, who, by) {
 // read: flag read_api_sales moves the "on hold" list to the engine's actions, payable from lock_at. What to pay stays on payouts (phase H).
 async function payoutsPage(s, read) {
   read = await screens.on(s.pool, 'sales', read);
-  const [{ by }, reqs, groups, hold, paidLines] = await Promise.all([creatorsById(s), payouts.requests(s.store), hub.pendingPayouts(s.store),
-    rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,p.ts AS payment_ts,p.contact_id,k.profile_enc,k.forgotten_at FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN contacts k ON k.id=p.contact_id
+  const [{ by }, reqs, q, hold, paidLines] = await Promise.all([creatorsById(s), payouts.requests(s.store), d.toPay(s),
+    rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,c.review_status,c.payable_at,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts,p.contact_id,k.profile_enc,k.forgotten_at FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN contacts k ON k.id=p.contact_id
       WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' ORDER BY p.ts,c.id`),
     rows(s.pool, `SELECT c.id,c.payout_request_id,p.ts AS payment_ts,k.profile_enc,k.forgotten_at FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN contacts k ON k.id=p.contact_id WHERE c.payout_request_id IS NOT NULL ORDER BY c.id`)]);
   const forSale = new Map(); for (const l of paidLines) if (!forSale.has(String(l.payout_request_id))) forSale.set(String(l.payout_request_id), { buyer: contactName(s, l.profile_enc, l.forgotten_at), on: l.payment_ts });
-  const open = reqs.filter(r => r.status === 'requested'), asked = new Set(open.map(r => String(r.creator_id)));
+  const open = reqs.filter(r => r.status === 'requested');
   const pay = [
     ...open.map(r => ({ type: 'request', id: String(r.id), creatorId: String(r.creator_id), name: r.display_name, amount: num(r.amount_cents), currency: r.currency, at: r.requested_at, sale: forSale.get(String(r.id)), bank: !!r.details_hash })),
-    ...groups.filter(g => g.payable > 0 && !asked.has(String(g.creator_id)) && g.currency === 'aud').map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, at: null, bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
-  const held = read ? await engineHeld(s, by) : hold.filter(l => +new Date(l.payment_ts) + HOLD > Date.now()).map(l => ({ creatorId: String(l.creator_id), name: by.get(String(l.creator_id))?.display_name || 'Creator', amount: num(l.amount), on: new Date(+new Date(l.payment_ts) + HOLD), buyer: contactName(s, l.profile_enc, l.forgotten_at), soldAt: l.payment_ts }));
+    ...q.payable.map(g => ({ type: 'payable', id: String(g.creator_id), creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, at: null, bank: !!by.get(String(g.creator_id))?.payout_details_enc }))];
+  // On hold: the date hold (engine lock_at with read_api_sales on), plus lines held for review or waiting on Stripe fees, which are on hold whatever the date.
+  const now = Date.now(), base = l => ({ creatorId: String(l.creator_id), name: by.get(String(l.creator_id))?.display_name || 'Creator', amount: num(l.amount), buyer: contactName(s, l.profile_enc, l.forgotten_at), soldAt: l.payment_ts });
+  const blocked = hold.filter(l => l.review_status === 'held' || l.fee_pending).map(l => ({ ...base(l), on: null, why: l.review_status === 'held' ? 'review' : 'fees' }));
+  const dated = read ? await engineHeld(s, by) : hold.filter(l => l.review_status !== 'held' && !l.fee_pending && +payouts.availableOn(l) > now).map(l => ({ ...base(l), on: payouts.availableOn(l), why: 'date' }));
+  const held = [...blocked, ...dated];
+  const owedBack = q.groups.filter(g => g.currency === 'aud' && g.payable < 0).map(g => ({ creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: -g.payable }));
   const done = reqs.filter(r => r.status === 'paid').map(r => ({ id: String(r.id), creatorId: String(r.creator_id), name: r.display_name, amount: num(r.amount_cents), currency: r.currency, paidAt: r.paid_at, reference: r.reference, sale: forSale.get(String(r.id)) }));
-  return { pay, hold: held, paid: done, people: by };
+  return { pay, hold: held, owedBack, paid: done, people: by };
 }
 
 // Pending AUD sale actions whose lock_at is still ahead, soonest first: the engine's "on hold" list.
@@ -183,7 +188,7 @@ async function engineHeld(s, by) {
   const now = Date.now(), list = (await attrRead.adminSales(s.pool)).filter(a => a.state === 'PENDING' && a.lock_at && +new Date(a.lock_at) > now && !a.payout_request_id);
   const pay = new Map((await rows(s.pool, `SELECT p.id::text,p.ts,p.currency,k.profile_enc,k.forgotten_at FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id WHERE p.id=ANY($1::bigint[])`, [list.map(a => a.payment_id)])).map(r => [r.id, r]));
   return list.filter(a => pay.get(a.payment_id)?.currency === 'aud').sort((a, b) => +new Date(a.lock_at) - +new Date(b.lock_at)).map(a => { const p = pay.get(a.payment_id);
-    return { creatorId: a.creator_id, name: by.get(a.creator_id)?.display_name || 'Creator', amount: num(a.current_amount_cents), on: new Date(a.lock_at), buyer: contactName(s, p.profile_enc, p.forgotten_at), soldAt: p.ts }; });
+    return { creatorId: a.creator_id, name: by.get(a.creator_id)?.display_name || 'Creator', amount: num(a.current_amount_cents), on: new Date(a.lock_at), buyer: contactName(s, p.profile_enc, p.forgotten_at), soldAt: p.ts, why: 'date' }; });
 }
 
 // ---- Sales: every new partner sale, newest first, with the creator it is credited to and where the commission stands.
@@ -192,24 +197,35 @@ const ENGINE_STATE = (a, now) => !a?.creator_id ? 'none' : a.state === 'REVERSED
 async function salesPage(s, read) {
   read = await screens.on(s.pool, 'sales', read);
   const [{ by }, list] = await Promise.all([creatorsById(s), rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.refunded_amount,k.profile_enc,k.forgotten_at,
-      c.creator_id,c.amount-c.reversed_amount AS commission,c.status AS cstatus,c.payout_request_id,
+      c.creator_id,c.amount-c.reversed_amount AS commission,c.status AS cstatus,c.payout_request_id,c.review_status,
       (SELECT w.starts_at FROM workshop_registrants r JOIN workshops w ON w.id=r.workshop_id WHERE p.contact_id IS NOT NULL AND r.contact_id=p.contact_id AND w.starts_at<=p.ts ORDER BY w.starts_at DESC LIMIT 1) AS workshop_at
     FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status IN ('pending','paid','reversed')
     WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT 500`)]);
   const state = r => !r.creator_id ? 'none' : r.cstatus === 'reversed' ? 'reversed' : r.cstatus === 'paid' ? 'paid' : r.payout_request_id ? 'requested' : +new Date(r.ts) + HOLD > Date.now() ? 'hold' : 'payable';
+  // A commission held for review is never payable, whichever side the figures come from (payouts.commissionState).
+  const reviewed = (r, st) => r.cstatus === 'pending' && r.review_status === 'held' && ['hold', 'payable'].includes(st) ? 'review' : st;
   const act = read ? new Map((await attrRead.adminSales(s.pool)).map(a => [a.payment_id, a])) : null, now = Date.now();
   return { people: by, sales: list.map(r => { const a = act?.get(String(r.id)), base = { id: String(r.id), at: r.ts, amount: num(r.gross) - num(r.refunded_amount), currency: r.currency, buyer: contactName(s, r.profile_enc, r.forgotten_at), workshopAt: r.workshop_at };
-    return read ? { ...base, creatorId: a?.creator_id || '', commission: num(a?.current_amount_cents), state: ENGINE_STATE(a, now), payableOn: a?.lock_at ? new Date(a.lock_at) : new Date(+new Date(r.ts) + HOLD) }
-      : { ...base, creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: state(r), payableOn: new Date(+new Date(r.ts) + HOLD) }; }) };
+    return read ? { ...base, creatorId: a?.creator_id || '', commission: num(a?.current_amount_cents), state: reviewed(r, ENGINE_STATE(a, now)), payableOn: a?.lock_at ? new Date(a.lock_at) : new Date(+new Date(r.ts) + HOLD) }
+      : { ...base, creatorId: r.creator_id ? String(r.creator_id) : '', commission: num(r.commission), state: reviewed(r, state(r)), payableOn: new Date(+new Date(r.ts) + HOLD) }; }) };
 }
 
 // Sales export for the owner's books. No buyer names or emails leave in the file; the payment id ties a row back to Stripe.
-const CSV_STATE = { none: 'No creator', hold: 'On hold', payable: 'Payable', requested: 'Requested', paid: 'Paid', reversed: 'Reversed' };
+const CSV_STATE = { none: 'No creator', review: 'Held for review', hold: 'On hold', payable: 'Payable', requested: 'Requested', paid: 'Paid', reversed: 'Reversed' };
 function salesCsv({ sales: list, people }) {
   const cell = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const head = ['sale_id', 'date', 'creator', 'commission_cents', 'commission_status', 'amount_cents', 'currency'];
   return [head, ...list.map(x => [x.id, new Date(x.at).toISOString().slice(0, 10), x.creatorId ? people.get(x.creatorId)?.display_name || 'Creator' : '', x.creatorId ? x.commission : '', CSV_STATE[x.state], x.amount, x.currency])]
     .map(r => r.map(cell).join(',')).join('\n') + '\n';
+}
+
+// Payouts tab export. No buyer names leave in the file.
+function payoutsCsv(d, tab) {
+  const cell = v => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const iso = t => t ? new Date(t).toISOString().slice(0, 10) : '';
+  const out = tab === 'paid' ? [['payout_id', 'creator', 'paid_on', 'reference', 'amount_cents', 'currency'], ...d.paid.map(p => [p.id, p.name, iso(p.paidAt), p.reference, p.amount, p.currency])]
+    : [['creator', 'sold_on', 'payable_from', 'status', 'amount_cents'], ...d.hold.map(h => [h.name, iso(h.soldAt), iso(h.on), { review: 'Held for review', fees: 'Waiting on Stripe fees', date: 'On hold' }[h.why], h.amount])];
+  return out.map(r => r.map(cell).join(',')).join('\n') + '\n';
 }
 
 // ---- Content gallery: every kit item, hidden ones too, with who posted it and what it brought in.
@@ -265,4 +281,4 @@ async function screensParity(s) {
   return screens.SCREENS.map(x => ({ ...x, on: on.has(x.key), ...out[x.key] }));
 }
 
-module.exports = { STAGES, screensParity, creatorsPage, creatorProfile, workshopsPage, linksPage, payoutsPage, salesPage, salesCsv, kitPage, evText, subOf };
+module.exports = { STAGES, screensParity, creatorsPage, creatorProfile, workshopsPage, linksPage, payoutsPage, payoutsCsv, salesPage, salesCsv, kitPage, evText, subOf };

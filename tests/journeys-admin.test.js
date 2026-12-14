@@ -186,6 +186,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     const c = await row('SELECT * FROM commissions WHERE creator_id=$1', [creator.id]);
     assert.equal(Number(c.amount), 485, '5% of 9700 net cents'); assert.equal(c.status, 'pending');
     assert.equal((await row('SELECT count(*)::int n FROM commissions WHERE creator_id=$1', [creator.id])).n, 1);
+    await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [creator.id]);
     await payouts.payAll(pool, creator.id, 'REF-EARLY');
     assert.equal((await row('SELECT status FROM commissions WHERE creator_id=$1', [creator.id])).status, 'pending', 'still inside the hold');
     assert.match(await page('/admin/payouts?tab=hold'), /Held 14 days/);

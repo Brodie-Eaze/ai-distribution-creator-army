@@ -51,7 +51,7 @@ const AREA_OF = [
   [/^\/admin\/tasks(?:\/|$)/, 'tasks']
 ];
 // Routes that record money as paid also need the Record payouts switch. The app never moves money; this only marks what the owner sent.
-const REC = /^\/admin\/(?:payouts\/\d{1,18}\/(?:paid|cancel)|creators\/\d{1,18}\/(?:pay|clawbacks)|commissions\/\d{1,18}\/review)$/;
+const REC = /^\/admin\/(?:payouts\/\d{1,18}\/(?:paid|cancel)|creators\/\d{1,18}\/(?:pay|clawbacks)|commissions\/(?:\d{1,18}\/review|payments\/\d{1,18}\/approve))$/;
 // Anyone signed in may sign out and manage their own profile.
 const SELF = /^\/admin\/(?:logout|profile|team\/profile)$/;
 const areaOf = path => (AREA_OF.find(([re]) => re.test(path)) || [0, 'settings'])[1];

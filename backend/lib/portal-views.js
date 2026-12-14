@@ -236,14 +236,14 @@ function activity(data, path) {
   const nav = `<nav class="ranges" aria-label="Event type">${EVENT_TYPES.map(([type, label]) => `<a href="${path}${query(data, { type })}#activity"${(data.type || '') === type ? ' aria-current="true"' : ''}>${label}</a>`).join('')}</nav>`;
   return `<section class="card" id="activity" aria-labelledby="activity-title"><div class="section-heading"><h2 id="activity-title">Activity</h2>${nav}</div>${data.events.length ? `<div class="table-wrap" role="region" aria-label="Activity" tabindex="0"><table><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col" class="num">Amount</th></tr></thead><tbody>${data.events.map(e => `<tr><td><time datetime="${e.ts.toISOString()}">${escape(e.ts.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }))}</time></td><td>${escape(eventText(e))}</td><td class="num">${e.currency ? escape(money(Number(e.amount), e.currency)) : ''}</td></tr>`).join('')}</tbody></table></div><p class="hint">Newest ${data.events.length} events in this period.</p>` : '<p>No activity in this period.</p>'}</section>`;
 }
-const STATE = { pending: 'Pending', available: 'Available', paid: 'Paid', reversed: 'Reversed' };
+const STATE = { pending: 'Pending', available: 'Available', requested: 'Requested', paid: 'Paid', reversed: 'Reversed' };
 const day = d => escape(new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }));
 // Seat sales with their commission lines. Never includes buyer identity.
 // owner=true shows cash, fees and net. Creators only ever see their commission (Brodie, 12 Dec 2026).
 function salesTable(lines, owner = false) {
   if (!lines.length) return emptyState('No new partners yet', 'When someone you referred joins as a partner, it shows here with your commission.', '', 'card');
   const sale = r => r.refunded >= r.gross && r.gross > 0 ? 'Refunded' : r.refunded ? 'Part refunded' : 'Collected';
-  const state = r => r.state === 'pending' ? `Pending<br><span class="meta">${r.fee_pending && owner ? 'fees not confirmed' : 'until the refund period ends'}</span>`
+  const state = r => r.state === 'pending' ? `Pending<br><span class="meta">${r.held ? 'held for review' : r.fee_pending && owner ? 'fees not confirmed' : 'until the refund period ends'}</span>`
     : r.state === 'paid' ? `Paid${r.paid_at ? ' ' + day(r.paid_at) : ''}${r.reference ? `<br><span class="meta">Ref ${escape(r.reference)}</span>` : ''}` : STATE[r.state];
   return `<div class="table-wrap" role="region" aria-label="New partners" tabindex="0"><table><thead><tr>${(owner ? ['Date', 'Cash collected', 'Fees', 'Net', 'Refunded', 'Sale', 'Commission', 'Status'] : ['Date', 'Sale', 'Commission', 'Status']).map(h => `<th scope="col"${h === 'Commission' || ['Cash collected', 'Fees', 'Net', 'Refunded'].includes(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${lines.map(r => r.kind === 'sale'
     ? `<tr><td>${day(r.date)}</td>${owner ? `<td class="num">${escape(money(r.gross, r.currency))}</td><td class="num">${escape(money(r.fee, r.currency))}</td><td class="num">${escape(money(r.net, r.currency))}</td><td class="num">${escape(money(r.refunded, r.currency))}</td>` : ''}<td>${sale(r)}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>${state(r)}</td></tr>`

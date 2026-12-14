@@ -54,6 +54,19 @@ test('migrations, no-transaction runner, append-only audit and integrity check o
   fs.rmSync(folder, { recursive: true, force: true });
   await pool.query("DELETE FROM schema_migrations WHERE name='900-concurrent.sql'");
 
+  // Two instances migrating at once (two schemas here, a rolling deploy in production): the one waiting for the migration lock must
+  // not hold a snapshot, or the other's CREATE INDEX CONCURRENTLY waits on it while it waits on the lock (40P01, seen in the boot test).
+  const race = fs.mkdtempSync(path.join(os.tmpdir(), 'ca-race-'));
+  fs.writeFileSync(path.join(race, '001-slow.sql'), 'CREATE TABLE IF NOT EXISTS slow (id int);\nSELECT pg_sleep(0.3);\n');
+  fs.writeFileSync(path.join(race, '002-concurrent.sql'), '-- no-transaction\nCREATE TABLE IF NOT EXISTS fast (id int);\nCREATE INDEX CONCURRENTLY IF NOT EXISTS fast_id ON fast (id);\n');
+  const schemaPools = [];
+  for (const sc of ['race_a', 'race_b']) { await pool.query(`CREATE SCHEMA ${sc}`); schemaPools.push(new Pool({ ...pool.options, options: `-c search_path=${sc}` })); }
+  try {
+    const a = migrate(schemaPools[0], race); await new Promise(r => setTimeout(r, 50));
+    await Promise.all([a, migrate(schemaPools[1], race)]);
+    for (const sc of ['race_a', 'race_b']) assert.equal((await pool.query(`SELECT count(*)::int n FROM ${sc}.schema_migrations`)).rows[0].n, 2, sc);
+  } finally { await Promise.all(schemaPools.map(p => p.end())); fs.rmSync(race, { recursive: true, force: true }); }
+
   // audit tables refuse update, delete and truncate; insert still works
   await pool.query("INSERT INTO admin_audit(action,target) VALUES('probe','1')");
   await assert.rejects(pool.query("UPDATE admin_audit SET action='x'"), /append-only/);

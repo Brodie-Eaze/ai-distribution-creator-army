@@ -310,13 +310,16 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const lc = require('./link-click'), set = await require('./links').settings(s.pool), { fresh, cid } = lc.visitor(c);
     const reason = lc.filterReason({headers:req.headers,creator:cr,link:null,set,session:readSession(c.ca_creator,s.env.HMAC_KEY),previewing:c.ca_preview !== undefined,now:new Date(),
       agreementOk:set.require_onboarding === 'on' && await lc.agreementOk(s.pool,cr.id)});
-    const resolved = reason ? null : await links.resolve(s.pool,t,cr,{base,incoming:Object.fromEntries(u.searchParams),clickId:cid});
-    const dest = resolved && new URL(resolved.url);
+    // The click is recorded first and the link carries its visitor id: on a cookie-less repeat that is the earlier click's id, as on /c.
+    const incoming = Object.fromEntries(u.searchParams), resolve = clickId => links.resolve(s.pool,t,cr,{base,incoming,clickId});
+    let clickId = cid;
     if (ctx.record) {
-      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason,cookieFresh:fresh});
-      if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',click.cookie_id || cid,7776000)]);
+      const captured = reason ? null : await resolve(null);
+      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(incoming),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:captured.off ? null : Object.fromEntries(new URL(captured.url).searchParams)},{filter:reason,cookieFresh:fresh});
+      clickId = click.cookie_id || cid;
+      if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',clickId,7776000)]);
     }
-    redirect(res,dest ? dest.href : '/w',302);
+    redirect(res,reason ? '/w' : (await resolve(clickId)).url,302);
   } else if (get && (m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(path)) && (out = await funnels.master(s.pool))) {
     // Every way into the built-in workshop page (/w, /w/<slug>, /w?type=) shows the workshop page while one is set. The query
     // (creator, cid, utm) rides along. /w/<creator> opened directly goes through /c first, so the click is recorded, filtered and

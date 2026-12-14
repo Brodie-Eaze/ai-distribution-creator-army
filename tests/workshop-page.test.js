@@ -175,6 +175,8 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     // A repeat from the same browser inside the repeat window, with its cookies and then without them, still credits and shows the name.
     const ua = `${CHROME} repeat`, first = await visit('/w/intro-link/ann-new', { ua });
     for (const [label, jar] of [['with cookies', { ...first.jar }], ['cookie-less', {}]]) {
+      const hop = await fetch(`${base}/w/intro-link/ann-new`, { redirect: 'manual', headers: { 'user-agent': ua, Cookie: Object.entries(jar).map(([k, x]) => `${k}=${x}`).join('; ') } });
+      assert.equal(new URL(hop.headers.get('location')).searchParams.get('cid'), first.jar.ca_cid, `${label}: the link carries the earlier visitor id, which has a click row`);
       const v = await visit('/w/intro-link/ann-new', { ua, jar });
       assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [ann.id])).filter_reason, 'repeat', label);
       assert.equal(v.jar.ca_cid, first.jar.ca_cid, `${label}: the earlier visitor id`);
@@ -184,6 +186,16 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
         body: new URLSearchParams({ first_name: 'Rae', last_name: 'Peat', email: `repeat-${label.length}@example.test`, phone: '0400111222', consent: 'on', variant_id: variant }).toString() });
       assert.equal(String((await row('SELECT creator_id FROM registrations ORDER BY id DESC LIMIT 1')).creator_id), String(ann.id), `${label}: credited`);
     }
+    // A named link's campaign rides the /w to /c hop, so the click lands on that link.
+    const named = await visit('/w/ann-new?utm_campaign=spring', { ua: `${CHROME} named` });
+    assert.deepEqual(named.hops.slice(0, 2), ['/w/ann-new', '/c/ann-new'], named.hops.join(' > '));
+    assert.equal(String((await row('SELECT link_id FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [ann.id])).link_id), String(spring.id));
+    // With no workshop page set, /w/<creator> is the built-in page with the creator named and their link name as the referral code.
+    await funnels.setDefault(pool, null);
+    const plain = await visit('/w/ann-new');
+    assert.deepEqual(plain.hops, ['/w/ann-new']); assert.equal(plain.res.status, 200);
+    assert.match(plain.html, /Shared by Ann Creator/); assert.match(plain.html, /name="referral_code"[^>]*value="ann-new"/);
+    await funnels.setDefault(pool, A.id);
     const stranger = await visit('/w/nobody-here');
     assert.deepEqual(stranger.hops, ['/w/nobody-here', '/f/page-a']); assert.equal(stranger.jar.ca_ref, undefined);
     await pool.query("UPDATE creator_links SET expires_at=now()-interval '1 day' WHERE id=$1", [spring.id]);

@@ -44,6 +44,8 @@ const AREA_OF = [
   [/^\/admin\/?$/, 'home'],
   [/^\/admin\/(?:creators|accounts|account-posts|preview|portfolio|search\.json)(?:\/|$)/, 'creators'],
   [/^\/admin\/applications(?:\/|$)/, 'applications'],
+  // Moving pinned links to the workshop page rewrites creator links: Links, not Workshops.
+  [/^\/admin\/funnels\/\d{1,18}\/unpin$/, 'links'],
   [/^\/admin\/(?:workshops|funnels|html-pages|custom-values)(?:\/|$)/, 'workshops'],
   [/^\/admin\/(?:links|link-templates|attribution)(?:\/|$)/, 'links'],
   [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots)(?:\/|$)/, 'content'],

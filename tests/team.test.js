@@ -171,6 +171,11 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.doesNotThrow(() => team.authorize(p('admin'), 'GET', '/admin/team'), 'Admin can view settings');
     assert.throws(() => team.authorize(p('admin'), 'POST', '/admin/team/domain'), { status: 403 });
     assert.doesNotThrow(() => team.authorize(p('read_only'), 'POST', '/admin/profile'), 'everyone manages their own profile');
+    // Moving pinned links to the workshop page rewrites creator links, so it needs Links edit, not Workshops.
+    const workshopsOnly = { perms: team.normalize({ areas: { workshops: { e: true } } }) }, linksOnly = { perms: team.normalize({ areas: { links: { e: true } } }) };
+    assert.throws(() => team.authorize(workshopsOnly, 'POST', '/admin/funnels/3/unpin'), { status: 403 });
+    assert.doesNotThrow(() => team.authorize(linksOnly, 'POST', '/admin/funnels/3/unpin'));
+    assert.doesNotThrow(() => team.authorize(workshopsOnly, 'POST', '/admin/funnels/3/rollback'), 'the rest of Funnels stays with Workshops');
     assert.equal(team.roleOf(team.preset('member')), 'member');
     const custom = team.normalize({ areas: { payouts: { e: true } }, rec: true });
     assert.equal(team.roleOf(custom), 'custom'); assert.ok(custom.areas.payouts.v && custom.rec);

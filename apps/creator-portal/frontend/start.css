@@ -1,22 +1,33 @@
 /* Setup flow and agreement page. Black, Inter, pink progress, hairlines. No boxed cards. Tokens come from console.css. */
 .cxp .st{display:block;max-width:1000px;white-space:normal}
-.cxp .st-prog{display:flex;align-items:center;gap:18px;margin:4px 0 32px}
-.cxp .st-prog b{font-weight:500;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cxp .st-grid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:56px;align-items:start}
-.cxp .st-list{list-style:none;border-top:1px solid var(--line)}
-.cxp .st-list a{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--t2);transition:color .15s}
+.cxp .st .ph h1{font-size:32px;line-height:40px;font-weight:400;letter-spacing:-.025em}
+.cxp .st-prog{margin-top:6px;font-size:14px;color:var(--t3);font-variant-numeric:tabular-nums}
+.cxp .st-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:64px;align-items:start;margin-top:8px}
+.cxp .st-gh{margin:0 0 6px;font-size:12px;font-weight:400;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.cxp .st-gh~.st-gh{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.cxp .st-list{list-style:none;margin:0;padding:0}
+.cxp .st-list a{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 0;color:var(--t2);transition:color .15s}
 .cxp .st-list a:hover,.cxp .st-list .on a{color:var(--t1)}
-.cxp .st-list .on a{box-shadow:inset 2px 0 0 var(--pink);padding-left:14px}
-.cxp .st-n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-.cxp .st-n.ok{background:#fff;color:#000;box-shadow:none}
-.cxp .st-t{font-size:14px;line-height:1.35}.cxp .st-t small{display:block;margin-top:2px;font-size:12px;color:var(--faint)}
-.cxp .st-list em{font-style:normal;font-size:12px;color:var(--t3);white-space:nowrap}.cxp .st-list em.st-na{color:var(--faint)}
-.cxp .st-panel h2{font-size:24px;font-weight:300;letter-spacing:-.02em;margin-bottom:8px}
+.cxp .st-n{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.cxp .st-list .on .st-n{color:var(--pink)}
+.cxp .st-t{font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cxp .st-dot{width:6px;height:6px;border-radius:50%;background:var(--pink);box-shadow:0 0 8px rgba(255,61,119,.7)}
+.cxp .st-list em{font-style:normal;font-size:12px;color:var(--faint);white-space:nowrap}
+.cxp .st-next{margin:8px 0 40px}
+.cxp .st-all{max-width:420px;border-top:1px solid var(--line)}
+.cxp .st-all summary{display:flex;justify-content:space-between;gap:16px;padding:14px 0;font-size:14px;color:var(--t2);cursor:pointer;list-style:none}
+.cxp .st-all summary::-webkit-details-marker{display:none}
+.cxp .st-all summary:hover,.cxp .st-all[open] summary{color:var(--t1)}
+.cxp .st-all summary span{color:var(--faint);font-variant-numeric:tabular-nums}
+.cxp .st-all .st-side{padding:4px 0 16px}
+.cxp .st-app{display:flex;align-items:flex-start;gap:40px;flex-wrap:wrap}
+.cxp .st-qr{width:148px;padding:8px;border-radius:12px;background:#fff}.cxp .st-qr svg{display:block;width:100%;height:auto}
+.cxp .st-panel h2{font-size:24px;font-weight:400;letter-spacing:-.02em;margin-bottom:20px}
 .cxp .st-why{color:var(--t2);margin:0 0 24px;max-width:56ch}
 .cxp .st-done{color:var(--t1);margin:0 0 20px;border-left:0;padding-left:0}
 .cxp .st-note,.cxp .st-lock{color:var(--t2);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 20px;border-left:0;padding-left:0}
 .cxp .st-err{color:#ff8fae;border-left:2px solid var(--pink);padding:6px 0 6px 12px;margin:0 0 20px;border-left:0;padding-left:0}
-.cxp .st-form{display:grid;gap:18px;max-width:440px}
+.cxp .st-form{display:grid;gap:18px;max-width:440px}.cxp .st-form>.kb{justify-self:start}
 .cxp .st-fld{display:grid;gap:6px}.cxp .st-fld label{font-size:13px;color:var(--t2)}.cxp .st-fld small{font-size:12px;color:var(--faint)}
 .cxp .st-fld input,.cxp .st-fld select,.cxp .st-fld textarea{width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--s2);color:var(--t1);font-size:15px}
 .cxp .st-fld textarea{resize:vertical}
@@ -29,6 +40,7 @@
 .cxp .st-parts li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
 .cxp .st-parts span{color:var(--t2)}.cxp .st-parts b{font-weight:500}
 .cxp .st-sum{margin:0 0 24px;color:var(--t2)}.cxp .st-sum ul{margin:0 0 0 18px;display:grid;gap:8px}
+.cxp .st-panel .st-sum{font-size:14px;line-height:1.55;max-width:60ch}.cxp .st-panel .st-sum ul{margin:0;display:block;list-style:none}.cxp .st-panel .st-sum li{padding:10px 0;border-bottom:1px solid var(--line)}
 .cxp .st-meta{color:var(--t3);font-size:13px;margin:0 0 24px}
 .cxp .st-acts{display:flex;gap:8px}
 .cxp .st-ag{max-width:760px}
@@ -40,7 +52,7 @@
 .cxp .st-ag .st-sum ul{color:var(--t1)}
 .cxp .st-ag .st-form{max-width:none;margin-top:12px}
 .cxp .st-ag .st-form h2{margin-top:36px}
-@media(max-width:860px){.cxp .st-grid{grid-template-columns:1fr;gap:28px}.cxp .st-link{flex-wrap:wrap}}
+@media(max-width:860px){.cxp .st-grid{grid-template-columns:1fr;gap:36px}.cxp .st-panel{order:-1}.cxp .st-side{padding-top:24px;border-top:1px solid var(--line)}.cxp .st-all .st-side{border-top:0;padding-top:4px}.cxp .st-link{flex-wrap:wrap}.cxp .st-qr{display:none}.cxp .st .ph h1{font-size:28px;line-height:36px}}
 /* Printable agreement: light, plain, no shell. */
 body.stp{margin:0;background:#fff;color:#111;font:400 14px/1.6 Inter,system-ui,sans-serif}
 body.stp main{max-width:720px;margin:0 auto;padding:40px 24px}

@@ -42,7 +42,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal(res.status, 200);
     session = cookies(res);
     const html = await res.text(); key = csrf(html);
-    assert.match(html, /class="cx cxp"/); assert.match(html, /Setup: 0 of 8/); assert.match(html, /start\.css/); assert.match(html, /console\.css/);
+    assert.match(html, /class="cx cxp"/); assert.match(html, /0 of 4 required/); assert.match(html, /start\.css/); assert.match(html, /console\.css/);
     // The page opens on the next step the creator can act on, so step 1 shows only when they choose it.
     assert.match(await (await request('/hub/start?step=agreement', undefined, { Cookie: session })).text(), /The creator agreement is not available yet/);
     assert.doesNotMatch(html, /lawyer|DRAFT|legal review/i, 'the review note is for the owner only');
@@ -54,7 +54,8 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const pending = await request('/terms'); assert.equal(pending.status, 200); assert.match(await pending.text(), /Terms are being finalised/);
     // Nothing is published and links are not gated: step 1 is muted "Not available yet", Copy your link is not Locked, and Home asks for the rules check instead.
     assert.match(html, /<em class="st-na">Not available yet<\/em>/); assert.doesNotMatch(html, /Locked/);
-    assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><em>Required<\/em>/);
+    assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><\/a>/, 'an open step carries no status word');
+    assert.match(html, /<h2 class="st-gh">Required<\/h2>[\s\S]*<h2 class="st-gh">Optional<\/h2>/); assert.doesNotMatch(html, /Recommended|st-pb/);
     assert.match(html, /<div class="wrap"><div class="st">/, 'the page has the portal side padding');
     const home = await (await request('/hub', undefined, { Cookie: session })).text();
     assert.match(home, /class="v-setup st-strip"/); assert.match(home, /Next: Pass the rules check/); assert.doesNotMatch(home.slice(home.indexOf('st-strip'), home.indexOf('st-strip') + 600), /Accept the creator agreement/);
@@ -113,7 +114,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.doesNotMatch(html, /Finish steps 1 and 2|Locked/);
     await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'");
     html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
-    assert.match(html, /Finish steps 1 and 2 to switch on your links/); assert.match(html, /Setup: 1 of 8/);
+    assert.match(html, /Finish steps 1 and 2 to switch on your links/); assert.match(html, /1 of 4 required/);
     // Order: required steps first.
     const titles = [...html.matchAll(/<span class="st-t">([^<]+)/g)].map(m => m[1]);
     assert.deepEqual(titles.slice(0, 4), ['Accept the creator agreement', 'Pass the rules check', 'Copy your link', 'Payout and tax details']);
@@ -122,7 +123,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const answers = Object.fromEntries(hub.QUIZ.map(([, ok], i) => ['q' + i, ok ? 'yes' : 'no']));
     assert.equal((await request('/hub/rules', { csrf: key, ...answers }, { Cookie: session })).status, 200);
     html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
-    assert.doesNotMatch(html, /Finish steps 1 and 2/); assert.match(html, /Setup: 3 of 8/);
+    assert.doesNotMatch(html, /Finish steps 1 and 2/); assert.match(html, /3 of 4 required/);
     const bad = await request('/hub/tax', { csrf: key, tax_residency: 'AU', abn: '12345678901', gst_registered: 'no' }, { Cookie: session });
     assert.match(bad.headers.get('location'), /err=/);
     assert.equal((await request('/hub/tax', { csrf: key, tax_residency: 'AU' }, { Cookie: session })).headers.get('location').includes('err='), true, 'ABN or the no-ABN tick is needed');
@@ -138,7 +139,13 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal(all.length, 1, 'one You are all set email'); assert.equal(all[0].payload.subject, "You're all set"); assert.match(all[0].payload.body, /#ad/);
     assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     html = await (await request('/hub/start', undefined, { Cookie: session })).text();
-    assert.match(html, /Setup complete/);
+    assert.match(html, /Setup complete/); assert.match(html, /href="\/hub">Go to Home</); assert.match(html, /<details class="st-all">/);
+    // Step 8 is optional: setup is complete with it still open, and its one button goes to /get-app, never the /app/ preview build.
+    const app = await (await request('/hub/start?step=app', undefined, { Cookie: session })).text();
+    assert.match(app, /Setup complete/); assert.match(app, /<a class="kb kb-p" href="\/get-app">Download the app<\/a>/);
+    assert.doesNotMatch(app, /href="[^"]*\/app\/"/); assert.doesNotMatch(app, /st-qr/, 'no QR while no store link is set');
+    const store = await request('/get-app', undefined, { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' });
+    assert.equal(store.status, 200, 'no store link set: no redirect'); assert.match(await store.text(), /The app is coming soon/);
     // creator-lifecycle.md 3: with the gate on, a creator who accepted the published agreement and passed the rules is credited.
     await request('/c/' + c.code, undefined, { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' });
     assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [c.id])).filter_reason, null, 'the click counts');
@@ -169,7 +176,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     api = (path, body, method) => fetch(`http://127.0.0.1:${server.address().port}/api/m/v1${path}`, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { authorization: 'Bearer ' + tokenValue, 'content-type': 'application/json', 'x-real-ip': '192.0.2.77' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const ob = await (await api('/onboarding')).json();
     assert.equal(ob.complete, true); assert.equal(ob.total, 8); assert.deepEqual(ob.steps.slice(0, 4).map(s => s.key), ['agreement', 'rules', 'links', 'payout']);
-    assert.equal(ob.done, (await (await request('/hub/start', undefined, { Cookie: session })).text()).match(/Setup: (\d) of 8/)[1] * 1, 'portal and app agree');
+    assert.equal(ob.done, (await (await request('/hub/start', undefined, { Cookie: session })).text()).match(/All steps<span>(\d) of 8/)[1] * 1, 'portal and app agree');
     const me = await (await api('/me')).json();
     assert.deepEqual(me.path.steps.map(s => [s.key, s.title, s.done]), ob.steps.map(s => [s.key, s.title, s.done]), 'GET /me path is the same setup model');
     assert.equal(me.path.done, ob.done); assert.equal(me.path.of, ob.total);

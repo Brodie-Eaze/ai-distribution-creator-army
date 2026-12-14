@@ -109,7 +109,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
 
   await t.test('journey onboarding: the setup page is on the portal shell, the checklist saves, and agreement acceptance needs its own page', async () => {
     const page = await (await request(`/start/${fresh.onboarding}`, undefined, { Cookie: fs.cookie })).text();
-    assert.match(page, /class="cx cxp"/); assert.match(page, /Setup: \d of 8/); assert.doesNotMatch(page, /Open console/);
+    assert.match(page, /class="cx cxp"/); assert.match(page, /\d of 4 required|Setup complete/); assert.doesNotMatch(page, /Open console/);
     const key = csrf(page);
     assert.equal((await request('/start/', { link_copied: 'on' }, { Cookie: fs.cookie })).status, 403, 'CSRF is required');
     assert.equal((await request('/start/', { csrf: key, agreement: 'on', agreement_version: 'x' }, { Cookie: fs.cookie })).status, 400);

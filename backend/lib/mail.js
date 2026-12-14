@@ -38,7 +38,7 @@ async function creatorInfo(system, db, creatorId) {
   return { id: c.id, code: await L.publicSlug(db, c), link: await L.mainUrl(db, system.env, c), email: a.email, first_name: a.first_name };
 }
 const linkOf = (origin, code) => `${origin}/c/${code}`;
-const baseVars = (ctx, c) => ({ first_name: c.first_name, link: c.link || linkOf(ctx.origin, c.code), code: c.code, app_url: `${ctx.origin}/app/`, start_url: `${ctx.origin}/hub/start`, dashboard_url: `${ctx.origin}/hub`,
+const baseVars = (ctx, c) => ({ first_name: c.first_name, link: c.link || linkOf(ctx.origin, c.code), code: c.code, app_url: `${ctx.origin}/get-app`, start_url: `${ctx.origin}/hub/start`, dashboard_url: `${ctx.origin}/hub`,
   content_url: `${ctx.origin}/hub/content`, results_url: `${ctx.origin}/hub/results`, earnings_url: `${ctx.origin}/hub/payouts`, payout_url: `${ctx.origin}/hub/start?step=payout`, agreement_url: `${ctx.origin}/hub/agreement`, admin_url: `${ctx.origin}/admin` });
 
 // Compose and queue one email. Returns the outbox id, or null when this idempotency key was already used (so it was already sent or queued).

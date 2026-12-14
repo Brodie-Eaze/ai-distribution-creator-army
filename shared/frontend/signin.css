@@ -78,3 +78,9 @@ html,.si{background:#09090b}
 .si-alt summary:hover{color:#fafafa}
 .si-alt summary:focus-visible{outline:2px solid #ff3d77;outline-offset:3px;border-radius:4px}
 .si-alt[open] summary{margin-bottom:16px}
+/* /get-app: a QR of this page for a computer, and plain store buttons */
+.si-qr{width:200px;margin-top:40px;padding:10px;border-radius:16px;background:#fff}
+.si-qr svg{display:block;width:100%;height:auto}
+.si-stores{display:flex;gap:12px;margin-top:24px}
+.si-stores .si-btn{margin:0;flex:1}
+@media (max-width:860px){.si-qr{display:none}}

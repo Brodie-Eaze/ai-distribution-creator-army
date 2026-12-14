@@ -267,6 +267,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         return await appFile(req, res, u);
       }
+      if (u.pathname === '/get-app' && ['GET', 'HEAD'].includes(req.method)) {
+        const r = require('../apps/creator-portal/backend/get-app').route(env, req.headers['user-agent'] || '');
+        return r.redirect ? redirect(res, r.redirect, 302) : send(res, 200, r.html);
+      }
       if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
       if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview);
       if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {

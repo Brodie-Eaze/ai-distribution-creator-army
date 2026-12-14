@@ -5,13 +5,14 @@ const { shell } = require('./portal-shell');
 const onboarding = require('../../../backend/lib/onboarding');
 const agreement = require('../../../backend/lib/agreement');
 const payouts = require('../../../backend/lib/payouts');
+const getApp = require('./get-app');
 
 const date = d => new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Brisbane' });
 const field = (id, label, input, hint = '') => `<div class="st-fld"><label for="${id}">${e(label)}</label>${input}${hint ? `<small>${e(hint)}</small>` : ''}</div>`;
 const input = (id, o = {}) => `<input id="${id}" name="${o.name || id}" type="${o.type || 'text'}"${o.value != null ? ` value="${e(o.value)}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}${o.req ? ' required' : ''}${o.auto ? ` autocomplete="${o.auto}"` : ''}${o.mode ? ` inputmode="${o.mode}"` : ''}>`;
 const post = (action, csrf, body, o = {}) => `<form class="st-form" action="${action}" method="post"${o.file ? ' enctype="multipart/form-data"' : ''}>${hidden('csrf', csrf)}${body}</form>`;
-const go = (label, href) => `<a class="kb kb-p kb-l" href="${e(href)}">${e(label)}</a>`;
-const submit = label => `<button class="kb kb-p kb-l" type="submit">${e(label)}</button>`;
+const go = (label, href) => `<a class="kb kb-p" href="${e(href)}">${e(label)}</a>`;
+const submit = label => `<button class="kb kb-p" type="submit">${e(label)}</button>`;
 
 // ---- Step panels. Each returns the body of the right hand panel for one step. ----
 function panel(key, s, ctx) {
@@ -34,7 +35,8 @@ ${go('Make links for each platform', `${base}/hub/links`)}`;
     case 'password': return `${head}${done}${post(`${base}/hub/start/password`, csrf, `${cr.password_hash ? field('current', 'Current password', input('current', { type: 'password', auto: 'current-password', req: 1 })) : ''}${field('password', 'New password', input('password', { type: 'password', auto: 'new-password', req: 1, max: 200 }), 'At least 10 characters.')}${field('confirm', 'Repeat the password', input('confirm', { type: 'password', auto: 'new-password', req: 1, max: 200 }))}${submit(cr.password_hash ? 'Change password' : 'Set password')}`)}`;
     case 'profile': return `${head}${done}${post(`${base}/hub/profile`, csrf, `${field('photo', 'Photo', `<input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp"${cr.photo_url ? '' : ' required'}>`, cr.photo_url ? 'You have a photo. Choose a new one to replace it.' : 'PNG, JPEG or WebP.')}${field('display_name', 'Display name', input('display_name', { value: cr.display_name, max: 60, req: 1 }))}${field('niche', 'What you post about', input('niche', { value: cr.niche || '', max: 60, req: 1 }), 'For example: small business tips.')}${field('bio', 'Short bio', `<textarea id="bio" name="bio" maxlength="280" rows="3">${e(cr.bio || '')}</textarea>`, 'Up to 280 characters. Optional.')}${submit('Save profile')}`, { file: true })}`;
     case 'social': return `${head}${done}${go('Connect an account', `${base}/hub/settings#accounts`)}`;
-    case 'app': return `${head}${done}<p class="st-why">Open <b>${e(origin)}/app/</b> on your phone, sign in with your email and allow notifications.</p>${go('Open the app', `${base}/app/`)}`;
+    // One button to /get-app, which sends a phone to its store. On a computer the same QR sits beside it, hidden on phones by start.css.
+    case 'app': return `${head}${done}<div class="st-app">${go('Download the app', '/get-app')}${getApp.stores(ctx.env).ios || getApp.stores(ctx.env).android ? `<div class="st-qr">${getApp.qr(ctx.env)}</div>` : ''}</div>`;
   }
   return head;
 }
@@ -52,16 +54,27 @@ ${field('gst_registered', 'Registered for GST?', `<select id="gst_registered" na
 }
 
 // ---- The setup page ----
+// Two quiet groups, Required and Optional. Status shows once per row: a pink dot when done, muted words only when a step cannot be done yet.
+function steps(s, current, base) {
+  const row = i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n">${i.n}</span><span class="st-t">${e(i.title)}</span>${i.done ? '<i class="st-dot" aria-hidden="true"></i><span class="sr">Done</span>' : ['unavailable', 'locked'].includes(i.status) ? `<em class="st-na">${e(i.badge)}</em>` : ''}</a></li>`;
+  const group = (label, list) => `<h2 class="st-gh">${label}</h2><ol class="st-list">${list.map(row).join('')}</ol>`;
+  return group('Required', s.items.filter(i => i.required)) + group('Optional', s.items.filter(i => !i.required));
+}
 function startPage(system, cr, s, std, csrf, opts, x, params) {
   const base = opts.base || '', origin = system.env.PUBLIC_URL, link = x.link;
-  const want = params.get('step'), current = (s.items.find(i => i.key === want) || s.next || s.items.find(i => !i.done) || s.items[0]).key;
+  const want = params.get('step'), chosen = s.items.find(i => i.key === want);
+  const current = (chosen || s.next || s.items.find(i => !i.done) || s.items[0]).key;
   const err = String(params.get('err') || '').slice(0, 200);
-  const pct = Math.round(s.done_count / s.total * 100);
-  const list = s.items.map(i => `<li${i.key === current ? ' class="on"' : ''}><a href="${base}/hub/start?step=${i.key}"${i.key === current ? ' aria-current="step"' : ''}><span class="st-n${i.done ? ' ok' : ''}">${i.done ? '&#10003;' : i.n}</span><span class="st-t">${e(i.title)}${i.required ? '' : '<small>Recommended</small>'}</span><em${i.status === 'unavailable' ? ' class="st-na"' : ''}>${e(i.badge)}</em></a></li>`).join('');
-  const body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1></div></header>
-<div class="st-prog" role="group" aria-label="Setup progress"><b>Setup: ${s.done_count} of ${s.total}</b><div class="st-pb" role="progressbar" aria-valuemin="0" aria-valuemax="${s.total}" aria-valuenow="${s.done_count}"><i data-w="${pct}"></i></div></div>
-${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
-<div class="st-grid"><ol class="st-list" aria-label="Setup steps">${list}</ol><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err })}</section></div></div></div>`;
+  const req = s.items.filter(i => i.required), reqDone = req.filter(i => i.done).length;
+  const home = `<a class="kb kb-p" href="${base}/hub">Go to Home</a>`;
+  const alert = err ? `<p class="st-err" role="alert">${e(err)}</p>` : '';
+  const grid = `<div class="st-grid"><nav class="st-side" aria-label="Setup steps">${steps(s, current, base)}</nav><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err, env: system.env })}</section></div>`;
+  // Complete: lead with that and the one next action. The steps fold into a list the creator can still open.
+  const body = s.complete && !chosen
+    ? `<div class="wrap"><div class="st st-fin"><header class="ph"><div><h1>Setup complete</h1></div></header>${alert}<div class="st-next">${home}</div>
+<details class="st-all"><summary>All steps<span>${s.done_count} of ${s.total}</span></summary><div class="st-side">${steps(s, '', base)}</div></details></div></div>`
+    : `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1>${s.complete ? '' : `<p class="st-prog">${reqDone} of ${req.length} required</p>`}</div>${s.complete ? `<div class="st-acts">${home}</div>` : ''}</header>
+${alert}${grid}</div></div>`;
   return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
 }
 

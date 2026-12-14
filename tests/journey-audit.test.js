@@ -190,7 +190,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     const hop = await request(`/start/${one.signin}`, {}, { Cookie: opened });
     assert.equal(hop.status, 302); assert.equal(hop.headers.get('location'), '/start?next=hub', 'a creator not set up goes back into setup');
     const cookie = cookies(hop); assert.match(cookie, /ca_creator=/);
-    assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /Setup: \d of 8/, 'signed in on the setup page');
+    assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /\d of 4 required|Setup complete/, 'signed in on the setup page');
     assert.equal((await request(`/start/${one.signin}`, {}, { Cookie: opened })).status, 404, 'the second use is refused');
     const spent = await request(`/start/${one.signin}?next=hub`);
     assert.equal(spent.status, 404); assert.match(await spent.text(), /This link has expired\.<\/h1><p>Sign in, or ask for a new link on the sign in page\./, 'and the spent link says how to get a new one');

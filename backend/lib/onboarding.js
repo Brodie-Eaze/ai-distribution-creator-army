@@ -15,7 +15,7 @@ const STEPS = [
   ['password', 5, 'Set a password', 'Sign in with your email instead of a private link. Recommended.', false],
   ['profile', 6, 'Your profile', 'A photo, your display name and your niche. They show on the leaderboard.', false],
   ['social', 7, 'Connect a social account', 'So we can show view counts for your posts.', false],
-  ['app', 8, 'Get the app', 'Install the app and switch on notifications. Recommended.', false]
+  ['app', 8, 'Get the app', 'Install the app, sign in and switch on notifications.', false]
 ];
 const REQUIRED = STEPS.filter(s => s[4]).map(s => s[0]);
 const LABEL = Object.fromEntries(STEPS.map(s => [s[0], s[2]]));

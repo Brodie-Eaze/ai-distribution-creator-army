@@ -201,7 +201,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const start = await request(new URL(links.onboarding).pathname); startCookie = cookies(start); let html = await start.text(); startCsrf = csrf(html);
     const dashboardTab = await request('/me/', undefined, { Cookie: startCookie });
     assert.equal(dashboardTab.headers.get('set-cookie'), null);
-    assert.match(html, /Setup: 0 of 8/); assert.match(html, /Not available yet/); assert.doesNotMatch(html, /Join the Discord/);
+    assert.match(html, /0 of 4 required/); assert.match(html, /Not available yet/); assert.doesNotMatch(html, /Join the Discord/);
     assert.equal((await request('/start/', { csrf: startCsrf, agreement: true, agreement_version: 'old' }, { Cookie: startCookie })).status, 400, 'acceptance has its own page and typed name');
     assert.equal((await request('/start/', { csrf: startCsrf, link_copied: true, disclosure: true, first_post: true }, { Cookie: startCookie })).status, 303);
     // The accept flow itself is covered in onboarding-b.test.js. Later tests here need a signed creator, so record the older mirror columns.

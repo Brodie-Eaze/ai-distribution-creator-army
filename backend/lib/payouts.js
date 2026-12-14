@@ -42,7 +42,7 @@ const contentRows = (db, creatorId) => rows(db, `SELECT e.id,e.submission_id,e.c
 function lines(list, now = Date.now(), content = []) {
   const out = [];
   for (const r of list) {
-    const sale = { payment_id: r.payment_id, date: r.payment_ts, currency: r.currency, gross: Number(r.gross), fee: Number(r.fee), net: Number(r.net),
+    const sale = { commission_id: r.id, payment_id: r.payment_id, date: r.payment_ts, currency: r.currency, gross: Number(r.gross), fee: Number(r.fee), net: Number(r.net),
       refunded: Number(r.refunded_amount), fee_pending: r.fee_pending, rate_bp: r.rate_bp };
     if (r.status === 'clawback_owed') { out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: Number(r.amount), date: r.ts, owed: !r.settled_at }); continue; }
     const state = commissionState(r, now);
@@ -85,7 +85,8 @@ function totals(list, now = Date.now(), content = []) {
 // The payout minimum (Settings, terms) and the one sentence every screen shows when the amount is under it.
 const minimumCents = async db => require('./agreement').minimum((await first(db, "SELECT value FROM platform_settings WHERE key='payout_minimum_cents'"))?.value);
 const aud = v => (v / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
-const belowMinimum = (amount, min) => amount > 0 && amount < min ? `Payouts start at ${aud(min)}. You have ${aud(amount)} ready.` : '';
+// amount is net of what the creator owes back; owing says so, since it is then less than the ready figure shown elsewhere.
+const belowMinimum = (amount, min, owing = false) => amount > 0 && amount < min ? `Payouts start at ${aud(min)}. You have ${aud(amount)} ready${owing ? ' after what you owe' : ''}.` : '';
 async function earnings(pool, creator, now = Date.now()) {
   const [list, content] = await Promise.all([commissionRows(pool, creator.id), contentRows(pool, creator.id)]);
   const open = await first(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creator.id]);
@@ -96,7 +97,7 @@ async function earnings(pool, creator, now = Date.now()) {
     ...content.filter(r => unsettled(r) || (r.status === 'pending' && contentState(r, now) === 'available')).map(r => lineId(r, true))]);
   // The terms in force now (rate, click window, hold): every screen that explains commission reads them from here.
   const terms = await require('../engine/attribution/terms').at(pool, new Date(now));
-  const minimum = await minimumCents(pool), short = belowMinimum(t.available - t.owed, minimum);
+  const minimum = await minimumCents(pool), short = belowMinimum(t.available - t.owed, minimum, t.owed > 0);
   return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && !short && details && !open, terms, payKey, minimum, short };
 }
 
@@ -147,7 +148,7 @@ async function requestPayout(pool, creatorId, now = Date.now()) {
     const cReady = (await contentRows(db, creatorId)).filter(r => !r.payout_request_id && contentState(r, now) === 'available'), cOwed = await openContentClawbacks(db, creatorId);
     const amount = [...ready, ...cReady].reduce((n, r) => n + Number(r.amount) - Number(r.reversed_amount), 0) + [...owed, ...cOwed].reduce((n, r) => n + Number(r.v), 0);
     if (amount <= 0) fail(409, (owed.length || cOwed.length) && (ready.length || cReady.length) ? 'What you owe back is more than what is available.' : 'Nothing is available to pay out yet.');
-    const short = belowMinimum(amount, await minimumCents(db));
+    const short = belowMinimum(amount, await minimumCents(db), owed.length + cOwed.length > 0);
     if (short) fail(409, short);
     const req = await first(db, 'INSERT INTO payout_requests(creator_id,amount_cents,payout_method,payout_last3,details_hash) VALUES($1,$2,$3,$4,$5) RETURNING *', [creatorId, amount, ...destination(c)]);
     await link(db, req.id, [...ready, ...owed].map(r => r.id));
@@ -216,12 +217,15 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
       if (amount !== Number(expect.amount)) fail(409, `The amount changed to ${(amount / 100).toLocaleString('en-AU', { style: 'currency', currency: String(expect.currency).toUpperCase() })}. Reload Payouts and check before you record.`);
       if (lineKey(mine.map(r => lineId(r))) !== expect.lines) fail(409, 'The lines to pay changed since the page loaded. Reload Payouts and check before you record.');
     }
+    // The minimum is in A$, so it applies to AUD only. Without expect, a short group is skipped so the other currencies are still recorded.
+    const min = await minimumCents(db), short = amount => fail(409, `This is ${aud(amount)}, under the ${aud(min)} payout minimum. Nothing was recorded.`);
+    let recorded = 0, skipped = 0;
     for (const currency of new Set(due.map(r => r.currency))) {
       if (expect && currency !== expect.currency) continue;
       const mine = due.filter(r => r.currency === currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount <= 0 || !mine.some(r => r.status === 'pending')) continue;
-      const min = await minimumCents(db);
-      if (amount < min) fail(409, `This is ${aud(amount)}, under the ${aud(min)} payout minimum. Nothing was recorded.`);
+      if (currency === 'aud' && amount < min) { if (expect) short(amount); skipped = amount; continue; }
+      recorded++;
       if (!c.payout_details_enc) fail(409, 'This creator has no payout details on file. Ask them to add them before you record a payout.');
       const req = await first(db, `INSERT INTO payout_requests(creator_id,amount_cents,currency,status,paid_at,reference,paid_by,payout_method,payout_last3,details_hash)
         VALUES($1,$2,$3,'paid',now(),$4,'owner',$5,$6,$7) RETURNING id`, [creatorId, amount, currency, value, ...destination(c)]);
@@ -233,6 +237,7 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
       await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('pay all recorded',$1,$2)", [String(creatorId), `payout ${req.id}: ${amount} cents ${currency}`]);
       await require('../engine/attribution/shadow').afterPayments(db, null, (await rows(db, 'SELECT payment_id FROM commissions WHERE payout_request_id=$1', [req.id])).map(r => r.payment_id));
     }
+    if (!recorded && skipped) short(skipped);
   });
 }
 // The owner recovered what a creator owed back outside the app.

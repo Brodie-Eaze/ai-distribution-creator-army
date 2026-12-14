@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
@@ -49,6 +51,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
       assert.ok(en.totals.available > 0 && en.totals.available < 5000, 'a small amount is ready');
       assert.equal(en.canRequest, false, 'Request payout is off under the minimum');
       assert.match(en.short, /^Payouts start at \$50\.00\. You have \$\d+\.\d\d ready\.$/);
+      assert.equal(payouts.belowMinimum(1200, 5000, true), 'Payouts start at $50.00. You have $12.00 ready after what you owe.', 'netted only says so when something is owed');
       assert.match(await get('/hub/payouts', s), /Payouts start at \$50\.00/);
       await assert.rejects(payouts.requestPayout(pool, c.creator.id), e => e.status === 409 && /Payouts start at \$50\.00/.test(e.publicMessage));
       await assert.rejects(payouts.payAll(pool, c.creator.id, 'BANK-1'), e => e.status === 409 && /payout minimum\. Nothing was recorded\./.test(e.publicMessage));
@@ -58,6 +61,55 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     await payouts.cancel(pool, req.id, 'Your bank details bounced. Please check them.');
     assert.ok((await pool.query('SELECT cancelled_at FROM payout_requests WHERE id=$1', [req.id])).rows[0].cancelled_at, 'the cancel time is kept');
     assert.match(await get('/hub', s), /Your payout request was cancelled<\/b> · Your bank details bounced/);
+  });
+
+  // A creator with commission past its hold, fees confirmed and bank details on file: everything payAll would record.
+  const ready = async (email, tag, count = 1) => {
+    const c = await make(email);
+    for (let i = 0; i < count; i++) await sale(c, `${tag}${i}`, `${tag}${i}-buyer@example.test`, Date.now() - 30 * DAY);
+    await pool.query("UPDATE commissions SET payable_at=now()-interval '1 day',review_status='clear' WHERE creator_id=$1", [c.creator.id]);
+    await pool.query('UPDATE payments SET fee_pending=false WHERE id IN (SELECT payment_id FROM commissions WHERE creator_id=$1)', [c.creator.id]);
+    await pool.query("UPDATE creators SET payout_details_enc='v2:x',payout_method='bank',payout_last3='123' WHERE id=$1", [c.creator.id]);
+    return c;
+  };
+
+  await t.test('review 6: the owner console shows a balance under the minimum as waiting, with no pay control, outside To pay', async () => {
+    const c = await ready('ja-below@example.test', 'below'), id = String(c.creator.id);
+    await minimum('5000');
+    try {
+      const g = (await hub.pendingPayouts(store)).find(r => String(r.creator_id) === id);
+      assert.ok(g.payable > 0 && g.payable < 5000); assert.equal(g.below, true);
+      const d = require('../backend/lib/console-data'), q = await d.toPay(system);
+      assert.ok(!q.payable.some(r => String(r.creator_id) === id), 'not in To pay'); assert.ok(q.below.some(r => String(r.creator_id) === id));
+      const o = await d.owed(system); assert.equal(o.ready, q.open.filter(r => r.currency === 'aud').reduce((n, r) => n + Number(r.amount_cents), 0) + q.payable.reduce((n, r) => n + r.payable, 0));
+      const page = await require('../backend/lib/console-pages').payoutsPage(system);
+      assert.ok(!page.pay.some(r => r.creatorId === id), 'no pay row'); assert.ok(page.below.some(r => r.creatorId === id));
+      const { cookie } = await adminLogin(), html = await (await request('/admin/payouts', undefined, { Cookie: cookie })).text();
+      assert.match(html, /Below the \$50\.00 minimum/); assert.doesNotMatch(html, new RegExp(`data-post="/admin/creators/${id}/pay"`), 'no pay checkbox');
+      const classic = require('../apps/admin-portal/backend/admin-views').payouts([{ ...g, name: 'Below', code: 'x' }], 'k', [], new URLSearchParams('tab=pending'));
+      assert.match(classic, /Below the \$50\.00 minimum/); assert.doesNotMatch(classic, new RegExp(`/admin/creators/${id}/pay`));
+    } finally { await minimum('0'); }
+    assert.equal((await hub.pendingPayouts(store)).find(r => String(r.creator_id) === id).below, false, 'over the minimum it is payable again');
+  });
+
+  await t.test('review 7: pay all applies the A$ minimum to AUD only and records the other currency', async () => {
+    const c = await ready('ja-usd@example.test', 'usd', 2);
+    const { rows: [one] } = await pool.query('SELECT payment_id FROM commissions WHERE creator_id=$1 ORDER BY id LIMIT 1', [c.creator.id]);
+    await pool.query("UPDATE payments SET currency='usd' WHERE id=$1", [one.payment_id]);
+    await minimum('5000');
+    try { await payouts.payAll(pool, c.creator.id, 'BANK-USD'); } finally { await minimum('0'); }
+    const paid = (await pool.query('SELECT currency FROM payout_requests WHERE creator_id=$1', [c.creator.id])).rows.map(r => r.currency);
+    assert.deepEqual(paid, ['usd'], 'the USD group is recorded; the short AUD group waits');
+    assert.equal((await pool.query("SELECT count(*)::int n FROM commissions WHERE creator_id=$1 AND status='pending'", [c.creator.id])).rows[0].n, 1);
+  });
+
+  await t.test('review nice: app earnings lines have unique ids when a partly reversed payment is clawed back too', async () => {
+    const c = await make('ja-feed@example.test');
+    await sale(c, 'feed', 'ja-feed-buyer@example.test');
+    const { rows: [k] } = await pool.query("UPDATE commissions SET reversed_amount=1 WHERE creator_id=$1 RETURNING payment_id", [c.creator.id]);
+    await pool.query("INSERT INTO commissions(payment_id,creator_id,amount,status,ts) VALUES($1,$2,-1,'clawback_owed',now())", [k.payment_id, c.creator.id]);
+    const ids = (await require('../backend/lib/mobile-data').earnings(system, await cr(c), new URLSearchParams())).seat_sales.map(l => l.id);
+    assert.equal(ids.length, 3); assert.equal(new Set(ids).size, ids.length, ids.join(', '));
   });
 
   await t.test('audit 4, 17: one code and one main link everywhere; the old code keeps crediting; Results and Links show the same address', async () => {
@@ -77,6 +129,13 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.equal(shown, `${env.PUBLIC_URL}/c/${slug}/${link.campaign}`);
     const results = await get('/hub/results', s);
     assert.ok(results.includes(shown), 'Results shows the /hub/links address'); assert.doesNotMatch(results, /utm_campaign=/);
+  });
+
+  await t.test('review 3: a link name equal to another creator\'s code is refused, so their old links stay theirs', async () => {
+    const a = await cr(await make('ja-code-a@example.test')), b = await make('ja-code-b@example.test');
+    for (const slug of [a.code.toLowerCase(), a.code.toUpperCase()])
+      await assert.rejects(links.changeSlug(pool, { creatorId: b.creator.id, slug, by: 'owner', actor: 'owner' }), e => e.status === 409 && /not available/.test(e.publicMessage));
+    assert.equal((await links.resolveCreator(pool, a.code)).creator.id, a.id, '/c/<old code> still credits its owner');
   });
 
   await t.test('audit 5: a typed code signs up on the main link in the app and on the web, with no rate over 100', async () => {
@@ -117,6 +176,24 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.match(out.html, /start\/sample-token\?next=hub/); assert.doesNotMatch(out.text, /setup|how to start/i);
   });
 
+  await t.test('review 4, 5: a login page sign-in link works once for 30 minutes and leaves the welcome link working', async () => {
+    const fresh = await make('ja-signin@example.test'), welcome = `/start/${fresh.onboarding}`;
+    const one = await store.signinLink(fresh.creator.id);
+    const hop = await request(`/start/${one.signin}?next=hub`);
+    assert.equal(hop.status, 302); assert.equal(hop.headers.get('location'), '/start?next=hub', 'a creator not set up goes back into setup');
+    const cookie = cookies(hop); assert.match(cookie, /ca_creator=/);
+    assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /Setup: \d of 8/, 'signed in on the setup page');
+    assert.equal((await request(`/start/${one.signin}?next=hub`)).status, 404, 'the second use is refused');
+    assert.equal((await request(welcome)).status, 200, 'the welcome link still works');
+    const late = await store.signinLink(fresh.creator.id);
+    await pool.query("UPDATE creators SET signin_expires_at=now()-interval '1 second' WHERE id=$1", [fresh.creator.id]);
+    assert.equal((await request(`/start/${late.signin}?next=hub`)).status, 404, 'past 30 minutes it is refused');
+    const done = await make('ja-signin-done@example.test'); await pool.query('UPDATE creators SET onboarding_completed_at=now() WHERE id=$1', [done.creator.id]);
+    const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}?next=hub`);
+    const hub2 = await request('/start?next=hub', undefined, { Cookie: cookies(first) });
+    assert.equal(hub2.status, 302); assert.equal(hub2.headers.get('location'), '/hub', 'a set-up creator lands on the hub');
+  });
+
   await t.test('audit 10: the Send test result shows on an email page whose path looks like a file, then clears', async () => {
     const { cookie } = await adminLogin();
     const res = await request('/admin/emails/creator.paid', undefined, { Cookie: `${cookie}; ca_said=Test%20sent%20to%20you.` });
@@ -137,17 +214,20 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     } finally { await pool.query('DELETE FROM workshop_dates WHERE id=$1', [d.id]); }
   });
 
-  await t.test('audit 12: a second application from the same email is refused kindly and makes no task', async () => {
+  await t.test('audit 12: a second application from the same email makes no task and answers exactly like a new one', async () => {
     const body = { ...applicant, email: 'Ja-Dup@Example.test' };
     const first = await request('/api/apply', body, { 'x-real-ip': '198.51.100.21' });
     assert.equal(first.status, 200);
+    const firstBody = await first.text();
     const again = await request('/api/apply', { ...body, email: 'ja-dup@example.TEST' }, { 'x-real-ip': '198.51.100.22' });
-    assert.equal(again.status, 409);
-    assert.match((await again.json()).message, /already have an application or an account for this email/);
+    assert.equal(again.status, 200, 'no 409 that tells a stranger this email is known');
+    assert.equal(await again.text(), firstBody, 'the same body as a new application');
     assert.equal((await pool.query('SELECT count(*)::int n FROM applications WHERE email_hmac=$1', [p.email('ja-dup@example.test')])).rows[0].n, 1);
     const creator = await make('ja-dup-creator@example.test');
     assert.ok(creator.creator.id);
-    assert.equal((await request('/api/apply', { ...applicant, email: 'JA-DUP-CREATOR@example.test' }, { 'x-real-ip': '198.51.100.23' })).status, 409, 'an existing creator too');
+    const known = await request('/api/apply', { ...applicant, email: 'JA-DUP-CREATOR@example.test' }, { 'x-real-ip': '198.51.100.23' });
+    assert.equal(known.status, 200, 'an existing creator too'); assert.equal(await known.text(), firstBody);
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../apps/landing/index.html'), 'utf8'), /status===409/, 'the form has no duplicate branch');
   });
 
   await t.test('audit 23: a removed kit piece is a proper 404 with the way back to the kit', async () => {

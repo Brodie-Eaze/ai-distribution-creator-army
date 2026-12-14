@@ -71,7 +71,7 @@ async function earnings(s,c,q) {
   const state = r => r.kind === 'reversal' ? 'Reversed' : r.held ? 'On hold' : r.state === 'pending' && r.available_on && !r.fee_pending ? `Pending until ${new Date(r.available_on).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'})}` : r.state[0].toUpperCase()+r.state.slice(1);
   const line = r => ({date:r.date,amount:money(r.amount,r.currency),state:state(r)});
   return {...amounts,can_request:e.canRequest,why_not:path.payoutWhy(e,'') || (e.details && e.short) || null,summary:`Pending ${amounts.pending.display}. Paid ${amounts.paid.display}.`,open_request:e.open ? payout(e.open) : null,destination_label:label(c),
-    series:path.earnedSeries(e.lines.filter(r => r.currency === 'aud'),['7','90','365'].includes(q.get('range')) ? +q.get('range') : 30),seat_sales:e.lines.filter(r => !r.content).map(r => ({...line(r),id:r.kind+'-'+r.payment_id,partner_ref:'Partner '+tokenHash(String(r.payment_id)).slice(0,6),available_on:r.available_on || null})),
+    series:path.earnedSeries(e.lines.filter(r => r.currency === 'aud'),['7','90','365'].includes(q.get('range')) ? +q.get('range') : 30),seat_sales:e.lines.filter(r => !r.content).map(r => ({...line(r),id:r.kind+'-'+r.commission_id,partner_ref:'Partner '+tokenHash(String(r.payment_id)).slice(0,6),available_on:r.available_on || null})),
     campaign_earnings:e.lines.filter(r => r.content).map(r => ({...line(r),campaign:r.campaign,post_id:r.submission_id,reversal:r.kind === 'reversal'})),history:e.history.map(payout)};
 }
 async function links(s,c,q) {

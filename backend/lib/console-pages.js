@@ -195,7 +195,8 @@ async function payoutsPage(s, read) {
   const held = [...blocked, ...dated];
   const owedBack = q.groups.filter(g => g.currency === 'aud' && g.payable < 0).map(g => ({ creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: -g.payable }));
   const done = reqs.filter(r => r.status === 'paid').map(r => ({ id: String(r.id), creatorId: String(r.creator_id), name: r.display_name, amount: num(r.amount_cents), currency: r.currency, paidAt: r.paid_at, reference: r.reference, sale: forSale.get(String(r.id)) }));
-  return { pay, hold: held, owedBack, paid: done, people: by };
+  const below = q.below.map(g => ({ creatorId: String(g.creator_id), name: by.get(String(g.creator_id))?.display_name || 'Creator', amount: g.payable, currency: g.currency, minimum: g.minimum }));
+  return { pay, below, hold: held, owedBack, paid: done, people: by };
 }
 
 // Pending AUD sale actions whose lock_at is still ahead, soonest first: the engine's "on hold" list.

@@ -136,7 +136,8 @@ async function tasks(s, { quiet = false, read } = {}) {
 async function toPay(s, groups = null) {
   const [g, open] = await Promise.all([groups || hub.pendingPayouts(s.store), rows(s.pool, "SELECT * FROM payout_requests WHERE status='requested' ORDER BY requested_at,id")]);
   const asked = new Set(open.map(r => String(r.creator_id)));
-  return { groups: g, open, payable: g.filter(x => x.payable > 0 && x.currency === 'aud' && !asked.has(String(x.creator_id))) };
+  const due = g.filter(x => x.payable > 0 && x.currency === 'aud' && !asked.has(String(x.creator_id)));
+  return { groups: g, open, payable: due.filter(x => !x.below), below: due.filter(x => x.below) };
 }
 // Money owed to creators: ready (exactly Payouts "To pay"), on hold (date, Stripe fees or review), and money creators owe back.
 async function owed(s) {
@@ -147,7 +148,9 @@ async function owed(s) {
   const lines = await rows(s.pool, `SELECT c.id,c.creator_id,c.amount-c.reversed_amount AS amount,COALESCE(c.payable_at,p.ts+$1::interval) AS on FROM commissions c JOIN payments p ON p.id=c.payment_id
     WHERE c.status='pending' AND c.payout_request_id IS NULL AND p.status='seat' AND p.currency='aud' AND NOT p.fee_pending AND c.review_status IS DISTINCT FROM 'held' ORDER BY 4,c.id`, [`${HOLD / 1000} seconds`]);
   const next = lines.filter(l => +new Date(l.on) > Date.now()).slice(0, 3).map(l => ({ creatorId: String(l.creator_id), amount: num(l.amount), on: new Date(l.on) }));
-  return { ready, hold, review, waiting, owedBack: back, total: ready + hold, next, openRequests: q.open.length, groups: q.groups };
+  // Under the payout minimum: still owed, so it is held until it reaches the minimum, never "ready now".
+  const below = q.below.reduce((n, g) => n + g.payable, 0);
+  return { ready, hold: hold + below, review, waiting, below, owedBack: back, total: ready + hold + below, next, openRequests: q.open.length, groups: q.groups };
 }
 
 // ---- Home

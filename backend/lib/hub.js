@@ -246,7 +246,7 @@ async function overview(pool, days, read = false) {
 // held is pending only because the hold has not passed; waiting is pending on Stripe fees; review is held by the owner for review (never payable until cleared).
 // owed is money the creator owes back (positive); payable is already net of it.
 async function pendingPayouts(store, now = Date.now()) {
-  const { commissionState, contentState, lineKey } = require('./payouts'); // late require: payouts.js requires this file
+  const { commissionState, contentState, lineKey, minimumCents } = require('./payouts'); // late require: payouts.js requires this file
   const com = await rows(store.pool, `SELECT c.id,c.creator_id,p.currency,c.status,c.amount,c.reversed_amount,c.review_status,c.payable_at,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts
     FROM commissions c JOIN payments p ON p.id=c.payment_id
     WHERE c.payout_request_id IS NULL AND ((c.status='pending' AND p.status='seat') OR (c.status='clawback_owed' AND c.settled_at IS NULL))`);
@@ -269,7 +269,10 @@ async function pendingPayouts(store, now = Date.now()) {
   const out = [...groups.values()];
   const names = {};
   for (const c of await rows(store.pool, 'SELECT id,code,display_name FROM creators')) names[c.id] = store.decode(c);
-  return out.filter(r => r.n || r.owed).sort((a, b) => Number(a.creator_id) - Number(b.creator_id)).map(({ ids, ...r }) => ({ ...r, lines: lineKey(ids), name: names[r.creator_id]?.display_name || '', code: names[r.creator_id]?.code || '' }));
+  // below: payAll refuses an AUD amount under the payout minimum (an A$ figure), so it is shown as waiting, never as something to pay.
+  const minimum = await minimumCents(store.pool);
+  return out.filter(r => r.n || r.owed).sort((a, b) => Number(a.creator_id) - Number(b.creator_id)).map(({ ids, ...r }) => ({ ...r, lines: lineKey(ids), name: names[r.creator_id]?.display_name || '', code: names[r.creator_id]?.code || '',
+    minimum, below: r.currency === 'aud' && r.payable > 0 && r.payable < minimum }));
 }
 
 // Post log: creators mark what they posted. Feeds streaks for them and usage counts for the owner.

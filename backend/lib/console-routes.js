@@ -22,13 +22,15 @@ const googleAuth = require('./google-auth');
 const connectors = require('./connectors');
 const platform = require('./platform');
 
-const page0 = (s, csrf, count, opts, extra = {}) => d.shell(s, extra.tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return { html: frame({ ...opts, csrf, data }) }; });
+// The rail's counts, next workshop and feed: every console page, and the older admin pages drawn in the same frame, share it.
+const shellData = (s, tasks) => d.shell(s, tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return data; });
+const page0 = (s, csrf, count, opts, extra = {}) => shellData(s, extra.tasks).then(data => ({ html: frame({ ...opts, csrf, data }) }));
 const ID = /^\d{1,18}$/;
 
 // who: the signed in person; it trims the rail and names the Owner menu.
 async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
-  if (q.get('view') === 'classic') return null;
+  if (q.get('view') === 'classic' || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
   // console-controls.md 3: a task's Open link is dropped when the viewer's role cannot open that page, so it never leads to a 403.
   const reach = list => who ? list.map(t => t.href && !team.can(who.perms, team.areaOf(t.href.split(/[?#]/)[0]), 'v') ? { ...t, href: '' } : t) : list;
@@ -204,4 +206,4 @@ const issued = async (s, csrf, p, who = null, again = false) => (await page0(s, 
 // Connections after a token, Test or Fetch now: the console page with the token or the result on it.
 const connected = async (s, csrf, who, shown, note) => (await page0(s, csrf, 0, { title: 'Connections', active: 'settings', crumbs: [['Settings', '/admin/settings'], ['Connections']],
   body: require('../../apps/admin-portal/backend/apps-views').connections(await connectionsData(s), csrf, note || '', shown), who })).html;
-module.exports = { get, post, issued, framed, connected };
+module.exports = { get, post, issued, framed, connected, shellData };

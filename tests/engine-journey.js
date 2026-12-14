@@ -41,7 +41,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     const w = await row("SELECT id FROM workshops WHERE title='Engine session'");
     await post('workshops/'+w.id+'/save',{...session,time:'15:45'});
     assert.match(await page('workshops?session='+w.id),/Registrants and attendance/);
-    assert.match(await page('workshops'),/connect Zoom/i);
+    assert.doesNotMatch(await page('workshops'),/Zoom off/); // no red bar: Zoom is connected from Settings, Apps
     await post('custom-values/field',{name:'Preferred city',model:'registration',data_type:'TEXT',query_key:'city',capture:'on'});
     await post('custom-values/save',{name:'Engine city',value:'Brisbane'});
     await post('link-templates/save',{name:'City workshop',slug:'city-workshop',workshop_type_id:type.id,destination:'url',destination_url:'https://example.test/register',params:JSON.stringify([{key:'city',value:'{{custom_values.engine_city}}'}])});

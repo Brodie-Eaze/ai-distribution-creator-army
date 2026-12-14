@@ -447,7 +447,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
     await assert.rejects(content.campaignAction(pool, draft, 'launch'), e => e.status === 400 && /Budget, Rate/.test(e.publicMessage));
     const admin = await adminLogin();
     const html = await (await page(`/admin/campaigns/${draft}`, admin.cookie)).text();
-    assert.match(html, /Missing<\/p><ul class="plain"><li>Budget<\/li><li>Rate<\/li>/); assert.match(html, /name="budget" inputmode="decimal" value=""/);
+    assert.match(html, /Missing: Budget, Rate\./); assert.match(html, /name="budget" inputmode="decimal" value=""/);
     assert.ok(a);
     // A ban from the console needs the confirm box ticked, on both ban routes; nothing changes without it.
     assert.equal((await call(`/admin/campaign-posts/999999/ban`, { csrf: admin.key, code: 'policy_or_safety_issue' }, { Cookie: admin.cookie })).status, 400);

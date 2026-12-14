@@ -150,7 +150,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
 
   await t.test('mark paid needs CSRF and a reference, then closes the request and its commissions together', async () => {
     const { cookie, key } = await adminLogin();
-    assert.match(await page('/admin/payouts?view=classic', cookie), /Requests waiting<span class="count">1<\/span>/);
+    assert.match(await page('/admin/payouts?view=classic', cookie), /Requests waiting<span>1<\/span>/);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { reference: 'TX-100' }, { Cookie: cookie })).status, 403);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { csrf: key }, { Cookie: cookie })).status, 400);
     assert.equal((await request(`/admin/payouts/${requestId}/paid`, { csrf: key, reference: '   ' }, { Cookie: cookie })).status, 400);

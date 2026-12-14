@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { first, rows, fail } = require('../../../backend/lib/store');
 const wf = require('../../../backend/lib/workflows');
-const { shell } = require('./admin-views');
+const { framed, h1 } = require('./admin-views');
 const { escape: e } = require('../../../backend/lib/portal-views');
 
 const idOf = v => /^\d{1,18}$/.test(String(v ?? '')) ? String(v) : fail(400, 'Choose a valid record.');
@@ -16,8 +16,7 @@ const ASSETS = { css: asset('css'), js: asset('js') };
 
 function page(csrf, w) {
   const root = `<link rel="stylesheet" href="${ASSETS.css}"><div id="wf-root" data-csrf="${e(csrf)}"${w ? ` data-id="${e(w.id)}"` : ''}></div><script type="module" src="${ASSETS.js}"></script>`;
-  return w ? shell(w.name, root, 'workflows', csrf, ['/admin/workflows', 'Workflows'])
-    : shell('Workflows', `<header class="ph"><div><h1>Workflows</h1></div></header>${root}`, 'workflows', csrf);
+  return w ? framed(w.name, root, 'workflows', csrf, ['/admin/workflows', 'Workflows']) : framed('Workflows', h1('Workflows') + root, 'workflows', csrf);
 }
 
 async function catalog(s) {

@@ -330,8 +330,8 @@ test('workflow steps with Postgres', { skip: !process.env.TEST_DATABASE_URL && s
     assert.match(tasks.html,/Call Ana/); assert.match(tasks.html,/name="csrf" value="test-csrf"/); assert.match(tasks.html,/\/done/);
     assert.doesNotMatch(tasks.html,/[–—]|style=/);
     const countNow = await wf.attentionCount(pool);
-    const html = admin.attention.run({count:countNow},()=>admin.shell('Tasks','', 'tasks','test-csrf'));
-    assert.match(html,new RegExp('bellbtn[^]*?<span class="count">'+countNow+'</span>'));
+    const html = admin.attention.run({frame:{data:{creators:0,payouts:0,tasks:countNow,workshop:null,feed:[]}}},()=>admin.framed('Tasks','', 'tasks','test-csrf'));
+    assert.match(html,new RegExp('href="/admin/tasks"[^]*?<span class="ri-n hot">'+countNow+'</span>'));
     const cat = await builder.catalog(system);
     for (const type of Object.keys(configs)) assert.ok(cat.steps[type],type);
     assert.ok(cat.options.workflows.some(w=>w.id===String(wid)));

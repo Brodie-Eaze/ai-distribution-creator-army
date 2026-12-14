@@ -179,7 +179,7 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
   await t.test('every flag on: each console screen and creator page renders', async () => {
     for (const x of screens.SCREENS) await screens.set(pool, x.key, 'on', 'test');
     for (const route of ['/admin', '/admin/creators', `/admin/creators/${c.id}`, '/admin/workshops', '/admin/links', '/admin/sales', '/admin/payouts', '/admin/content', '/admin/tasks', '/admin/attribution/parity',
-      '/admin?view=classic', '/admin/creators?view=classic', `/admin/creators/${c.id}?view=classic`]) assert.equal((await get(route, admin)).status, 200, route);
+      '/admin?log=all', '/admin/creators?view=classic', `/admin/creators/${c.id}?view=classic`]) assert.equal((await get(route, admin)).status, 200, route);
   });
 
   // Creator surfaces with every flag on: counts only. T-K3 keys, T-K5 HTTP level, T-K8 no partner split by payment state.

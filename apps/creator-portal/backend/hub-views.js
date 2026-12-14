@@ -43,10 +43,6 @@ ${row('wallet', 'Payout details', payoutText, dlg(`${c.payout_details_enc ? 'Rep
 ${row('key', 'Password', c.password_hash ? 'Set' : 'Not set', dlg(`${c.password_hash ? 'Change' : 'Set a password'}`, c.password_hash ? 'Change password' : 'Set a password', passwordForm(csrf, !c.password_hash, true), 'ghost'))}
 </div></section>`, 'settings', nonce, opts);
 }
-// note: the neutral reply after "Email me a sign-in link" (the same whether or not the email belongs to a creator).
-function login(csrf, error = '', note = '') {
-  return `${head('Creator sign in | AI Distribution')}<body class="auth"><main id="content" class="login-box">${LOCKUP}<h1>Creator sign in</h1><form class="stack" action="/login" method="post">${hidden('csrf', csrf)}<div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required></div><div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div><button class="btn primary" type="submit">Sign in</button><p class="error" role="alert">${escape(error)}</p></form><form class="stack" action="/login/link" method="post">${hidden('csrf', csrf)}<div class="field"><label for="lemail">No password, or forgotten it?</label><input id="lemail" name="email" type="email" autocomplete="email" required></div><button class="btn" type="submit">Email me a sign-in link</button>${note ? `<p class="hint" role="status">${escape(note)}</p>` : ''}</form><p class="hint">The link opens your setup page. Set a password in Settings.</p></main></body></html>`;
-}
 // The owner console door: a slow wall of creator faces on the right, one quiet form on the left. No inline styles (CSP).
 // The brand mark's dot lattice, grown into a field: a ripple runs out from the pink apex. Classes carry the delays (CSP blocks inline styles).
 const FIELD = (() => {
@@ -60,15 +56,29 @@ const FIELD = (() => {
   return `<svg class="si-field" viewBox="0 0 ${cols * gap} ${Math.round(rows * gap * 0.866)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><filter id="si-glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g>${out.join('')}</g><circle class="si-apex" cx="${cx}" cy="${cy.toFixed(1)}" r="7" filter="url(#si-glow)"/></svg>`;
 })();
 const G_MARK = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-// google: team sign-in is set up, so staff get a way in without the owner password.
-function adminLogin(error, csrf, google = false) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><title>Admin sign in | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="/signin.css?v=4"></head>
+// One sign-in door for the console and the creator hub: same shell, type, fields and buttons. No inline styles (CSP).
+function signin({ title, sub = '', body, foot = '' }) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><title>${escape(title)} | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="/signin.css?v=6"></head>
 <body class="si"><main id="content" class="si-l">
 <p class="si-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p>
-<div class="si-form"><h1>Welcome back</h1><p class="si-sub">Sign in to the Creator Army console.</p>
-${google ? `<a class="si-btn si-g" href="/auth/google/start">${G_MARK}<span>Continue with Google</span></a>` : `<button class="si-btn si-g" type="button" disabled aria-describedby="si-gnote">${G_MARK}<span>Continue with Google</span></button><p class="si-gnote" id="si-gnote">Turns on once Google sign-in is connected.</p>`}<p class="si-or"><span>Or use the owner password</span></p>
-<form action="/admin/login" method="post">${hidden('csrf', csrf)}<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="si-err"' : ''}><button class="si-btn si-p" type="submit"><span>Sign in</span><span class="si-arrow" aria-hidden="true">→</span></button><p class="si-err" id="si-err" role="alert">${escape(error)}</p></form></div>
-<p class="si-foot">Private console for the AI Distribution team.</p></main>
+<div class="si-form"><h1>Welcome back</h1>${sub ? `<p class="si-sub">${escape(sub)}</p>` : ''}
+${body}</div>
+<p class="si-foot">${escape(foot)}</p></main>
 <div class="si-wall" aria-hidden="true">${FIELD}</div></body></html>`;
+}
+const SIGN_IN = '<button class="si-btn si-p" type="submit"><span>Sign in</span><span class="si-arrow" aria-hidden="true">→</span></button>';
+// google: team sign-in is set up, so staff get a way in without the owner password.
+function adminLogin(error, csrf, google = false) {
+  return signin({ title: 'Admin sign in', sub: 'Sign in to the Creator Army console.', foot: 'Private console for the AI Distribution team.', body:
+    `${google ? `<a class="si-btn si-g" href="/auth/google/start">${G_MARK}<span>Continue with Google</span></a>` : `<button class="si-btn si-g" type="button" disabled aria-describedby="si-gnote">${G_MARK}<span>Continue with Google</span></button><p class="si-gnote" id="si-gnote">Turns on once Google sign-in is connected.</p>`}<p class="si-or"><span>Or use the owner password</span></p>
+<form action="/admin/login" method="post">${hidden('csrf', csrf)}<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus${error ? ' aria-invalid="true" aria-describedby="si-err"' : ''}>${SIGN_IN}<p class="si-err" id="si-err" role="alert">${escape(error)}</p></form>` });
+}
+// Creator door: email and password, and behind a quiet "Forgot password?" the sign-in link by email (no script needed).
+// note: the neutral reply after asking for a link (the same whether or not the email belongs to a creator).
+function login(csrf, error = '', note = '') {
+  const bad = error ? ' aria-invalid="true" aria-describedby="si-err"' : '';
+  return signin({ title: 'Creator sign in', body:
+    `<form action="/login" method="post">${hidden('csrf', csrf)}<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required autofocus${bad}><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required${bad}>${SIGN_IN}<p class="si-err" id="si-err" role="alert">${escape(error)}</p></form>
+<details class="si-alt"${note ? ' open' : ''}><summary>Forgot password?</summary><form action="/login/link" method="post">${hidden('csrf', csrf)}<label for="lemail">Email</label><input id="lemail" name="email" type="email" autocomplete="email" required><button class="si-btn si-g" type="submit">Email me a sign-in link</button>${note ? `<p class="si-gnote" role="status">${escape(note)}</p>` : ''}</form></details>` });
 }
 module.exports = { LIMITS, meter, passwordForm, adminLogin, markdown, funnel, settings, login, pname };

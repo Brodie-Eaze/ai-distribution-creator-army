@@ -32,6 +32,17 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     assert.match(page, /Save my free spot/);
   });
 
+  await t.test('owner 14 Dec: the creator sign-in page is the admin sign-in door, with the link form behind "Forgot password?"', async () => {
+    const creator = await (await request('/login')).text(), admin = await (await request('/admin')).text();
+    const shell = h => h.replace(/<form[\s\S]*<\/form>(<\/details>)?/, '').replace(/<title>[^<]*<\/title>|<p class="si-(sub|gnote|or|foot)"[^>]*>[^<]*(<span>[^<]*<\/span>)?<\/p>|<(a|button) class="si-btn si-g"[\s\S]*?<\/(a|button)>/g, '').replace(/\n+/g, '\n');
+    assert.equal(shell(creator), shell(admin), 'same head, brand, heading and dot wall');
+    assert.match(creator, /<body class="si">/); assert.match(creator, /href="\/signin.css\?v=\d+"/);
+    assert.doesNotMatch(creator, /\sstyle=|<style|<script/i, 'no inline styles or scripts (CSP)');
+    assert.doesNotMatch(creator, /Set a password in Settings|login-box/);
+    assert.match(creator, /<form action="\/login" method="post">[\s\S]*name="email"[\s\S]*name="password"[\s\S]*class="si-btn si-p"/);
+    assert.match(creator, /<details class="si-alt"><summary>Forgot password\?<\/summary><form action="\/login\/link"/, 'the link form is folded away, not stacked');
+  });
+
   await t.test('journey public: invalid or unknown links never error and never set attribution', async () => {
     const unknown = await request('/c/not-a-real-code'); assert.equal(unknown.status, 302); assert.equal(unknown.headers.get('location'), '/w/'); assert.equal(unknown.headers.getSetCookie().length, 0);
     assert.equal((await request('/w/not-a-real-code')).status, 200);

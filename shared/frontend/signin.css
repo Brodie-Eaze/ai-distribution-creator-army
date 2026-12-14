@@ -54,8 +54,7 @@ html{background:#000;color-scheme:dark}
 @media (max-width:860px){
   .si{grid-template-columns:1fr}
   .si-wall{position:fixed;inset:0;opacity:.7}
-  .si-wall::before{background:linear-gradient(180deg,rgba(0,0,0,.75) 0%,rgba(0,0,0,.3) 16%,rgba(0,0,0,.55) 42%,#000 72%)}
-  .si-l{min-height:100vh;min-height:100dvh;padding:28px 24px 32px;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.85) 52%,#000 64%)}
+  .si-l{min-height:100vh;min-height:100dvh;padding:28px 24px 32px}
   .si-form{margin-top:auto;padding-bottom:32px;max-width:none}
   .si h1{font-size:44px}
   .si-sub{margin-bottom:28px}
@@ -67,4 +66,13 @@ html,.si{background:#09090b}
 .si-wall{background:none}
 .si-wall::before{content:none}
 .si-field{-webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 18%,#000 48%),linear-gradient(180deg,transparent 0%,#000 16%,#000 84%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 18%,#000 48%),linear-gradient(180deg,transparent 0%,#000 16%,#000 84%,transparent 100%);mask-composite:intersect}
-@media (max-width:860px){.si-wall::before{content:""}.si-field{-webkit-mask-image:none;mask-image:none}.si-l{background:linear-gradient(180deg,rgba(9,9,11,0) 30%,rgba(9,9,11,.85) 52%,#09090b 64%)}}
+/* Narrow: the same one background, no overlays. The field fades in at the top and out well above the form, so text stays readable */
+@media (max-width:860px){.si-field{-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 12%,rgba(0,0,0,.6) 36%,rgba(0,0,0,.15) 56%,transparent 72%);-webkit-mask-composite:source-over;mask-image:linear-gradient(180deg,transparent 0%,#000 12%,rgba(0,0,0,.6) 36%,rgba(0,0,0,.15) 56%,transparent 72%);mask-composite:add}}
+/* Creator door: a second field under the first, and the quiet "Forgot password?" that opens the sign-in link form */
+.si form input+label{margin-top:18px}
+.si-alt{margin-top:4px}
+.si-alt summary{display:inline-block;list-style:none;cursor:pointer;font-size:13px;color:#a1a1aa;text-decoration:underline;text-decoration-color:#3f3f46;text-underline-offset:3px}
+.si-alt summary::-webkit-details-marker{display:none}
+.si-alt summary:hover{color:#fafafa}
+.si-alt summary:focus-visible{outline:2px solid #ff3d77;outline-offset:3px;border-radius:4px}
+.si-alt[open] summary{margin-bottom:16px}

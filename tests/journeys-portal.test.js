@@ -36,7 +36,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     const creator = await (await request('/login')).text(), admin = await (await request('/admin')).text();
     const shell = h => h.replace(/<form[\s\S]*<\/form>(<\/details>)?/, '').replace(/<title>[^<]*<\/title>|<p class="si-(sub|gnote|or|foot)"[^>]*>[^<]*(<span>[^<]*<\/span>)?<\/p>|<(a|button) class="si-btn si-g"[\s\S]*?<\/(a|button)>/g, '').replace(/\n+/g, '\n');
     assert.equal(shell(creator), shell(admin), 'same head, brand, heading and dot wall');
-    assert.match(creator, /<body class="si">/); assert.match(creator, /href="\/signin.css\?v=\d+"/);
+    assert.match(creator, /<body class="si">/); assert.match(creator, /href="\/signin.css\?v=[0-9a-f]{10}"/);
     assert.doesNotMatch(creator, /\sstyle=|<style|<script/i, 'no inline styles or scripts (CSP)');
     assert.doesNotMatch(creator, /Set a password in Settings|login-box/);
     assert.match(creator, /<form action="\/login" method="post">[\s\S]*name="email"[\s\S]*name="password"[\s\S]*class="si-btn si-p"/);

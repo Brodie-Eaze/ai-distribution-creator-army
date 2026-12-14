@@ -136,6 +136,9 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     html = await (await request('/hub/start', undefined, { Cookie: session })).text();
     assert.match(html, /Setup complete/);
+    // creator-lifecycle.md 3: with the gate on, a creator who accepted the published agreement and passed the rules is credited.
+    await request('/c/' + c.code, undefined, { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' });
+    assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [c.id])).filter_reason, null, 'the click counts');
     await pool.query("DELETE FROM platform_settings WHERE key='links_require_onboarding'");
   });
 

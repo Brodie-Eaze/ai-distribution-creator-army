@@ -12,11 +12,11 @@ const PATH = /^\/c\/([^/]+)(?:\/([^/]+))?$/;
 const QR = /\/qr\.svg$/;
 
 // Why this request earns no credit, or null. First match wins (spec 7.2 step 3). `repeat` is decided later, under the click lock.
-function filterReason({ headers, creator, link, set, session, previewing, now }) {
+function filterReason({ headers, creator, link, set, session, previewing, now, agreementOk = false }) {
   const bot = tracking.botReason(headers);
   if (bot) return bot;
   if (creator.paused_at || creator.status !== 'active') return 'creator_paused';
-  if (set.require_onboarding === 'on' && !onboarded(creator)) return 'agreement_missing';
+  if (set.require_onboarding === 'on' && !(agreementOk && creator.quiz_passed_at)) return 'agreement_missing';
   if (link) {
     if (link.status === 'archived' || link.archived_at || link.alias_ended) return 'link_archived';
     if (link.status === 'paused') return 'link_paused';
@@ -25,8 +25,9 @@ function filterReason({ headers, creator, link, set, session, previewing, now })
   if (previewing || (session?.role === 'creator' && String(session.id) === String(creator.id))) return 'self';
   return null;
 }
-// Agreement accepted at the version in force and the rules check passed (spec 3.1). Kept in one place so the onboarding work can refine it.
-const onboarded = c => !!(c.agreement_accepted_at && c.agreement_version === views.agreement().version && c.quiz_passed_at);
+// Agreement accepted at the version in force (or a newer one), the same check the onboarding page uses (creator-lifecycle.md 3).
+// With no agreement published yet nobody can accept, so the gate waits on the rules check alone.
+const agreementOk = async (pool, creatorId) => { const st = await require('./agreement').standing(pool, creatorId); return !st.published || st.ok; };
 
 // The utm saved with the click: what the visitor brought, plus the link's own campaign and platform when the URL did not carry them.
 const utmFor = (incoming, link, qr) => ({ ...links.campaignUtm(link), ...cleanUtm(incoming), ...(qr ? { utm_medium: 'qr' } : {}) });
@@ -48,7 +49,8 @@ async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
   }
   if (req.method === 'HEAD') { redirect(res, `/w/${slug}`, 302); return true; }
   const headers = req.headers, ua = str(headers['user-agent'], 500), now = new Date();
-  const reason = filterReason({ headers, creator, link, set, session: readSession(c.ca_creator, env.HMAC_KEY), previewing: c.ca_preview !== undefined, now });
+  const reason = filterReason({ headers, creator, link, set, session: readSession(c.ca_creator, env.HMAC_KEY), previewing: c.ca_preview !== undefined, now,
+    agreementOk: set.require_onboarding === 'on' && await agreementOk(system.pool, creator.id) });
   const fresh = !CID.test(c.ca_cid || ''), cid = fresh ? token() : c.ca_cid;
   const subId = validSub(u.searchParams.get('sub')), utm = utmFor(Object.fromEntries(u.searchParams), link, false), device = links.deviceOf(ua);
   const extra = { filter: reason, linkId: link?.id || null, subId, slug: slug.slice(0, 30), device, cookieFresh: fresh };
@@ -65,4 +67,4 @@ async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
 }
 const validSub = v => v && links.SUB_RE.test(v) ? v : null;
 
-module.exports = { handle, filterReason, onboarded, PATH };
+module.exports = { handle, filterReason, agreementOk, PATH };

@@ -21,23 +21,22 @@ export function ruleCards(md: string) {
   return [...intro.slice(0, 1), ...bullets].map((title) => ({ title }));
 }
 
-export type Consent = { agree: boolean; ad: boolean; link: boolean };
+// The server (backend/lib/agreement.js accept) wants the typed full name and every consent key ticked.
+export type ConsentItem = { key: string; label: string };
 
-// Which honest statement backs which server checklist key. The server still wants every key.
-//   agree: "I agree to the creator agreement" covers the agreement, the disclosure rules on the same screen, and posting in your own voice.
-//   ad:    "I will show #ad on every paid post" covers the disclosure pledge and the first post that carries it.
-//   link:  only set after the creator's link has actually opened in the in-app browser.
-const GROUP: Record<string, keyof Consent> = {
-  agreement: 'agree', disclosure: 'agree', post_voice: 'agree',
-  post_disclosure: 'ad', first_post: 'ad',
-  link_copied: 'link',
+/** First and last name, letters only, as the server checks it. */
+export const validName = (name: string) => {
+  const n = name.trim().replace(/\s+/g, ' ');
+  return /^[\p{L}][\p{L}\p{M}'.\- ]{1,98}$/u.test(n) && n.split(' ').length >= 2;
 };
 
-/** Checklist for the server. A key we do not know is true only when every statement is confirmed. */
-export function buildChecklist(keys: string[], c: Consent) {
-  const all = c.agree && c.ad && c.link;
-  return Object.fromEntries(keys.map((k) => [k, GROUP[k] ? c[GROUP[k]] : all]));
-}
+/** The button unlocks with a full name, every box ticked, and the link tested when there is one to test. */
+export const canAccept = (name: string, items: ConsentItem[], ticked: Record<string, boolean>, linkTested: boolean, hasLink: boolean) =>
+  validName(name) && items.length > 0 && items.every((i) => ticked[i.key]) && (linkTested || !hasLink);
 
-/** The button unlocks once both ticks are on and the link has been tested. With no link yet there is nothing to test. */
-export const canAccept = (c: Consent, hasLink: boolean) => c.agree && c.ad && (c.link || !hasLink);
+/** The body POST /onboarding/agreement accepts. */
+export const acceptBody = (version: string, name: string, items: ConsentItem[], ticked: Record<string, boolean>) => ({
+  version,
+  typed_name: name.trim().replace(/\s+/g, ' '),
+  consents: Object.fromEntries(items.map((i) => [i.key, !!ticked[i.key]])),
+});

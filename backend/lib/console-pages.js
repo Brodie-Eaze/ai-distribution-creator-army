@@ -22,6 +22,7 @@ async function creatorsPage(s, read) {
   if (read) screens.apply(list, await screens.grouped(s.pool, 'creators', null, new Date(0), null, true));
   const byApp = new Map(apps.map(a => [String(a.id), a])), postN = new Map(posts.map(r => [String(r.creator_id), r.n])), asked = new Map(reqs.map(r => [String(r.creator_id), num(r.amount_cents)]));
   const onb = new Map((await require('./onboarding').board(s.pool, "c.status='active'")).map(o => [o.id, o.label]));
+  const dels = new Map((await rows(s.pool, 'SELECT creator_id,completed_at FROM deletion_requests')).map(r => [String(r.creator_id), r]));
   const people = [];
   for (const a of apps.filter(x => x.status === 'pending')) {
     const name = [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant', iv = a.interview_status;
@@ -35,9 +36,9 @@ async function creatorsPage(s, read) {
     const ask = asked.get(String(c.id));
     const dot = ask ? 'pk' : c.status !== 'active' ? 'gy' : !c.agreement_accepted_at || !c.password_hash ? 'am' : '';
     people.push({ kind: 'creator', id: String(c.id), onb: onb.get(String(c.id)) || '', href: `/admin/creators/${c.id}`, name: c.display_name, sub: subOf(a), stage, paused: c.status !== 'active', photo: photoOf(c), dot, last: last[c.id] || null,
-      flag: ask ? 'Asked to be paid' : c.status !== 'active' ? 'Paused' : !c.agreement_accepted_at ? 'Not signed' : !c.password_hash ? 'No password' : '',
+      flag: dels.has(String(c.id)) ? (dels.get(String(c.id)).completed_at ? 'Erased' : 'Asked to delete') : ask ? 'Asked to be paid' : c.status !== 'active' ? 'Paused' : !c.agreement_accepted_at ? 'Not signed' : !c.password_hash ? 'No password' : '',
       clicks: m.clicks, signups: m.registrations, partners: m.partners, earned,
-      next: ask ? `Asked to be paid. Record it once you send it.` : c.status !== 'active' ? 'Paused. Their links do not credit them.' : !c.agreement_accepted_at ? 'Has not signed the agreement.' : !c.password_hash ? 'Has not set a password.' : stage === 'Partner' ? 'Partner.' : stage === 'Sign-ups' ? 'Sending sign-ups. No partner yet.' : stage === 'Posting' ? 'Posting. No sign-ups yet.' : 'Ready to post.' });
+      next: dels.has(String(c.id)) ? (dels.get(String(c.id)).completed_at ? 'Their details were erased at their request.' : 'Asked to delete their account. Erase their data from their profile.') : ask ? `Asked to be paid. Record it once you send it.` : c.status !== 'active' ? 'Paused. Their links do not credit them.' : !c.agreement_accepted_at ? 'Has not signed the agreement.' : !c.password_hash ? 'Has not set a password.' : stage === 'Partner' ? 'Partner.' : stage === 'Sign-ups' ? 'Sending sign-ups. No partner yet.' : stage === 'Posting' ? 'Posting. No sign-ups yet.' : 'Ready to post.' });
   }
   return { people, stages: STAGES, applications: people.filter(p => p.kind === 'application').length };
 }
@@ -64,7 +65,8 @@ async function creatorProfile(s, id, read) {
   if (latest?.id) latestClicks = num((await first(s.pool, "SELECT count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND utm->>'utm_content'=$2 AND ts>=$3", [c.id, 'k' + latest.id, latest.posted_at])).n);
   const lastSeen = (await hub.lastActivity(s.pool))[c.id] || null;
   const app = (await s.store.applications()).find(a => String(a.id) === String(c.application_id));
-  return { creator: c, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
+  const deletion = await first(s.pool, 'SELECT requested_at,completed_at FROM deletion_requests WHERE creator_id=$1', [c.id]);
+  return { creator: c, deletion, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
     series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts };
 }
 

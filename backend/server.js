@@ -141,10 +141,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
-      dashboard_url: `${env.PUBLIC_URL}/me/${result.dashboard}`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
+      dashboard_url: result.dashboard ? `${env.PUBLIC_URL}/me/${result.dashboard}` : null, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
-    await mail.approved(system, result).catch(() => log('mail: welcome email not queued'));
-    const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
+    // sent: it really goes out, through connected email or the GHL hook (creator-lifecycle.md 11).
+    const queued = await mail.approved(system, result).then(id => !!id, () => { log('mail: welcome email not queued'); return false; });
+    const emailOn = queued && !!(await require('./lib/engine-delivery').adapters(system).catch(() => ({}))).email;
+    const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: emailOn || !err, creatorId: result.creator.id };
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
   // Read per request: the owner can change it in the console (workshop-settings copies it into env).
@@ -439,6 +441,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
             a.source = 'Added by the team';
+            // One creator per email, checked before anything is saved, so a refused invite leaves no stray application (creator-lifecycle.md 4).
+            const dup = (await pool.query('SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [system.privacy.email(a.email)])).rows[0];
+            if (dup) fail(409, 'This email already belongs to a creator. Open Creators to find them.');
             const saved = await store.apply(a, 'admin');
             return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(saved.id)), who));
           }
@@ -453,7 +458,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (iv) { await store.interview(iv[1], b); return redirect(res, `/admin/applications/${iv[1]}#interview`); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
-            if (m[2] === 'decline') { await store.decline(m[1], b.reason); await mail.declined(system, m[1], b.share_reason === 'on' ? String(b.reason).slice(0, 300) : '').catch(() => log('mail: decline note not queued')); return redirect(res, '/admin/applications'); }
+            if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed (creator-lifecycle.md 2)
             return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1])), who));
           }
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
@@ -474,8 +479,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (m) { await store.attribute(m[1]); return redirect(res, '/admin/queues'); }
           m = /^\/admin\/payments\/(\d+)\/approve$/.exec(u.pathname);
           if (m) { await approvePayment(pool, m[1]); return redirect(res, '/admin/queues'); }
-          m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate)$/.exec(u.pathname);
+          m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate|erase)$/.exec(u.pathname);
           if (m) {
+            if (m[2] === 'erase') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); await store.erase(m[1]); return redirect(res, `/admin/creators/${m[1]}`); }
             if (m[2] === 'pay') { await payouts.payAll(pool, m[1], b.reference); return redirect(res, '/admin/payouts'); }
             if (m[2] === 'clawbacks') { await payouts.settleClawbacks(pool, m[1]); return redirect(res, '/admin/payouts'); }
             await store.status(m[1], m[2] === 'deactivate' ? 'inactive' : 'active');
@@ -487,8 +493,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const [one, oneId] = String(b.one || '').split(':');
             const action = one || b.action, ids = (oneId ? [oneId] : [].concat(b.ids || []).flatMap(x => String(x).split(','))).filter(x => /^\d{1,18}$/.test(x)).slice(0, 100);
             if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
-            if (action === 'remind') { let sent = 0; for (const id of ids.slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
-            else for (const id of ids) await store.status(id, action === 'pause' ? 'inactive' : 'active');
+            if (action === 'remind') { let sent = 0; const live = new Set((await pool.query("SELECT id::text id FROM creators WHERE id=ANY($1::bigint[]) AND status='active'", [ids])).rows.map(r => r.id)); for (const id of ids.filter(x => live.has(x)).slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
+            else {
+              // A creator who asked to delete their account is never resumed; the rest go ahead and the line says who was skipped.
+              const gone = action === 'resume' ? new Set((await pool.query('SELECT creator_id::text id FROM deletion_requests WHERE creator_id=ANY($1::bigint[])', [ids])).rows.map(r => r.id)) : new Set();
+              for (const id of ids) if (!gone.has(id)) await store.status(id, action === 'pause' ? 'inactive' : 'active');
+              if (gone.size) res.resultLine = `${gone.size === 1 ? 'One creator was' : gone.size + ' creators were'} not resumed because they asked to delete their account.`;
+            }
             return redirect(res, ['/admin', '/admin/tasks'].includes(b.back) ? b.back : '/admin/creators' + (b.back && /^\?[\w=&%.-]*$/.test(b.back) ? b.back : ''));
           }
           m = /^\/admin\/creators\/nudge\/(agreement|nopassword)$/.exec(u.pathname);
@@ -500,7 +511,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             return redirect(res, `/admin?nudged=${group.length}`);
           }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
-          if (m) return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.reissue(m[1])), who, true));
+          if (m) return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.reissue(m[1], { signOut: true })), who, true));
         }
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));

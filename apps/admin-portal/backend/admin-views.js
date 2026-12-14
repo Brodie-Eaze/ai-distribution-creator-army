@@ -203,7 +203,7 @@ function issued(csrf, p) {
   const said = p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
     : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
   return shell('Approved', `${h1('Creator approved')}<p class="said" role="status">${said}</p>
-<section class="sect"><p class="meta">These private links are shown once. Reissue from their profile if they are lost.</p>${row('i-start', 'Portal invite (set password and profile)', p.onboarding_url)}${row('i-dash', 'Their dashboard', p.dashboard_url)}${row('i-link', 'Their tracked workshop link', p.link)}</section>
+<section class="sect"><p class="meta">These private links are shown once. Reissue from their profile if they are lost.</p>${row('i-start', 'Portal invite (set password and profile)', p.onboarding_url)}${p.dashboard_url ? row('i-dash', 'Their dashboard', p.dashboard_url) : ''}${row('i-link', 'Their tracked workshop link', p.link)}</section>
 <div class="toolbar"><a class="btn primary" href="/admin/creators/${p.creatorId}">Open their profile</a><a class="btn" href="/admin/applications">Back to applications</a></div>`, 'applications', csrf);
 }
 // One application on one page: contact, socials, portfolio thumbnails, answers, decision.
@@ -287,7 +287,7 @@ function creator(c, note, data, csrf, env, posts = { total: 0, week: 0, streak: 
   const payBtn = earn?.open ? dlg('Pay request', 'Mark this payout paid', `<form class="stack" action="/admin/payouts/${earn.open.id}/paid" method="post">${hidden('csrf', csrf)}<div class="field"><label for="jref">Transfer reference</label><input id="jref" name="reference" required maxlength="120"></div><p class="hint">Send the transfer yourself first. This only records it.</p><button class="btn primary wide" type="submit">Mark paid</button></form>`, 'primary')
     : dlg(`Pay ${amt(due)}`, 'Mark all payable commission paid', `<form class="stack" action="/admin/creators/${id}/pay" method="post">${hidden('csrf', csrf)}<div class="field"><label for="jref">Transfer reference</label><input id="jref" name="reference" required maxlength="120"></div><label class="check"><input type="checkbox" name="confirm" required> I have sent this</label><button class="btn primary wide" type="submit">Mark paid</button></form>`, 'primary');
   const copy = `<button class="btn primary" type="button" data-copylink="${escape(c.code)}">Copy their link</button>`;
-  const reinvite = act(`/admin/creators/${id}/reissue`, 'Send the invite again', csrf, 'primary', 'Their old private links stop working');
+  const reinvite = act(`/admin/creators/${id}/reissue`, 'Send the invite again', csrf, 'primary', 'Their old private links stop working and they are signed out');
   // The bar shows the furthest stage reached; the sentence asks for what is still missing, money first.
   const onboarded = c.agreement_accepted_at && c.password_hash, at = 1 + (life.paid ? 7 : life.partners ? 6 : life.registrations ? 5 : posts.total ? 4 : onboarded ? 3 : 2);
   const missing = [!c.password_hash && 'set a password', !c.agreement_accepted_at && 'sign the agreement'].filter(Boolean).join(' and ');

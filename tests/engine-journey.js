@@ -22,7 +22,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
   };
   // Sample: an active creator with two live posts. Skip fixtures whose payout reference reads "net", which the privacy scan would flag.
   const sample = await row(`SELECT s.creator_id,s.id post,s.campaign_id campaign FROM content_submissions s JOIN creators c ON c.id=s.creator_id WHERE c.status='active' AND s.status='approved' AND s.flagged_at IS NULL AND (SELECT count(*) FROM content_submissions x WHERE x.creator_id=s.creator_id)>=2 AND NOT EXISTS(SELECT 1 FROM payout_requests p WHERE p.creator_id=s.creator_id AND p.reference ILIKE '%net%') ORDER BY s.id LIMIT 1`);
-  const {creator:c,data,dashboard} = await server.system.store.reissue(sample.creator_id);
+  const {creator:c,data,dashboard} = await server.system.store.reissue(sample.creator_id,{signOut:true});
   const creatorCookie = cookies(await request('/me/'+dashboard));
   await t.test('engine console pages require owner authentication and CSRF',async () => {
     for (const key of Object.keys(sections)) {
@@ -215,6 +215,10 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     // The first sign-in is the creator's own and gets no notice; every later device does.
     const {rows:[seen]} = await pool.query("SELECT (SELECT count(*) FROM mobile_notifications WHERE creator_id=$1 AND key='new_device')::int AS notes,(SELECT count(*) FROM mobile_sessions WHERE creator_id=$1)::int AS sessions",[c.id]);
     assert.equal(seen.notes,seen.sessions-1);
+    // creator-lifecycle.md 9: with no way to email, the app is told so instead of "a link is on its way".
+    const hook = env.MOBILE_AUTH_EMAIL_HOOK; delete env.MOBILE_AUTH_EMAIL_HOOK;
+    await expect(await api('/auth/magic-link',{email:'nobody@invalid.test'},{'x-real-ip':'192.0.2.173'}),503,'email not set up');
+    env.MOBILE_AUTH_EMAIL_HOOK = hook;
     const anon = await expect(await api('/auth/magic-link',{email:'nobody@invalid.test'}),202,'unknown email');
     assert.equal(await expect(await api('/auth/magic-link',{email:data.email}),202,'known email'),anon);
     assert.ok(mail?.link);
@@ -241,6 +245,10 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       if (p === '/links') { const l = JSON.parse(body); assert.match(l.main.url, /\/c\/[a-z0-9-]+$/); assert.ok(l.main.qr_url.endsWith('/qr.svg')); assert.ok(l.slug && l.limit === 20); }
       if (p === '/notifications') assert.ok(JSON.parse(body).items.some(n => n.key === 'new_device'));
     }
+    // creator-lifecycle.md 6: a reminder makes a new invite link but keeps the creator signed in to the hub and the app.
+    await post('creators/bulk',{one:'remind:'+c.id});
+    await expect(await request('/hub',undefined,{Cookie:creatorCookie}),200,'hub after reminder');
+    await expect(await api('/me',undefined,headers),200,'app after reminder');
     for (const p of ['','/workshops','/settings','/rules','/links','/results','/payouts','/leaderboard','/training','/content','/drop','/hooks','/offer','/campaigns','/accounts','/campaign-posts','/search.json','/campaigns/'+sample.campaign,'/campaign-posts/'+sample.post]) {
       const res = await request('/hub'+p,undefined,{Cookie:creatorCookie});
       const html = await expect(res,200,'/hub'+p);
@@ -289,5 +297,17 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await expect(await api('/me',undefined,session2),401,'deleted account session');
     assert.ok(await row('SELECT 1 FROM deletion_requests WHERE creator_id=$1',[c.id]));
     assert.match(await page('creators'),/Account deletion requests/);
+    // creator-lifecycle.md 5: the request shows on the console Creators page and profile, Resume is refused, and Erase closes it.
+    const consolePage = async p => (await request('/admin/'+p,undefined,owner)).text();
+    assert.match(await consolePage('creators'),/Asked to delete/);
+    assert.equal((await adminPost('/admin/creators/'+c.id+'/reactivate',{})).status,409);
+    assert.match(await consolePage('creators/'+c.id),/Erase their data/);
+    assert.equal((await adminPost('/admin/creators/'+c.id+'/erase',{})).status,400,'needs the confirm tick');
+    await post('creators/'+c.id+'/erase',{confirm:'on'});
+    const gone = await row('SELECT email_hmac,password_hash,payout_details_enc,photo_url,status FROM creators WHERE id=$1',[c.id]);
+    assert.deepEqual({...gone},{email_hmac:null,password_hash:null,payout_details_enc:null,photo_url:'',status:'inactive'});
+    assert.ok((await row('SELECT completed_at FROM deletion_requests WHERE creator_id=$1',[c.id])).completed_at,'the request is closed');
+    assert.ok((await row('SELECT count(*)::int n FROM mobile_sessions WHERE creator_id=$1',[c.id])).n === 0);
+    assert.match(await consolePage('creators/'+c.id),/were erased on/);
   });
 };

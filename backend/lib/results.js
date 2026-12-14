@@ -11,7 +11,7 @@ const LINES = [
   [/^\/admin\/creators\/nudge\/(agreement|nopassword)$/, 'Fresh invite links sent to the welcome workflow.'],
   [/^\/admin\/creators\/#\/deactivate$/, 'Paused. Their links stop crediting them until you reactivate.'],
   [/^\/admin\/creators\/#\/reactivate$/, 'Reactivated. Their links credit them again.'],
-  [/^\/admin\/creators\/#\/reissue$/, 'New private links issued. The old ones stopped working.'],
+  [/^\/admin\/creators\/#\/reissue$/, 'New private links issued. The old ones stopped working and they were signed out.'],
   [/^\/admin\/creators\/#\/reset-password$/, 'Password cleared. They set a new one from their next invite link.'],
   [/^\/admin\/creators\/#\/name$/, 'Name saved.'],
   [/^\/admin\/creators\/#\/rate$/, 'Commission rate saved. It applies to new commissions only.'],

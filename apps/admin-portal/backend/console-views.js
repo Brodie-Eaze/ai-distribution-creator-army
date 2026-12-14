@@ -143,12 +143,16 @@ const setup = (o, c) => !o ? '' : `<section class="v-setup" aria-label="Setup"><
 function profilePage(d, csrf, env, flash, tab) {
   const c = d.creator, id = c.id, life = d.life, m = d.report.current, earn = d.earn, onboarded = c.agreement_accepted_at && c.password_hash;
   const at = 2 + (life.paid ? 5 : life.partners ? 4 : life.registrations ? 3 : d.posts ? 2 : onboarded ? 1 : 0);
-  const stage = c.status !== 'active' ? 'Paused' : JOURNEY[Math.min(at, 7)];
+  const stage = d.deletion?.completed_at ? 'Erased' : d.deletion ? 'Asked to delete' : c.status !== 'active' ? 'Paused' : JOURNEY[Math.min(at, 7)];
   const due = Math.max(0, earn.totals.available - earn.totals.owed), owesBack = Math.max(0, earn.totals.owed - earn.totals.available), hold = earn.totals.pending, link = `${env.PUBLIC_URL}/c/${c.code}`;
   const copy = (v, label = 'Copy') => `<button class="v-cp" type="button" data-copy="${e(v)}">${label}</button>`;
   const form = (path, label, cls, fields = {}) => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${label}</button></form>`;
   let next;
-  if (c.status !== 'active') next = `<p>${e(c.display_name)} is paused. Their links do not credit them until you reactivate.</p>${form(`/admin/creators/${id}/reactivate`, 'Reactivate', 'kb-p')}`;
+  const del = d.deletion;
+  if (del?.completed_at) next = `<p>Their personal details were erased on ${e(day(del.completed_at))}, as they asked. Sales and payouts stay for the tax record.</p>`;
+  else if (del) next = `<p>${e(c.display_name)} asked to delete their account on ${e(day(del.requested_at))}. Erase their personal details to close the request. Sales and payouts stay for the tax record.</p>
+<form class="inl" action="/admin/creators/${id}/erase" method="post">${hidden('csrf', csrf)}<label class="chkrow v-shchk"><input type="checkbox" name="confirm" required> Erase their details. This cannot be undone.</label><button class="kb kb-p" type="submit">Erase their data</button></form>`;
+  else if (c.status !== 'active') next = `<p>${e(c.display_name)} is paused. Their links do not credit them until you reactivate.</p>${form(`/admin/creators/${id}/reactivate`, 'Reactivate', 'kb-p')}`;
   else if (earn.open) next = `<p>${e(c.display_name)} asked to be paid ${e(money(Number(earn.open.amount_cents), earn.open.currency))}.</p><a class="kb kb-p" href="/admin/payouts#pay-request-${earn.open.id}">Record the payout</a>`;
   else if (due > 0) next = `<p>${e(money(due, 'aud'))} is payable now. Send the transfer, then record it.</p><a class="kb kb-p" href="/admin/payouts">Open payouts</a>`;
   else if (owesBack > 0) next = `<p>${e(c.display_name)} owes back ${e(money(owesBack, 'aud'))} from refunds after a payout. It comes off their next payout, or record it once they pay it back.</p>${form(`/admin/creators/${id}/clawbacks`, 'Mark owed back recovered', 'kb-g')}`;
@@ -185,7 +189,7 @@ function profilePage(d, csrf, env, flash, tab) {
   return `<section class="screen" id="s-creator"><div class="wrap"><div class="crumb"><a href="/admin/creators">Creators ›</a></div>
 <section class="v-photo" id="mHero" aria-label="${e(c.display_name)}"${st({ '--img': require('./console-shell').url(c.photo_url) || 'none' })}><span class="v-pimg"></span>${menu}
 <div class="v-pc"><p class="v-k">Creator</p><h1 class="v-name">${e(c.display_name)}</h1><p class="v-stage">${e(stage)}${d.niche ? `<span> · ${e(d.niche)}</span>` : ''}</p>
-<div class="v-next" id="mNext">${next}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They set a new one from their invite.', `/admin/creators/${id}/reset-password`, 'Reset')}</div></section>
+<div class="v-next" id="mNext">${next}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working and they are signed out of the hub and the app.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They set a new one from their invite.', `/admin/creators/${id}/reset-password`, 'Reset')}</div></section>
 <div class="v-journey"><div class="prog" aria-label="Stage ${at + 1} of 8, ${e(JOURNEY[Math.min(at, 7)])}">${JOURNEY.map((_, i) => `<i${i < at ? ' class="d"' : i === at ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${at + 1} of 8</span></div>
 <div class="v-hl"><div><span>Stage</span><b>${e(stage)}</b></div><a href="/admin/links"><span>Clicks</span><b>${n0(m.clicks)}</b></a><a href="/admin/workshops"><span>Sign-ups</span><b>${n0(m.registrations)}</b></a><a href="/admin/payouts"><span>Partners</span><b>${n0(m.partners)}</b></a>
 <a href="/admin/payouts"><span>Earned</span><b>${e(money(Number(m.money.aud?.earned) || 0, 'aud'))}</b></a><div><span>Last active</span><b>${d.lastSeen ? ago(d.lastSeen) : 'Never'}</b></div></div>

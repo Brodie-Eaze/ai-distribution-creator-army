@@ -173,7 +173,28 @@ class Store {
   }
   async status(id, status) {
     const r = await first(this.pool, "UPDATE creators SET status=$1 WHERE id=$2 AND ($1<>'active' OR NOT EXISTS (SELECT 1 FROM deletion_requests WHERE creator_id=$2)) RETURNING id", [status, id]);
+    if (!r && await first(this.pool, 'SELECT 1 AS x FROM deletion_requests WHERE creator_id=$1', [id])) fail(409, 'They asked to delete their account, so they cannot be resumed. Erase their data from their profile.');
     if (!r) fail(404);
+  }
+  // Right to be forgotten (creator-lifecycle.md 5): personal details are erased and the request is closed. Commissions, payouts and the
+  // agreement acceptance stay, unnamed, because tax and contract records must be kept. Only a creator who asked can be erased.
+  async erase(id) {
+    return transaction(this.pool, async db => {
+      const req = await first(db, 'SELECT * FROM deletion_requests WHERE creator_id=$1 FOR UPDATE', [id]) || fail(409, 'They have not asked to delete their account.');
+      if (req.completed_at) return { already: true };
+      const c = await first(db, 'SELECT id,application_id FROM creators WHERE id=$1 FOR UPDATE', [id]) || fail(404);
+      await db.query(`UPDATE creators SET status='inactive',display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,
+        payout_details_enc=NULL,payout_last3=NULL,payout_method=NULL,abn_enc=NULL,abn_last3=NULL,tax_residency=NULL,gst_registered=NULL,photo_url='',bio='',niche='',
+        audience='',owner_note_enc=NULL,agreement_ip_hmac=NULL,leaderboard_visible=false WHERE id=$1`, [id, this.privacy.encrypt('Deleted creator', 'creators.display_name'), tokenHash(token()), tokenHash(token())]);
+      if (c.application_id) await db.query('UPDATE applications SET payload_enc=$2,email_hmac=$3 WHERE id=$1', [c.application_id,
+        this.privacy.encrypt(JSON.stringify({ first_name: 'Deleted', last_name: 'creator', email: '', phone: '', platforms: [] }), 'applications.payload_enc'), 'erased:' + c.application_id]);
+      for (const sql of ['DELETE FROM mobile_devices WHERE session_id IN (SELECT id FROM mobile_sessions WHERE creator_id=$1)', 'DELETE FROM mobile_sessions WHERE creator_id=$1', 'DELETE FROM mobile_identities WHERE creator_id=$1'])
+        await db.query(sql, [id]);
+      await db.query('UPDATE creator_links SET archived_at=COALESCE(archived_at,now()) WHERE creator_id=$1', [id]);
+      await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
+      await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
+      return { already: false };
+    });
   }
   async attend(email) {
     await transaction(this.pool, async db => {
@@ -238,11 +259,13 @@ class Store {
     const result = await first(this.pool, "UPDATE applications SET status='declined',decline_reason=$2 WHERE id=$1 AND status='pending' RETURNING id", [id, this.privacy.encrypt(why, 'applications.decline_reason')]);
     if (!result) fail(409);
   }
-  async reissue(id) {
+  // A new invite link. Sessions in the hub and the app are bound to the dashboard token, so it changes only when the owner
+  // asks for new private links (signOut), never for a reminder (creator-lifecycle.md 6).
+  async reissue(id, { signOut = false } = {}) {
     return transaction(this.pool, async db => {
-      const dashboard = token(), onboarding = token();
-      const c = await first(db, `UPDATE creators SET dashboard_token_hash=$1,onboarding_token_hash=$2
-        WHERE id=$3 AND status='active' RETURNING *`, [tokenHash(dashboard), tokenHash(onboarding), id]);
+      const dashboard = signOut ? token() : null, onboarding = token();
+      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2
+        WHERE id=$3 AND status='active' RETURNING *`, [dashboard && tokenHash(dashboard), tokenHash(onboarding), id]);
       if (!c) fail(404);
       const a = await first(db, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
       return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard, onboarding };

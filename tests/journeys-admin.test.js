@@ -115,6 +115,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.equal((await post(`/admin/applications/${no}/decline`, { reason: '  ' })).status, 400);
     assert.equal((await post(`/admin/applications/${no}/decline`, { reason: 'Audience outside our region' })).status, 303);
     assert.equal((await row('SELECT status FROM applications WHERE id=$1', [no])).status, 'declined');
+    assert.equal((await row("SELECT count(*)::int n FROM messages WHERE idempotency_key LIKE 'creator.declined:%'")).n, 0, 'the applicant is not emailed');
     assert.equal((await post(`/admin/applications/${no}/approve`)).status, 409, 'a declined application cannot be approved');
     assert.match(await page(`/admin/applications/${no}`), /Declined: Audience outside our region\. They were not emailed/);
     const ok = await post(`/admin/applications/${yes}/approve`);
@@ -128,6 +129,10 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   await t.test('creators: add by the team, bulk pause and resume, reminders, photo needs a file, and a wrong tenant id is not found', async () => {
     const added = await post('/admin/creators/add', { first_name: 'Quinn', last_name: 'Added', email: 'quinn@example.com', phone: '0400999888', platform: 'Instagram', link: 'https://instagram.com/quinn' });
     assert.equal(added.status, 200); assert.match(await added.text(), /Creator approved/);
+    // creator-lifecycle.md 4: the same email again is refused before anything is saved.
+    const apps = async () => (await row('SELECT count(*)::int n FROM applications')).n, before = await apps();
+    assert.equal((await post('/admin/creators/add', { first_name: 'Quinn', last_name: 'Again', email: 'quinn@example.com', phone: '0400999888', platform: 'Instagram', link: 'https://instagram.com/quinn2' })).status, 409);
+    assert.equal(await apps(), before, 'no stray application');
     assert.equal((await post('/admin/creators/add', { first_name: 'No', last_name: 'Link', email: 'nolink@example.com', phone: '1', platform: 'Instagram', link: 'javascript:alert(1)' })).status, 400);
     const c = await row("SELECT id FROM creators ORDER BY id DESC LIMIT 1");
     assert.equal((await post('/admin/creators/bulk', { ids: '', action: 'pause' })).status, 400);

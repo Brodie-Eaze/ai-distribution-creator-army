@@ -132,7 +132,7 @@ function newCreator(email, fresh) {
     status: 'active',
     leaderboard_visible: true,
     payout: fresh ? null : { label: 'Bank account ending 678' },
-    agreement_accepted_at: fresh ? null : iso(40 * D),
+    agreement_accepted_at: fresh ? null : iso(40 * D), agreement_version: fresh ? null : 'a1b2c3',
     quiz_passed_at: fresh ? null : iso(40 * D),
     device: null,
     demoNotificationsSetUp: !fresh,
@@ -539,14 +539,18 @@ on('GET', '/home', ({ c }) => {
 
 // Onboarding
 const AGREEMENT = { version: 'a1b2c3', text: '# Creator agreement\n\nThis is how you work with AI Distribution as a creator.\n\n- You promote a free live workshop with your own tracking link.\n- You are paid commission under this agreement when someone you referred joins as a partner.\n- You disclose every paid post.\n- You must be 18 or older.', disclosure: '## Disclosure rules\n\nPut **#ad** or **Paid partnership** where people see it before they read on.\n\n- First line of a caption, or said out loud in the first seconds of a video.\n- Never hidden in a pile of hashtags.' };
-const agreementBody = (c) => ({ version: AGREEMENT.version, text_markdown: AGREEMENT.text, accepted_at: c.agreement_accepted_at, checklist: { link_copied: !!c.agreement_accepted_at, agreement: !!c.agreement_accepted_at, disclosure: !!c.agreement_accepted_at, post_voice: !!c.agreement_accepted_at, post_disclosure: !!c.agreement_accepted_at, first_post: !!c.agreement_accepted_at }, disclosure_markdown: AGREEMENT.disclosure });
+// The real API shape (backend/lib/mobile-data.js agreement and backend/lib/agreement.js accept), so the app is tested against it.
+const CONSENTS = [['read', 'I have read the whole agreement, including the summary at the top.'], ['age', 'I am 18 or over.'], ['disclosure', "I will start every post that carries my link or code with #ad or the platform's paid partnership label."], ['claims', 'I will not make income claims, show earnings, or promise results for anyone.']];
+const agreementBody = (c) => ({ published: true, version: AGREEMENT.version, text_markdown: AGREEMENT.text, summary_markdown: '', accepted: c.agreement_version === AGREEMENT.version, accepted_at: c.agreement_accepted_at || null, accepted_version: c.agreement_version || null, consents: CONSENTS.map(([key, label]) => ({ key, label })), disclosure_markdown: AGREEMENT.disclosure });
 on('GET', '/auth/agreement', () => [200, { text_markdown: AGREEMENT.text }], { open: true });
 
 on('GET', '/onboarding/agreement', ({ c }) => [200, agreementBody(c)]);
 on('POST', '/onboarding/agreement', ({ c, body }) => {
-  if (body.agreement_version !== AGREEMENT.version) fail(409, 'conflict', 'The record or agreement changed. Reload and try again.');
-  if (!Object.values(body.checklist || {}).every(Boolean) || Object.keys(body.checklist || {}).length < 6) fail(400, 'invalid_request', 'Tick every item to continue.');
-  c.agreement_accepted_at = iso();
+  const name = String(body.typed_name || '').trim().replace(/\s+/g, ' ');
+  if (!/^[\p{L}][\p{L}\p{M}'.\- ]{1,98}$/u.test(name) || name.split(' ').length < 2) fail(400, 'invalid_request', 'Type your full name, first and last.');
+  if (!CONSENTS.every(([k]) => body.consents?.[k] === true)) fail(400, 'invalid_request', 'Tick every box to accept.');
+  if ((body.version ?? body.agreement_version) !== AGREEMENT.version) fail(409, 'conflict', 'The agreement was updated. Reload to read the new version.');
+  c.agreement_accepted_at = iso(); c.agreement_version = AGREEMENT.version;
   return [200, agreementBody(c)];
 });
 on('GET', '/onboarding/rules', ({ c }) => {

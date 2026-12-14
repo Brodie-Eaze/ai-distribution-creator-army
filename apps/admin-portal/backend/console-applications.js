@@ -79,11 +79,11 @@ ${sheet('sh-link', 'Interview booking link', `<p class="v-shsub">The calendar li
 // Shown once after Approve, Add creator or Reissue: the private links exist only as hashes afterwards.
 function issuedPage(p, again) {
   const row = (label, v) => `<div class="v-row v-kv"><span>${label}</span><a class="m v-mono v-ln" href="${e(v)}" target="_blank" rel="noopener noreferrer">${e(v)}</a><span class="v-ra"><button class="kb kb-g kb-s" type="button" data-copy="${e(v)}">Copy</button></span></div>`;
-  const body = again ? (p.sent ? 'New links issued and the welcome email was sent. The old links stopped working.' : 'New links issued. The old ones stopped working. The welcome email is not connected, so copy the invite link below and send it yourself.') : p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
+  const body = again ? (p.sent ? 'New links issued and the welcome email was sent. The old links stopped working and they were signed out of the hub and the app.' : 'New links issued. The old ones stopped working and they were signed out of the hub and the app. The welcome email is not connected, so copy the invite link below and send it yourself.') : p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
     : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
   return `<section class="screen" id="s-issued"><div class="wrap"><div class="crumb"><a href="${again ? '/admin/creators">Creators' : '/admin/applications">Applications'} ›</a></div><div class="ph"><div><h1>${again ? 'New private links' : 'Creator approved'}</h1><p>These private links are shown once. Reissue from their profile if they are lost.</p></div>
 <div class="acts"><a class="kb kb-g" href="${again ? '/admin/creators' : '/admin/applications'}">${again ? 'Back to creators' : 'Back to applications'}</a><a class="kb kb-p" href="/admin/creators/${e(p.creatorId)}">Open their profile</a></div></div>
-<p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${row('Portal invite', p.onboarding_url)}${row('Their dashboard', p.dashboard_url)}${row('Tracked workshop link', p.link)}</div></div></section>`;
+<p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${row('Portal invite', p.onboarding_url)}${p.dashboard_url ? row('Their dashboard', p.dashboard_url) : ''}${row('Tracked workshop link', p.link)}</div></div></section>`;
 }
 
 module.exports = { listPage, detailPage, issuedPage };

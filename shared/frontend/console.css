@@ -1519,3 +1519,11 @@ select option{background:#1c1e21}
 @media (max-width:700px){.cx .side .rail.rfoot{display:none}.cx .side .ri .tip{padding:0;font-size:10px;letter-spacing:-.01em}.cx .side .rail .ri{padding:0}}
 /* Phone tab bar holds five; Campaigns and Leaderboard are in the account menu there. */
 @media (max-width:700px){.cx .side .ri:is([href$="/hub/campaigns"],[href$="/hub/leaderboard"]){display:none}}
+/* Phone: the Featured notch sits clear of the banner copy, and the filters keep their counts on one line. */
+@media (max-width:700px){
+  #s-content .kbar{flex-wrap:wrap}
+  #s-content .ksrch{width:100%}
+  #s-content .kfil button{white-space:nowrap;padding:0 12px}
+  #kgrid .kban .kh-copy{left:20px;right:20px;bottom:24px}
+  #kgrid .kban h2{font-size:30px;line-height:36px}
+}

@@ -30,7 +30,7 @@ const media = (i, cls) => i.video ? `<video class="${cls}" src="${e(i.video)}#t=
 // ---- tiles: the owner's gallery tile, linking to the piece
 function tile(i, base) {
   const href = `${base}/hub/content/${i.id}`, k = i.reel ? 'reel' : 'image', q = e(i.title.toLowerCase());
-  if (i.banner) return `<div class="kt khero kban wide" data-k="${k}" data-q="${q}">${media(i, 'kt-v')}<span class="kfr" aria-hidden="true"></span><div class="kh-copy"><p class="kp-k">Banner · ${e(label(i))}</p><h2>${e(i.title)}</h2><p class="kh-cap">${e(i.body.slice(0, 140))}</p><div class="kp-a"><a class="kb kb-p kb-l" href="${href}">Open</a>${copyBtn(i.copy, 'kb-g kb-l', 'Copy caption')}</div></div></div>`;
+  if (i.banner) return `<div class="kt khero kban wide" data-k="${k}" data-q="${q}">${media(i, 'kt-v')}<span class="kfr" aria-hidden="true"></span><span class="kfr-tab" aria-hidden="true"><span>Featured</span></span><div class="kh-copy"><p class="kp-k">Banner · ${e(label(i))}</p><h2>${e(i.title)}</h2><p class="kh-cap">${e(i.body.slice(0, 140))}</p><div class="kp-a"><a class="kb kb-p kb-l" href="${href}">Open</a>${copyBtn(i.copy, 'kb-g kb-l', 'Copy caption')}</div></div></div>`;
   return `<a class="kt" href="${href}" data-k="${k}" data-q="${q}"><div class="kt-media${i.video || i.art ? '' : ' kt-txt'}">${media(i, 'kt-v') || `<p class="kt-q">${e((i.body || '').slice(0, 180))}</p>`}<div class="kt-top"><span class="kt-chip">${e(i.reel ? 'Reel' : cap(i.type))}</span>${i.platform !== 'any' ? `<span class="kt-chip">${e(pname[i.platform] || i.platform)}</span>` : ''}${i.posted ? '<span class="kt-chip">Posted</span>' : ''}</div>
 <div class="kt-info"><p class="kt-t">${e(i.title)}</p></div><span class="kfr" aria-hidden="true"></span></div></a>`;
 }

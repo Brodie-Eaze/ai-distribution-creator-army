@@ -145,7 +145,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
     // sent: it really goes out, through connected email or the GHL hook (creator-lifecycle.md 11).
     const queued = await mail.approved(system, result).then(id => !!id, () => { log('mail: welcome email not queued'); return false; });
-    const emailOn = queued && !!(await require('./lib/engine-delivery').adapters(system).catch(() => ({}))).email;
+    const emailOn = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
     const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: emailOn || !err, creatorId: result.creator.id };
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.

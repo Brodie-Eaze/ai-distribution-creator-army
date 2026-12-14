@@ -57,4 +57,8 @@ async function adapters(system) {
   };
 }
 
-module.exports = { adapters, postmark, twilio, logAdapter };
+// The email sender that really sends (Postmark or the signed webhook), or null when only the log adapter is on.
+// Every "is email connected" check uses this, so Postmark counts everywhere (review 14 Dec, finding 5).
+const realEmail = async system => { const e = (await adapters(system)).email; return e.log ? null : e; };
+
+module.exports = { adapters, realEmail, postmark, twilio, logAdapter };

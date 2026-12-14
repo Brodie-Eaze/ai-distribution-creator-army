@@ -123,7 +123,7 @@ async function tick(system) {
 }
 
 // ---- Owner preview and test send ----
-const senders = async system => system.mailSenders || await require('./engine-delivery').adapters(system);
+const senders = async system => system.mailSenders || { email: await require('../engine/messaging/adapters').realEmail(system) || undefined };
 // Sends one template, filled with sample values, to the signed in owner's own address and nowhere else. Does nothing in DEMO_MODE.
 async function sendTest(system, ownerEmail, key) {
   if (!T.BY_KEY[key]) fail(404);

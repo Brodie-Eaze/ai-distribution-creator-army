@@ -210,4 +210,25 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.match(await page('/admin/payouts?tab=paid'), /BANK-777/);
     assert.equal((await row("SELECT count(*)::int n FROM admin_audit WHERE action='pay all recorded'")).n, 1);
   });
+
+  await t.test('email connected: Postmark on and no webhook sender counts as connected for approve, remind and app sign-in', async () => {
+    const platform = require('../backend/lib/platform'), sys = server.system, sent = [];
+    sys.fetch = async (url, opts) => { sent.push(String(url)); return new Response(JSON.stringify({ MessageID: 'pm-1', ErrorCode: 0 }), { status: 200 }); };
+    await platform.integrations.save(sys, 'postmark', { server_token: 'pm-test', from_address: 'hello@example.test', transactional_stream: 'outbound', marketing_stream: 'broadcast', webhook_token: 'pm-hook' });
+    await platform.integrations.toggle(sys, 'postmark', true);
+    try {
+      assert.ok(!(await require('../backend/lib/engine-delivery').adapters(sys)).email, 'no signed webhook sender');
+      const ok = await post(`/admin/applications/${await apply('Pia', 'pia@example.com')}/approve`);
+      assert.equal(ok.status, 200);
+      const html = await ok.text();
+      assert.match(html, /welcome email with their portal invite was sent/); assert.doesNotMatch(html, /not connected/);
+      const creator = await row("SELECT c.id FROM creators c ORDER BY c.id DESC LIMIT 1");
+      const remind = await post('/admin/creators/bulk', { one: 'remind:' + creator.id });
+      assert.equal(remind.status, 303); assert.doesNotMatch(decodeURIComponent(remind.headers.getSetCookie().join(';')), /not connected/, 'remind reports the email as sent');
+      const magic = await fetch(base + '/api/m/v1/auth/magic-link', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': '192.0.2.77' }, body: JSON.stringify({ email: 'pia@example.com' }) });
+      assert.equal(magic.status, 202, 'app email sign-in works with Postmark');
+      for (let i = 0; i < 50 && !sent.length; i++) await new Promise(r => setTimeout(r, 20));
+      assert.ok(sent.every(u => u.startsWith('https://api.postmarkapp.com/')), 'only the fake Postmark was called');
+    } finally { await platform.integrations.toggle(sys, 'postmark', false); delete sys.fetch; }
+  });
 });

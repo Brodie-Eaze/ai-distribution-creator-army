@@ -13,7 +13,7 @@ async function mail(s,c,payload) {
   const a = await first(s.pool,'SELECT payload_enc FROM applications WHERE id=$1',[c.application_id]);
   const {email,first_name} = JSON.parse(s.privacy.decrypt(a.payload_enc,'applications.payload_enc'));
   if (!s.env.MOBILE_AUTH_EMAIL_HOOK) {
-    const {email:sender} = await require('./engine-delivery').adapters(s);
+    const sender = await require('../engine/messaging/adapters').realEmail(s);
     if (!sender) return 'Email is unconfigured';
     try {
       await sender.send({to:email,subject:payload.link ? 'Sign in to Creator Army' : 'Confirm your change',body:[payload.link,'Your code is '+payload.code].filter(Boolean).join('\n'),idempotencyKey:token()});
@@ -27,7 +27,7 @@ async function magic(s,b,limited,ip) {
   const h = s.privacy.email(email);
   if (limited(`clogin:${ip}`) || limited(`clogin:${h}`)) fail(429);
   // Never promise an email that cannot be sent (creator-lifecycle.md 9). Checked before the lookup, so it says nothing about who is a creator.
-  if (!s.env.MOBILE_AUTH_EMAIL_HOOK && !(await require('./engine-delivery').adapters(s)).email) fail(503,'Email sign-in is not set up yet. Sign in with Google or Apple, or ask the team for help.');
+  if (!s.env.MOBILE_AUTH_EMAIL_HOOK && !(await require('../engine/messaging/adapters').realEmail(s))) fail(503,'Email sign-in is not set up yet. Sign in with Google or Apple, or ask the team for help.');
   const c = validEmail(email) && await first(s.pool,"SELECT id,application_id,dashboard_token_hash FROM creators WHERE email_hmac=$1 AND status='active'",[h]);
   if (c) {
     const t = token(), code = digits();

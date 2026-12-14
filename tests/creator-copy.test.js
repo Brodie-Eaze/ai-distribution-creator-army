@@ -93,13 +93,18 @@ test('creator copy on a real database', { skip }, async t => {
     const ids = [await add('content', 'Workshop night: save your seat', 'Free live workshop this Fri. Save your seat through my link.'),
       await add('content', 'YouTube description block', 'Free live workshop. Save a seat here: /c/x'), await add('content', 'Close', 'The link to save a seat is in my bio. Save a free seat now.'),
       await add('lesson', 'Hooks', 'Use the agents working live and the free seat.'), await add('announcement', 'Ready', 'A commission becomes ready 14 days after the sale.')];
+    // Whole words only: a longer word that starts with the phrase is the owner's own text and stays as written.
+    const kept = [['Save your seating plan', 'Ready 14 days after the sales review. Pick a free seating spot. Save a seats chart.']];
+    const keptIds = [];
+    for (const [title, text] of kept) keptIds.push(await add('content', title, text));
     for (let n = 0; n < 2; n++) await pool.query(sql);
+    assert.deepEqual((await pool.query('SELECT title, body FROM hub_items WHERE id = ANY($1) ORDER BY id', [keptIds])).rows.map(r => [r.title, r.body]), kept, '"sales" and "seating" are not touched');
     const out = (await pool.query('SELECT title, body FROM hub_items WHERE id = ANY($1) ORDER BY id', [ids])).rows;
     for (const r of out) assert.doesNotMatch(r.title + ' ' + r.body, /\bseats?\b|\bsales?\b/i);
     assert.deepEqual(out.map(r => r.title + ' | ' + r.body), ['Workshop night: save your spot | Free live workshop this Fri. Save your spot through my link.',
       'YouTube description block | Free live workshop. Save a spot here: /c/x', 'Close | The link to save a spot is in my bio. Save a free spot now.',
       'Hooks | Use the agents working live and the free spot.', 'Ready | A commission becomes ready 14 days after they join.']);
-    await pool.query('DELETE FROM hub_items WHERE id = ANY($1)', [ids]);
+    await pool.query('DELETE FROM hub_items WHERE id = ANY($1)', [[...ids, ...keptIds]]);
   });
 
   await t.test('the copy migration rewrites only the exact seeded strings, and twice is the same as once', async () => {

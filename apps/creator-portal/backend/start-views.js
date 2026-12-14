@@ -127,8 +127,8 @@ ${std?.accepted && std.accepted.version === v.version ? `<p class="tm-meta">Acce
 }
 
 // /terms before the owner publishes an agreement: a plain page instead of a 404 from the landing footer.
-const termsPending = () => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Creator agreement | AI Distribution</title><link rel="stylesheet" href="/start.css"></head>
-<body class="stp"><main><p class="stp-brand">AI Distribution &middot; Creator Army</p><h1>Creator agreement</h1><p>Terms are being finalised. They will be published here.</p></main></body></html>`;
+const termsPending = () => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>Creator agreement | AI Distribution</title><link rel="stylesheet" href="${require('../../../backend/lib/portal-views').HUB_CSS}"></head>
+<body class="terms"><main><div class="tm-top"><p class="tm-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p></div><h1>Creator agreement</h1><p class="tm-meta">The terms are being finalised and will be published here.</p></main></body></html>`;
 
 // The one strip above Home and Earnings: setup progress (Home only), what to do next, and one button. What to ask for is decided in onboarding.nudge.
 function banner(s, hasCommission, base = '', home = false) {

@@ -61,7 +61,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     const ag = await (await request('/hub/agreement', undefined, { Cookie: session })).text();
     assert.match(ag, /not available yet/);
     // The landing footer links to /terms before anything is published: a plain page, not a 404.
-    const pending = await request('/terms'); assert.equal(pending.status, 200); assert.match(await pending.text(), /Terms are being finalised/);
+    const pending = await request('/terms'); assert.equal(pending.status, 200); const pt = await pending.text(); assert.match(pt, /terms are being finalised/); assert.match(pt, /<body class="terms">/, 'the pending page is dark like the published one');
     // Nothing is published and links are not gated: step 1 is muted "Not available yet", Copy your link is not Locked, and Home asks for the rules check instead.
     assert.match(html, /<em class="st-na">Not available yet<\/em>/); assert.doesNotMatch(html, /Locked/);
     assert.match(html, /Accept the creator agreement<\/span><em class="st-na">Not available yet/); assert.match(html, /Copy your link<\/span><\/a>/, 'an open step carries no status word');

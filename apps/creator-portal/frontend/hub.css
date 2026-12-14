@@ -418,7 +418,7 @@ details.rules>summary::after{content:"Show";margin-left:auto;color:var(--t69);fo
 
 
 /* Error page (Vercel 404): the /login brand top left, one light line and one silver pill on the open page. No card. */
-body.err{background:#09090b}
+body.err{background:#000}
 body.err .er{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:40px clamp(24px,6vw,88px)}
 body.err .er-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#fafafa}
 body.err .er-brand span{display:flex;flex-direction:column;line-height:1.25}
@@ -432,7 +432,7 @@ body.err .er-btn:active,body.terms .tm-btn:active{transform:translateY(1px);filt
 body.err .er-btn:focus-visible,body.terms .tm-btn:focus-visible{outline:2px solid #ff3d77;outline-offset:3px}
 @media (max-width:640px){body.err .er{padding:28px 24px}}
 /* Public /terms: the agreement on the /login page colours. Light headings, hairlines, no white page. Prints black on white. */
-body.terms{background:#09090b;color:#d4d4d8;font-size:15px;line-height:1.65}
+body.terms{background:#000;color:#d4d4d8;font-size:15px;line-height:1.65}
 body.terms main{max-width:720px;margin:0 auto;padding:40px 24px 96px}
 body.terms .tm-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 72px}
 body.terms .tm-brand{display:flex;align-items:center;gap:12px;color:#fafafa}

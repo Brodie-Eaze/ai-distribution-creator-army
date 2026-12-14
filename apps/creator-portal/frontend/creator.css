@@ -179,3 +179,6 @@
 @media (max-width:700px){.cxp .v-qr{flex-wrap:wrap;padding:14px 0}.cxp .v-of{grid-template-columns:minmax(0,1fr);row-gap:2px}.cxp .v-one{font-size:20px;line-height:28px}.cxp .v-wr{grid-template-columns:72px minmax(0,1fr)}.cxp .v-wl .pf{flex-wrap:wrap}.cxp .v-ar,.cxp .v-hk,.cxp .v-of{padding:14px 0}}
 /* Earnings Coming up on a phone: fifteen weekday names do not fit 390px, so the dates carry the row alone. */
 @media (max-width:480px){.cxp .v-tl14 .dn{display:none}.cxp .v-tl14 .dd{font-size:13px}}
+/* A caption-only kit piece shows its caption as the tile, not an empty frame. */
+.kt-media.kt-txt{display:flex;align-items:center;background:radial-gradient(120% 80% at 30% 0%,#1c1e21,#0b0c0d 70%)}
+.kt-txt .kt-q{margin:0;padding:56px 20px 64px;font-size:17px;line-height:1.4;font-weight:300;color:#fafafa;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}

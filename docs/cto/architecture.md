@@ -53,7 +53,7 @@ flowchart LR
   APP -->|read charge and fee, GET only| STRIPE
   APP -->|meetings, registrants, reports| ZOOM
   ZOOM -->|/hooks/zoom| APP
-  APP -->|relays switched off; sync reads only| GHL
+  APP -->|relays switched off, sync reads only| GHL
   GHL -->|/hooks/ghl/registered, /hooks/ghl/attended| APP
   JOB -->|email outbox| PM
   JOB -->|SMS outbox| TW

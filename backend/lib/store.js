@@ -164,7 +164,7 @@ class Store {
       .map(r => ({ ...r, data: JSON.parse(this.privacy.decrypt(r.payload_enc, 'registrations.payload_enc')) }));
     const unrelayed = [];
     for (const table of ['applications', 'registrations']) {
-      for (const r of await rows(this.pool, `SELECT * FROM ${table} WHERE relayed_at IS NULL ORDER BY id DESC`))
+      for (const r of await rows(this.pool, `SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS DISTINCT FROM 'Workshop funnel: not sent to GHL' ORDER BY id DESC`))
         unrelayed.push({ ...r, table, data: JSON.parse(this.privacy.decrypt(r.payload_enc, `${table}.payload_enc`)) });
     }
     const payments = await rows(this.pool, "SELECT * FROM payments WHERE status='needs_review' ORDER BY ts DESC,id DESC");
@@ -226,6 +226,8 @@ class Store {
       if (!creator) fail(503);
       await db.query("UPDATE applications SET status='approved' WHERE id=$1", [id]);
       await require('./links').ensureLinks(db, creator, { displayName: name, actor: 'system' });
+      // Workshop funnel R-F01: the creator's pages exist from this commit on; a smoke check runs after it.
+      await require('../engine/funnel').provision(db, creator.id, { smoke: true });
       await require('./platform').events.emit(db, { type: 'creator.approved', dedupeKey: `approved:${creator.id}`, creatorId: creator.id, data: {} });
       return { creator: this.decode(creator), data, dashboard, onboarding };
     });

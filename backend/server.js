@@ -45,7 +45,7 @@ const agreement = require('./lib/agreement');
 const preview = require('../apps/creator-portal/backend/creator-preview');
 const { frontendRoots, appWeb: APP_ROOT } = require('./paths');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.woff': 'font/woff', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.css|system\.css|portal\.css|portal-legacy\.css|start\.(?:css|js)|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
+const PUBLIC = /^\/(index\.html|base\.css|base\.js|signin\.css|apps\.css|apps\.js|funnel\.(?:css|js)|system\.css|portal\.css|portal-legacy\.css|start\.(?:css|js)|hub\.css|system\.js|ui\.js|portal\.js|console(?:-admin)?\.(?:css|js)|workflows\/builder\.(?:js|css)|brand\/[\w.-]+|img\/[\w\/.-]+|vid\/[\w\/.-]+)?$/;
 function cookies(req) {
   const result = {};
   for (const part of (req.headers.cookie || '').split(';')) {
@@ -128,12 +128,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const mobile = mobileApi.handler(system, limited);
   const csrf = value => system.privacy.csrf(value);
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
+  // Workshop funnel F5 (ADR-0014): the owner turns the GHL relays off in settings once the funnel is live. Until the
+  // database is up nothing can be read, so the relays keep working as before.
+  const ghlOn = async () => !system.ready || (await system.pool.query("SELECT value FROM platform_settings WHERE key='funnel_ghl_relays'")).rows[0]?.value !== 'off';
+  const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: `${env.PUBLIC_URL}/c/${result.creator.code}`,
       dashboard_url: `${env.PUBLIC_URL}/me/${result.dashboard}`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
     await mail.approved(system, result).catch(() => log('mail: welcome email not queued'));
-    const err = await relay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
+    const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: !err, creatorId: result.creator.id };
   };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
   // Read per request: the owner can change it in the console (workshop-settings copies it into env).
@@ -282,7 +286,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             // An alert that fails to queue must never fail the application.
             if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
-            const error = await relay(env, 'GHL_HOOK', a, 'apply', log);
+            const error = await ghlRelay(env, 'GHL_HOOK', a, 'apply', log);
             if (saved) try { await store.relayResult('applications', saved.id, error); } catch { system.disable(); }
             if (relayOnly && error) return send(res, error === 'GHL_HOOK not set' ? 503 : 502, '{}', 'application/json');
             return send(res, 200, '{}', 'application/json');
@@ -291,7 +295,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
           // A browser that blocks cookies still carries the click id in the form (spec 7.4 step 2).
           const jar = !c.ca_cid && /^[\w-]{43}$/.test(b.cid || '') ? { ...c, ca_cid: b.cid, ca_ref: a.creator_code, cid_source: 'form' } : c;
           const { id, creator } = await engines.register(system,a,jar,ip,{workshopId:b.workshop_id});
-          const error = await relay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
+          // A session on the workshop journey sends its own messages: its sign-ups never go to GHL (F4).
+          const journey = system.ready && /^\d{1,18}$/.test(String(b.workshop_id ?? '')) && (await pool.query('SELECT journey FROM workshops WHERE id=$1', [b.workshop_id])).rows[0]?.journey;
+          const error = journey ? 'Workshop funnel: not sent to GHL' : await ghlRelay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
           await store.relayResult('registrations', id, error);
           return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks()) : send(res, 200, '{}', 'application/json');
         }
@@ -442,7 +448,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
           if (u.pathname === '/admin/queues/resend-all') {
             for (const r of (await store.queues()).unrelayed.slice(0, 25)) {
-              const error = await relay(env, r.table === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK', await store.relayPayload(r.table, r.id), 'resend', log);
+              const error = await ghlRelay(env, r.table === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK', await store.relayPayload(r.table, r.id), 'resend', log);
               await store.relayResult(r.table, r.id, error);
             }
             return redirect(res, '/admin/queues');
@@ -450,7 +456,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           m = /^\/admin\/(applications|registrations)\/(\d+)\/resend$/.exec(u.pathname);
           if (m) {
             const key = m[1] === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK';
-            const error = await relay(env, key, await store.relayPayload(m[1], m[2]), 'resend', log);
+            const error = await ghlRelay(env, key, await store.relayPayload(m[1], m[2]), 'resend', log);
             await store.relayResult(m[1], m[2], error); return redirect(res, '/admin/queues');
           }
           m = /^\/admin\/registrations\/(\d+)\/attribute$/.exec(u.pathname);
@@ -575,7 +581,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (await linkClick.handle(system, req, res, u, c, ip, { redirect, send, cookie })) return;
       let m;
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
-      if (m && ghlPageOf()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
+      if (m && ghlPageOf() && await ghlOn()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) {
         const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
         return send(res, 200, views.workshop(named, env, null, { session: await workshopDates.nextSession(pool).then(w => w && { ...workshopDates.values(w), title: w.title }), cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));

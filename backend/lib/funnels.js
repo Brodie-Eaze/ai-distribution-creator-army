@@ -37,11 +37,14 @@ async function update(pool, id, b) {
   if ('name' in b) values.push(name(b.name, 120, 'Name')), sets.push(`name=$${values.length}`);
   if ('slug' in b) values.push(slug(b.slug)), sets.push(`slug=$${values.length}`);
   if ('creators_can_link' in b) values.push(b.creators_can_link === true || b.creators_can_link === 'on'), sets.push(`creators_can_link=$${values.length}`);
+  // Workshop funnel R-F01: a funnel bound to a workshop type is that type's creator page template.
+  if ('workshop_type_id' in b) values.push(b.workshop_type_id === '' || b.workshop_type_id == null ? null : ID(b.workshop_type_id) || fail(400, 'Choose a workshop type.')), sets.push(`workshop_type_id=$${values.length}`);
   if (!sets.length) return get(pool, id);
   values.push(ID(id) || fail(404));
   await unique(() => transaction(pool, async db => {
     (await first(db, `UPDATE funnels SET ${sets.join(',')},updated_at=now() WHERE id=$${values.length} RETURNING id`, values)) || fail(404);
     await audit(db, 'funnel settings saved', id, sets.map(s => s.split('=')[0]).join(','));
+    if ('workshop_type_id' in b) await require('../engine/funnel').provisionAll(db);
   }), 'That slug is already used.');
   return get(pool, id);
 }
@@ -170,7 +173,9 @@ async function saveDraft(pool, funnelId, variantId, content) {
 // ---------- Publish, versions, restore ----------
 // Publishes every non-archived variant. Refuses untitled pages, invalid blocks, and live weights not totalling 100 when a step has two or more.
 // Idempotent: a variant whose draft equals its live version gets no new version.
-async function publish(pool, funnelId) {
+// R-F15: a workshop type's page is shown to the public under every creator's name; creator-facing pages carry no price.
+const PRICE = /[$€£¥]\s?\d|\b\d[\d,.]*\s?(?:AUD|USD|NZD|GBP|EUR|dollars?)\b/i;
+async function publish(pool, funnelId, { overrideReason } = {}) {
   return transaction(pool, async db => {
     const f = await first(db, 'SELECT * FROM funnels WHERE id=$1 FOR UPDATE', [ID(funnelId) || fail(404)]) || fail(404);
     const steps = await rows(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position', [f.id]);
@@ -185,7 +190,11 @@ async function publish(pool, funnelId) {
       if (mine.length && !mine.some(v => v.weight > 0)) errors.push({ step: s.slug, block: null, field: 'weight', message: 'At least one variant needs traffic.' });
       for (const v of mine) for (const e of blocks.validate(v.draft, { kind: s.kind, publish: true })) errors.push({ step: s.slug, variant: v.name, ...e });
     }
+    const reason = typeof overrideReason === 'string' ? overrideReason.trim().slice(0, 300) : '';
+    if (f.workshop_type_id && !reason) for (const v of variants) if (PRICE.test(JSON.stringify(v.draft)))
+      errors.push({ step: steps.find(s => s.id === v.step_id)?.slug, variant: v.name, block: null, field: null, message: 'Creator pages show no price. Remove the amount or give a reason to publish anyway.' });
     if (errors.length) invalid('The funnel is not ready to publish.', errors);
+    if (f.workshop_type_id && reason) await audit(db, 'funnel price lint overridden', f.id, reason);
     for (const v of variants) {
       if (v.live && JSON.stringify(v.live) === JSON.stringify(v.draft)) continue;
       const version = await first(db, 'INSERT INTO funnel_versions(variant_id,content) VALUES($1,$2) RETURNING id', [v.id, JSON.stringify(v.draft)]);
@@ -194,6 +203,8 @@ async function publish(pool, funnelId) {
     }
     await db.query("UPDATE funnels SET status='published',updated_at=now() WHERE id=$1", [f.id]);
     await audit(db, 'funnel published', f.id, created.join(',') || 'no changes');
+    // OWNER-DECISIONS R4: a type's first published template gives every active creator a page for that type.
+    if (f.workshop_type_id) await require('../engine/funnel').provisionAll(db);
     return { versions: created };
   });
 }

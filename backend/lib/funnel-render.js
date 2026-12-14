@@ -103,7 +103,9 @@ function merge(text, name) {
   if (!text.includes('{{creator_name}}')) return text;
   return text.split(/(?<=[.!?])\s+/).map(s => !s.includes('{{creator_name}}') ? s : name ? s.replaceAll('{{creator_name}}', name) : null).filter(Boolean).join(' ');
 }
-const field = (type, key, ctx, value) => MERGE_FIELDS.has(`${type}.${key}`) ? merge(value || '', ctx.creatorName || null) : value || '';
+// Creator page tags (WORKSHOP-FUNNEL R-F14): {{creator.*}} and {{session.*}}, one pass, escaped on output like all text.
+const tags = (text, t) => t ? text.replace(/\{\{\s*((?:creator|session)\.[a-z_.]+)\s*\}\}/g, (_, k) => Object.hasOwn(t, k) ? String(t[k] ?? '') : '') : text;
+const field = (type, key, ctx, value) => MERGE_FIELDS.has(`${type}.${key}`) ? tags(merge(value || '', ctx.creatorName || null), ctx.tags) : value || '';
 const paras = text => text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p class="${CLASS.p}">${esc(p)}</p>`).join('');
 const stepUrl = (ctx, slug) => `/f/${esc(ctx.funnel.slug)}${slug ? '/' + esc(slug) : ''}`;
 const imageTag = b => `<img class="${CLASS.image}" src="${esc(b.src)}" alt="${esc(b.alt)}" width="${b.width}" height="${b.height}" loading="lazy">`;
@@ -131,6 +133,7 @@ const RENDER = {
     return `<p class="fn-countdown"><time datetime="${at.toISOString()}">${esc(formatTime(at, ctx.settings?.timezone))}</time></p>`;
   },
   form: (b, ctx) => {
+    if (ctx.renderForm) return ctx.renderForm(b);
     const sessions = b.show_sessions ? (ctx.sessions || []) : [];
     if (b.show_sessions && !sessions.length) return `<p class="${CLASS.note}" id="form">No sessions are open right now. Check back soon.</p>`;
     const input = (name, label, type, auto, max) => `<div class="${CLASS.field}"><label class="${CLASS.label}" for="fn-${name}">${label}</label><input class="${CLASS.input}" id="fn-${name}" name="${name}" type="${type}" autocomplete="${auto}" maxlength="${max}" required></div>`;
@@ -170,4 +173,4 @@ function render(content, ctx) {
     + `<body class="${CLASS.body}"><main class="${CLASS.main}">${sections}</main></body></html>`;
 }
 
-module.exports = { BLOCKS, COMMON, SEO, MAX_BLOCKS, VIDEO_ID, CLASS, validate, render, merge, escape: esc };
+module.exports = { BLOCKS, COMMON, SEO, MAX_BLOCKS, VIDEO_ID, CLASS, CONSENT_TEXT, validate, render, merge, escape: esc };

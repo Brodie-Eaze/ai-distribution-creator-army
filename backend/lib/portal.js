@@ -1,6 +1,7 @@
 const { rows, fail, groupedMetrics, emptyMetrics } = require('./store');
 const { tokenHash } = require('./security');
 const metrics = require('./metrics');
+const { clickLinkSql } = require('./links');
 const DAY = 86400000;
 const platforms = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 'email', 'other'];
 const platformNames = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', email: 'Email', other: 'Other' };
@@ -26,16 +27,17 @@ async function settings(store, creatorId, body) {
 }
 
 // Registration time fixes a link's attribution; later clicks and registrations cannot move earlier payments.
+// link_id is links.clickLinkSql of the crediting click (null: no click, the main link), the split every link screen uses.
 const attribution = `WITH reg AS (
-  SELECT r.id,r.email_hmac,r.ts,r.attended_at,COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source
+  SELECT r.id,r.email_hmac,r.ts,r.attended_at,k.link_id,COALESCE(k.utm->>'utm_source','') AS source
   FROM counted_registrations r LEFT JOIN LATERAL (
-    SELECT utm FROM counted_clicks WHERE creator_id=$1 AND cookie_id=r.cookie_id AND ts<=r.ts ORDER BY ts DESC,id DESC LIMIT 1
-  ) k ON true LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign'
+    SELECT c.utm,${clickLinkSql('c')} AS link_id FROM counted_clicks c WHERE c.creator_id=$1 AND c.cookie_id=r.cookie_id AND c.ts<=r.ts ORDER BY c.ts DESC,c.id DESC LIMIT 1
+  ) k ON true
   WHERE r.creator_id=$1
 ), pay AS (
-  SELECT p.*,COALESCE(r.campaign,'') AS campaign,COALESCE(r.source,'') AS attr_source
+  SELECT p.*,r.link_id,COALESCE(r.source,'') AS attr_source
   FROM payments p LEFT JOIN LATERAL (
-    SELECT campaign,source FROM reg WHERE email_hmac=p.email_hmac AND ts<=p.ts ORDER BY ts DESC,id DESC LIMIT 1
+    SELECT link_id,source FROM reg WHERE email_hmac=p.email_hmac AND ts<=p.ts ORDER BY ts DESC,id DESC LIMIT 1
   ) r ON true WHERE EXISTS (SELECT 1 FROM commissions c WHERE c.payment_id=p.id AND c.creator_id=$1)
 ), partners AS (
   SELECT DISTINCT ON (COALESCE(email_hmac,'payment:'||id)) * FROM pay WHERE gross>refunded_amount+disputed_amount AND status='seat'
@@ -102,25 +104,26 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
   const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
   const links = (await rows(pool, 'SELECT id,label,source,campaign,sub_id,status,status_reason,archived_at FROM creator_links WHERE creator_id=$1 AND NOT is_default ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
   const main = { ...blank(), label: 'Main link', campaign: '', source: '', archived_at: null };
-  const byCampaign = new Map([['', main], ...links.map(l => [l.campaign, l])]), bySource = new Map();
+  // Keyed by link id; the default link, no link and an unknown id are all the main link.
+  const byId = new Map(links.map(l => [String(l.id), l])), bySource = new Map();
   const performance = await rows(pool, `${attribution}, activity AS (
-    SELECT COALESCE(l.campaign,'') AS campaign,COALESCE(k.utm->>'utm_source','') AS source,k.ts,1 AS clicks,0 AS registrations,0 AS attended,0 AS partners,'' AS currency,0::bigint AS earned
-      FROM counted_clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
-    UNION ALL SELECT campaign,source,ts,0,1,0,0,'',0 FROM reg
-    UNION ALL SELECT campaign,source,attended_at,0,0,1,0,'',0 FROM reg WHERE attended_at IS NOT NULL
-    UNION ALL SELECT campaign,attr_source,ts,0,0,0,1,'',0 FROM partners
-    UNION ALL SELECT p.campaign,p.attr_source,p.ts,0,0,0,0,p.currency,c.amount-c.reversed_amount FROM pay p JOIN commissions c ON c.payment_id=p.id
+    SELECT ${clickLinkSql('k')} AS link_id,COALESCE(k.utm->>'utm_source','') AS source,k.ts,1 AS clicks,0 AS registrations,0 AS attended,0 AS partners,'' AS currency,0::bigint AS earned
+      FROM counted_clicks k WHERE k.creator_id=$1
+    UNION ALL SELECT link_id,source,ts,0,1,0,0,'',0 FROM reg
+    UNION ALL SELECT link_id,source,attended_at,0,0,1,0,'',0 FROM reg WHERE attended_at IS NOT NULL
+    UNION ALL SELECT link_id,attr_source,ts,0,0,0,1,'',0 FROM partners
+    UNION ALL SELECT p.link_id,p.attr_source,p.ts,0,0,0,0,p.currency,c.amount-c.reversed_amount FROM pay p JOIN commissions c ON c.payment_id=p.id
       WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
-  ) SELECT campaign,source,currency,sum(clicks)::int AS clicks,sum(registrations)::int AS registrations,sum(attended)::int AS attended,sum(partners)::int AS partners,sum(earned) AS earned
-    FROM activity WHERE ts>=$2 AND ts<$3 GROUP BY campaign,source,currency`, [creatorId, range.since, range.until]);
+  ) SELECT link_id::text AS link_id,source,currency,sum(clicks)::int AS clicks,sum(registrations)::int AS registrations,sum(attended)::int AS attended,sum(partners)::int AS partners,sum(earned) AS earned
+    FROM activity WHERE ts>=$2 AND ts<$3 GROUP BY link_id,source,currency`, [creatorId, range.since, range.until]);
   for (const r of performance) {
     if (!bySource.has(r.source)) bySource.set(r.source, { ...blank(), source: r.source, label: platformNames[r.source] || r.source || 'Direct' });
-    for (const target of [byCampaign.get(r.campaign) || main, bySource.get(r.source)]) {
+    for (const target of [byId.get(r.link_id) || main, bySource.get(r.source)]) {
       for (const key of ['clicks', 'registrations', 'attended', 'partners']) target[key] += r[key];
       if (r.currency) target.money[r.currency] = (target.money[r.currency] || 0) + Number(r.earned);
     }
   }
-  for (const r of [...byCampaign.values(), ...bySource.values()]) r.conversion = rate(r);
+  for (const r of [main, ...links, ...bySource.values()]) r.conversion = rate(r);
   const chartSince = new Date(Math.max(+range.since, +metrics.startOfDay(new Date(+range.until - 1)) - 364 * DAY));
   const daily = await rows(pool, `WITH days AS (
     SELECT to_char(g::date,'YYYY-MM-DD') AS day FROM generate_series(($2::timestamptz AT TIME ZONE '${metrics.TZ}')::date,(($3::timestamptz-interval '1 millisecond') AT TIME ZONE '${metrics.TZ}')::date,interval '1 day') g
@@ -131,9 +134,9 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
     FROM days d LEFT JOIN events e ON ${metrics.dayOf('e.ts')}=d.day GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
   // A refund after payout is its clawback row; a refund or void before payout is the reversed part of the commission, dated when it happened.
   const events = await rows(pool, `${attribution}, events AS (
-    SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,COALESCE(l.label,'Main link') AS label,0::bigint AS amount,'' AS currency
-      FROM counted_clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
-    UNION ALL SELECT r.id,r.ts,'registration','',COALESCE(l.label,'Main link'),0,'' FROM reg r LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=r.campaign
+    SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,CASE WHEN l.id IS NULL OR l.is_default THEN 'Main link' ELSE l.label END AS label,0::bigint AS amount,'' AS currency
+      FROM counted_clicks k LEFT JOIN creator_links l ON l.id=${clickLinkSql('k')} WHERE k.creator_id=$1
+    UNION ALL SELECT r.id,r.ts,'registration','',CASE WHEN l.id IS NULL OR l.is_default THEN 'Main link' ELSE l.label END,0,'' FROM reg r LEFT JOIN creator_links l ON l.id=r.link_id
     UNION ALL SELECT id,attended_at,'attended','','',0,'' FROM reg WHERE attended_at IS NOT NULL
     UNION ALL SELECT id,ts,'partner','','',0,'' FROM partners
     UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency

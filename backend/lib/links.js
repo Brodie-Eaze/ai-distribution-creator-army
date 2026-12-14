@@ -247,20 +247,29 @@ async function findLink(db, creatorId, campaign, utmCampaign = null) {
   return alias ? { ...alias, via_alias: true, alias_ended: new Date(alias.alias_expires) <= new Date() } : null;
 }
 
+// ---------- Which link a click or sign-up belongs to (every screen that splits by link) ----------
+// A counted click belongs to its link_id. A click from before clicks carried one (no link_id and no template) goes to the
+// creator link with its utm_campaign; anything else is the main link. `k` is the alias of a clicks row.
+const clickLinkSql = k => `COALESCE(${k}.link_id,(SELECT x.id FROM creator_links x WHERE x.creator_id=${k}.creator_id
+  AND (x.is_default OR (${k}.link_template_id IS NULL AND x.campaign=${k}.utm->>'utm_campaign')) ORDER BY x.is_default LIMIT 1))`;
+// A sign-up belongs to the link of the creator's latest counted click on that browser at or before it, the click store.credit
+// credits; with no such click (the code typed on the form, a copied link) it is the main link's. `r` is the alias of a registrations row.
+const regLinkSql = r => `COALESCE((SELECT ${clickLinkSql('k')} FROM counted_clicks k WHERE k.creator_id=${r}.creator_id AND k.cookie_id=${r}.cookie_id
+  AND k.ts<=${r}.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),(SELECT x.id FROM creator_links x WHERE x.creator_id=${r}.creator_id AND x.is_default))`;
+
 // ---------- Link list for a creator (portal and app) ----------
-// Clicks (counted), sign-ups and attended over the same Brisbane window the rest of the app uses. A sign-up belongs to the link of the
-// creator's latest counted click on that browser at or before the sign-up. Self-referral sign-ups are left out like everywhere else.
+// Clicks (counted), sign-ups and attended over the same Brisbane window the rest of the app uses, split by clickLinkSql and regLinkSql.
+// Self-referral sign-ups are left out like everywhere else.
 // key: the screen asking (mobile), so it follows its own read_api flag; on the read API clicks, sign-ups and attended come from read.creatorLinks.
-// A sign-up with no tagged click before it (the code typed on the form, a copied link) is the main link's, as on /hub/links and Results.
-const linkOfReg = `COALESCE((SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
-  CASE WHEN l.is_default THEN l.id END)=l.id`;
 async function creatorLinks(pool, creator, env, { days = 30, now = new Date(), key = 'mobile', read } = {}) {
   const w = metrics.window(days, now), s = await settings(pool), slug = await publicSlug(pool, creator);
-  const list = await rows(pool, `SELECT ${LINK_COLS.split(',').map(c => 'l.' + c).join(',')},
-      (SELECT count(*)::int FROM counted_clicks k WHERE (k.link_id=l.id OR (k.link_id IS NULL AND k.creator_id=l.creator_id AND l.is_default)) AND k.ts>=$2 AND k.ts<$3) AS clicks,
-      (SELECT count(*)::int FROM clicks k WHERE k.link_id=l.id AND k.ts>=$2 AND k.ts<$3 AND NOT k.counted) AS filtered,
-      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.ts>=$2 AND r.ts<$3 AND ${linkOfReg}) AS registrations,
-      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.attended_at>=$2 AND r.attended_at<$3 AND ${linkOfReg}) AS attended
+  const list = await rows(pool, `WITH k AS (SELECT ${clickLinkSql('k')} AS link_id FROM counted_clicks k WHERE k.creator_id=$1 AND k.ts>=$2 AND k.ts<$3),
+      r AS (SELECT ${regLinkSql('r')} AS link_id,r.ts,r.attended_at FROM counted_registrations r WHERE r.creator_id=$1 AND ((r.ts>=$2 AND r.ts<$3) OR (r.attended_at>=$2 AND r.attended_at<$3)))
+    SELECT ${LINK_COLS.split(',').map(c => 'l.' + c).join(',')},
+      (SELECT count(*)::int FROM k WHERE k.link_id=l.id) AS clicks,
+      (SELECT count(*)::int FROM clicks f WHERE f.link_id=l.id AND f.ts>=$2 AND f.ts<$3 AND NOT f.counted) AS filtered,
+      (SELECT count(*)::int FROM r WHERE r.link_id=l.id AND r.ts>=$2 AND r.ts<$3) AS registrations,
+      (SELECT count(*)::int FROM r WHERE r.link_id=l.id AND r.attended_at>=$2 AND r.attended_at<$3) AS attended
     FROM creator_links l WHERE l.creator_id=$1 ORDER BY l.is_default DESC,l.id`, [creator.id, w.since, w.until]);
   if (await require('../engine/attribution/screens').on(pool, key, read)) {
     const by = new Map((await require('../engine/attribution/read').creatorLinks(pool, creator.id, w)).map(r => [String(r.link_id), r])), main = by.get('null');
@@ -326,4 +335,4 @@ const rotated = () => 'r' + crypto.randomBytes(4).toString('hex');
 
 module.exports = { publicSlug, mainUrl, linkPath, SLUG_RE, RESERVED, PLATFORMS, SOURCES, STATUSES, SUB_RE, DEFAULTS, LINK_COLS, settings, saveSettings, forget, audit, logChange, slugProblem, slugify, freeSlug, liveSlug, claimSlug, changeSlug,
   slugChangesLeft, urlFor, campaignUtm, linkSnapshot, insertLink, ensureLinks, backfill, applyTemplateToAll, createLink, archiveLink, cleanCampaign, resolveCreator, findLink, creatorLinks,
-  destination, deviceTarget, deviceOf, rotated, trackedParams };
+  clickLinkSql, regLinkSql, destination, deviceTarget, deviceOf, rotated, trackedParams };

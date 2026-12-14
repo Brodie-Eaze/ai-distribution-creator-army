@@ -1,6 +1,7 @@
 // Data for the redesigned creator portal: the shell (profile, badges, bell, palette) and the pieces Home needs.
 // Every query is scoped to the session creator. Nothing here returns another creator's name, email or amounts.
-const { first, rows, groupedMetrics, emptyMetrics } = require('../../../backend/lib/store');
+const { first, rows, emptyMetrics } = require('../../../backend/lib/store');
+const screens = require('../../../backend/engine/attribution/screens');
 const metrics = require('../../../backend/lib/metrics');
 const hub = require('../../../backend/lib/hub');
 const payouts = require('../../../backend/lib/payouts');
@@ -59,7 +60,7 @@ async function today(pool, c, items) {
   // Banners are for the top of the gallery, not a post to copy, so the daily pick skips them.
   const posts = items.filter(i => !i.banner), withArt = posts.filter(i => i.art || i.video);
   const pick = hub.postOfDay(withArt.length ? withArt : posts.length ? posts : items);
-  const week = (await groupedMetrics(pool, c.id, metrics.window(7).since, metrics.window(7).until))[c.id] || emptyMetrics();
+  const week = (await screens.grouped(pool, 'portal_home', c.id, metrics.window(7).since, metrics.window(7).until))[c.id] || emptyMetrics();
   const seen = await first(pool, `SELECT to_char(max((posted_at AT TIME ZONE '${TZ}')::date),'YYYY-MM-DD') AS last,
     COALESCE(bool_or(item_id=$2 AND (posted_at AT TIME ZONE '${TZ}')::date=(now() AT TIME ZONE '${TZ}')::date),false) AS pick_today FROM creator_posts WHERE creator_id=$1`, [c.id, pick?.id ?? 0]);
   return { pick, week: { clicks: week.clicks, signups: week.registrations, partners: week.partners }, lastPosted: seen.last, postedToday: seen.pick_today };
@@ -67,7 +68,9 @@ async function today(pool, c, items) {
 
 // The newest commission from the last three days, with the dates the referral clicked, signed up and joined.
 // The page shows it once per browser; there is no seen flag in the database.
+// On the read API (read_api_portal_home) there is none: it names an amount and the day a referral bought (R-92, R-95).
 async function celebration(pool, c) {
+  if (await screens.on(pool, 'portal_home')) return null;
   const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,
     (SELECT min(g.ts) FROM counted_registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
     (SELECT min(k.ts) FROM counted_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at

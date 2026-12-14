@@ -7,6 +7,7 @@ const payouts = require('./payouts');
 const { HOLD } = require('./rules');
 
 const metrics = require('./metrics');
+const screens = require('../engine/attribution/screens');
 const { DAY, TZ, dayKey, dayKeys } = metrics;
 const bucket = col => metrics.dayOf(col);
 const num = v => Number(v) || 0;
@@ -39,17 +40,20 @@ async function sales(s, since, until = null) {
 async function unassigned(s) { return require('./unattributed').queue(s.store); }
 
 // Latest things that happened, newest first. Used by Home, the bell and the creator Activity tab.
-async function activity(s, limit = 7, creatorId = null) {
+// read: sign-ups come from the engine (read.adminSessionSignups, counted ones only) instead of counted_registrations.
+async function activity(s, limit = 7, creatorId = null, read = false) {
   const cid = creatorId ? String(creatorId) : null;
+  const engineSignups = read ? (await require('../engine/attribution/read').adminSessionSignups(s.pool, null, 500)).filter(r => r.creator_id && (!cid || r.creator_id === cid)).slice(0, limit) : [];
   const list = await rows(s.pool, `SELECT * FROM (
       SELECT 'sale' AS kind,p.ts,c.creator_id,p.gross AS amount,p.currency,p.contact_id,NULL::text AS payload FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND p.status='seat'
-      UNION ALL SELECT 'signup',r.ts,r.creator_id,NULL,NULL,NULL,r.payload_enc FROM counted_registrations r WHERE r.creator_id IS NOT NULL
+      UNION ALL SELECT 'signup',r.ts,r.creator_id,NULL,NULL,NULL,r.payload_enc FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND NOT $3
+      UNION ALL SELECT 'signup',e.ts,e.creator_id,NULL,NULL,e.contact_id,NULL FROM unnest($4::timestamptz[],$5::bigint[],$6::bigint[]) e(ts,creator_id,contact_id)
       UNION ALL SELECT 'request',q.requested_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q
       UNION ALL SELECT 'paid',q.paid_at,q.creator_id,q.amount_cents,q.currency,NULL,NULL FROM payout_requests q WHERE q.status='paid' AND q.paid_at IS NOT NULL) x
-    WHERE ($1::bigint IS NULL OR creator_id=$1) ORDER BY ts DESC LIMIT $2`, [cid, limit]);
+    WHERE ($1::bigint IS NULL OR creator_id=$1) ORDER BY ts DESC LIMIT $2`, [cid, limit, read, engineSignups.map(r => r.signed_up_at), engineSignups.map(r => r.creator_id), engineSignups.map(r => r.contact_id)]);
   const contacts = new Map((await rows(s.pool, 'SELECT id,profile_enc,forgotten_at FROM contacts WHERE id=ANY($1::bigint[])', [list.filter(r => r.contact_id).map(r => String(r.contact_id))])).map(r => [String(r.id), r]));
   return list.map(r => ({ kind: r.kind, ts: r.ts, creatorId: r.creator_id ? String(r.creator_id) : '', amount: r.amount == null ? null : num(r.amount), currency: r.currency || 'aud',
-    guest: r.kind === 'signup' ? registrationName(s, r.payload) : r.kind === 'sale' ? contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at) : '' }));
+    guest: r.kind === 'signup' ? (r.payload ? registrationName(s, r.payload) : contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at)) : r.kind === 'sale' ? contactName(s, contacts.get(String(r.contact_id))?.profile_enc, contacts.get(String(r.contact_id))?.forgotten_at) : '' }));
 }
 
 // Next workshop: a Zoom session when there is one, otherwise the date the owner set in Workshops.
@@ -64,7 +68,9 @@ async function nextWorkshop(s) {
 // ---- Tasks: one list for the Tasks page, the Home "Needs you" block and the sidebar badge.
 // Each task carries the real action that finishes it: a link, or a POST the page renders as a form with the CSRF token.
 // quiet: a count for the sidebar badge, so it writes no audit rows. It is the same list Home and Tasks show.
-async function tasks(s, { quiet = false } = {}) {
+// read: flag read_api_tasks. "Sale has no creator" items are seat sales with no live engine sale action (read.adminUnplaced).
+async function tasks(s, { quiet = false, read } = {}) {
+  read = await screens.on(s.pool, 'tasks', read);
   const out = [];
   const { by } = await creatorsById(s);
   const who = id => { const c = by.get(String(id)); return c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null; };
@@ -78,7 +84,7 @@ async function tasks(s, { quiet = false } = {}) {
     else if (iv === 'link_sent') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} was sent the interview link`, state: 'Link sent', dot: 'am', ts: a.interview_updated_at || a.created_at, name, body: 'Mark it booked once they pick a time.', href, act: { label: 'Open application', href } });
     else out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} applied`, state: iv === 'no_show' ? 'No show' : 'Review', dot: 'pk', ts: a.created_at, name, body: iv === 'no_show' ? `${name} missed the interview. Send the link again or decline.` : `New application${sub ? ': ' + sub : ''}. Read it and book an interview.`, href, act: { label: 'Review application', href } });
   }
-  const un = await unassigned(s);
+  const un = read ? (await require('../engine/attribution/read').adminUnplaced(s.pool)).map(r => ({ ...r, gross: num(r.gross) })) : await unassigned(s);
   for (const p of un.filter(x => !x.fee_pending).slice(0, 20)) out.push({ id: 'sale-' + p.id, group: 'Decide', title: `${require('./portal-views').money(p.gross, p.currency)} new sale has no creator`, state: 'Assign', dot: 'pk', ts: p.ts, name: '',
     body: 'No creator link was clicked inside the window before this sale. Assign a creator or leave it as a direct sale.', href: '/admin/unattributed', act: { label: 'Assign creator', href: '/admin/unattributed' } });
   const reqs = (await payouts.requests(s.store)).filter(r => r.status === 'requested');
@@ -125,9 +131,12 @@ async function owed(s) {
 }
 
 // ---- Home
-async function home(s, days) {
+// read: flag read_api_home, or forced by the parity page. Counts, top creators and the sign-up feed come from read.js; money owed stays on payouts (phase H).
+async function home(s, days, read) {
+  read = await screens.on(s.pool, 'home', read);
   const win = metrics.window(days), keys = dayKeys(days);
-  const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), groupedMetrics(s.pool, null, win.since, win.until), owed(s), activity(s, 7), nextWorkshop(s)]);
+  const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), screens.grouped(s.pool, 'home', null, win.since, win.until, read), owed(s), activity(s, 7, null, read), nextWorkshop(s)]);
+  if (read) screens.apply(cr.list, await screens.grouped(s.pool, 'home', null, new Date(0), null, true));
   const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended, partners: a.partners + x.partners }), { clicks: 0, signups: 0, attended: 0, partners: 0 });
   const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
   const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);

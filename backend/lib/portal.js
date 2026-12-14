@@ -87,11 +87,15 @@ function csv(entries) {
   for (const [currency, total] of Object.entries(ledgerTotals(entries))) values.push([`Total (${currency.toUpperCase()})`, '', amount(total.amount, currency), '']);
   return [['Date', 'Partner reference', 'Commission', 'Status'], ...values].map(r => r.map(quote).join(',')).join('\r\n') + '\r\n';
 }
-async function report(pool, creatorId, params) {
+// opts.key: the screen asking (portal_results, creators, mobile), so each follows its own read_api flag; opts.read forces a side.
+// On the read API a creator screen gets counts only: no amounts, no per-sale events and no daily partner series (R-92, R-95).
+async function report(pool, creatorId, params, { key = 'portal_results', read } = {}) {
   const range = period(params.get('range')), sort = columns.includes(params.get('sort')) ? params.get('sort') : 'label', dir = params.get('dir') === 'desc' ? 'desc' : 'asc';
   const status = statuses.includes(params.get('status')) ? params.get('status') : '';
   // 'outcomes' is every kind but clicks, so a burst of clicks cannot push sign-ups and sales off the list.
   const type = eventTypes.includes(params.get('type')) || params.get('type') === 'outcomes' ? params.get('type') : '';
+  const screens = require('../engine/attribution/screens');
+  if (await screens.on(pool, key, read)) return readReport(pool, creatorId, { range, sort, dir, status, type, admin: screens.SCREENS.find(x => x.key === key).scope === 'admin' });
   const current = (await groupedMetrics(pool, creatorId, range.since, range.until))[creatorId] || emptyMetrics();
   const previous = range.previous ? (await groupedMetrics(pool, creatorId, range.previous, range.since))[creatorId] || emptyMetrics() : null;
   const links = (await rows(pool, 'SELECT id,label,source,campaign,sub_id,status,status_reason,archived_at FROM creator_links WHERE creator_id=$1 AND NOT is_default ORDER BY id', [creatorId])).map(l => ({ ...blank(), ...l }));
@@ -137,5 +141,26 @@ async function report(pool, creatorId, params) {
   const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
     share = { slug, host: set.link_host, max: set.max_active_links, canChangeSlug: await L.slugChangesLeft(pool, creatorId, set) > 0 };
   return { range, sort, dir, status, type, current, previous, share, links: [main, ...sorted(links, sort, dir)], platforms: sorted([...bySource.values()], sort, dir), daily, events, ledger: await ledger(pool, creatorId, range, status) };
+}
+async function readReport(pool, creatorId, o) {
+  const R = require('../engine/attribution/read'), { range } = o, at = { since: range.since, until: range.until };
+  const sum = async r => { const x = await R.creatorSummary(pool, creatorId, r); return { clicks: x.clicks, visitors: x.visitors, registrations: x.signups, attended: x.attended, partners: x.partners, money: {} }; };
+  const current = await sum(at), previous = range.previous ? await sum({ since: range.previous, until: range.since }) : null;
+  const all = await rows(pool, 'SELECT id,label,source,campaign,sub_id,status,status_reason,archived_at,is_default FROM creator_links WHERE creator_id=$1 ORDER BY id', [creatorId]);
+  const main = { ...blank(), label: 'Main link', campaign: '', source: '', archived_at: null }, links = all.filter(l => !l.is_default).map(({ is_default, ...l }) => ({ ...blank(), ...l }));
+  const byId = new Map([...links.map(l => [String(l.id), l]), ...all.filter(l => l.is_default).map(l => [String(l.id), main])]), bySource = new Map();
+  for (const r of await R.creatorLinks(pool, creatorId, at)) {
+    const l = byId.get(String(r.link_id)) || main, src = l.source || '';
+    if (!bySource.has(src)) bySource.set(src, { ...blank(), source: src, label: platformNames[src] || src || 'Direct' });
+    for (const t of [l, bySource.get(src)]) { t.clicks += r.clicks; t.registrations += r.signups; t.attended += r.attended; t.partners += r.partners; }
+  }
+  for (const r of [main, ...links, ...bySource.values()]) r.conversion = r.clicks ? r.registrations / r.clicks * 100 : 0;
+  const chartSince = new Date(Math.max(+range.since, +metrics.startOfDay(new Date(+range.until - 1)) - 364 * DAY)), by = new Map((await R.creatorDaily(pool, creatorId, { since: chartSince, until: range.until })).map(d => [d.day, d]));
+  const daily = []; for (let t = +metrics.startOfDay(chartSince); t < +range.until; t += DAY) { const day = metrics.dayKey(t), d = by.get(day); daily.push({ day, clicks: d?.clicks || 0, registrations: d?.signups || 0 }); }
+  const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
+    share = { slug, host: set.link_host, max: set.max_active_links, canChangeSlug: await L.slugChangesLeft(pool, creatorId, set) > 0 };
+  // Admin views keep the commission list (money is admin scope); creator screens get none.
+  return { range, sort: o.sort, dir: o.dir, status: o.status, type: o.type, current, previous, share, links: [main, ...sorted(links, o.sort, o.dir)], platforms: sorted([...bySource.values()], o.sort, o.dir), daily,
+    events: [], ledger: o.admin ? await ledger(pool, creatorId, range, o.status) : [] };
 }
 module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

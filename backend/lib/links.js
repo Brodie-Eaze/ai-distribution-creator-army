@@ -241,7 +241,8 @@ async function findLink(db, creatorId, campaign, utmCampaign = null) {
 // ---------- Link list for a creator (portal and app) ----------
 // Clicks (counted), sign-ups and attended over the same Brisbane window the rest of the app uses. A sign-up belongs to the link of the
 // creator's latest counted click on that browser at or before the sign-up. Self-referral sign-ups are left out like everywhere else.
-async function creatorLinks(pool, creator, env, { days = 30, now = new Date() } = {}) {
+// key: the screen asking (mobile), so it follows its own read_api flag; on the read API clicks, sign-ups and attended come from read.creatorLinks.
+async function creatorLinks(pool, creator, env, { days = 30, now = new Date(), key = 'mobile', read } = {}) {
   const w = metrics.window(days, now), s = await settings(pool), slug = (await liveSlug(pool, creator.id)) || creator.code;
   const list = await rows(pool, `SELECT ${LINK_COLS.split(',').map(c => 'l.' + c).join(',')},
       (SELECT count(*)::int FROM counted_clicks k WHERE (k.link_id=l.id OR (k.link_id IS NULL AND k.creator_id=l.creator_id AND l.is_default)) AND k.ts>=$2 AND k.ts<$3) AS clicks,
@@ -249,6 +250,11 @@ async function creatorLinks(pool, creator, env, { days = 30, now = new Date() } 
       (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.ts>=$2 AND r.ts<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS registrations,
       (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.attended_at>=$2 AND r.attended_at<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS attended
     FROM creator_links l WHERE l.creator_id=$1 ORDER BY l.is_default DESC,l.id`, [creator.id, w.since, w.until]);
+  if (await require('../engine/attribution/screens').on(pool, key, read)) {
+    const by = new Map((await require('../engine/attribution/read').creatorLinks(pool, creator.id, w)).map(r => [String(r.link_id), r])), main = by.get('null');
+    for (const l of list) { const r = by.get(String(l.id)), m = l.is_default ? main : null;
+      l.clicks = (r?.clicks || 0) + (m?.clicks || 0); l.registrations = (r?.signups || 0) + (m?.signups || 0); l.attended = (r?.attended || 0) + (m?.attended || 0); }
+  }
   const active = list.filter(l => l.status !== 'archived' && !l.is_default).length;
   return { slug, code: slug, window: w, max_active: s.max_active_links, active, can_add: active < s.max_active_links, can_change_slug: await slugChangesLeft(pool, creator.id, s) > 0,
     paused: !!creator.paused_at, links: list.map(l => { const u = new URL(urlFor(env, s, slug, l, { sub: l.sub_id })), url = u.href; u.pathname += '/qr.svg'; return { ...l, id: String(l.id), url, qr_url: u.href }; }) };

@@ -1,4 +1,5 @@
-const { first,rows,fail,groupedMetrics,emptyMetrics } = require('./store');
+const { first,rows,fail,emptyMetrics } = require('./store');
+const screens = require('../engine/attribution/screens'), attrRead = require('../engine/attribution/read');
 const metrics = require('./metrics');
 const hub = require('./hub'), content = require('./content'), portal = require('./portal'), payouts = require('./payouts');
 const path = require('../../apps/creator-portal/backend/path-views'), views = require('./views'), cv = require('./content-views');
@@ -80,7 +81,9 @@ async function links(s,c,q) {
     items,active:d.active,limit:d.max_active};
 }
 // Each creative's link carries utm_content=k<id>. A sign-up belongs to the creator's latest tagged click on that browser before it; a sale to that sign-up.
-async function creativeStats(pool,creatorId) {
+// read (flag read_api_mobile): the same three counts per creative from read.creatorCreatives, partners as sales.
+async function creativeStats(pool,creatorId,read) {
+  if (await screens.on(pool,'mobile',read)) return Object.fromEntries((await attrRead.creatorCreatives(pool,creatorId,{since:new Date(0),until:new Date(8.64e15)})).map(r => [r.item_id,{clicks:r.clicks,signups:r.signups,sales:r.partners}]));
   const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
     AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' WHERE r.creator_id=$1 ORDER BY r.id,k.ts DESC`;
   const [clicks,signups,sales] = await Promise.all([
@@ -93,7 +96,7 @@ async function creativeStats(pool,creatorId) {
   return out;
 }
 // Team-wide sign-ups per creative over the last 7 days: a count only, never who.
-const teamStats = async pool => Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
+const teamStats = async (pool,read) => await screens.on(pool,'mobile',read) ? Object.fromEntries((await attrRead.adminCreatives(pool,metrics.window(7))).filter(r => r.signups).map(r => [r.item_id,r.signups])) : Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
   FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
   WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
@@ -109,7 +112,7 @@ async function kit(s,c,q) {
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
 }
 async function leaderboard(s,c,q) {
-  const all = await hub.leaderboard(s.store,c.id,q.get('range')), viewer = all.find(r => r.me);
+  const all = await hub.leaderboard(s.store,c.id,q.get('range'),'mobile'), viewer = all.find(r => r.me);
   return {me:{rank:viewer?.rank || null,of:all.length || null},items:all.filter(r => r.rank <= 50 || r.me).map(({rank,name,me,partners,registrations,clicks}) => ({rank,name,me,partners,registrations,clicks}))};
 }
 // Streak and last post day for the Home line. Days are Brisbane days, the same as hub.postStats.
@@ -118,7 +121,7 @@ async function posting(s,c) {
   return {streak:st.streak,week:st.week,last_posted_on:last,posted_today:last === new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})};
 }
 async function home(s,c) {
-  const q = new URLSearchParams(), [e,k,m,board,ann,drop,open] = await Promise.all([earnings(s,c,q),kit(s,c,q),groupedMetrics(s.pool,c.id,metrics.window(30).since,metrics.window(30).until),leaderboard(s,c,q),hub.items(s.pool,'announcement'),hub.items(s.pool,'drop'),require('./workshops').open(s)]);
+  const q = new URLSearchParams(), [e,k,m,board,ann,drop,open] = await Promise.all([earnings(s,c,q),kit(s,c,q),screens.grouped(s.pool,'mobile',c.id,metrics.window(30).since,metrics.window(30).until),leaderboard(s,c,q),hub.items(s.pool,'announcement'),hub.items(s.pool,'drop'),require('./workshops').open(s)]);
   const month = counts(m[c.id] || emptyMetrics());
   const [iso,txt] = (s.env.NEXT_WORKSHOP || '').split('|'), date = new Date(open[0]?.starts_at || iso);
   const next = date > new Date() ? {starts_at:date.toISOString(),label:open[0]?.title || txt || 'Free live workshop',display:date.toLocaleString('en-AU',{timeZone:'Australia/Brisbane',dateStyle:'full',timeStyle:'short'}) + ' Brisbane time'} : null;
@@ -129,16 +132,18 @@ async function home(s,c) {
     month:{...month,sentence:sentence(month,'30')},rank:board.me,announcements:ann.map(({id,title,body,pinned,created_at}) => ({id,title,body_markdown:body,pinned,created_at})),next_workshop:next,unread_notifications:await unread(s,c),posting:await posting(s,c)};
 }
 async function results(s,c,q) {
-  const r = await portal.report(s.pool,c.id,new URLSearchParams({range:q.get('range') || '',type:'outcomes'}));
-  const ms = hub.milestones((await groupedMetrics(s.pool,c.id,new Date(0)))[c.id] || emptyMetrics()), next = ms.find(x => !x.done);
+  const r = await portal.report(s.pool,c.id,new URLSearchParams({range:q.get('range') || '',type:'outcomes'}),{key:'mobile'});
+  const ms = hub.milestones((await screens.grouped(s.pool,'mobile',c.id,new Date(0)))[c.id] || emptyMetrics()), next = ms.find(x => !x.done);
   const perf = await creativeStats(s.pool,c.id), score = x => [x.sales,x.signups,x.clicks];
   const abs = u => u ? new URL(u,s.env.PUBLIC_URL).href : null, live = new Map((await hub.items(s.pool,'content')).filter(i => i.published).map(i => [String(i.id),i]));
   // The post that brought the creator the most: sales, then sign-ups, then clicks.
   const ranked = Object.entries(perf).filter(([id]) => live.has(id)).sort(([,a],[,b]) => { const x = score(b), y = score(a); return x[0]-y[0] || x[1]-y[1] || x[2]-y[2]; });
   const topPosts = ranked.slice(0,1).map(([id,st]) => { const i = live.get(id);
     return {id:i.id,title:i.title,platform:i.platform,image_url:abs(i.image_url || (i.media_kind === 'image' ? i.media_url : null)),video:i.media_kind === 'video',...st}; });
+  // On the read API (read_api_mobile) the results carry counts only: no earned column and no amounts (R-92).
+  const read = await screens.on(s.pool,'mobile'), stats = read ? l => ({label:l.label,...counts(l),conversion:l.conversion}) : linkStats;
   return {range:r.range.range,current:counts(r.current),previous:r.previous && counts(r.previous),sentence:sentence(r.current,r.range.range),daily:r.daily,
-    by_link:r.links.map(linkStats),by_platform:r.platforms.map(linkStats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),amount:e.currency ? money(e.amount,e.currency) : null})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
+    by_link:r.links.map(stats),by_platform:r.platforms.map(stats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),...(read ? {} : {amount:e.currency ? money(e.amount,e.currency) : null})})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
 }
 const reviewPost = r => ({id:r.id,kind:'review',campaign_title:null,platform:r.platform,url:r.url,status:r.status === 'changes' ? 'rejected' : r.status,reason:hub.REJECT_REASONS[r.reason_code] || null,note:r.reason || null,submitted_at:r.created_at});
 const campaignPost = r => ({id:r.id,kind:'campaign',campaign_title:r.title,platform:r.platform,url:r.url,status:r.status,on_hold:!!r.flagged_at,views:Number(r.views),earned:money(r.earned),available_on:r.first_pending && new Date(+r.first_pending + HOLD),submitted_at:r.submitted_at});
@@ -190,4 +195,4 @@ async function onboarding(s,c) {
   return {done:st.done_count,total:st.total,complete:st.complete,completed_at:st.row.onboarding_completed_at,next:st.next?.key || null,
     steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null,available:i.available,status:i.status,badge:i.badge}))};
 }
-module.exports = {me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};
+module.exports = {teamStats,creativeStats,me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};

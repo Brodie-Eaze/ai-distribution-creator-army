@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
-const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const { rows, first, fail, emptyMetrics } = require('./store');
 const { window, dayOf, dayKeys } = require('./metrics');
 
 // Passwords: scrypt with a per-user salt, stored as scrypt$N$r$p$salt$hash.
@@ -168,9 +168,10 @@ async function complete(pool, creatorId, lessonId, undo) {
 }
 
 // Leaderboard: display names and photos only. Opted-out creators show as "Hidden creator", with no photo, to everyone but themselves.
-async function leaderboard(store, viewerId, range) {
+// key: which screen asks (portal_leaderboard or mobile), so each follows its own read_api flag.
+async function leaderboard(store, viewerId, range, key = 'portal_leaderboard', read) {
   const win = window(30), since = range === 'all' ? new Date(0) : win.since;
-  const metrics = await groupedMetrics(store.pool, null, since, win.until);
+  const metrics = await require('../engine/attribution/screens').grouped(store.pool, key, null, since, win.until, read);
   const creators = (await rows(store.pool, "SELECT id,display_name,leaderboard_visible,photo_url FROM creators WHERE status='active'")).map(c => store.decode(c));
   // Campaign earnings count on the board: AUD cents added in the period, net of reversals.
   const content = {};
@@ -217,15 +218,16 @@ async function lastActivity(pool) {
   for (const r of await rows(pool, `SELECT creator_id,max(ts) AS ts FROM (SELECT creator_id,ts FROM counted_clicks UNION ALL SELECT creator_id,ts FROM counted_registrations WHERE creator_id IS NOT NULL) a GROUP BY creator_id`)) out[r.creator_id] = r.ts;
   return out;
 }
-async function overview(pool, days) {
-  const win = window(days), since = win.since;
+// read: classic home on the read API (flag read_api_home). Counts and commission come from read.js; applications stay as they are.
+async function overview(pool, days, read = false) {
+  const win = window(days), since = win.since, screens = require('../engine/attribution/screens');
   // Clicks, sign-ups and attendance are the sums of the creator figures (groupedMetrics), so this page and every creator row agree.
-  const sum = Object.values(await groupedMetrics(pool, null, since, win.until)).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended }), { clicks: 0, registrations: 0, attended: 0 });
+  const sum = Object.values(await screens.grouped(pool, 'home', null, since, win.until, read)).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended }), { clicks: 0, registrations: 0, attended: 0 });
   const r = { ...sum, ...await first(pool, `SELECT
     (SELECT count(*) FROM applications WHERE created_at>=$1 AND created_at<$2)::int AS applications,
     (SELECT count(*) FROM creators WHERE created_at>=$1 AND created_at<$2)::int AS approved,
     (SELECT count(*) FROM applications WHERE status='pending')::int AS pending_applications`, [since, win.until]) };
-  const money = await rows(pool, `SELECT p.currency,
+  const money = read ? await require('../engine/attribution/read').adminMoney(pool, win) : await rows(pool, `SELECT p.currency,
     COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='pending'),0) AS pending,
     COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='paid' AND c.paid_at>=$1 AND c.paid_at<$2),0) AS paid
     FROM commissions c JOIN payments p ON p.id=c.payment_id GROUP BY p.currency`, [since, win.until]);
@@ -310,8 +312,10 @@ async function attention(store) {
   return out;
 }
 // Home chart: creator-attributed clicks and sign-ups only, so it matches the creator table. One row per Brisbane day, today last.
-async function daily(pool, days) {
+async function daily(pool, days, read = false) {
   const win = window(days), at = [win.since, win.until], by = {};
+  if (read) { const r = new Map((await require('../engine/attribution/read').adminDaily(pool, win)).map(x => [x.day, x]));
+    return dayKeys(days).map(day => ({ day, clicks: r.get(day)?.clicks || 0, registrations: r.get(day)?.signups || 0, earned: r.get(day)?.earned || 0 })); }
   const add = (list, key) => { for (const r of list) (by[r.d] ||= {})[key] = Number(r.n); };
   add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM counted_clicks WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'clicks');
   add(await rows(pool, `SELECT ${dayOf('ts')} AS d,count(*) AS n FROM counted_registrations WHERE creator_id IS NOT NULL AND ts>=$1 AND ts<$2 GROUP BY 1`, at), 'registrations');

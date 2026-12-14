@@ -4,10 +4,11 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const { adminBinding, token, secretEqual, signSession, readSession, verifyStripe } = require('./lib/security');
 const { clientIp, cleanApplication, cleanRegistration, validApplication, validRegistration, validEmail, str, utm, rateLimiter, submissionGuard, readBody, parseBody } = require('./lib/input');
 const { runtime, errorLabel } = require('./lib/runtime');
-const { fail, groupedMetrics, emptyMetrics } = require('./lib/store');
+const { fail, emptyMetrics } = require('./lib/store');
 const portal = require('./lib/portal');
 const tracking = require('./lib/tracking');
 const metrics = require('./lib/metrics');
+const attrScreens = require('./engine/attribution/screens'), attrRead = require('./engine/attribution/read');
 const hub = require('./lib/hub');
 const payouts = require('./lib/payouts');
 const hubViews = require('../apps/creator-portal/backend/hub-views');
@@ -143,7 +144,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const { store, pool } = system, nonce = token();
     const counts = (await pool.query(`SELECT (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,
       (SELECT count(*)::int FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL) campaigns`, [cr.id])).rows[0];
-    const [allTime, bell] = await Promise.all([groupedMetrics(pool, cr.id, new Date(0)), hub.notifications(pool, cr.id)]);
+    const [allTime, bell] = await Promise.all([attrScreens.grouped(pool, 'portal_home', cr.id, new Date(0)), hub.notifications(pool, cr.id)]);
     const all = allTime[cr.id] || emptyMetrics(), ms = hub.milestones(all);
     opts = { ...opts, csrf: token_, who: cr.display_name, bell, level: hub.level(ms), done: { start: !!cr.agreement_accepted_at, rules: !!cr.quiz_passed_at, links: !!cr.quiz_passed_at && counts.campaigns > 0, review: counts.approved >= 3 } };
     // Setup progress above Home, and the payout reminder above Home and Earnings (spec 3.2).
@@ -594,8 +595,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (home) return send(res, 200, home.html);
         const ownerAttention = await engines.workflows.ownerAttention(system);
         const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
-        const [o7, o30, all] = await Promise.all([hub.overview(pool, 7), hub.overview(pool, 30), store.creators()]);
-        const win = metrics.window(+range), month = await groupedMetrics(pool, null, win.since, win.until);
+        const readHome = await attrScreens.on(pool, 'home');
+        const [o7, o30, all] = await Promise.all([hub.overview(pool, 7, readHome), hub.overview(pool, 30, readHome), store.creators()]);
+        const win = metrics.window(+range), month = await attrScreens.grouped(pool, 'home', null, win.since, win.until, readHome);
         // Scoreboard: every active creator with their numbers for the range, zeros included.
         const board = all.filter(x => x.status === 'active').map(x => ({ ...x, m: month[x.id] || emptyMetrics() }));
         const top = all.map(x => ({ ...x, m: month[x.id] || emptyMetrics() })).filter(x => x.m.clicks || x.m.registrations).sort((a, b) => b.m.partners - a.m.partners || b.m.registrations - a.m.registrations || b.m.clicks - a.m.clicks).slice(0, 10);
@@ -607,7 +609,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Recent activity for the Home panel: real rows only, newest first.
         const activity = {
           commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
-          signups: (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
+          signups: readHome ? (await attrRead.adminActivity(pool, { since: new Date(0), until: new Date(Date.now() + 86400000) }, 300)).filter(r => r.kind === 'signup.received' && r.creator_id && !r.self_referral).slice(0, 100).map(r => ({ creator_id: r.creator_id, ts: r.occurred_at, attended_at: null }))
+            : (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
           names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
         // Today: every item waiting on the owner, one row each, oldest first, each with the button that finishes it.
         const today = {
@@ -615,7 +618,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           payouts: (await pool.query("SELECT id,creator_id,amount_cents,currency,requested_at FROM payout_requests WHERE status='requested' ORDER BY requested_at")).rows,
           sales: (await unattributed.queue(store)).slice(0, 20),
           stuck: await hub.attention(store) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(who.cookie), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(who.cookie), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range, readHome), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
       }
       if (u.pathname.startsWith('/admin/')) {
         const who = await team.principal(system, c);
@@ -653,7 +656,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const q = str(u.searchParams.get('q') || '', 80).toLowerCase(), sort = u.searchParams.get('sort') || 'last', dir = u.searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
           const last = await hub.lastActivity(pool), sum = (x, k) => Object.values(x.metrics.money).reduce((n, v) => n + v[k], 0);
           const val = x => ({ display_name: x.display_name.toLowerCase(), status: x.status, stage: (x.status !== 'active' ? '3' : !x.agreement_accepted_at ? '1' : !x.password_hash ? '2' : '0'), clicks: x.metrics.clicks, registrations: x.metrics.registrations, partners: x.metrics.partners, earned: sum(x, 'earned'), pending: sum(x, 'pending'), owed: sum(x, 'clawback_owed'), last: +(x.last || 0) })[sort] ?? +(x.last || 0);
-          const list = (await store.creators()).map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
+          const crs = await store.creators();
+          if (await attrScreens.on(pool, 'creators')) attrScreens.apply(crs, await attrScreens.grouped(pool, 'creators', null, new Date(0), null, true));
+          const list = crs.map(x => ({ ...x, last: last[x.id] })).filter(x => !q || x.display_name.toLowerCase().includes(q) || x.code.includes(q))
             .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (dir === 'asc' ? 1 : -1));
           const waiting = (await pool.query("SELECT count(*)::int n FROM applications WHERE status='pending'")).rows[0].n;
           return send(res, 200, adminViews.creators(list, q, sort, dir, t, u.searchParams, await engines.deletionQueue(system), waiting));
@@ -666,6 +671,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           earn.life = (await pool.query(`SELECT (SELECT count(*)::int FROM registrations WHERE creator_id=$1) registrations,
             (SELECT count(*)::int FROM commissions WHERE creator_id=$1 AND status<>'clawback_owed') partners,
             (SELECT count(*)::int FROM payout_requests WHERE creator_id=$1 AND status='paid') paid`, [cr.id])).rows[0];
+          if (await attrScreens.on(pool, 'creators')) { const lm = (await attrScreens.grouped(pool, 'creators', cr.id, new Date(0), null, true))[cr.id]; earn.life = { ...earn.life, registrations: lm.registrations, partners: lm.partners }; }
           return send(res, 200, adminViews.creator(cr, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
         }
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);

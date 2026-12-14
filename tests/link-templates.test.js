@@ -181,7 +181,7 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   await t.test('35 partner hub rows: own links only, never params or overrides', async () => {
     const rows = await lt.partnerLinks(pool, pat.id, { base });
     assert.deepEqual(rows.map(r => r.template), ['Partner workshop']);
-    assert.equal(rows[0].url, `https://army.test/w/pw/${pat.code}`);
+    assert.equal(rows[0].url, `https://army.test/w/pw/${await require('../backend/lib/links').publicSlug(pool, pat)}`, 'the link name, not the old code');
     assert.equal(rows[0].workshop_type, 'Clinic Workshop');
     assert.doesNotMatch(JSON.stringify(rows), /Thursday|sam-special|dec-week|params|override/);
     assert.deepEqual(await lt.partnerLinks(pool, 999999, { base }), []);

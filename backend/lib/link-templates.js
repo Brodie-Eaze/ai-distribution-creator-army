@@ -330,12 +330,13 @@ async function regenerate(pool, ids = null, { actor = 'owner' } = {}) {
 
 // Partner hub rows (3.3). Never params or overrides.
 async function partnerLinks(pool, creatorId, { base } = {}) {
-  const c = await first(pool, "SELECT code FROM creators WHERE id=$1 AND status='active'", [creatorId]);
+  const c = await first(pool, "SELECT id,code FROM creators WHERE id=$1 AND status='active'", [creatorId]);
   if (!c) return [];
-  const ctx = await cv.context(pool);
+  // The creator's link name, as on every other screen; /w/<template>/ still resolves retired names and the old code.
+  const ctx = await cv.context(pool), name = await require('./links').publicSlug(pool, c);
   return (await rows(pool, `SELECT id,slug,name,session_id,workshop_type_id,${sessionColumn} FROM link_templates WHERE status='active' ORDER BY name,id`)).map(t => {
     const type = typeById(ctx, t.workshop_type_id);
-    return { template: t.name, workshop_type: type?.name || '', next_session_date: (t.session_id ? cv.computedFor(t.session,type?.locale) : type?.computed)?.next_session_date || null, url: linkUrl(base, t.slug, c.code) };
+    return { template: t.name, workshop_type: type?.name || '', next_session_date: (t.session_id ? cv.computedFor(t.session,type?.locale) : type?.computed)?.next_session_date || null, url: linkUrl(base, t.slug, name) };
   });
 }
 

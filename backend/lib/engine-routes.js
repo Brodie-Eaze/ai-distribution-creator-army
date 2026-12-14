@@ -318,10 +318,12 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
       if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',click.cookie_id || cid,7776000)]);
     }
     redirect(res,dest ? dest.href : '/w',302);
-  } else if (get && /^\/w(?:\/[a-z0-9-]*)?\/?$/.test(path) && (out = await funnels.master(s.pool))) {
+  } else if (get && (m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(path)) && (out = await funnels.master(s.pool))) {
     // Every way into the built-in workshop page (/w, /w/<slug>, /w?type=) shows the workshop page while one is set. The query
-    // (creator, cid, utm) rides along; credit itself comes from the cookies the link click already set.
-    redirect(res,`/f/${out.slug}${u.search}`,302);
+    // (creator, cid, utm) rides along. /w/<creator> opened directly goes through /c first, so the click is recorded, filtered and
+    // credited exactly as a creator link; HEAD skips it (unfurlers record nothing, and /c answers HEAD with /w/<slug>).
+    if (method === 'GET' && m[1] && await require('./links').resolveCreator(s.pool,m[1])) redirect(res,`/c/${m[1]}${u.search}`,302);
+    else redirect(res,`/f/${out.slug}${u.search}`,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
     send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));

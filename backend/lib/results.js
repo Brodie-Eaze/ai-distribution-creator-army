@@ -23,7 +23,7 @@ const LINES = [
   [/^\/admin\/creators\/#\/clawbacks$/, 'Marked recovered.'],
   [/^\/admin\/payouts\/#\/paid$/, 'Payout marked paid. It moved to Paid.'],
   [/^\/admin\/payouts\/#\/cancel$/, 'Payout request cancelled. The amount is back in their balance.'],
-  [/^\/admin\/workshops\/link$/, b => b.url ? 'Workshop link saved. Every creator link now sends people there.' : 'Workshop link cleared. Creator links use the built in page.'],
+  [/^\/admin\/workshops\/link$/, b => b.url ? 'Workshop link saved. Creator links use it only while no workshop page is set in Funnels.' : 'Workshop link cleared. Creator links use the workshop page in Funnels, or the built in page if none is set.'],
   [/^\/admin\/workshops\/dates$/, 'Date added to upcoming dates.'],
   [/^\/admin\/workshops\/dates\/#\/delete$/, 'Date removed from upcoming dates.'],
   [/^\/admin\/workshops\/session$/, 'Session added. Next: share it, or connect Zoom to create the meeting.'],

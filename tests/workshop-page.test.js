@@ -86,11 +86,11 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     return decodeURIComponent(/ca_said=([^;]*)/.exec(res.headers.getSetCookie().join(' '))?.[1] || '');
   };
   // Follows redirects like a browser, keeping cookies. Returns the last response, its body, the hops and the cookie jar.
-  const visit = async (route, { method = 'GET', jar = {} } = {}) => {
+  const visit = async (route, { method = 'GET', jar = {}, ua = CHROME } = {}) => {
     let url = base + route, res;
     const hops = [];
     for (let i = 0; i < 8; i++) {
-      res = await fetch(url, { method, redirect: 'manual', headers: { 'user-agent': CHROME, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
+      res = await fetch(url, { method, redirect: 'manual', headers: { 'user-agent': ua, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
       for (const c of res.headers.getSetCookie()) { const [kv] = c.split(';'), at = kv.indexOf('='); jar[kv.slice(0, at)] = kv.slice(at + 1); }
       hops.push(new URL(url).pathname);
       if (res.status !== 302 && res.status !== 303) break;
@@ -150,6 +150,35 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
       body: new URLSearchParams({ first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test', phone: '0400111222', consent: 'on', variant_id: variant }).toString() });
     assert.ok([200, 303].includes(res.status), `register answered ${res.status}`);
     assert.equal(String((await row("SELECT creator_id FROM registrations ORDER BY id DESC LIMIT 1")).creator_id), String(ann.id));
+  });
+
+  await t.test('/w/<creator> opened directly is a creator click: recorded, cookies set, credited; unknown names and expired links just show the page', async () => {
+    for (const [ref, n] of [['ann-new', 1], [annSlug, 2], [ann.code, 3]]) {
+      const before = Number((await row('SELECT count(*) n FROM clicks WHERE creator_id=$1', [ann.id])).n);
+      const v = await visit(`/w/${ref}?utm_source=email`);
+      assert.deepEqual(v.hops.slice(0, 2), [`/w/${ref}`, `/c/${ref}`], v.hops.join(' > '));
+      assert.match(v.html, /Version A1/); assert.match(v.html, /Ann Creator sent you here/);
+      assert.equal(v.jar.ca_ref, ann.code); assert.match(v.jar.ca_cid || '', /^[\w-]{43}$/);
+      assert.equal(Number((await row('SELECT count(*) n FROM clicks WHERE creator_id=$1', [ann.id])).n), before + 1, `click recorded for ${ref}`);
+      const variant = /name="variant_id" value="(\d+)"/.exec(v.html)[1];
+      const res = await fetch(`${base}/f/page-a/start/register`, { method: 'POST', redirect: 'manual', headers: { 'user-agent': CHROME, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: Object.entries(v.jar).map(([k, x]) => `${k}=${x}`).join('; ') },
+        body: new URLSearchParams({ first_name: 'Dee', last_name: 'Rect', email: `direct${n}@example.test`, phone: '0400111222', consent: 'on', variant_id: variant }).toString() });
+      assert.ok([200, 303].includes(res.status));
+      assert.equal(String((await row('SELECT creator_id FROM registrations ORDER BY id DESC LIMIT 1')).creator_id), String(ann.id), `direct /w/${ref} credits the creator`);
+    }
+    // Template links: creators see their link name; the link name, a retired name and the old code all credit.
+    assert.equal((await templates.partnerLinks(pool, ann.id, { base: env.PUBLIC_URL }))[0].url, 'http://localhost/w/intro-link/ann-new');
+    for (const ref of ['ann-new', annSlug, ann.code]) {
+      const v = await visit(`/w/intro-link/${ref}`, { ua: `${CHROME} ${ref}` }); // its own browser, so the click counts (not a repeat)
+      assert.match(v.html, /Ann Creator sent you here/, `/w/intro-link/${ref}`); assert.equal(v.jar.ca_ref, ann.code);
+    }
+    const stranger = await visit('/w/nobody-here');
+    assert.deepEqual(stranger.hops, ['/w/nobody-here', '/f/page-a']); assert.equal(stranger.jar.ca_ref, undefined);
+    await pool.query("UPDATE creator_links SET expires_at=now()-interval '1 day' WHERE id=$1", [spring.id]);
+    const expired = await visit('/c/ann-new/spring');
+    assert.equal(expired.res.status, 200, expired.hops.join(' > ')); assert.equal(expired.hops.at(-1), '/f/page-a');
+    await pool.query('UPDATE creator_links SET expires_at=NULL WHERE id=$1', [spring.id]);
+    assert.equal(require('../backend/lib/results').line('/admin/workshops/link', { url: 'https://x.test' }), 'Workshop link saved. Creator links use it only while no workshop page is set in Funnels.');
   });
 
   await t.test('switching the workshop page swaps every link over, creator pages included, with the creator on the page', async () => {

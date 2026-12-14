@@ -75,12 +75,21 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const home = `<a class="kb kb-p" href="${base}/hub">Go to Home</a>`;
   const alert = err ? `<p class="st-err" role="alert">${e(err)}</p>` : '';
   const grid = `<div class="st-grid"><nav class="st-side" aria-label="Setup steps">${steps(s, current, base)}</nav><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err, env: system.env })}</section></div>`;
-  // Complete: the one next action, then every optional step still open with its own action. Done steps fold into one line.
+  // Complete: a photo header with the two next actions, a segmented meter of all steps, then each optional step still open as a tile
+  // whose visual is the thing itself (the QR code, the creator's photo, the platforms). Done steps fold under the meter.
   const open = s.items.filter(i => !i.done && ACTION[i.key]), done = s.items.filter(i => i.done);
-  const todo = open.length ? `<h2 class="st-gh">Optional</h2><ul class="st-todo">${open.map(i => `<li><a class="st-t" href="${base}/hub/start?step=${i.key}">${e(i.title)}</a><a class="kb kb-g kb-s" href="${e(actionHref(i.key, base))}">${e(ACTION[i.key][0])}</a></li>`).join('')}</ul>` : '';
+  const first = String(x.who?.name || '').trim().split(/\s+/)[0];
+  const art = {
+    app: () => getApp.stores(system.env).ios || getApp.stores(system.env).android ? `<span class="fin-qr">${getApp.qr(system.env)}</span>` : '<span class="fin-phone"><img src="/img/c5.jpg" alt=""></span>',
+    profile: () => x.who?.photo ? `<img class="fin-ph" src="${e(x.who.photo)}" alt="">` : `<span class="fin-word">${e(first || 'You')}</span>`,
+    social: () => '<span class="fin-fan"><img src="/img/c2.jpg" alt=""><img src="/img/c1.jpg" alt=""><img src="/img/c4.jpg" alt=""></span>',
+    password: () => '<span class="fin-word fin-dots" aria-hidden="true">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>',
+  };
+  const tiles = open.length ? `<h2 class="st-gh">Optional</h2><div class="fin-tiles">${open.map(i => `<div class="fin-tile"><div class="fin-art">${art[i.key]()}</div><div class="fin-cap"><a class="fin-t" href="${base}/hub/start?step=${i.key}">${e(i.title)}</a><a class="kb kb-g kb-s" href="${e(actionHref(i.key, base))}">${e(ACTION[i.key][0])}</a></div></div>`).join('')}</div>` : '';
+  const meter = `<details class="fin-meter"><summary><span class="fin-seg" aria-hidden="true">${s.items.map(i => `<i${i.done ? ' class="on"' : ''}></i>`).join('')}</span><span>${done.length} of ${s.total} steps done</span></summary><div class="st-side">${steps(s, '', base, done)}</div></details>`;
   const body = s.complete && !chosen
-    ? `<div class="wrap"><div class="st st-fin"><header class="ph"><div><h1>Setup complete</h1></div></header>${alert}<div class="st-next">${home}</div>
-${todo}<details class="st-all"><summary>${done.length} of ${s.total} steps done</summary><div class="st-side">${steps(s, '', base, done)}</div></details></div></div>`
+    ? `<div class="wrap"><div class="st st-fin"><section class="fin-hero"><h1>${first ? `You&rsquo;re all set, ${e(first)}` : 'You&rsquo;re all set'}</h1><div class="fin-acts">${home}<button class="kb kb-g" type="button" data-copy="${e(link)}">Copy my link</button></div></section>${alert}
+${meter}${tiles}</div></div>`
     : `<div class="wrap"><div class="st"><header class="ph"><div><h1>${s.complete ? 'Setup complete' : 'Set up your account'}</h1>${s.complete ? '' : `<p class="st-prog">${reqDone} of ${req.length} required</p>`}</div>${s.complete ? `<div class="st-acts">${home}</div>` : ''}</header>
 ${alert}${grid}</div></div>`;
   return shell({ title: 'Set up', active: '', crumb: 'Setup', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });

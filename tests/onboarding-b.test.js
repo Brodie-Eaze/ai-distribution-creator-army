@@ -139,9 +139,10 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal(all.length, 1, 'one You are all set email'); assert.equal(all[0].payload.subject, "You're all set"); assert.match(all[0].payload.body, /#ad/);
     assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     html = await (await request('/hub/start', undefined, { Cookie: session })).text();
-    assert.match(html, /Setup complete/); assert.match(html, /href="\/hub">Go to Home</); assert.match(html, /<details class="st-all"><summary>\d of 8 steps done<\/summary>/);
+    assert.match(html, /You&rsquo;re all set/); assert.match(html, /href="\/hub">Go to Home</); assert.match(html, /data-copy="[^"]+">Copy my link</);
+    assert.match(html, /<details class="fin-meter"><summary><span class="fin-seg" aria-hidden="true">(<i( class="on")?><\/i>){8}<\/span><span>\d of 8 steps done<\/span><\/summary>/);
     // Optional steps still open are listed with their own action, not hidden: Get the app goes straight to /get-app.
-    assert.match(html, /<h2 class="st-gh">Optional<\/h2><ul class="st-todo">/); assert.match(html, />Get the app<\/a><a class="kb kb-g kb-s" href="\/get-app">Download the app<\/a>/);
+    assert.match(html, /<h2 class="st-gh">Optional<\/h2><div class="fin-tiles">/); assert.match(html, />Get the app<\/a><a class="kb kb-g kb-s" href="\/get-app">Download the app<\/a>/);
     assert.doesNotMatch(html, /st-dot/);
     // Step 8 is optional: setup is complete with it still open, and its one button goes to /get-app, never the /app/ preview build.
     const app = await (await request('/hub/start?step=app', undefined, { Cookie: session })).text();

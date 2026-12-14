@@ -18,7 +18,7 @@ const av = (photo, cls = '') => url(photo) ? `<span class="v-av ${cls}"${st({ 'b
 const NAV = [['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content kit', 'bolt'], ['training', '/hub/training', 'Training', 'book'],
   ['results', '/hub/results', 'Results', 'link'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Earnings', 'wallet']];
 const SETTINGS = ['settings', '/hub/settings', 'Settings', 'settings'];
-const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/campaigns', 'Campaigns'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer']];
+const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/campaigns', 'Campaigns'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer'], ['/hub/settings', 'Settings']];
 
 // The invite text Share the invite copies. It carries the link, so it opens with #ad like every post.
 const invite = x => x.workshop ? `#ad ${x.workshop.title}. ${day(x.workshop.at)}, ${clock(x.workshop.at)} Brisbane time${x.workshop.zoom ? ', on Zoom' : ''}. Save your spot: ${x.link}` : '';

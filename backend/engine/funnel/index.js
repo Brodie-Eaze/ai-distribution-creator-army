@@ -47,7 +47,9 @@ async function provisionAll(db) {
 // /j/<creator slug>[/<type slug>]. The live slug and any retired one resolve (R-F04). Null when there is no page.
 async function resolve(db, creatorRef, typeSlug = null) {
   const r = await links.resolveCreator(db, creatorRef);
-  if (!r || r.creator.status !== 'active') return null;
+  // Same rule as /c/ (link-click filterReason): a paused creator, or one not onboarded while that is required, has no live page.
+  if (!r || r.creator.status !== 'active' || r.creator.paused_at) return null;
+  if ((await links.settings(db)).require_onboarding === 'on' && !(r.creator.quiz_passed_at && await require('../../lib/link-click').agreementOk(db, r.creator.id))) return null;
   const page = await first(db, `SELECT p.*, t.slug AS type_slug, t.name AS type_name FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
     WHERE p.creator_id=$1 AND p.enabled AND ($2::text IS NULL OR t.slug=$2)
     ORDER BY EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.is_default AND f.status='published') DESC, t.id LIMIT 1`, [r.creator.id, typeSlug]);

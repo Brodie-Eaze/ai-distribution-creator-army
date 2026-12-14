@@ -139,6 +139,26 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await pool.query('UPDATE creator_pages SET enabled=true WHERE creator_id=$1', [early.id]);
   });
 
+  await t.test('review 11: a paused creator, or one not onboarded while onboarding is required, has no workshop page and takes no sign-ups', async () => {
+    const slug = await links.liveSlug(pool, early.id), status = async () => (await funnel.render(system, { creatorRef: slug, record: false })).status;
+    assert.equal(await status(), 200);
+    await pool.query('UPDATE creators SET paused_at=now() WHERE id=$1', [early.id]);
+    assert.equal(await status(), 404, 'paused from Links control');
+    const quiz = (await row('SELECT quiz_passed_at FROM creators WHERE id=$1', [early.id])).quiz_passed_at;
+    try {
+      await assert.rejects(funnel.register(system, { creatorRef: slug, typeSlug: 'intro', ip: 'iphash', query: new URLSearchParams(), body: {} }), e => e.status === 404, 'no sign-ups either');
+      await pool.query('UPDATE creators SET paused_at=NULL WHERE id=$1', [early.id]);
+      await links.saveSettings(pool, 'owner', { require_onboarding: 'on' });
+      await pool.query('UPDATE creators SET quiz_passed_at=NULL WHERE id=$1', [early.id]);
+      assert.equal(await status(), 404, 'not onboarded while required');
+      await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [early.id]);
+      assert.equal(await status(), 200, 'onboarded (no published agreement to sign here)');
+    } finally {
+      await pool.query('UPDATE creators SET paused_at=NULL,quiz_passed_at=$2 WHERE id=$1', [early.id, quiz]);
+      await links.saveSettings(pool, 'owner', { require_onboarding: 'off' });
+    }
+  });
+
   let wfId;
   await t.test('F4 journey switch: refused until a published journey workflow exists; that workflow cannot be paused while a session uses it', async () => {
     const e = await workshops.save(system, null, { title: 'AI intro', zoom_kind: 'meeting', ...local(DAY), duration_minutes: '60', zoom_sends_emails: 'no', journey: 'yes' }).catch(x => x);

@@ -209,7 +209,7 @@ class Store {
       if (await first(db, `SELECT 1 AS x FROM commissions WHERE creator_id=$1 AND status='pending'
           UNION ALL SELECT 1 FROM content_earnings WHERE creator_id=$1 AND status='pending' LIMIT 1`, [id]))
         fail(409, 'They are still owed money. Pay or settle what they are owed first, then erase.');
-      await db.query(`UPDATE creators SET status='inactive',code='erased-'||id,display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,
+      await db.query(`UPDATE creators SET status='inactive',code='erased-'||id,display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,signin_token_hash=NULL,
         payout_details_enc=NULL,payout_last3=NULL,payout_method=NULL,abn_enc=NULL,abn_last3=NULL,tax_residency=NULL,gst_registered=NULL,photo_url='',bio='',niche='',
         audience='',owner_note_enc=NULL,agreement_ip_hmac=NULL,leaderboard_visible=false WHERE id=$1`, [id, this.privacy.encrypt('Deleted creator', 'creators.display_name'), tokenHash(token()), tokenHash(token())]);
       // The application's phone goes on the SMS suppression list before it is blanked, so a later workshop sign-up under
@@ -330,12 +330,27 @@ class Store {
   async reissue(id, { signOut = false } = {}) {
     return transaction(this.pool, async db => {
       const dashboard = signOut ? token() : null, onboarding = token();
-      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2
+      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2,
+        signin_token_hash=CASE WHEN $1::text IS NULL THEN signin_token_hash END,signin_expires_at=CASE WHEN $1::text IS NULL THEN signin_expires_at END
         WHERE id=$3 AND status='active' RETURNING *`, [dashboard && tokenHash(dashboard), tokenHash(onboarding), id]);
       if (!c) fail(404);
       const a = await first(db, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
       return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard, onboarding };
     });
+  }
+  // A sign-in link from the login page: its own token, good once for 30 minutes. The welcome (onboarding) link is left as it was.
+  async signinLink(id) {
+    const signin = token();
+    const c = await first(this.pool, `UPDATE creators SET signin_token_hash=$1,signin_expires_at=now()+interval '30 minutes' WHERE id=$2 AND status='active' RETURNING *`, [tokenHash(signin), id]);
+    if (!c) fail(404);
+    const a = await first(this.pool, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
+    return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), signin };
+  }
+  // Spends a sign-in token: the creator, or null when it is unknown, used or past its 30 minutes.
+  async useSignin(value) {
+    if (!/^[\w-]{43}$/.test(value)) return null;
+    return this.decode(await first(this.pool, `UPDATE creators SET signin_token_hash=NULL,signin_expires_at=NULL
+      WHERE signin_token_hash=$1 AND signin_expires_at>now() AND status='active' RETURNING *`, [tokenHash(value)]));
   }
   async onboarding(c, b, agreementVersion, ip) {
     if (b.agreement && b.agreement_version !== agreementVersion) fail(409);

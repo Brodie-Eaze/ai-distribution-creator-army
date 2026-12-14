@@ -296,7 +296,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (system.ready) a.answers = await hub.answers(pool, b.answers);
             let saved, relayOnly = !system.ready;
             if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
-            if (saved?.duplicate) return send(res, 409, JSON.stringify({ message: 'We already have an application or an account for this email. Sign in, or wait for our reply.' }), 'application/json');
+            // A repeat email gets the same answer as a new one, so the form cannot tell anyone who has applied or has an account.
+            if (saved?.duplicate) return send(res, 200, '{}', 'application/json');
             // An alert that fails to queue must never fail the application.
             if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
             if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
@@ -570,7 +571,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           // With no email provider nothing could be sent, so say so (the same words for every address). Otherwise the sign-in email,
           // not the welcome email; not awaited, so a real creator's reply is no slower than a stranger's.
           if (!await require('./engine/messaging/adapters').realEmail(system).catch(() => null)) return send(res, 200, hubViews.login(csrf(c.ca_clogin), 'Email sign-in is not set up yet. Ask the team for a new link.'));
-          if (who) store.reissue(who.id).then(r => mail.signin(system, r)).catch(() => log('login link: not sent'));
+          if (who) store.signinLink(who.id).then(r => mail.signin(system, r)).catch(() => log('login link: not sent'));
           return send(res, 200, hubViews.login(csrf(c.ca_clogin), '', 'If that email belongs to a creator, a sign-in link is on its way.'));
         }
         if (u.pathname.startsWith('/hub/')) {
@@ -858,6 +859,12 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (m) {
         if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
         const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        // A login page sign-in link works once: it signs in, then goes on without the token (setup for a creator not yet set up).
+        if (!creator && m[1] === 'start' && m[2]) {
+          const once = await store.useSignin(m[2]);
+          if (!once) fail(404);
+          sessionCookie(once, res); return redirect(res, '/start?next=hub', 302);
+        }
         if (!creator) fail(404);
         const existing = readSession(c.ca_creator, env.HMAC_KEY);
         const signed = existing?.role === 'creator' && existing.id === creator.id && existing.binding === creator.dashboard_token_hash ? c.ca_creator : sessionCookie(creator, res);

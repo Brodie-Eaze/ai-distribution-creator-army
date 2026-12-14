@@ -85,7 +85,8 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
         assert.equal(sends, 1, 'only the creator gets a send, after the reply'); assert.equal(welcomes, 0, 'never the welcome email');
       } finally { await platform.integrations.toggle(sys, 'postmark', false); sys.fetch = realFetch; }
     } finally { mail.approved = realApproved; mail.signin = realSignin; }
-    assert.notEqual(await hash(), before, 'a new sign-in link was made');
+    assert.equal(await hash(), before, 'the welcome link is never replaced by a sign-in request');
+    assert.ok((await pool.query('SELECT signin_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, 'a sign-in link was made');
     // The sign-in email: its own words and a link that opens the hub for a set-up creator.
     const T = require('../backend/lib/mail-templates'), out = T.compose('creator.signin', T.sample(), { business: {}, origin: 'https://app.example.com' });
     assert.equal(out.subject, 'Your sign-in link'); assert.doesNotMatch(out.text, /You're in|how to start/);

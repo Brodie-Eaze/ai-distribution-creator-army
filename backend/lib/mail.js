@@ -67,9 +67,9 @@ async function approved(system, result) {
 }
 // The self-serve sign-in link (/login/link). A set-up creator lands on the hub; one still setting up lands on setup.
 async function signin(system, result) {
-  const { creator, data, onboarding } = result, ctx = await context(system);
+  const { creator, data, signin } = result, ctx = await context(system);
   return enqueue(system, system.pool, { key: 'creator.signin', audience: 'creator', to: data.email, creatorId: creator.id,
-    vars: { first_name: data.first_name, signin_url: `${ctx.origin}/start/${onboarding}?next=hub` }, idem: `creator.signin:${creator.id}:${tokenHash(onboarding).slice(0, 12)}` });
+    vars: { first_name: data.first_name, signin_url: `${ctx.origin}/start/${signin}?next=hub` }, idem: `creator.signin:${creator.id}:${tokenHash(signin).slice(0, 12)}` });
 }
 async function declined(system, applicationId, reason = '') {
   const data = await applicant(system, system.pool, applicationId);

@@ -99,6 +99,8 @@ async function changeSlug(pool, { creatorId, slug, by, actor }) {
     await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
     const previous = await liveSlug(db, creatorId);
     if (previous === wanted) fail(400, 'That is already your link name.');
+    // /c/ resolves slugs before codes, so another creator's code as a slug would take over their old links and cookie credit.
+    if (await first(db, 'SELECT 1 AS x FROM creators WHERE lower(code)=$1 AND id<>$2', [wanted, creatorId])) fail(409, 'That link name is not available.');
     if (by === 'creator') {
       const used = Number((await first(db, "SELECT count(*) AS n FROM creator_slugs WHERE creator_id=$1 AND source='creator'", [creatorId])).n);
       if (used >= (await settings(db)).slug_creator_changes) fail(403, 'You have already changed your link name. Ask the team if you need another change.');

@@ -51,7 +51,7 @@ async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
   const headers = req.headers, ua = str(headers['user-agent'], 500), now = new Date();
   const reason = filterReason({ headers, creator, link, set, session: readSession(c.ca_creator, env.HMAC_KEY), previewing: c.ca_preview !== undefined, now,
     agreementOk: set.require_onboarding === 'on' && await agreementOk(system.pool, creator.id) });
-  const fresh = !CID.test(c.ca_cid || ''), cid = fresh ? token() : c.ca_cid;
+  const { fresh, cid } = visitor(c);
   const subId = validSub(u.searchParams.get('sub')), utm = utmFor(Object.fromEntries(u.searchParams), link, false), device = links.deviceOf(ua);
   const extra = { filter: reason, linkId: link?.id || null, subId, slug: slug.slice(0, 30), device, cookieFresh: fresh };
   let click;
@@ -65,6 +65,9 @@ async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
   redirect(res, to, 302);
   return true;
 }
+// The browser's visitor id, or a new one. fresh goes to store.click as cookieFresh: on a repeat it takes the earlier click's id,
+// so a browser that lost its cookie still lands on the click that credits. /c and /w/<template>/<creator> both use it.
+const visitor = cookies => { const fresh = !CID.test(cookies.ca_cid || ''); return { fresh, cid: fresh ? token() : cookies.ca_cid }; };
 const validSub = v => v && links.SUB_RE.test(v) ? v : null;
 
-module.exports = { handle, filterReason, agreementOk, PATH };
+module.exports = { handle, filterReason, agreementOk, visitor, PATH };

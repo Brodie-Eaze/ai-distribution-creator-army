@@ -306,15 +306,14 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     res.end(require('./workshop-dates').ics(w,s.env));
   } else if (get && (m = /^\/w\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path))) {
     const t = await links.bySlug(s.pool,m[1]), cr = await s.store.creator(m[2]); if (!t || !cr) fail(404);
-    const cid = /^[\w-]{43}$/.test(c.ca_cid || '') ? c.ca_cid : token();
-    // The same filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
-    const lc = require('./link-click'), set = await require('./links').settings(s.pool);
+    // The same visitor id and filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
+    const lc = require('./link-click'), set = await require('./links').settings(s.pool), { fresh, cid } = lc.visitor(c);
     const reason = lc.filterReason({headers:req.headers,creator:cr,link:null,set,session:readSession(c.ca_creator,s.env.HMAC_KEY),previewing:c.ca_preview !== undefined,now:new Date(),
       agreementOk:set.require_onboarding === 'on' && await lc.agreementOk(s.pool,cr.id)});
     const resolved = reason ? null : await links.resolve(s.pool,t,cr,{base,incoming:Object.fromEntries(u.searchParams),clickId:cid});
     const dest = resolved && new URL(resolved.url);
     if (ctx.record) {
-      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason});
+      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(Object.fromEntries(u.searchParams)),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:resolved.off ? null : Object.fromEntries(dest.searchParams)},{filter:reason,cookieFresh:fresh});
       if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',click.cookie_id || cid,7776000)]);
     }
     redirect(res,dest ? dest.href : '/w',302);

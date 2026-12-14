@@ -172,6 +172,18 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
       const v = await visit(`/w/intro-link/${ref}`, { ua: `${CHROME} ${ref}` }); // its own browser, so the click counts (not a repeat)
       assert.match(v.html, /Ann Creator sent you here/, `/w/intro-link/${ref}`); assert.equal(v.jar.ca_ref, ann.code);
     }
+    // A repeat from the same browser inside the repeat window, with its cookies and then without them, still credits and shows the name.
+    const ua = `${CHROME} repeat`, first = await visit('/w/intro-link/ann-new', { ua });
+    for (const [label, jar] of [['with cookies', { ...first.jar }], ['cookie-less', {}]]) {
+      const v = await visit('/w/intro-link/ann-new', { ua, jar });
+      assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [ann.id])).filter_reason, 'repeat', label);
+      assert.equal(v.jar.ca_cid, first.jar.ca_cid, `${label}: the earlier visitor id`);
+      assert.match(v.html, /Ann Creator sent you here/, label);
+      const variant = /name="variant_id" value="(\d+)"/.exec(v.html)[1];
+      await fetch(`${base}/f/page-a/start/register`, { method: 'POST', redirect: 'manual', headers: { 'user-agent': ua, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: Object.entries(v.jar).map(([k, x]) => `${k}=${x}`).join('; ') },
+        body: new URLSearchParams({ first_name: 'Rae', last_name: 'Peat', email: `repeat-${label.length}@example.test`, phone: '0400111222', consent: 'on', variant_id: variant }).toString() });
+      assert.equal(String((await row('SELECT creator_id FROM registrations ORDER BY id DESC LIMIT 1')).creator_id), String(ann.id), `${label}: credited`);
+    }
     const stranger = await visit('/w/nobody-here');
     assert.deepEqual(stranger.hops, ['/w/nobody-here', '/f/page-a']); assert.equal(stranger.jar.ca_ref, undefined);
     await pool.query("UPDATE creator_links SET expires_at=now()-interval '1 day' WHERE id=$1", [spring.id]);

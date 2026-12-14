@@ -158,70 +158,9 @@ function overview(o7, o30, top, log, csrf, x = { total: { clicks: 0, registratio
 ${x.logAll ? `<section class="hsec" id="log"><h2>Change log</h2>${changeLog(log, true, x.names)}</section>` : '<p class="lfoot"><a class="tlink" href="/admin?log=all#log">Change log</a></p>'}
 </div><aside class="hside"><section class="inbox" id="attention-list"><div class="ibar"><h2>Needs you</h2><span class="icount">${total}</span></div>${todayList}</section></aside></div>`, 'overview', csrf);
 }
-const ASHOW = { open: ['Waiting and interviewing', a => a.status === 'pending'], waiting: ['Waiting', a => a.status === 'pending' && !a.interview_status], interviewing: ['Interviewing', a => a.status === 'pending' && !!a.interview_status], approved: ['Approved', a => a.status === 'approved'], declined: ['Declined', a => a.status === 'declined'], all: ['Everyone', () => true] };
-function applications(list, csrf, questions = [], p = new URLSearchParams()) {
-  const u = o => qs('/admin/applications', o);
-  const qbtn = on => `<a class="btn ghost${on ? ' on' : ''}" href="${u(on ? {} : { tab: 'questions' })}">${on ? 'Back to applications' : 'Apply form questions'}</a>`;
-  if (p.get('tab') === 'questions') {
-    const addQ = dlg(`Add question`, 'Add a question', `<form class="stack" action="/admin/questions/save" method="post">${hidden('csrf', csrf)}<div class="field"><label for="q-label">Question</label><input id="q-label" name="label" maxlength="200" required></div><label class="check"><input type="checkbox" name="required"> Required</label><button class="btn primary wide" type="submit">Add question</button></form>`, 'primary');
-    return shell('Applications', `${h1('Apply form questions', qbtn(true))}<div class="toolbar"><span class="meta">Asked after the standard fields</span><span class="push">${addQ}</span></div>${questions.length ? `<div class="lcard">${questions.map(q => `<div class="lrow"><span class="ltext"><b>${escape(q.label)}</b><span class="meta">${q.required ? 'Required' : 'Optional'}</span></span>${act(`/admin/questions/${q.id}/delete`, 'Remove', csrf, 'ghost', 'Remove this question from the apply form')}</div>`).join('')}</div>` : emptyState('No extra questions', 'Add one and it shows on the apply form after the standard fields.', '', 'envelope')}`, 'applications', csrf);
-  }
-  const show = ASHOW[p.get('show')] ? p.get('show') : p.get('tab') === 'decided' ? 'all' : 'open';
-  const q = String(p.get('q') || '').trim().toLowerCase().slice(0, 80);
-  const shown = list.filter(ASHOW[show][1]).filter(a => !q || `${a.data.first_name} ${a.data.last_name} ${a.data.email} ${a.data.niche || ''}`.toLowerCase().includes(q));
-  const decline = a => dlg('Decline', `Decline ${escape(a.data.first_name)}`, `<form class="stack" action="/admin/applications/${a.id}/decline" method="post">${hidden('csrf', csrf)}<div class="field"><label for="reason-${a.id}">Reason for declining</label><input id="reason-${a.id}" name="reason" required maxlength="500"></div><button class="btn primary wide" type="submit">Decline</button></form>`, 'sm');
-  const state = a => a.status === 'approved' ? 'Approved' : a.status === 'declined' ? 'Declined' : a.interview_status ? IV[a.interview_status] : 'Waiting';
-  const row = a => `<tr data-href="/admin/applications/${a.id}"><td><a class="cname" href="/admin/applications/${a.id}">${escape(a.data.first_name)} ${escape(a.data.last_name)}</a>${a.data.niche ? `<span class="sub">${escape(a.data.niche)}</span>` : ''}</td><td class="socials">${(a.data.platforms || []).map(x => `${escape(x.name)} <span class="meta">${escape(x.audience || '')}</span>`).join('<br>')}</td><td class="num">${(a.data.portfolio || []).length || ''}</td><td class="stage s-${state(a).split(' ')[0].toLowerCase()}">${state(a)}${a.decline_reason ? `<span class="sub">${escape(a.decline_reason)}</span>` : ''}</td><td title="${date(a.created_at)}"><span class="lastwrap">${ago(a.created_at)}${a.status === 'pending' ? `<span class="racts">${act(`/admin/applications/${a.id}/approve`, 'Approve', csrf, 'sm')}${decline(a)}</span>` : ''}</span></td></tr>`;
-  const search = `<form class="searchbar" action="/admin/applications" method="get" role="search">${icon('search', 16)}<input name="q" type="search" value="${escape(q)}" placeholder="Search applicants" aria-label="Search applicants">${hidden('show', show)}</form>`;
-  const empty = q ? 'No applicants match that search.' : show === 'open' ? 'Nothing waiting. New applications from the apply form land here.' : 'Nobody here.';
-  return shell('Applications', `${h1('Applications', qbtn(false))}<div class="ptools">${search}${showMenu('/admin/applications', show, ASHOW, { q })}<span class="pcount">${shown.length} ${shown.length === 1 ? 'applicant' : 'applicants'}</span></div>
-<section class="sect"><div class="table-wrap"><table class="ptable"><thead><tr><th>Applicant</th><th>Socials</th><th class="num">Portfolio</th><th>Interview</th><th>Applied</th></tr></thead><tbody>${shown.map(row).join('') || `<tr><td colspan="5" class="lempty">${empty}</td></tr>`}</tbody></table></div></section>`, 'applications', csrf);
-}
-const IV = { link_sent: 'Link sent', booked: 'Booked', done: 'Interviewed', no_show: 'No show' };
-function interview(a, d, csrf, url) {
-  const back = `/admin/applications/${a.id}`;
-  const setUrl = `<form class="ivurl" action="/admin/settings/interview-url" method="post">${hidden('csrf', csrf)}${hidden('back', back)}<div class="field"><label for="iv-url">Your interview booking link</label><input id="iv-url" name="url" type="url" required placeholder="https://" value="${escape(url)}"></div><button class="btn" type="submit">Save link</button></form>`;
-  if (!url) return `<p class="meta">Add the calendar link applicants use to book an interview. It is saved once and used for every application.</p>${setUrl}`;
-  const subject = encodeURIComponent('Your AI Distribution creator interview');
-  const body = encodeURIComponent(`Hi ${d.first_name},\n\nThanks for applying to the AI Distribution Creator Army. We'd like to meet you. Pick a time that suits you here:\n\n${url}\n\nTalk soon.`);
-  const step = s => `<form action="/admin/applications/${a.id}/interview" method="post">${hidden('csrf', csrf)}${hidden('status', s)}<button class="btn${a.interview_status === s ? ' primary' : ''}" type="submit"${a.interview_status === s ? ' aria-pressed="true"' : ''}>${IV[s]}</button></form>`;
-  return `<div class="toolbar ivbar"><a class="btn primary" href="mailto:${escape(d.email)}?subject=${subject}&amp;body=${body}">Email interview link</a>${['link_sent', 'booked', 'done', 'no_show'].map(step).join('')}</div>
-<p class="meta">${a.interview_status ? `${IV[a.interview_status]} · updated ${date(a.interview_updated_at)}` : 'Not started'}</p>
-<form class="stack" action="/admin/applications/${a.id}/interview" method="post">${hidden('csrf', csrf)}<div class="field"><label for="iv-notes">Interview notes</label><textarea id="iv-notes" name="notes" rows="6" maxlength="5000" placeholder="Only admins see these">${escape(a.interview_notes || '')}</textarea></div><button class="btn" type="submit">Save notes</button></form>
-<details class="ivchange"><summary>Change booking link</summary>${setUrl}</details>`;
-}
 // The eight stages every creator goes through. The bar shows where this person is; "next" says what moves them on, with the one button that does it.
 const STAGES = ['Applied', 'Interview', 'Approved', 'Onboarding', 'Posting', 'Sign-ups', 'Partner', 'Paid'];
 const journey = (at, next, button = '', stopped = '') => `<section class="journey" aria-label="Journey"><ol>${STAGES.map((st, i) => `<li class="${i < at ? 'done' : i === at && !stopped ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${st}</li>`).join('')}</ol><div class="jnext"><p>${stopped || next}</p>${button}</div></section>`;
-const post = (href, label, csrf, fields = {}, cls = 'primary') => `<form action="${href}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="btn ${cls}" type="submit">${label}</button></form>`;
-// One application on one page: contact, socials, portfolio thumbnails, answers, decision.
-function application(a, csrf, interviewUrl = '') {
-  const d = a.data, name = `${d.first_name} ${d.last_name}`;
-  const row = (k, v) => v ? `<div class="lrow"><span class="ltext"><b>${k}</b><span>${v}</span></span></div>` : '';
-  const ext = /^https?:\/\//;
-  const linkList = s => String(s || '').split('\n').filter(x => ext.test(x)).map(x => `<a href="${escape(x)}" target="_blank" rel="noopener noreferrer">${escape(x)}</a>`).join('<br>');
-  const tile = n => /\.(mp4|mov)$/.test(n)
-    ? `<a class="ptile-v" href="/admin/portfolio/${n}" target="_blank" rel="noopener"><video src="/admin/portfolio/${n}#t=0.1" muted playsinline preload="metadata" aria-label="Portfolio video"></video><span>Play</span></a>`
-    : `<a href="/admin/portfolio/${n}" target="_blank" rel="noopener"><img src="/admin/portfolio/${n}" alt="Portfolio image" loading="lazy"></a>`;
-  const decline = dlg('Decline', `Decline ${escape(d.first_name)}`, `<form class="stack" action="/admin/applications/${a.id}/decline" method="post">${hidden('csrf', csrf)}<div class="field"><label for="reason-${a.id}">Reason for declining</label><input id="reason-${a.id}" name="reason" required maxlength="500"></div><button class="btn primary wide" type="submit">Decline</button></form>`);
-  const ivpost = st => post(`/admin/applications/${a.id}/interview`, st === 'booked' ? 'Mark booked' : 'Mark interviewed', csrf, { status: st });
-  const mail = label => interviewUrl ? `<a class="btn primary" data-after="ivsent-${a.id}" href="mailto:${escape(d.email)}?subject=${encodeURIComponent('Your AI Distribution creator interview')}&amp;body=${encodeURIComponent(`Hi ${d.first_name},\n\nThanks for applying to the AI Distribution Creator Army. We'd like to meet you. Pick a time that suits you here:\n\n${interviewUrl}\n\nTalk soon.`)}">${label}</a><form id="ivsent-${a.id}" action="/admin/applications/${a.id}/interview" method="post" hidden>${hidden('csrf', csrf)}${hidden('status', 'link_sent')}</form>` : '<a class="btn primary" href="#interview">Add your booking link</a>';
-  const iv = a.interview_status, bar = a.status === 'approved' ? journey(3, `Approved. Their onboarding is on their creator profile.`, `<a class="btn primary" href="/admin/creators?q=${encodeURIComponent(d.first_name)}">Open their profile</a>`)
-    : a.status === 'declined' ? journey(iv ? 1 : 0, '', '', `Declined${a.decline_reason ? ': ' + escape(a.decline_reason) : '.'}`)
-    : !iv ? journey(0, interviewUrl ? 'Next: email them your interview booking link.' : 'Next: add the calendar link applicants book interviews with.', mail('Email interview link'))
-    : iv === 'link_sent' ? journey(1, 'Link sent. Next: mark it booked once they pick a time.', ivpost('booked'))
-    : iv === 'booked' ? journey(1, 'Interview booked. Next: after the call, mark it done and add your notes.', ivpost('done'))
-    : iv === 'no_show' ? journey(1, 'They missed the interview. Send the link again, or decline below.', mail('Email the link again'))
-    : journey(1, 'Interviewed. Next: approve them, or decline below.', act(`/admin/applications/${a.id}/approve`, 'Approve', csrf, 'primary'));
-  const decide = a.status === 'pending' ? `<div class="toolbar">${act(`/admin/applications/${a.id}/approve`, 'Approve', csrf, 'primary')}${decline}</div>` : `<p>${a.status === 'approved' ? 'Approved' : 'Declined'}${a.decline_reason ? ` <span class="meta">${escape(a.decline_reason)}</span>` : ''}</p>`;
-  return shell(name, `${h1(escape(name))}${bar}
-<section class="lpanel"><h2>Contact</h2>${row('Email', escape(d.email))}${row('Mobile', escape(d.phone))}${row('Based', escape(d.location || ''))}${row('Applied', date(a.created_at))}</section>
-<section class="lpanel"><h2>Socials</h2>${d.platforms.map(p => row(escape(p.name), `<a href="${escape(p.link)}" target="_blank" rel="noopener noreferrer">${escape(p.link)}</a> <span class="meta">${escape(p.audience)}</span>`)).join('')}</section>
-<section class="lpanel"><h2>Portfolio</h2>${(d.portfolio || []).length ? `<div class="pgrid">${d.portfolio.map(tile).join('')}</div>` : '<p class="lempty">No files uploaded.</p>'}${row('Best posts', linkList(d.best_posts))}${row('Media kit', d.media_kit && ext.test(d.media_kit) ? linkList(d.media_kit) : '')}</section>
-<section class="lpanel"><h2>About them</h2>${row('Content about', escape(d.niche || ''))}${row('Audience', escape(d.audience || ''))}${row('Posts', escape(d.post_frequency || ''))}${row('On camera', escape(d.on_camera || ''))}${row('Brand work', escape(d.brand_work || ''))}${row('Why us', escape(d.why || ''))}${(d.answers || []).map(x => row(escape(x.question), escape(x.answer))).join('')}</section>
-<section class="lpanel" id="interview"><h2>Interview</h2>${interview(a, d, csrf, interviewUrl)}</section>
-<section class="lpanel"><h2>Decision</h2>${decide}</section>`, 'applications', csrf, ['/admin/applications', 'Applications']);
-}
 // Relative time: "2h ago", "3d ago"; full date sits in the title.
 const ago = d => { if (!d) return ''; const s = (Date.now() - new Date(d)) / 1000;
   return s < 60 ? 'Just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : s < 86400 * 30 ? `${Math.floor(s / 86400)}d ago` : new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Australia/Brisbane' }); };
@@ -372,4 +311,4 @@ ${sect('Sign-ups with no verified creator', q.unverified.length, t(['Person', 'S
 ${sect('Payments needing review', q.payments.length, t(['Charge', 'Amount', ''], q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="acts">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review')}
 ${sect('Not sent to GHL', q.unrelayed.length, t(['Record', 'Person', 'Status', ''], q.unrelayed.map(r => `<tr><td>${RECORD[r.table] || escape(r.table)} ${escape(r.id)}</td><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}</td><td>${pill(r.relay_error ? 'Error' : 'Not confirmed')}${r.relay_error ? ` <span class="meta">${escape(r.relay_error)}</span>` : ''}</td><td class="acts">${act(`/admin/${r.table}/${r.id}/resend`, 'Resend', csrf, 'ghost')}</td></tr>`).join('')), 'Everything reached GHL', q.unrelayed.length > 1 ? `<span class="push">${act('/admin/queues/resend-all', 'Resend all', csrf)}</span>` : '')}`, 'queues', csrf);
 }
-module.exports = { application, attention, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, itemsPage, payouts, payoutDetails, payoutsCsv, queues, kindPath };
+module.exports = { attention, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, creators, creator, itemsPage, payouts, payoutDetails, payoutsCsv, queues, kindPath };

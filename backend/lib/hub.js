@@ -407,13 +407,6 @@ async function setRate(pool, id, value) {
 
 // Custom application questions. Answers go inside the encrypted application payload.
 const questions = pool => rows(pool, 'SELECT id,label,required FROM application_questions WHERE deleted_at IS NULL ORDER BY position,id');
-async function saveQuestion(pool, b) {
-  const label = text(b.label, 200, 'Write the question in up to 200 characters.');
-  await rows(pool, 'INSERT INTO application_questions(label,required,position) VALUES($1,$2,$3)', [label, b.required === 'on' || b.required === true, Math.max(0, Math.min(9999, parseInt(b.position, 10) || 0))]);
-}
-async function deleteQuestion(pool, id) {
-  if (!await first(pool, 'UPDATE application_questions SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING id', [id])) fail(404);
-}
 async function answers(pool, given) {
   const raw = given && typeof given === 'object' && !Array.isArray(given) ? given : {};
   return (await questions(pool)).map(q => {
@@ -485,4 +478,4 @@ async function seed2(pool) {
 }
 
 module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, saveQuestion, deleteQuestion, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };

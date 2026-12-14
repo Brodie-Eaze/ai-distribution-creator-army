@@ -313,7 +313,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
 
   await t.test('custom application questions render, are required when set, and are stored encrypted with the application', async () => {
     const { cookie, key } = await adminLogin();
-    assert.equal((await request('/admin/questions/save', { csrf: key, label: 'Which city do you post from?', required: 'on' }, { Cookie: cookie })).status, 303);
+    assert.equal((await request('/admin/settings/save', { csrf: key, questions: JSON.stringify([{ id: '', label: 'Which city do you post from?', required: true }]) }, { Cookie: cookie })).status, 200);
     const qs = await (await request('/api/questions')).json();
     assert.equal(qs.length, 1); assert.deepEqual(Object.keys(qs[0]).sort(), ['id', 'label', 'required']);
     const apply = { ...applicant, email: 'p0-q@example.test' };
@@ -323,7 +323,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     assert.doesNotMatch(app.payload_enc, /Brisbane/);
     assert.deepEqual(JSON.parse(p.decrypt(app.payload_enc, 'applications.payload_enc')).answers, [{ question: 'Which city do you post from?', answer: 'Brisbane secret answer' }]);
     assert.match(await page(`/admin/applications/${app.id}`, cookie), /Brisbane secret answer/);
-    assert.equal((await request(`/admin/questions/${qs[0].id}/delete`, { csrf: key }, { Cookie: cookie })).status, 303);
+    assert.equal((await request('/admin/settings/save', { csrf: key, questions: '[]' }, { Cookie: cookie })).status, 200);
     assert.deepEqual(await (await request('/api/questions')).json(), []);
   });
 };

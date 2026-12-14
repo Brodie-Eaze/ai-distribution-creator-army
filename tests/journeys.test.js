@@ -16,7 +16,7 @@ function forms(html) {
     for (const [tag] of inner.matchAll(/<input\b[^>]*>/g)) {
       const a = attrs(tag); if (!a.name) continue;
       const t = (a.type || 'text').toLowerCase(), v = unescape(a.value ?? '');
-      if (t === 'checkbox' || t === 'radio') { if ('checked' in a || 'required' in a || t === 'checkbox' && a.name === 'confirm') body.set(a.name, a.value ?? 'on'); continue; }
+      if (t === 'checkbox' || t === 'radio') { if ('checked' in a || 'required' in a || t === 'checkbox' && ['confirm', 'approved'].includes(a.name)) body.set(a.name, a.value ?? 'on'); continue; }
       if (t === 'file') continue;
       if (t === 'hidden') { body.set(a.name, v); continue; }
       body.set(a.name, v || guess(a, t));
@@ -24,7 +24,9 @@ function forms(html) {
     for (const [, head2, opts] of inner.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
       const a = attrs('<select ' + head2); if (!a.name) continue;
       const all = [...opts.matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/g)].map(([, h, txt]) => ({ ...attrs('<option ' + h), txt }));
-      const pick = all.find(o => 'selected' in o) || all.find(o => (o.value ?? o.txt) !== '') || all[0];
+      // Quiet hours must leave sending inside 8am to 9pm, so the first hour of each list is not a valid pair.
+      const want = { quiet_start_hour: '21', quiet_end_hour: '8' }[a.name];
+      const pick = all.find(o => want && o.value === want) || all.find(o => 'selected' in o) || all.find(o => (o.value ?? o.txt) !== '') || all[0];
       if (pick) body.set(a.name, unescape(pick.value ?? pick.txt));
     }
     for (const [, head2, txt] of inner.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g)) { const a = attrs('<textarea ' + head2); if (a.name) body.set(a.name, unescape(txt) || 'Journey test'); }
@@ -37,6 +39,7 @@ function guess(a, t) {
   const n = a.name.toLowerCase(), ph = a.placeholder && !/^https?:\/\/$/.test(a.placeholder) ? unescape(a.placeholder) : '';
   if (/timezone|time_zone|\btz\b/.test(n)) return 'Australia/Brisbane';
   if (/locale/.test(n)) return 'en-AU';
+  if (/abn/.test(n)) return '51824753556'; // passes the ABN check digit test
   if (/email/.test(n)) return 'journey@example.com';
   if (/host/.test(n)) return 'https://pages.example.com';
   if (/slack/.test(n)) return '';
@@ -73,6 +76,9 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
   for (const email of ['journey.one@example.com', 'journey.two@example.com'])
     await fetch(base + '/api/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ first_name: 'Jo', last_name: 'Urney', email, phone: '0400111222', consent: true, platforms: [{ name: 'Instagram', link: 'https://instagram.com/jo', audience: '1k to 10k' }] }) });
 
+  // "Send test to me" sends to the owner notify email.
+  await pool.query("INSERT INTO platform_settings(key,value) VALUES('owner_notify_email','journey@example.com') ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value");
+
   const pages = new Map(), links = new Map(), todo = ['/admin'], dead = [], results = [];
   const crawl = async () => {
     while (todo.length && pages.size < 150) {
@@ -103,7 +109,9 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
     for (const b of f.buttons.length ? f.buttons : [{}]) {
       const id = `${key(f.action)} ${b.name ? b.name + '=' + b.value : ''}`; if (tried.has(id)) continue; tried.add(id);
       const body = new URLSearchParams(f.body); if (b.name) body.set(b.name, b.value ?? '');
-      if (body.has('ids') && !body.get('ids')) { const id = (await pool.query('SELECT id FROM creators ORDER BY id LIMIT 1')).rows[0]?.id; if (id) body.set('ids', String(id)); }
+      // Hidden selection fields the browser fills from ticked rows.
+      for (const [field, table] of [['ids', 'creators'], ['links', 'creator_links']])
+        if (body.has(field) && !body.get(field)) { const id = (await pool.query(`SELECT id FROM ${table} ORDER BY id LIMIT 1`)).rows[0]?.id; if (id) body.set(field, String(id)); }
       const r = f.multipart
         ? await go(f.action, { method: 'POST', body: (() => { const d = new FormData(); for (const [k, v] of body) d.append(k, v); return d; })() })
         : await go(f.action, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
@@ -115,18 +123,9 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
       results.push({ id, page: key(f.page), label: b.label || '', status: r.status, said: told, why: r.status >= 400 ? (landed.match(/<p[^>]*>([^<]{4,160})<\/p>/) || [])[1] || '' : '' });
     }
   }
-  // 409 (it changed since you loaded it) and 502 (the other service said no) are fine when they say what to do next.
-  // A 400 is fine only for these buttons, where the crawler's filler input is refused with a reason (found when CI first ran
-  // this test against a real database, 14 Dec 2026). Any other 400 is a broken journey.
-  const REFUSED_OK = [
-    /^\/admin\/emails\/[\w.]+: "Send test to me"$/, // the test owner has no notify email
-    /^\/admin\/links\/control: "(Resume|Preview)"$/, // nothing selected
-    /^\/admin\/agreement: "Save business details"$/, // filler ABN fails the check digit
-    /^\/admin\/agreement: "Publish new version"$/, // approval box left unticked
-    /^\/admin\/connectors\/integrations: "Platform settings"$/, // filler text in the quiet hours fields
-  ];
-  const explained = x => x.status === 400 && x.why && REFUSED_OK.some(r => r.test(`${x.page}: "${x.label}"`));
-  const broken = results.filter(x => x.status >= 400 && !([409, 502].includes(x.status) && x.why) && !explained(x));
+  // 409 (it changed since you loaded it) and 502 (the other service said no) are fine when they say what to do next. Every
+  // 400 is a broken journey: the filler above is valid input for every field (pre-live review 3, item 10).
+  const broken = results.filter(x => x.status >= 400 && !([409, 502].includes(x.status) && x.why));
   const silent = results.filter(x => x.status < 400 && !x.said);
   const report = [`${pages.size} pages, ${links.size} links, ${results.length} buttons submitted`,
     ...dead, ...broken.map(x => `${x.page}: "${x.label}" -> ${x.status} ${x.why}`.trim()),

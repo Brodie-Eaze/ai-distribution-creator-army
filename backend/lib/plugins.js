@@ -141,7 +141,7 @@ async function approvedCreator(db, appId, code) {
   const found = await links.resolveCreator(db, code);
   const c = found && await first(db, `SELECT c.id,c.code,c.display_name FROM creators c JOIN partner_app_creators l
     ON l.creator_id=c.id AND l.partner_app_id=$1 AND l.status='approved' WHERE c.id=$2 AND c.status='active'`, [appId, found.creator.id]);
-  return c ? { ...c, slug: found.slug } : fail(404);
+  return c || fail(404);
 }
 
 // ---------- Envelope ----------
@@ -149,7 +149,7 @@ const contactRef = (refKey, contactId) => crypto.createHmac('sha256', refKey).up
 const appRefKey = async (system, db, appId) => system.privacy.decrypt((await first(db, 'SELECT ref_key_enc FROM partner_apps WHERE id=$1', [appId])).ref_key_enc, REF_CTX);
 // Owner endpoints have no app; their refs use a key derived from HMAC_KEY so they still never carry the raw contact id.
 const ownerRefKey = env => crypto.createHmac('sha256', env.HMAC_KEY).update('partner-owner-ref').digest('hex');
-// e: an events row joined with the creator's link name (creator_code) and contact attribution. pii: owner endpoint with include_pii only.
+// e: an events row joined with the creator's link name (creator_code, follows renames; creator_id does not change) and contact attribution. pii: owner endpoint with include_pii only.
 // owner: true only for owner endpoints. Partners get the campaign fields of an attribution and a has_click_id flag, never the
 // per-browser identifiers (fbp, fbc, fbclid, gclid and the like), which are personal data.
 const PARTNER_ATTRIBUTION = ['campaign', 'utmSource', 'utmMedium', 'utmContent', 'utmKeyword', 'utmMatchType', 'utmCampaign'];
@@ -161,7 +161,7 @@ const partnerAttribution = a => {
   return out;
 };
 function envelope(e, refKey, pii = null, owner = false) {
-  const cat = CATALOGUE[e.type], src = e.data || {}, data = { creator_code: e.creator_code || null };
+  const cat = CATALOGUE[e.type], src = e.data || {}, data = { creator_id: e.creator_id == null ? null : String(e.creator_id), creator_code: e.creator_code || null };
   for (const k of cat.keys) if (src[k] !== undefined) data[k] = src[k];
   if (cat.contact) data.contact_ref = e.contact_id ? contactRef(refKey, e.contact_id) : null;
   if (e.type === 'registration.created') {
@@ -176,7 +176,8 @@ const EVENT_SELECT = `SELECT e.*,COALESCE((SELECT slug FROM creator_slugs g WHER
 const profile = (system, e) => !e.profile_enc || e.forgotten_at ? {} : JSON.parse(system.privacy.decrypt(e.profile_enc, 'contacts.profile_enc'));
 
 // ---------- Partner API reads ----------
-// code: the link name the creator's own links show; url: the same address the creator copies from their Links page.
+// code: the link name the creator's own links show (it follows a rename); creator_id: the creator's id, which never changes;
+// url: the same address the creator copies from their Links page.
 async function apiCreators(system, tok) {
   need(tok, 'creators:read');
   const list = await rows(system.pool, `SELECT c.id,c.code,c.display_name,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug
@@ -185,7 +186,7 @@ async function apiCreators(system, tok) {
   const s = await links.settings(system.pool);
   return Promise.all(list.map(async c => {
     const slug = await links.publicSlug(system.pool, c);
-    return { code: slug, display_name: system.privacy.decrypt(c.display_name, 'creators.display_name'),
+    return { creator_id: String(c.id), code: slug, display_name: system.privacy.decrypt(c.display_name, 'creators.display_name'),
       links: all.filter(l => l.creator_id === c.id).map(l => ({ label: l.label, source: l.source, campaign: l.campaign, url: links.urlFor(system.env, s, slug, l, { sub: l.sub_id }) })) };
   }));
 }
@@ -197,7 +198,7 @@ async function apiStats(system, tok, code, range, now = new Date()) {
   const c = await approvedCreator(system.pool, tok.partner_app_id, code), days = RANGES[String(range)];
   const win = days ? metrics.window(days, now) : { since: new Date(0), until: null };
   const m = (await require('../engine/attribution/screens').grouped(system.pool, 'partner', c.id, win.since, win.until))[c.id] || emptyMetrics();
-  const out = { code: c.slug, range: String(range), clicks: m.clicks, registrations: m.registrations, attended: m.attended, partners: m.partners };
+  const out = { creator_id: String(c.id), code: await links.publicSlug(system.pool, c), range: String(range), clicks: m.clicks, registrations: m.registrations, attended: m.attended, partners: m.partners };
   if (tok.scopes.includes('commissions:read')) out.money = Object.fromEntries(Object.entries(m.money).map(([cur, v]) =>
     [cur, { earned: Number(v.earned), pending: Number(v.pending), paid: Number(v.paid), reversed: Number(v.reversed), clawback_owed: Number(v.clawback_owed) }]));
   return out;

@@ -54,7 +54,7 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     phone: '0400123456', consent: true, platforms: [{ name: 'Instagram', link: `https://instagram.com/${handle}`, audience: '1k to 10k' }] }), 'ip')).id)).creator;
   const alice = await makeCreator('alice@example.test', 'alice'), bob = await makeCreator('bob@example.test', 'bob');
   await pool.query("INSERT INTO creator_links(creator_id,label,source,campaign) VALUES($1,'Bio','instagram','bio')", [alice.id]);
-  const aliceSlug = await require('../backend/lib/links').publicSlug(pool, alice); // the link name alice's own links show
+  let aliceSlug = await require('../backend/lib/links').publicSlug(pool, alice); // the link name alice's own links show
   const person = { email: 'buyer@example.test', first_name: 'Bea', last_name: 'Buyer', phone: '0411222333' };
   const contact = await transaction(pool, db => platform.contacts.upsert(db, system, { ...person, consent: true, attribution: { utm_source: 'ig' } }));
   let seq = 0;
@@ -123,12 +123,20 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.equal(list.length, 1);
     assert.notEqual(aliceSlug, alice.code, 'the fixture tells the link name from the old code');
     assert.equal(list[0].code, aliceSlug, 'partners get the link name the creator sees');
+    assert.equal(list[0].creator_id, String(alice.id), 'and an id that does not change');
     assert.equal(list[0].display_name, 'Pat Creator');
     assert.equal(list[0].links.find(l => l.campaign === 'bio').url, `https://army.test/c/${aliceSlug}/bio`, 'the same address the creator copies');
     assert.equal(list[0].links[0].url, `https://army.test/c/${aliceSlug}`, 'the main link first');
     assert.doesNotMatch(JSON.stringify(list), new RegExp(`utm_|${alice.code}`), 'no ?utm_ addresses and no old code');
     assert.equal((await plugins.api.stats(system, tokA, alice.code, 30)).code, aliceSlug, 'the old code still finds the creator and answers with the link name');
     assert.equal((await plugins.api.stats(system, tokA, aliceSlug, 30)).code, aliceSlug);
+    // A rename changes code everywhere, and creator_id stays, so a partner keyed on it still finds the same creator.
+    const links = require('../backend/lib/links');
+    await links.changeSlug(pool, { creatorId: alice.id, slug: 'pat-renamed', by: 'owner', actor: 'owner' });
+    const renamed = (await plugins.api.creators(system, tokA))[0];
+    assert.deepEqual([renamed.creator_id, renamed.code], [String(alice.id), 'pat-renamed']);
+    assert.deepEqual(await plugins.api.stats(system, tokA, aliceSlug, 30).then(r => [r.creator_id, r.code]), [String(alice.id), 'pat-renamed'], 'the retired name still finds them, by the same id');
+    aliceSlug = 'pat-renamed'; // the link name from here on
     await assert.rejects(plugins.api.stats(system, tokB, alice.code, 30), e => e.status === 404, 'app B was never approved');
     await assert.rejects(plugins.api.stats(system, tokA, bob.code, 30), e => e.status === 404);
   });
@@ -181,6 +189,7 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     const regBody = bodies.find(b => b.id === `evt_${reg}`);
     assert.deepEqual(Object.keys(regBody), ['id', 'type', 'api_version', 'occurred_at', 'data']);
     assert.equal(regBody.data.creator_code, aliceSlug);
+    assert.equal(regBody.data.creator_id, String(alice.id));
     assert.equal(regBody.data.workshop_id, 7);
     assert.deepEqual(regBody.data.attribution_source, { utmSource: 'ig' });
     assert.equal(bodies.find(b => b.type === 'sale.created').data.commission_amount, 34985);
@@ -198,6 +207,7 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     assert.match(ra, /^[a-f\d]{32}$/);
     assert.notEqual(ra, rb);
     assert.ok(a.every(e => e.data.creator_code === aliceSlug));
+    assert.ok(a.every(e => e.data.creator_id === String(alice.id)));
     const k = await plugins.keys.issue(system, appA, ['events:read']), tok = await plugins.authenticate(pool, bearer(k.token));
     assert.deepEqual(await plugins.api.events(system, tok), [], 'events:read alone does not cover registrations or sales');
     assert.equal((await plugins.api.events(system, tokA, { after: a[0].id.slice(4), limit: 1 })).length, 1);

@@ -100,7 +100,7 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
     const rules = await page('/hub/rules', as.cookie); assert.match(bell(rules), /A referral joined as a partner/);
     assert.doesNotMatch(bell(await page('/hub/rules', bs.cookie)), /Commission earned/);
     // No availability date is promised while the refund period is not set by the agreement.
-    assert.doesNotMatch(home + html, /refund window|available \d/); assert.match(html, /until the refund period ends/);
+    assert.doesNotMatch(home + html, /refund window|available \d/); assert.doesNotMatch(html, /How commission works/);
     assert.match(html, /href="\/me\/ledger\.csv"/);
     const results = await page('/hub/results?range=30&type=commission', as.cookie); assert.match(results, /Commission earned/); assert.doesNotMatch(results, /Click from/);
     const { cookie } = await adminLogin(); const consoleHtml = await page(`/admin/creators/${a.creator.id}?tab=payouts&view=classic`, cookie);

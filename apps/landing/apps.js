@@ -31,7 +31,7 @@ window.appScreen=(app,c)=>app==='tt'?`
   <div>${g('share')}<small>${c.shares}</small></div>
   <div class="disc" style="background-image:url(img/${c.img}.jpg)"></div>
  </div>
- <div class="meta"><b>${c.handle}</b><p>${c.hook} <span>#sidehustle #worklife</span></p><div class="snd">&#9835; original sound - ${c.handle}</div></div>
+ <div class="meta"><b>${c.handle}</b><p>${c.hook} <span>#sidehustle #worklife</span></p><div class="snd">original sound &middot; ${c.handle}</div></div>
  <div class="tt-nav">${g('home')}${g('friends')}<span class="plus">+</span>${g('inbox')}${g('user')}</div>
 </div>`:`
 <div class="app ig">
@@ -43,7 +43,7 @@ window.appScreen=(app,c)=>app==='tt'?`
   <div>${g('dots')}</div>
   <div class="aud" style="background-image:url(img/${c.img}.jpg)"></div>
  </div>
- <div class="meta"><div class="who"><span class="av" style="background-image:url(img/${c.img}.jpg)"></span><b>${c.handle}</b><em>Follow</em></div><p>${c.hook}</p><div class="snd">&#9835; ${c.handle} &middot; Original audio</div></div>
+ <div class="meta"><div class="who"><span class="av" style="background-image:url(img/${c.img}.jpg)"></span><b>${c.handle}</b><em>Follow</em></div><p>${c.hook}</p><div class="snd">${c.handle} &middot; Original audio</div></div>
  <div class="ig-nav">${g('igHome')}${g('igSearch')}${g('igAdd')}${g('igReels')}<span class="me" style="background-image:url(img/${c.img}.jpg)"></span></div>
 </div>`;
 window.CREATORS=[

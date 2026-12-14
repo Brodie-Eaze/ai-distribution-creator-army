@@ -216,9 +216,10 @@ function areaChart(daily, label = 'Clicks and sign-ups', series = [['clicks', 'C
 }
 // Chart card: the series name as the title, the range control on the right, the chart under it.
 const chartCard = (title, chartHtml, nav = '', cls = '') => `<section class="chart-card${cls}"><div class="cchead"><h2>${title}</h2>${nav}</div>${chartHtml}</section>`;
-// Error page inside the app: the sign-in card layout with the brand lockup, one message and the way back.
-const LOCKUP = '<p class="auth-mark"><img src="/brand/lockup.svg" width="146" height="28" alt="AI Distribution"></p>';
-const appError = (heading, message, home = '/hub', label = '') => `${head('Please try again | AI Distribution')}<body class="auth"><main id="content" class="login-box errbox">${LOCKUP}<h1>${escape(heading)}</h1>${message ? `<p>${escape(message)}</p>` : ''}<div class="erract"><button class="btn outline" type="button" data-back>Go back</button><a class="btn primary" href="${home}">${label ? escape(label) : home === '/admin' ? 'Open the console' : 'Open the hub'}</a></div></main></body></html>`;
+// Error page inside the app, modelled on Vercel's 404: the brand, one light line and one way back. No card, no subtitle.
+// A thrown error with no heading of its own carries its meaning in the message, so that becomes the line.
+const GENERIC = 'We could not complete that request.';
+const appError = (heading, message, home = '/hub', label = '') => `${head('Please try again | AI Distribution')}<body class="err"><main id="content" class="er"><a class="er-brand" href="${escape(home)}"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></a><div class="er-m"><h1>${escape(heading === GENERIC && message ? message : heading)}</h1><a class="er-btn" href="${escape(home)}">${label ? escape(label) : home === '/admin' ? 'Open the console' : 'Open the hub'}</a></div></main></body></html>`;
 function relative(date, now) {
   const seconds = Math.max(0, Math.floor((+now - +date) / 1000));
   if (seconds < 60) return 'Just now';
@@ -250,11 +251,8 @@ function feed(data) {
   const text = eventText;
   return `<section class="card" aria-labelledby="activity-title"><h2 id="activity-title">Activity</h2>${data.events.length ? `<ol class="feed">${data.events.map(e => `<li><span>${escape(text(e))}</span><time datetime="${e.ts.toISOString()}" title="${e.ts.toISOString()}">${relative(e.ts, data.range.until)}</time></li>`).join('')}</ol>` : '<p>No activity in this period.</p>'}</section>`;
 }
-function settings(c, csrf) {
-  return `<section class="card" id="settings" aria-labelledby="settings-title"><h2 id="settings-title">Settings</h2><form action="/me/settings" method="post">${hidden('csrf', csrf)}<div class="field"><label for="display-name">Display name</label><input id="display-name" name="display_name" value="${escape(c.display_name)}" maxlength="60" required autocomplete="nickname"></div><div class="field"><label for="creator-code">Creator code</label><input id="creator-code" value="${escape(c.code)}" readonly></div><button class="btn" type="submit">Save name</button></form><form class="signout" action="/me/signout" method="post">${hidden('csrf', csrf)}<button class="btn" type="submit">Sign out on this device</button></form></section>`;
-}
 const ranges = (data, base) => `<nav class="ranges" aria-label="Report period">${['7', '30', '90', 'all'].map(range => `<a href="${base}${query(data, { range })}"${range === data.range.range ? ' aria-current="true"' : ''}>${range === 'all' ? 'All time' : range + ' days'}</a>`).join('')}</nav>`;
 function dashboard(c, env, data, csrf, nonce, opts = {}) {
   return page('Results', `<header class="ph"><div><h1>Results</h1></div>${ranges(data, (opts.base || '') + '/hub/results')}</header>${!data.current.clicks && !data.current.registrations && !data.current.partners ? '<p>No activity yet in this period.</p>' : ''}${headlines(data)}${trackingLinks(c, env, data, csrf)}${performance('Per-link performance', 'links', data.links, data)}${performance('Per-platform performance', 'platforms', data.platforms, data)}${chart(data.daily)}${feed(data)}`, 'results', nonce, opts);
 }
-module.exports = { HUB_CSS, eventText, LOCKUP, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, KBD, toolbar, tfoot, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };
+module.exports = { HUB_CSS, eventText, sheet, head, userMenu, figTable, GLYPH, glyph, ptile, KBD, toolbar, tfoot, emptyState, dlg, rpills, areaChart, chartCard, appError, page, frame, icon, railLink, tabBar, initials, dashboard, chart, feed, activity, salesTable, query, day, trackingLinks, headlines, performance, ranges, escape, hidden, copyLink, money, moneyList, relative };

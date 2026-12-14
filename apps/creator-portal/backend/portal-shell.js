@@ -15,10 +15,10 @@ const path = link => link.replace(/^https?:\/\/[^/]+/, '');
 // Only creators have photos. With none there is no circle at all: never initials, never a placeholder face.
 const av = (photo, cls = '') => url(photo) ? `<span class="v-av ${cls}"${st({ 'background-image': url(photo) })} aria-hidden="true"></span>` : '';
 
-const NAV = [['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content kit', 'bolt'], ['training', '/hub/training', 'Training', 'book'],
+const NAV = [['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content kit', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'],
   ['results', '/hub/results', 'Results', 'link'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Earnings', 'wallet']];
 const SETTINGS = ['settings', '/hub/settings', 'Settings', 'settings'];
-const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/campaigns', 'Campaigns'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer']];
+const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer']];
 
 // The invite text Share the invite copies. It carries the link, so it opens with #ad like every post.
 const invite = x => x.workshop ? `#ad ${x.workshop.title}. ${day(x.workshop.at)}, ${clock(x.workshop.at)} Brisbane time${x.workshop.zoom ? ', on Zoom' : ''}. Save your spot: ${x.link}` : '';
@@ -59,7 +59,7 @@ function shell({ title, active, crumb, parent = null, body, x, opts, extra = '',
   const inner = legacy && wrap ? `<div class="lg">${body}</div>` : body;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=block"><link rel="stylesheet" href="${ASSET.css}"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}${start ? `<link rel="stylesheet" href="${START}">` : ''}</head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=block"><link rel="stylesheet" href="${ASSET.css}"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}${start ? `<link rel="stylesheet" href="${START}">` : ''}</head>
 <body class="cx cxp" data-csrf="${e(csrf)}"><a class="skip" href="#content">Skip to content</a><div class="app">
 <aside class="side" aria-label="Main"><a class="brand" href="${base}/hub">${MARK}<b>AI Distribution<small>Creator Army</small></b></a>
 <nav class="rail" aria-label="Pages">${NAV.map(link).join('')}</nav>${strip}

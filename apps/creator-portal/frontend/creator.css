@@ -34,13 +34,6 @@
 .cxp .home-h{display:flex;justify-content:space-between;align-items:baseline;margin:60px 0 16px;font-size:17px;font-weight:500}
 .cxp .home-h a{font-size:14px;font-weight:400;color:var(--mute)}.cxp .home-h a:hover{color:#fff}
 .cxp .v-photo.v-slim{height:180px}
-.cxp .kpanel h1,.cxp .kpanel h2{font-size:40px;line-height:46px;font-weight:500;letter-spacing:-.025em;margin-top:10px}
-.cxp .kpanel .kp-a{flex-wrap:wrap}
-.cxp .kpanel .kp-cap{white-space:pre-line;max-height:196px;overflow:auto;scrollbar-width:none}
-.cxp .kpanel .kp-cap .lnk{display:block;margin-top:8px}
-.cxp .kp-capl.over{color:#fff}
-.cxp .kp-art .kp-v{pointer-events:auto}
-.cxp .kp-art img.kp-v{object-fit:cover}
 .cxp .pf{display:inline-flex;gap:8px}
 .cxp .pf select{height:38px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:#fff;font:400 14px Inter,sans-serif;color-scheme:dark}
 .cxp #kgrid a.kt{display:block}
@@ -62,20 +55,14 @@
 .cxp .v-ls .v-ld p,.cxp .v-ls .v-ld ul,.cxp .v-ls .v-ld ol{margin:0 0 12px}.cxp .v-ls .v-ld ul,.cxp .v-ls .v-ld ol{padding-left:20px}
 .cxp .v-ls .video{position:relative;aspect-ratio:16/9;margin:0 0 20px;border-radius:14px;overflow:hidden;background:#111113}
 .cxp .v-ls iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.cxp .v-how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px;margin-top:8px}
-.cxp .v-how b{display:block;font-size:13px;font-weight:400;color:var(--faint)}.cxp .v-how p{margin-top:6px;font-size:14px;line-height:22px;color:var(--t2)}
 .cxp .v-why{font-size:14px;color:var(--mute)}.cxp .v-why a{text-decoration:underline;text-underline-offset:3px;color:#fff}
-.cxp .v-legal{margin-top:20px;font-size:13px;color:var(--faint)}
 .cxp .v-prose{max-width:720px;line-height:1.6;color:rgba(255,255,255,.85)}.cxp .v-prose p,.cxp .v-prose ul{margin:0 0 12px}.cxp .v-prose ul{padding-left:20px}
-@media (max-width:900px){.cxp .v-how{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){
   .cxp .viewbanner{padding:10px 16px}.cxp .tright .kb{display:none}
   .cxp .v-lkc{grid-template-columns:minmax(0,1fr) 70px 70px 80px}.cxp .v-lkc>:nth-child(2),.cxp .v-lkc>:nth-child(5){display:none}
   .cxp .v-lbr{grid-template-columns:40px minmax(0,1fr) 70px 70px}.cxp .v-lbr>:nth-child(5){display:none}
   .cxp .v-cer{grid-template-columns:84px minmax(0,1fr) 90px}.cxp .v-cer>:nth-child(3){display:none}
   .cxp .v-phr{grid-template-columns:84px 100px minmax(0,1fr)}.cxp .v-phr>:nth-child(4){display:none}
-  .cxp .v-how{grid-template-columns:minmax(0,1fr)}
-  .cxp .kpanel h1,.cxp .kpanel h2{font-size:28px;line-height:34px}.cxp .kpanel{padding:24px}
 }
 
 /* Celebrate: the same moment the app shows when a referral joins as a partner. */
@@ -129,7 +116,6 @@
 .cxp .v-pbig .v-acts{margin-top:20px;gap:16px}.cxp .v-pbig .v-why{margin:0}
 .cxp #s-results .v-sum+.v-chart{margin-top:12px}.cxp #s-results .v-axis{margin-top:6px}
 .cxp #s-home .mh{display:block}.cxp #s-home .mh .v-chart{margin-top:20px}
-.cxp #s-home .kpanel{margin-top:0}
 .cxp .v-ls summary .m{color:var(--mute)}
 .cxp .v-who small{display:block;font-size:13px;color:var(--mute)}
 @media (max-width:700px){.cxp .st-strip{padding:14px 16px}.cxp .st-sl{flex:1 1 100%}.cxp .v-evr{grid-template-columns:84px minmax(0,1fr)}.cxp .v-evr>:nth-child(3){display:none}.cxp .v-pdr{grid-template-columns:minmax(0,1fr) 90px}.cxp .v-pdr>:nth-child(2){display:none}}
@@ -139,7 +125,6 @@
 .cxp #s-settings .lg .sect>*{grid-column:2}.cxp #s-settings .lg .sect>.bhead{grid-column:1;grid-row:1/span 9;align-self:start}
 @media (max-width:700px){.cxp #s-settings .lg .sect{grid-template-columns:minmax(0,1fr)}.cxp #s-settings .lg .sect>.bhead{grid-row:auto}}
 .cxp #s-settings .lg .bhead h2{font-size:15px;line-height:22px;font-weight:500;margin:0}
-.cxp .kpanel .kp-st{margin-top:16px}
 /* The right side carries Copy my link and the creator's name, so it is wider than the owner's: let it take its width and the crumb give way, never overlap */
 @media (min-width:701px){.cxp .top{grid-template-columns:minmax(0,1fr) minmax(0,420px) minmax(max-content,1fr)}.cxp .crumb{overflow:hidden}}
 /* Tracking links: one row per link (Dub's links list), a one-line form to make one. */
@@ -159,3 +144,38 @@
   .cxp .v-lnew{flex-wrap:wrap}.cxp .v-lnew #link-label{flex:1 1 100%}.cxp .v-lnew #link-sub{flex:1}
   .cxp .v-lslug{flex-wrap:wrap}.cxp .v-lslug .v-lpre{margin-left:0}.cxp .v-larch summary{padding-left:0}
 }
+/* One kit piece and Today's pick (Higgsfield detail): media in the chrome frame on the left, the caption open on the right. No box. */
+.cxp .cd{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:56px;align-items:start}
+.cxp .cd-t{grid-template-columns:minmax(0,1fr)}
+.cxp .cd-m{position:relative;display:block;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:#111113}
+.cxp .cd-m .kp-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.cxp .cd-m .kfr{opacity:1}
+.cxp .cd-c{min-width:0;max-width:560px;padding-top:4px}
+.cxp .cd-c h1,.cxp .cd-c h2{margin:10px 0 0;font-size:36px;line-height:42px;font-weight:300;letter-spacing:-.025em;color:#fff}
+.cxp .cd-cap{margin-top:24px;font-size:16px;line-height:26px;color:rgba(255,255,255,.85);white-space:pre-line;overflow-wrap:anywhere}
+.cxp .cd-n{margin-top:8px;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.cxp .cd-c .kp-st{margin-top:32px}.cxp .cd-c .kp-a{flex-wrap:wrap}
+@media (max-width:900px){.cxp .cd{grid-template-columns:minmax(0,1fr);gap:28px}.cxp .cd-m{max-width:400px}.cxp .cd-c h1,.cxp .cd-c h2{font-size:28px;line-height:34px}}
+/* Leaderboard faces: a chrome ring on every avatar; a neutral silhouette when there is no photo. */
+.cxp .v-lbr .v-av{margin-left:4px;box-shadow:0 0 0 2px var(--page),0 0 0 3px #a1a1aa,0 0 0 4px rgba(255,255,255,.1)}
+.cxp .v-sil{display:inline-grid;place-items:center;background:#141417;overflow:hidden}.cxp .v-sil svg{display:block;width:100%;height:100%;fill:#3f3f46}
+/* Rules check, Weekly drop, Hooks, Know the offer, Workshops: plain hairline rows. */
+.cxp .v-qr{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;margin:0;border:0;border-bottom:1px solid var(--line);padding:14px 16px;white-space:normal}
+.cxp .v-qr legend{float:left;padding:0;font-size:15px;line-height:22px}
+.cxp .v-qa{display:flex;gap:8px;flex:none}.cxp .v-qa label{position:relative}
+.cxp .v-qa input{position:absolute;opacity:0;width:1px;height:1px}
+.cxp .v-qa span{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;font-size:13px;color:var(--t2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);cursor:pointer;white-space:nowrap}
+.cxp .v-qa input:checked+span{background:#fff;color:#0a0a0a;box-shadow:none}.cxp .v-qa input:focus-visible+span{outline:2px solid var(--pink);outline-offset:2px}
+.cxp .v-ar{grid-template-columns:minmax(0,1fr) 80px;white-space:normal;padding:14px 16px}.cxp .v-ar small{white-space:normal}
+.cxp .v-full{margin-top:24px}
+.cxp .v-lr{display:flex;align-items:center;justify-content:flex-end;gap:12px}.cxp .v-lr form{display:contents}
+.cxp .v-script{margin:0 0 4px;font:inherit;white-space:pre-wrap;color:rgba(255,255,255,.85)}
+.cxp .v-hk{grid-template-columns:minmax(0,1fr) auto;white-space:normal;padding:14px 16px}
+.cxp .v-one{max-width:760px;font-size:24px;line-height:34px;font-weight:300;letter-spacing:-.015em;color:#fff}
+.cxp .v-of{grid-template-columns:200px minmax(0,1fr);white-space:normal;padding:14px 16px}
+.cxp .v-wr{grid-template-columns:96px minmax(0,1fr);min-height:76px}
+.cxp .v-wd b{display:block;font-size:20px;line-height:26px;font-weight:300;color:#fff}.cxp .v-wd small{margin:0}
+.cxp .v-wl{grid-template-columns:minmax(0,1fr) auto}
+@media (max-width:700px){.cxp .v-qr{flex-wrap:wrap;padding:14px 0}.cxp .v-of{grid-template-columns:minmax(0,1fr);row-gap:2px}.cxp .v-one{font-size:20px;line-height:28px}.cxp .v-wr{grid-template-columns:72px minmax(0,1fr)}.cxp .v-wl .pf{flex-wrap:wrap}.cxp .v-ar,.cxp .v-hk,.cxp .v-of{padding:14px 0}}
+/* Earnings Coming up on a phone: fifteen weekday names do not fit 390px, so the dates carry the row alone. */
+@media (max-width:480px){.cxp .v-tl14 .dn{display:none}.cxp .v-tl14 .dd{font-size:13px}}

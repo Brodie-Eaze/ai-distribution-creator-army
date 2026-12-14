@@ -100,12 +100,13 @@ ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class=
 }
 
 // Light, print-first page for "Save as PDF". Standalone: no portal shell, no script.
+// The agreement on its own page (/terms, /hub/agreement/print): the /login colours and brand, light headings and hairlines. Prints black on white (hub.css).
 function printPage(std, version, name) {
-  const v = version, parts = agreement.parts(v.body);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${e(parts.title)} | AI Distribution</title><link rel="stylesheet" href="/start.css"></head>
-<body class="stp"><main><p class="stp-brand">AI Distribution &middot; Creator Army</p><button class="stp-btn" type="button" data-print>Print or save as PDF</button><h1>${e(parts.title)}</h1><p class="stp-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
+  const v = version, parts = agreement.parts(v.body), { HUB_CSS } = require('../../../backend/lib/portal-views');
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#09090b"><title>${e(parts.title)} | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="${HUB_CSS}"></head>
+<body class="terms"><main><div class="tm-top"><p class="tm-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p><button class="tm-btn" type="button" data-print>Print or save as PDF</button></div><h1>${e(parts.title)}</h1><p class="tm-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
 <section><h2>In short</h2>${agreement.toHtml(parts.summary)}</section><section>${agreement.toHtml(parts.clauses)}</section>
-${std?.accepted && std.accepted.version === v.version ? `<p class="stp-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
+${std?.accepted && std.accepted.version === v.version ? `<p class="tm-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
 }
 
 // /terms before the owner publishes an agreement: a plain page instead of a 404 from the landing footer.

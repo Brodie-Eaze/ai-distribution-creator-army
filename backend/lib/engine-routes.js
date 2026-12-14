@@ -237,9 +237,22 @@ async function deletionQueue(s) {
     WHERE r.completed_at IS NULL ORDER BY r.requested_at`);
   return view.deletionQueue(pending);
 }
+// The creator's Workshops page, Luma's event list: a hairline row per session with the date on the left, then workshop links,
+// campaign link destinations and connected apps as plain rows. Statuses are neutral words, buttons the portal pills.
 async function hubPage(s,c,csrf,nonce,opts) {
   const campaigns = c.quiz_passed_at ? await rows(s.pool,'SELECT id,label,funnel_id FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL ORDER BY id',[c.id]) : [];
-  return view.workshopHub({sessions:(await require('./console-data').upcomingWorkshops(s)).map(w => ({title:w.title,starts_at:w.startsAt})),campaigns,targets:campaigns.length ? await funnels.linkTargets(s.pool) : [],links:c.quiz_passed_at ? await links.partnerLinks(s.pool,c.id,{base:s.env.PUBLIC_URL}) : [],apps:await plugins.links.forCreator(s.pool,c.id)},csrf,nonce,opts);
+  const sessions = await require('./console-data').upcomingWorkshops(s), targets = campaigns.length ? await funnels.linkTargets(s.pool) : [];
+  const wlinks = c.quiz_passed_at ? await links.partnerLinks(s.pool,c.id,{base:s.env.PUBLIC_URL}) : [], apps = await plugins.links.forCreator(s.pool,c.id);
+  const { page, escape: e, hidden } = require('./portal-views'), ro = opts.readonly;
+  const at = (d,o) => new Date(d).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',...o});
+  const h2 = t => `<h2 class="v-h2"><span class="v-t">${t}</span></h2>`, none = t => `<p class="v-more">${t}</p>`;
+  const post = (href,label) => `<form method="post" action="${href}">${hidden('csrf',csrf)}<button class="kb kb-t kb-s" type="submit">${label}</button></form>`;
+  const list = sessions.length ? `<div class="v-list">${sessions.map(w => `<div class="v-row v-wr"><span class="v-wd"><b>${e(at(w.startsAt,{day:'numeric',month:'short'}))}</b><small>${e(at(w.startsAt,{weekday:'short'}))}</small></span><span><b class="fw5">${e(w.title)}</b><small>${e(at(w.startsAt,{hour:'numeric',minute:'2-digit'}))} Brisbane time</small></span></div>`).join('')}</div>` : none('No sessions open yet.');
+  const wl = wlinks.length ? h2('Your workshop links') + `<div class="v-list">${wlinks.map(l => `<div class="v-row v-wl"><span><b class="fw5">${e(l.template)}</b><small>${e(l.next_session_date)}</small></span><button class="kb kb-g kb-s" type="button" data-copy="${e(l.url)}">Copy link</button></div>`).join('')}</div>` : '';
+  // Only when there is a funnel to choose: with none, the form offers just the default it already has.
+  const dest = campaigns.length && targets.length && !ro ? h2('Campaign link destinations') + `<div class="v-list">${campaigns.map(l => `<div class="v-row v-wl"><span><b class="fw5">${e(l.label)}</b></span><form class="pf" method="post" action="/hub/links/${l.id}/funnel">${hidden('csrf',csrf)}<select name="funnel_id" aria-label="Destination for ${e(l.label)}">${[['','Default destination'],...targets.map(f => [f.id,f.name])].map(([v,t]) => `<option value="${e(v)}"${String(l.funnel_id ?? '') === String(v) ? ' selected' : ''}>${e(t)}</option>`).join('')}</select><button class="kb kb-g kb-s" type="submit">Save</button></form></div>`).join('')}</div>` : '';
+  const ap = apps.length ? h2('Connected apps') + `<div class="v-list">${apps.map(a => `<div class="v-row v-wl"><span><b class="fw5">${e(a.name)}</b><small>${e(String(a.status || '').replace(/^./,ch => ch.toUpperCase()))}</small></span><span class="v-lr">${ro ? '' : (a.status === 'requested' ? post(`/hub/apps/${a.id}/approve`,'Approve') : '') + post(`/hub/apps/${a.id}/revoke`,'Revoke')}</span></div>`).join('')}</div>` : '';
+  return page('Workshops',`<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div></div>${list}${wl}${dest}${ap}</div></section>`,'workshops',nonce,opts);
 }
 async function register(s,a,c,ip,{workshopId} = {}) {
   if (!workshopId) return s.store.register(a,c,ip);

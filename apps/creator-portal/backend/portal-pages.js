@@ -4,7 +4,6 @@
 const { shell, av, day, clock, plural, countdown, invite, dollars, e, hidden } = require('./portal-shell');
 const { markdown, meter, pname, LIMITS } = require('./hub-views');
 const { videoEmbed } = require('../../../backend/lib/hub');
-const { WINDOW, RATE_BP, HOLD } = require('../../../backend/lib/rules');
 const { detailsLabel } = require('../../../backend/lib/payouts');
 const { mono } = require('../../admin-portal/backend/console-views');
 
@@ -159,7 +158,7 @@ function earnings(c, en, x, csrf, opts, show) {
   const view = { pending, ready, paid }[show] || pending, current = { pending, ready, paid }[show] ? show : 'pending';
   const empty = { pending: 'Nothing pending right now.', ready: 'Nothing ready to request.', paid: 'Nothing paid yet. Paid payouts show here with the transfer reference.' }[current];
   const status = { paid: 'Paid', cancelled: 'Cancelled' };
-  const rate = (Number(c.commission_rate_bp ?? RATE_BP) / 100).toString();
+  const rate = (Number(c.commission_rate_bp ?? en.terms.bp) / 100).toString();
   const sheetBody = `<h2>Request payout</h2><p class="efig">${e(dollars(t.available - t.owed))}</p><p class="esub">To your ${e(detailsLabel(c).toLowerCase() || 'payout details')}.</p><p class="shnote">The team sends payouts by bank transfer and records them here. Nothing moves automatically.</p><form action="/hub/payouts/request" method="post">${hidden('csrf', csrf)}<button class="kb kb-p kb-l wide" type="submit">Request ${e(dollars(t.available - t.owed))}</button></form>`;
   const can = en.canRequest && !opts.readonly;
   const body = `<div class="wrap"><p class="lab">${hold[0]}</p><p class="efig">${e(dollars(hold[1]))}</p>
@@ -171,9 +170,9 @@ ${reversed.length ? `<div class="sh2">Reversed by refunds</div>${rows([['Date'],
 ${en.history.length ? `<div class="sh2">Payout history</div>${rows([['Requested'], ['Amount', 'n'], ['Status'], ['Reference', 'hm']], en.history.map(r => `<div class="r ph-r"><span class="m">${e(day(r.requested_at))}</span><span class="n">${e(dollars(Number(r.amount_cents)))}</span><span>${status[r.status] || r.status}${r.paid_at ? ' ' + e(day(r.paid_at)) : ''}</span><span class="m hm">${e(r.reference || r.cancel_reason || '')}</span></div>`), 'ph-r')}` : ''}
 <div class="sh2">Payout details</div><div class="rows"><div class="r pd-r"><span>Payout account</span><span class="m">${en.details ? e(detailsLabel(c)) + '. Stored encrypted.' : 'Not set'}</span><span class="n">${opts.readonly ? '' : `<a class="kb kb-g kb-s" href="${base}/hub/settings#payout">${en.details ? 'Replace' : 'Add'}</a>`}</span></div></div>
 <div class="sh2">How commission works</div><div class="how">
-<div><b>1</b><p>Someone clicks your link. For ${Math.round(WINDOW / 86400000)} days, a new partner from that click is credited to you.</p></div>
+<div><b>1</b><p>Someone clicks your link. For ${Math.round(en.terms.windowMs / 86400000)} days, a new partner from that click is credited to you.</p></div>
 <div><b>2</b><p>If they join as a partner, you earn ${e(rate)}% of the cash collected, net of fees. We work out the split for you.</p></div>
-<div><b>3</b><p>Each commission is held until the refund period ends, ${Math.round(HOLD / 86400000)} days, then it is ready to request. A refund reverses it.</p></div>
+<div><b>3</b><p>Each commission is held until the refund period ends, ${Math.round(en.terms.holdMs / 86400000)} days, then it is ready to request. A refund reverses it.</p></div>
 <div><b>4</b><p>You request a payout. The team pays you by bank transfer and records it here.</p></div></div></div>${can ? dialog('reqsheet', sheetBody) : ''}`;
   return shell({ title: 'Earnings', active: 'payouts', crumb: 'Earnings', body, x, opts });
 }

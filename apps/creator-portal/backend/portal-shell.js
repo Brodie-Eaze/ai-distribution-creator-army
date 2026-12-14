@@ -32,7 +32,7 @@ const countdown = at => '<div class="cd" data-cd data-at="' + e(at) + '"><div><b
 // The bell says what happened in plain words. A referral that joined shows its hold date.
 function updates(x) {
   const line = n => ({
-    joined: [`A referral joined as a partner`, `${dollars(n.amount)} ${new Date(+new Date(n.ts) + x.holdDays * 86400000) > Date.now() ? 'on hold until ' + day(+new Date(n.ts) + x.holdDays * 86400000) : 'ready to request'}`],
+    joined: [`A referral joined as a partner`, `${dollars(n.amount)} ${+new Date(n.until) > Date.now() ? 'on hold until ' + day(n.until) : 'ready to request'}`],
     signup: ['A workshop sign-up through your link', x.link.replace(/^https?:\/\/[^/]+/, '')],
     paid: ['Your payout was marked as paid', dollars(n.amount)],
     details: ['Your payout details were changed', ''],

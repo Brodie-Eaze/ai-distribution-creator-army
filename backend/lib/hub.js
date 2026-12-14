@@ -393,7 +393,7 @@ const level = ms => ({ n: ms.filter(m => m.done).length, of: ms.length });
 // Per-creator commission override in percent. Empty clears it back to the standard rate.
 async function setRate(pool, id, value) {
   const v = typeof value === 'string' ? value.trim().replace(/%$/, '') : '';
-  if (v && (!/^\d{1,2}(\.\d{1,2})?$/.test(v) || +v > 90)) fail(400, 'Enter a rate from 0 to 90 percent, or leave it empty for 5%.');
+  if (v && (!/^\d{1,2}(\.\d{1,2})?$/.test(v) || +v > 90)) fail(400, 'Enter a rate from 0 to 90 percent, or leave it empty for the standard rate.');
   await transaction(pool, async db => {
     const r = await first(db, 'UPDATE creators SET commission_rate_bp=$1 WHERE id=$2 RETURNING id,commission_rate_bp', [v ? Math.round(+v * 100) : null, id]);
     if (!r) fail(404);

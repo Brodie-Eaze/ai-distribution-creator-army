@@ -83,7 +83,9 @@ async function earnings(pool, creator, now = Date.now()) {
   const open = await first(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creator.id]);
   const history = await rows(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status<>'requested' ORDER BY requested_at DESC,id DESC LIMIT 20", [creator.id]);
   const t = totals(list, now, content), details = !!creator.payout_details_enc;
-  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && details && !open };
+  // The terms in force now (rate, click window, hold): every screen that explains commission reads them from here.
+  const terms = await require('../engine/attribution/terms').at(pool, new Date(now));
+  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && details && !open, terms };
 }
 
 const text = (v, max, message) => { const t = typeof v === 'string' ? v.trim() : ''; if (!t || t.length > max || /[\u0000-\u001f\u007f]/.test(t)) fail(400, message); return t; };

@@ -5,7 +5,6 @@ const screens = require('../../../backend/engine/attribution/screens');
 const metrics = require('../../../backend/lib/metrics');
 const hub = require('../../../backend/lib/hub');
 const payouts = require('../../../backend/lib/payouts');
-const { HOLD } = require('../../../backend/lib/rules');
 const { nextWorkshop } = require('../../../backend/lib/console-data');
 
 const TZ = 'Australia/Brisbane';
@@ -32,15 +31,15 @@ async function kit(system, c, stats) {
 // The bell: the latest five things that happened, in plain words. No guest names, ever.
 async function bell(pool, c) {
   const list = await rows(pool, `SELECT * FROM (
-    SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud'
-    UNION ALL SELECT ts,'signup',0,'' FROM counted_registrations WHERE creator_id=$1
-    UNION ALL SELECT paid_at,'paid',amount_cents,'' FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
-    UNION ALL SELECT payout_details_changed_at,'details',0,'' FROM creators WHERE id=$1
-    UNION ALL SELECT created_at,'note',0,title FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
-    UNION ALL SELECT max(created_at),'kit',count(*),'' FROM hub_items WHERE kind='content' AND published AND deleted_at IS NULL AND created_at>now()-interval '7 days' HAVING count(*)>0
-    UNION ALL SELECT p.posted_at,'posted',0,i.title FROM creator_posts p JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1
+    SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t,cm.payable_at AS pa,p.ts AS pt FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud'
+    UNION ALL SELECT ts,'signup',0,'',NULL::timestamptz,NULL::timestamptz FROM counted_registrations WHERE creator_id=$1
+    UNION ALL SELECT paid_at,'paid',amount_cents,'',NULL,NULL FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
+    UNION ALL SELECT payout_details_changed_at,'details',0,'',NULL,NULL FROM creators WHERE id=$1
+    UNION ALL SELECT created_at,'note',0,title,NULL,NULL FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
+    UNION ALL SELECT max(created_at),'kit',count(*),'',NULL,NULL FROM hub_items WHERE kind='content' AND published AND deleted_at IS NULL AND created_at>now()-interval '7 days' HAVING count(*)>0
+    UNION ALL SELECT p.posted_at,'posted',0,i.title,NULL,NULL FROM creator_posts p JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1
   ) n WHERE ts IS NOT NULL AND ts>now()-interval '60 days' ORDER BY ts DESC LIMIT 5`, [c.id]);
-  return list.map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t }));
+  return list.map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t, until: n.k === 'joined' ? payouts.availableOn({ payable_at: n.pa, payment_ts: n.pt }) : null }));
 }
 
 // Context for the shell on every redesigned page.
@@ -52,7 +51,7 @@ async function context(system, c, items) {
   return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link: mainLink(env, c), code: c.code,
     kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel })), newest: newest ? new Date(newest).toISOString() : '',
     lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
-    workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes, holdDays: HOLD / 86400000 };
+    workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes };
 }
 
 // Home: today's pick, when the creator last posted, and the week sentence.
@@ -71,12 +70,12 @@ async function today(pool, c, items) {
 // On the read API (read_api_portal_home) there is none: it names an amount and the day a referral bought (R-92, R-95).
 async function celebration(pool, c) {
   if (await screens.on(pool, 'portal_home')) return null;
-  const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,
+  const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,cm.payable_at,
     (SELECT min(g.ts) FROM counted_registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
     (SELECT min(k.ts) FROM counted_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
     FROM commissions cm JOIN payments p ON p.id=cm.payment_id
     WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
-  return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: new Date(+new Date(r.joined_at) + HOLD) } : null;
+  return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;
 }
 
 module.exports = { TZ, kit, context, today, celebration, mainLink, mediaPath };

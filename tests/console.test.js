@@ -107,6 +107,22 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     }
     assert.equal((await request('/admin/creators/999999999', undefined, { Cookie: cookie })).status, 404);
   });
+  await t.test('owner notes 14 Dec: no console page renders an Actions menu; each action sits by what it acts on', async () => {
+    const app = await store.apply(cleanApplication({ ...applicant, email: 'console-actions@example.test' }), 'test-ip');
+    const id = creator.creator.id, menu = /<summary[^>]*>\s*Actions\b|Actions ▾/;
+    for (const route of ['/admin', '/admin/creators', `/admin/creators/${id}`, '/admin/workshops', '/admin/links', '/admin/payouts', '/admin/sales', '/admin/tasks', '/admin/content',
+      '/admin/applications', `/admin/applications/${app.id}`, '/admin/workflows', '/admin/settings', '/admin/creators?view=classic', `/admin/creators/${id}?view=classic`]) {
+      const r = await request(route, undefined, { Cookie: cookie }), html = await r.text();
+      assert.equal(r.status, 200, route); assert.doesNotMatch(html, menu, route);
+    }
+    assert.doesNotMatch(require('node:fs').readFileSync(require.resolve('../shared/frontend/ui.js'), 'utf8'), /Actions<\/summary>/, 'classic tables no longer fold row buttons into a menu');
+    const prof = await (await request(`/admin/creators/${id}`, undefined, { Cookie: cookie })).text();
+    for (const label of ['Pause creator', 'Reissue', 'Reset password', 'Preview their app']) assert.ok(prof.includes(label), label + ' is on the creator page');
+    const pay = await (await request('/admin/payouts', undefined, { Cookie: cookie })).text();
+    assert.match(pay, /href="\/admin\/payouts\.csv\?tab=pay">Export CSV/);
+    const ws = await (await request('/admin/workshops', undefined, { Cookie: cookie })).text();
+    assert.match(ws, />Add a date</); assert.doesNotMatch(ws, /Schedule a session/, 'the button says what it does: it adds a date');
+  });
   await t.test('the Tasks badge is the same number on every page and matches "See all N"', async () => {
     await store.apply(cleanApplication({ ...applicant, email: 'console-badge@example.test' }), 'test-ip');
     await pool.query("INSERT INTO owner_alerts(run_id,idempotency_key,body_enc) SELECT r.id,'badge-test',$1 FROM workflow_runs r LIMIT 1", [privacy(env).encrypt('Badge test', 'owner_alerts.body')]).catch(() => {});

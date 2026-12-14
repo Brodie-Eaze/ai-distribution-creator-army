@@ -32,7 +32,7 @@ function settingsPage(d, { csrf, flash, google }) {
     <p class="st-lock">Fixed rules. Changing them needs a new agreement.</p>
     <div class="st-r"><span><b>New partner price</b></span><span class="st-q">${e(usd(d.seatPriceCents))} AUD</span></div>
   </div></section>
-  <section class="st-sec"><div class="st-h"><h2>Apply form</h2></div><div class="st-b">
+  <section class="st-sec" id="apply"><div class="st-h"><h2>Apply form</h2></div><div class="st-b">
     <div id="stQ"></div><button class="kb kb-g kb-s st-add" type="button" data-qadd>Add a question</button>
   </div></section>
   <section class="st-sec"><div class="st-h"><h2>Notifications</h2></div><div class="st-b">

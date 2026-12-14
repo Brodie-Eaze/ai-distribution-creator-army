@@ -22,8 +22,7 @@ function listPage(all, csrf, flash, q) {
     <span>${dotOf(a) === null ? '' : `<span class="v-dot${dotOf(a)}"></span>`}${stateOf(a)}${a.decline_reason ? `<small>${e(a.decline_reason)}</small>` : ''}</span><span class="r m">${ago(a.created_at)}</span></div>`;
   const empty = show === 'open' ? 'Nobody is waiting. New applications from the apply form show here.' : 'Nobody here yet.';
   const body = `<section class="screen" id="s-applications"><div class="wrap"><nav class="ptabs"><a href="/admin/creators">Creators</a><a href="/admin/applications" class="on">Applications <span class="v-appn">${waiting}</span></a></nav>
-<div class="ph"><div><h1>Applications</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
-<a class="mi" href="/admin/settings#apply">Apply form questions</a></div></details><button class="kb kb-p" type="button" data-copy="/#apply">Copy apply link</button></div></div>
+<div class="ph"><div><h1>Applications</h1></div><div class="acts"><a class="kb kb-g" href="/admin/settings#apply">Apply form questions</a><button class="kb kb-p" type="button" data-copy="/#apply">Copy apply link</button></div></div>
 ${said(flash)}<div class="v-tools"><nav class="v-fil" aria-label="Show">${fil}</nav><label class="v-srch"><input id="apQ" placeholder="Search applications" aria-label="Search applications" autocomplete="off"></label></div>
 <div class="v-list" id="apList"><div class="v-row v-ap v-hd"><span>Applicant</span><span>Socials</span><span>Stage</span><span class="r">Applied</span></div>${shown.map(row).join('')}<p class="v-more crs-empty" id="apNone"${shown.length ? ' hidden' : ''}>${empty}</p></div></div></section>`;
   return body;
@@ -62,7 +61,7 @@ function detailPage(a, csrf, flash, url) {
   const ivLine = a.interview_status ? `${IV[a.interview_status]}, updated ${e(day(a.interview_updated_at))}` : 'Not started';
   return `<section class="screen" id="s-application"><div class="wrap"><div class="crumb"><a href="/admin/applications">Applications ›</a></div>
 <div class="ph"><div><h1>${e(name)}</h1><p>${[d.niche, socials(a)].filter(Boolean).map(e).join(' · ')}${d.niche || socials(a) ? ' · ' : ''}${stateOf(a)}</p></div>
-<div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop"><a class="mi" href="mailto:${e(d.email)}">Email ${e(d.first_name || 'them')}</a><button class="mi" type="button" data-open="sh-link">${url ? 'Change booking link' : 'Add booking link'}</button><a class="mi" href="/admin/applications">Back to applications</a></div></details></div></div>
+<div class="acts"><a class="kb kb-g" href="mailto:${e(d.email)}">Email ${e(d.first_name || 'them')}</a><button class="kb kb-g" type="button" data-open="sh-link">${url ? 'Change booking link' : 'Add booking link'}</button></div></div>
 ${said(flash)}<div class="v-journey"><div class="prog" aria-label="Stage ${n.at + 1} of 8, ${STAGES[n.at]}">${STAGES.map((_, i) => `<i${i < n.at ? ' class="d"' : i === n.at && !n.stopped ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${n.at + 1} of 8 · ${STAGES[n.at]}</span></div>
 <div class="v-ap-next"><p>${n.text}</p><div class="v-acts">${n.acts}</div></div>
 <div class="v-prof"><div>

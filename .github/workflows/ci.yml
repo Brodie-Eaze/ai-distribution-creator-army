@@ -30,11 +30,13 @@ jobs:
       LC_ALL: C.UTF-8
       TZ: UTC
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+      # The runner image ships PostgreSQL binaries off PATH; the tests that need their own cluster (initdb) use them.
+      - run: echo "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"
       - run: npm ci
       - run: node --test --test-concurrency=1 tests/*.test.js
   mobile:
@@ -44,8 +46,8 @@ jobs:
       run:
         working-directory: apps/mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm

@@ -116,7 +116,17 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
     }
   }
   // 409 (it changed since you loaded it) and 502 (the other service said no) are fine when they say what to do next.
-  const broken = results.filter(x => x.status >= 400 && !([409, 502].includes(x.status) && x.why));
+  // A 400 is fine only for these buttons, where the crawler's filler input is refused with a reason (found when CI first ran
+  // this test against a real database, 14 Dec 2026). Any other 400 is a broken journey.
+  const REFUSED_OK = [
+    /^\/admin\/emails\/[\w.]+: "Send test to me"$/, // the test owner has no notify email
+    /^\/admin\/links\/control: "(Resume|Preview)"$/, // nothing selected
+    /^\/admin\/agreement: "Save business details"$/, // filler ABN fails the check digit
+    /^\/admin\/agreement: "Publish new version"$/, // approval box left unticked
+    /^\/admin\/connectors\/integrations: "Platform settings"$/, // filler text in the quiet hours fields
+  ];
+  const explained = x => x.status === 400 && x.why && REFUSED_OK.some(r => r.test(`${x.page}: "${x.label}"`));
+  const broken = results.filter(x => x.status >= 400 && !([409, 502].includes(x.status) && x.why) && !explained(x));
   const silent = results.filter(x => x.status < 400 && !x.said);
   const report = [`${pages.size} pages, ${links.size} links, ${results.length} buttons submitted`,
     ...dead, ...broken.map(x => `${x.page}: "${x.label}" -> ${x.status} ${x.why}`.trim()),

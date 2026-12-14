@@ -1,0 +1,50 @@
+# Restore drill output, 2026-12-14T05:44Z, scripts/restore-drill-railway.sh (demo only)
+== 1. dump Postgres-U7yO (read-only) and restore into scratch database drill_20261214054336
+dump_ms 449 restore_ms 2317 dump_bytes 1232304
+server 18.7 (Debian 18.7-1.pgdg13+5)
+tables 119
+rows 4754 tables_with_different_counts 0
+== 2. integrity check (scripts/db-check.js) against drill_20261214054336, run inside creator-army-demo
+PASS commission_without_payment 0
+PASS commission_without_creator 0
+PASS payment_with_two_base_commissions 0
+PASS payment_with_two_open_clawbacks 0
+PASS duplicate_stripe_charge_ids 0
+PASS duplicate_stripe_event_ids 0
+PASS commission_exceeds_net 0
+PASS commission_creator_differs_from_credit 0
+PASS paid_commission_without_paid_at 0
+PASS paid_at_on_unpaid_commission 0
+PASS settled_at_on_non_clawback 0
+PASS paid_commission_without_paid_payout 0
+PASS cancelled_payout_still_linked 0
+PASS open_payout_not_equal_to_lines 0
+PASS paid_payout_not_equal_to_lines 0
+PASS commission_amount_off_formula 0
+PASS reversal_off_refund_ratio 0
+WARN paid_inside_hold_window 1
+PASS commission_dated_before_sale 0
+PASS payout_paid_without_reference 0
+PASS two_open_payouts_for_one_creator 0
+PASS refund_exceeds_gross 0
+PASS registration_in_review_with_creator 0
+PASS registration_review_without_suggestion 0
+PASS attendance_before_registration 0
+PASS attributed_registration_without_attributed_at 0
+PASS click_without_creator 0
+PASS future_dated_events 0
+PASS duplicate_creator_email 0
+PASS active_creator_with_deletion_request 0
+PASS approved_application_without_creator 0
+PASS unvalidated_constraints 0
+PASS invalid_indexes 0
+PASS orphan_rows_all_foreign_keys 0  (180 foreign keys checked)
+PASS plaintext_in_encrypted_columns 0  (39 encrypted columns checked)
+PASS sequence_behind_table 0  (79 sequences checked)
+PASS migration_drift 0  (52 files, 54 applied)
+tables 119, rows 4754
+summary: 0 FAIL, 1 WARN, 36 PASS
+== 3. drop scratch database drill_20261214054336
+dropped drill_20261214054336
+timing_s restore_and_count 16 integrity_check 5 total 21
+RESTORE DRILL PASSED (Postgres-U7yO -> drill_20261214054336)

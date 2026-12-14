@@ -53,7 +53,7 @@ async function stripeProblem(system, kind, now = new Date()) {
   if (said.get(kind) === hour || !system.ready || !system.privacy) return false;
   said.set(kind, hour);
   const text = kind === 'signature'
-    ? 'A Stripe webhook arrived with a signature that does not match STRIPE_WEBHOOK_SECRET. If sales stop showing up, the secret was rotated in Stripe but not here. See docs/cto/runbooks/stripe-webhooks-stopped.md.'
+    ? 'A Stripe webhook arrived with a signature that does not match STRIPE_WEBHOOK_SECRET, or that variable is not set. Sales from Stripe are not being recorded until it matches. See docs/cto/runbooks/stripe-webhooks-stopped.md.'
     : 'A Stripe webhook failed while it was being recorded. Stripe retries for up to 3 days. Check the app log for the error, then see docs/cto/runbooks/stripe-webhooks-stopped.md.';
   return transaction(system.pool, t => platform.alerts.owner(t, system, { key, text })).catch(() => false);
 }

@@ -8,7 +8,7 @@ const workflows = require('./workflows'), plugins = require('./plugins');
 const platform = require('./platform'), ghl = require('./ghl-sync'), sales = require('./unattributed');
 const view = require('../../apps/admin-portal/backend/engine-views'), views = require('./views');
 const { token, readSession } = require('./security');
-const { utm, submissionGuard, clientIp, readBody, parseBody } = require('./input');
+const { submissionGuard, clientIp, readBody, parseBody } = require('./input');
 
 const idOf = v => /^\d{1,18}$/.test(String(v)) ? String(v) : fail(400,'Choose a valid record.');
 const json = s => { try { return JSON.parse(s); } catch { fail(400,'Check the JSON and try again.'); } };
@@ -322,8 +322,9 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const incoming = Object.fromEntries(u.searchParams), resolve = clickId => links.resolve(s.pool,t,cr,{base,incoming,clickId});
     let clickId = cid;
     if (ctx.record) {
-      const captured = reason ? null : await resolve(null);
-      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),utm(incoming),reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:captured.off ? null : Object.fromEntries(new URL(captured.url).searchParams)},{filter:reason,cookieFresh:fresh});
+      // The click keeps the destination's resolved query (the template's utm and values, plus what the visitor brought), as /c keeps its link's.
+      const captured = await resolve(null), query = Object.fromEntries(new URL(captured.url).searchParams); delete query.creator;
+      const click = await s.store.click(cr,cid,ip,(ctx.ua || '').slice(0,500),query,reason ? null : {url:ctx.url,referrer:ctx.referrer,linkTemplateId:t.id,query:captured.off ? null : query},{filter:reason,cookieFresh:fresh});
       clickId = click.cookie_id || cid;
       if (click.counted || click.reason === 'repeat') res.setHeader('Set-Cookie',[cookie('ca_ref',cr.code,7776000),cookie('ca_cid',clickId,7776000)]);
     }

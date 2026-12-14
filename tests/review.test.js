@@ -13,6 +13,17 @@ async function listen(t, server) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return `http://127.0.0.1:${server.address().port}`;
 }
+test('review 15 Dec, finding 5: password sign-in runs scrypt for an unknown email as for a creator', async t => {
+  const hub = require('../backend/lib/hub');
+  const stored = hub.hashPassword('right-password-1');
+  const storeWith = found => ({ pool: { query: async () => ({ rows: found ? [{ id: 1, password_hash: stored }] : [] }) }, privacy: { email: e => 'h:' + e }, decode: c => c });
+  const calls = t.mock.method(crypto, 'scryptSync');
+  assert.equal(await hub.login(storeWith(true), 'pat@example.com', 'wrong-password'), null);
+  const creator = calls.mock.callCount();
+  assert.equal(await hub.login(storeWith(false), 'nobody@example.com', 'wrong-password'), null);
+  assert.equal(calls.mock.callCount() - creator, creator, 'a stranger costs the same one scrypt as a creator');
+  assert.equal(creator, 1);
+});
 test('IP uses the proxy-appended right-most entry with a socket fallback', () => {
   assert.equal(clientIp({ headers: { 'x-forwarded-for': 'spoof, 192.0.2.8' }, socket: { remoteAddress: '127.0.0.1' } }), '192.0.2.8');
   assert.equal(clientIp({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), '127.0.0.1');

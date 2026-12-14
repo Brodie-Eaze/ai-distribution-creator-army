@@ -17,6 +17,8 @@ function checkPassword(password, stored) {
   const actual = crypto.scryptSync(password, salt, expected.length, { N: +N, r: +r, p: +p });
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
+// An unknown email still pays for one scrypt, so the reply time does not say who is a creator (review 15 Dec, 5).
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('base64url'));
 function newPassword(b) {
   const pw = typeof b.password === 'string' ? b.password : '';
   if (pw.length < 10 || pw.length > 200) fail(400, 'Use a password with at least 10 characters.');
@@ -30,7 +32,8 @@ async function setPassword(pool, creator, b) {
 async function login(store, email, password) {
   if (typeof email !== 'string' || !email.trim() || typeof password !== 'string') return null;
   const c = await first(store.pool, "SELECT * FROM creators WHERE email_hmac=$1 AND status='active' AND password_hash IS NOT NULL", [store.privacy.email(email)]);
-  return c && checkPassword(password, c.password_hash) ? store.decode(c) : null;
+  if (!c) { checkPassword(password, DUMMY_HASH); return null; }
+  return checkPassword(password, c.password_hash) ? store.decode(c) : null;
 }
 // Creators approved before email_hmac existed take it from their application.
 const backfill = pool => transaction(pool, db => db.query('UPDATE creators c SET email_hmac=a.email_hmac FROM applications a WHERE a.id=c.application_id AND c.email_hmac IS NULL'));

@@ -553,7 +553,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (limited(`clink:${ip}`) || (email && limited(`clink:${p.email(email)}`))) fail(429);
           const who = email && (await pool.query(`SELECT c.id FROM creators c WHERE c.email_hmac=$1 AND c.status='active'
             AND NOT EXISTS (SELECT 1 FROM deletion_requests d WHERE d.creator_id=c.id) LIMIT 1`, [p.email(email)])).rows[0];
-          if (who) await issue(await store.reissue(who.id)).catch(() => log('login link: not sent'));
+          // Not awaited: the outbox write and the GHL post would make a real creator's reply slower than a stranger's.
+          if (who) store.reissue(who.id).then(issue).catch(() => log('login link: not sent'));
           return send(res, 200, hubViews.login(csrf(c.ca_clogin), '', 'If that email belongs to a creator, a sign-in link is on its way.'));
         }
         if (u.pathname.startsWith('/hub/')) {

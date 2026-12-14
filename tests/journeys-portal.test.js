@@ -47,10 +47,22 @@ module.exports = async function journeysPortalTests(t, { pool, env, request, coo
     assert.equal((await request('/login', { email: 'a@example.test', password: 'x' })).status, 403, 'CSRF is required');
     // creator-lifecycle 20: a self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new setup link.
     const lost = await make('jp-lost@example.test'), before = (await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h;
-    for (const email of ['jp-lost@example.test', 'stranger@example.test']) {
-      const pg = await request('/login'), r = await request('/login/link', { csrf: csrf(await pg.text()), email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) });
-      assert.equal(r.status, 200, email); assert.match(await r.text(), /If that email belongs to a creator, a sign-in link is on its way\./);
-    }
+    // Timing parity: the reply never waits on the outbox or GHL. A send that never finishes must not hold the creator's reply.
+    const mail = require('../backend/lib/mail'), realApproved = mail.approved; let sends = 0;
+    mail.approved = () => { sends++; return new Promise(() => {}); };
+    try {
+      const bodies = [];
+      for (const email of ['jp-lost@example.test', 'stranger@example.test']) {
+        const pg = await request('/login'), token_ = csrf(await pg.text());
+        const r = await Promise.race([request('/login/link', { csrf: token_, email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) }),
+          new Promise((_, no) => setTimeout(() => no(new Error(`reply for ${email} waited on the send`)), 3000))]);
+        assert.equal(r.status, 200, email); bodies.push((await r.text()).replace(/name="csrf" value="[^"]*"/g, ''));
+      }
+      assert.match(bodies[0], /If that email belongs to a creator, a sign-in link is on its way\./);
+      assert.equal(bodies[0], bodies[1], 'the same body for a creator and a stranger');
+      for (let i = 0; i < 50 && !sends; i++) await new Promise(r => setTimeout(r, 20));
+      assert.equal(sends, 1, 'only the creator gets a send, after the reply');
+    } finally { mail.approved = realApproved; }
     assert.notEqual((await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, before, 'a new setup link was made');
     assert.equal((await request('/login/link', { email: 'jp-fresh@example.test' })).status, 403, 'CSRF is required');
   });

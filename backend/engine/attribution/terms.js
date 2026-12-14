@@ -28,4 +28,12 @@ async function publish(db, t, { role, actor = 'owner', now = new Date() } = {}) 
   await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('attribution terms published',$1,$2)", [`v${row.version}`, reason.slice(0, 500)]);
   return row;
 }
-module.exports = { DAY, days, live, get, publish };
+// What a sale or sign-up at this instant is under: the live version's rate, hold and click window. The legacy writers
+// (payments, store.credit, unattributed, funnels) read this too, so a published version changes new sales only, from its start.
+async function at(db, when = new Date()) {
+  const t = await live(db, when);
+  return { version: t.version, bp: t.commission_bp, holdMs: days(t.hold_days), windowMs: days(t.click_window_days) };
+}
+// The live version now and any that start later, oldest first (Settings, Commission).
+const schedule = async (db, now = new Date()) => (await db.query('SELECT * FROM attr_terms WHERE effective_from>(SELECT max(effective_from) FROM attr_terms WHERE effective_from<=$1) OR version=(SELECT version FROM attr_terms WHERE effective_from<=$1 ORDER BY effective_from DESC LIMIT 1) ORDER BY effective_from', [now])).rows;
+module.exports = { DAY, days, live, get, publish, at, schedule };

@@ -1,6 +1,7 @@
 // Settings, Team, My profile and the join pages for the redesigned console. Markup and class names follow docs/comp/console-comp.html.
 // Data arrives ready from team.js and console-settings.js. Staff emails only appear on pages that need Settings access.
-const { json, ago, e, hidden, st } = require('./console-shell');
+const { json, ago, e, hidden, st, plural } = require('./console-shell');
+const longDay = d => new Date(d).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' });
 const team = require('../../../backend/lib/team');
 
 const TABS = [['settings', '/admin/settings', 'Settings'], ['team', '/admin/team', 'Team'], ['connections', '/admin/connectors/integrations', 'Connections'], ['workflows', '/admin/workflows', 'Workflows']];
@@ -12,7 +13,7 @@ const usd = c => '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2
 
 // ---- Settings
 function settingsPage(d, { csrf, flash, google }) {
-  const c = d.commission, row = (label, hint, control) => `<label class="st-r"><span><b>${e(label)}</b>${hint ? `<small>${e(hint)}</small>` : ''}</span>${control}</label>`;
+  const [c, ...later] = d.commission, row = (label, hint, control) => `<label class="st-r"><span><b>${e(label)}</b>${hint ? `<small>${e(hint)}</small>` : ''}</span>${control}</label>`;
   const input = (name, value, label, extra = '') => `<input class="st-in" name="${name}" value="${e(value)}" aria-label="${e(label)}" autocomplete="off"${extra}>`;
   const zones = team.ZONES.map(([z, l]) => `<option value="${e(z)}"${z === d.timezone ? ' selected' : ''}>${e(l)}</option>`).join('');
   const body = `<section class="screen" id="s-settings"><div class="wrap">${tabs('settings')}
@@ -27,9 +28,12 @@ function settingsPage(d, { csrf, flash, google }) {
     ${row('Currency', '', '<span class="st-q">AUD</span>')}
     ${row('Interview booking link', '', input('interview_url', d.interview_url, 'Interview booking link', ' type="url" inputmode="url" placeholder="https://"'))}
   </div></section>
-  <section class="st-sec"><div class="st-h"><h2>Commission</h2></div><div class="st-b st-rule">
-    <p>Creators earn ${c.percent}% of the cash collected, net of Stripe fees. The last creator link clicked within ${c.windowDays} days gets the credit. Commission is held ${c.holdDays} days, then becomes payable.</p>
-    <p class="st-lock">Fixed rules. Changing them needs a new agreement.</p>
+  <section class="st-sec" id="commission"><div class="st-h"><h2>Commission</h2><button class="kb kb-g kb-s" type="button" data-open="cmSheet">Change commission</button></div><div class="st-b">
+    <div class="st-r"><span><b>Rate</b></span><span class="st-q">${e(c.percent)}% of net</span></div>
+    <div class="st-r"><span><b>Credit window</b></span><span class="st-q">${plural(c.windowDays, 'day')}</span></div>
+    <div class="st-r"><span><b>Hold</b></span><span class="st-q">${plural(c.holdDays, 'day')}</span></div>
+    <div class="st-r"><span><b>In force since</b></span><span class="st-q">${+new Date(c.from) <= 0 ? 'The start' : e(longDay(c.from))} · version ${e(c.version)}</span></div>
+    ${later.map(t => `<div class="st-r"><span><b>From ${e(longDay(t.from))}</b></span><span class="st-q">${e(t.percent)}% · ${plural(t.windowDays, 'day')} window · ${plural(t.holdDays, 'day')} hold · version ${e(t.version)}</span></div>`).join('')}
     <div class="st-r"><span><b>New partner price</b></span><span class="st-q">${e(usd(d.seatPriceCents))} AUD</span></div>
   </div></section>
   <section class="st-sec" id="apply"><div class="st-h"><h2>Apply form</h2></div><div class="st-b">
@@ -47,6 +51,11 @@ function settingsPage(d, { csrf, flash, google }) {
     <label class="st-r"><span><b>Send applications, approvals and sign-ups to GoHighLevel</b></span>${sw('ghl_relays', d.ghl.relays, 'Send applications, approvals and sign-ups to GoHighLevel')}</label>
   </div></section>
   </form>
+  <dialog id="cmSheet" class="v-sheet" aria-labelledby="cmT"><form class="v-sh" method="post" action="/admin/settings/commission"><input type="hidden" name="csrf" value="${e(csrf)}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Commission</p><h2 id="cmT">New commission terms</h2>
+    <label class="v-fld">Rate, percent of net<input name="rate" inputmode="decimal" maxlength="5" required value="${e(c.percent)}"></label><label class="v-fld">Credit window, days<input name="window_days" inputmode="numeric" maxlength="3" required value="${e(c.windowDays)}"></label>
+    <label class="v-fld">Hold, days<input name="hold_days" inputmode="numeric" maxlength="3" required value="${e(c.holdDays)}"></label><label class="v-fld">Starts<input type="date" name="starts" required min="${new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' })}"></label>
+    <label class="v-fld">Reason<input name="reason" maxlength="300" required autocomplete="off"></label><p class="v-shnote">Sales before the start keep the terms they were made under. Publish a new creator agreement if the rate or hold changes.</p>
+    <div class="v-acts"><button class="kb kb-p" type="submit">Save new terms</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>
   <section class="st-sec" id="more"><div class="st-h"><h2>Agreement and emails</h2></div><div class="st-b">
     <a class="st-r" href="/admin/agreement"><span><b>Creator agreement</b></span><span class="chev">›</span></a>
     <a class="st-r" href="/admin/emails"><span><b>System emails</b></span><span class="chev">›</span></a>

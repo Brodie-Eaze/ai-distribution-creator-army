@@ -3,6 +3,7 @@
 const { rows, first, fail } = require('./store');
 const { transaction } = require('./db');
 const rules = require('./rules');
+const terms = require('../engine/attribution/terms');
 const team = require('./team');
 const hub = require('./hub');
 
@@ -18,7 +19,7 @@ async function load(s) {
     questions: (await hub.questions(s.pool)).map(q => ({ id: String(q.id), label: q.label, required: q.required })),
     // GoHighLevel is read only for us: relays post to it only when switched on; the sign-up hook needs the shared secret unless set to open.
     ghl: { relays: set.funnel_ghl_relays !== 'off', hookAuth: set.ghl_registered_auth === 'open' ? 'open' : 'require', secretSet: !!s.env?.GHL_INBOUND_SECRET },
-    commission: { percent: rules.RATE_BP / 100, windowDays: rules.WINDOW / 86400000, holdDays: rules.COMMISSION_HOLD_DAYS }, seatPriceCents: rules.SEAT_PRICE_CENTS
+    commission: (await terms.schedule(s.pool)).map(t => ({ version: t.version, percent: t.commission_bp / 100, windowDays: t.click_window_days, holdDays: t.hold_days, from: t.effective_from, reason: t.reason })), seatPriceCents: rules.SEAT_PRICE_CENTS
   };
 }
 
@@ -88,4 +89,19 @@ async function save(s, who, b) {
   return load(s);
 }
 
-module.exports = { load, save, NOTIFY };
+// Settings, Commission: owner only. A change is a new terms version from a start date (Brisbane midnight, or now when it is today);
+// commissions already made keep their rate and hold, and new sales take the version live when they happen. terms.publish audits it.
+async function commission(s, who, b) {
+  const pct = String(b.rate ?? '').trim(), win = String(b.window_days ?? '').trim(), hold = String(b.hold_days ?? '').trim(), date = String(b.starts ?? '').trim();
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(pct) || Number(pct) > 90) fail(400, 'Give a rate from 0 to 90 percent, up to two decimals.');
+  if (!/^\d{1,3}$/.test(win) || +win < 1 || +win > 365) fail(400, 'Give a credit window from 1 to 365 days.');
+  if (!/^\d{1,3}$/.test(hold) || +hold > 365) fail(400, 'Give a hold from 0 to 365 days.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + 'T00:00:00+10:00'))) fail(400, 'Choose the day the new terms start.');
+  const now = new Date(), today = now.toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' });
+  if (date < today) fail(400, 'The start day cannot be in the past.');
+  const from = date === today ? now : new Date(date + 'T00:00:00+10:00');
+  return transaction(s.pool, db => terms.publish(db, { commission_bp: Math.round(Number(pct) * 100), click_window_days: +win, sale_window_days: +win, hold_days: +hold, effective_from: from, reason: b.reason },
+    { role: who?.role, actor: who?.staffId ? 'staff ' + who.staffId : 'owner', now }));
+}
+
+module.exports = { commission, load, save, NOTIFY };

@@ -66,7 +66,9 @@ async function creatorProfile(s, id, read) {
   const lastSeen = (await hub.lastActivity(s.pool))[c.id] || null;
   const app = (await s.store.applications()).find(a => String(a.id) === String(c.application_id));
   const deletion = await first(s.pool, 'SELECT requested_at,completed_at FROM deletion_requests WHERE creator_id=$1', [c.id]);
-  return { creator: c, deletion, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
+  // This creator's own rate overrides, newest first, and the standard rate from the terms live now (Settings, Commission).
+  const rates = { standard: (await require('../engine/attribution/terms').at(s.pool)).bp, changes: await rows(s.pool, 'SELECT rate_bp,changed_at FROM creator_rate_changes WHERE creator_id=$1 ORDER BY changed_at DESC,id DESC LIMIT 20', [c.id]) };
+  return { creator: c, deletion, rates, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
     series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts };
 }
 

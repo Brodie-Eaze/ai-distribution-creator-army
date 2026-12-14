@@ -168,6 +168,7 @@ const jsonField = (v, fallback) => { if (typeof v !== 'string') return v ?? fall
 async function teamPost(s, u, b, form, who) {
   const p = u.pathname;
   if (p === '/admin/settings/save') return { json: { ok: true, questions: (await settings.save(s, who, b)).questions } };
+  if (p === '/admin/settings/commission') { await settings.commission(s, who, b); return { location: '/admin/settings#commission' }; }
   if (p === '/admin/team/domain') return { json: { ok: true, domain: await team.setDomain(s, who, b.domain) } };
   if (p === '/admin/team/invite') {
     const emails = jsonField(b.emails, String(b.emails || '').split(/[\s,;]+/));

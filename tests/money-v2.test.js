@@ -211,4 +211,36 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.ok(pp.hold.some(x => x.creatorId === String(c.id) && x.why === 'fees'));
     await assert.rejects(payouts.payAll(pool, c.id, 'TX-NODETAILS'), e => e.status === 409 && /no payout details/.test(e.publicMessage));
   });
+
+  await t.test('owner notes 14 Dec: Settings, Commission publishes a terms version that new sales use from its start; past commissions keep theirs', async () => {
+    const settings = require('../backend/lib/console-settings'), S = { pool, store, privacy: p, env: {} }, owner = { role: 'owner' };
+    const c = await make('money-terms@example.test');
+    // A sale under version 1, made now: 5%, held 14 days.
+    const buy = async (email, clickDaysAgo) => {
+      const h = p.email(email);
+      await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted,email_hmac) VALUES($1,$2,'ip','ua','{}',$3,true,$4)", [c.id, new Date(Date.now() - clickDaysAgo * DAY), crypto.randomBytes(32).toString('base64url').slice(0, 43), h]);
+      const pay = await row("INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES($1,$2,10000,300,9700,'aud',now(),'needs_review') RETURNING id", ['ch_terms_' + (++n), h]);
+      await require('../backend/lib/payments').approvePayment(pool, pay.id).catch(() => {});
+      return row('SELECT c.rate_bp,c.amount,round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.payment_id=$1', [pay.id]);
+    };
+    const before = await buy('terms-1@example.test', 1);
+    assert.deepEqual([before.rate_bp, Number(before.amount), before.hold], [500, 485, 14]);
+    // Refused: not the owner, bad values, a day in the past, no reason.
+    const ok = { rate: '8', window_days: '30', hold_days: '7', starts: new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }), reason: 'Launch offer' };
+    await assert.rejects(settings.commission(S, { role: 'admin' }, ok), e => e.status === 403);
+    for (const bad of [{ rate: '91' }, { rate: 'x' }, { window_days: '0' }, { hold_days: '400' }, { starts: '2020-01-01' }, { reason: '' }]) await assert.rejects(settings.commission(S, owner, { ...ok, ...bad }), e => e.status === 400, JSON.stringify(bad));
+    const later = await settings.commission(S, owner, { ...ok, starts: '2099-01-01', rate: '9' });
+    assert.equal((await buy('terms-2@example.test', 1)).rate_bp, 500, 'a version that starts later changes nothing today');
+    const v = await settings.commission(S, owner, ok);
+    assert.ok(await row("SELECT 1 AS x FROM admin_audit WHERE action='attribution terms published' AND target=$1", ['v' + v.version]), 'audit logged');
+    const after = await buy('terms-3@example.test', 1);
+    assert.deepEqual([after.rate_bp, Number(after.amount), after.hold], [800, 776, 7], 'new sales take the new rate and hold');
+    assert.equal((await buy('terms-4@example.test', 40)), undefined, 'a click outside the new 30 day window credits nothing');
+    const again = await row('SELECT c.rate_bp,c.amount,round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.rate_bp=500 AND c.creator_id=$1 ORDER BY c.id LIMIT 1', [c.id]);
+    assert.deepEqual([again.rate_bp, Number(again.amount), again.hold], [500, 485, 14], 'the earlier commission is never rewritten');
+    const shown = (await settings.load(S)).commission;
+    assert.deepEqual(shown.map(x => [x.version, x.percent, x.windowDays, x.holdDays]), [[v.version, 8, 30, 7], [later.version, 9, 30, 7]], 'Settings shows the live version and the one scheduled');
+    const ag = require('../backend/lib/agreement'), at = ag.terms(await ag.settingsOf(pool));
+    assert.deepEqual([at.rate, at.hold_days], ['8%', '7'], 'the agreement states the terms in force');
+  });
 });

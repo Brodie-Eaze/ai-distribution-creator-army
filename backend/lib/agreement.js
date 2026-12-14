@@ -23,13 +23,15 @@ const CONSENTS = [['read', 'I have read the whole agreement, including the summa
 
 const template = () => fs.readFileSync(path.join(__dirname, '../../content/agreement.md'), 'utf8');
 const money = cents => `A$${(cents / 100).toFixed(2)}`;
-const settingsOf = async db => Object.fromEntries((await rows(db, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value]));
+// _terms: the commission terms version live now (Settings, Commission), so the agreement states the rate and hold in force.
+const settingsOf = async db => ({ ...Object.fromEntries((await rows(db, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value])), _terms: await require('../engine/attribution/terms').at(db) });
 // The commercial terms. Defaults are the spec's section 12 recommendations; each is an owner setting.
 function terms(s) {
   const min = /^\d{1,9}$/.test(s.payout_minimum_cents || '') ? Number(s.payout_minimum_cents) : 5000;
-  return { rate: `${RATE_BP / 100}%`, hold_days: String(COMMISSION_HOLD_DAYS), payout_minimum: money(min), payout_minimum_cents: min,
+  const bp = s._terms?.bp ?? RATE_BP, hold = s._terms ? s._terms.holdMs / 86400000 : COMMISSION_HOLD_DAYS;
+  return { rate: `${bp / 100}%`, hold_days: String(hold), payout_minimum: money(min), payout_minimum_cents: min,
     payout_schedule: s.payout_schedule || 'monthly, for everything that became payable by the end of the previous month',
-    clawback_days: /^\d{1,4}$/.test(s.clawback_days || '') ? s.clawback_days : String(COMMISSION_HOLD_DAYS + 120),
+    clawback_days: /^\d{1,4}$/.test(s.clawback_days || '') ? s.clawback_days : String(hold + 120),
     notice_days: /^\d{1,3}$/.test(s.change_notice_days || '') ? s.change_notice_days : '30',
     gst: s.gst_treatment === 'exclusive' ? 'exclusive of GST' : 'inclusive of GST, if GST applies' };
 }

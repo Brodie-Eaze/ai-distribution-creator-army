@@ -1,7 +1,7 @@
 const { transaction } = require('./db');
 const { first, rows, fail } = require('./store');
 const { validEmail } = require('./input');
-const { commission, refundReversal, RATE_BP, HOLD } = require('./rules');
+const { commission, refundReversal } = require('./rules');
 const { stripeGet, enrichCharge, products, balance, id } = require('./stripe');
 function chargeData(charge, env, p) {
   if (!charge || typeof charge.id !== 'string' || !charge.id.startsWith('ch_') || !Number.isSafeInteger(charge.amount) || charge.amount < 0 ||
@@ -33,17 +33,19 @@ async function legacySyncCommission(db, payment) {
   const credited = existing && existing.status !== 'paid' && await first(db, 'SELECT 1 AS x FROM payment_credits WHERE payment_id=$1 AND creator_id=$2', [payment.id, existing.creator_id]);
   let created = false;
   const selfHold = (await require('./links').settings(db)).self_referral === 'hold';
+  // The terms version live at the sale: its click window finds the touch, its rate and hold go on the new commission.
+  const t = await require('../engine/attribution/terms').at(db, payment.ts);
   if (existing?.status !== 'paid' && !credited) {
     // A creator's own purchase through their own link is credited and held for the owner to void (spec D6), unless the owner chose to block it outright.
     const own = a => selfHold ? '' : `AND NOT EXISTS (SELECT 1 FROM creators o WHERE o.id=${a}.creator_id AND o.email_hmac=p.email_hmac)`;
     const touch = await first(db, `WITH payment AS (SELECT ts,email_hmac FROM payments WHERE id=$1)
       SELECT k.creator_id,k.ts,k.id FROM counted_clicks k,payment p WHERE k.email_hmac=p.email_hmac
-        AND ($2::bigint IS NULL OR k.creator_id=$2) AND k.ts BETWEEN p.ts-interval '90 days' AND p.ts
+        AND ($2::bigint IS NULL OR k.creator_id=$2) AND k.ts BETWEEN p.ts-$3*interval '1 millisecond' AND p.ts
         ${own('k')}
       UNION ALL SELECT r.creator_id,r.attributed_at AS ts,r.id FROM registrations r,payment p
         WHERE r.email_hmac=p.email_hmac AND r.creator_id IS NOT NULL AND ($2::bigint IS NULL OR r.creator_id=$2)
-        AND r.attributed_at BETWEEN p.ts-interval '90 days' AND p.ts
-        ${own('r')} ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null]);
+        AND r.attributed_at BETWEEN p.ts-$3*interval '1 millisecond' AND p.ts
+        ${own('r')} ORDER BY ts DESC,id DESC LIMIT 1`, [payment.id, existing?.creator_id || null, t.windowMs]);
     // A creator buying through their own link earns nothing (no touch is found), so the sale stays unattributed.
     if (existing && !touch) { await db.query("UPDATE payments SET status='needs_review' WHERE id=$1", [payment.id]); return false; }
     // The rate is the override in force when the sale happened, fixed on the row; the amount is set below from it.
@@ -52,7 +54,7 @@ async function legacySyncCommission(db, payment) {
       existing = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,payable_at,review_status,flags)
         SELECT $1,id,0,$3,COALESCE((SELECT h.rate_bp FROM creator_rate_changes h WHERE h.creator_id=creators.id AND h.changed_at<=$3
           ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$4),$5,$6,$7 FROM creators WHERE id=$2 RETURNING *`,
-      [payment.id, touch.creator_id, payment.ts, RATE_BP, new Date(+new Date(payment.ts) + HOLD), flags.length ? 'held' : 'clear', flags]);
+      [payment.id, touch.creator_id, payment.ts, t.bp, new Date(+new Date(payment.ts) + t.holdMs), flags.length ? 'held' : 'clear', flags]);
     }
     created = !!existing;
   }
@@ -76,7 +78,7 @@ async function legacySyncCommission(db, payment) {
     const { emit } = require('./platform').events, cid = Number(existing.id);
     const contactId = (await first(db, 'SELECT contact_id FROM payments WHERE id=$1', [payment.id]))?.contact_id || null;
     const data = { payment_id: Number(payment.id), commission_id: cid, amount: amount - reversed, commission_amount: amount - reversed, currency: payment.currency,
-      estimated: !!payment.fee_pending, available_on: new Date(+new Date(payment.ts) + HOLD).toISOString() };
+      estimated: !!payment.fee_pending, available_on: new Date(existing.payable_at || +new Date(payment.ts) + t.holdMs).toISOString() };
     await emit(db, { type: 'sale.created', dedupeKey: `sale:${payment.id}`, creatorId: existing.creator_id, contactId, data, occurredAt: payment.ts });
     await emit(db, { type: 'commission.created', dedupeKey: `commission:${cid}`, creatorId: existing.creator_id, contactId, data, occurredAt: payment.ts });
   }

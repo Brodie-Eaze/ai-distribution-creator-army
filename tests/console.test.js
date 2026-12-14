@@ -125,6 +125,21 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     const ws = await (await request('/admin/workshops', undefined, { Cookie: cookie })).text();
     assert.match(ws, />Add a date</); assert.doesNotMatch(ws, /Schedule a session/, 'the button says what it does: it adds a date');
   });
+  await t.test('owner notes 14 Dec: Settings, Commission shows the live terms and saves a new version; the profile shows rate overrides', async () => {
+    let set = await (await request('/admin/settings', undefined, { Cookie: cookie })).text();
+    assert.match(set, /<b>Rate<\/b><\/span><span class="st-q">5% of net/); assert.match(set, /<b>Credit window<\/b><\/span><span class="st-q">90 days/); assert.match(set, /<b>Hold<\/b><\/span><span class="st-q">14 days/);
+    const r = await request('/admin/settings/commission', { csrf: key, rate: '6', window_days: '60', hold_days: '21', starts: '2099-02-01', reason: 'Test schedule' }, { Cookie: cookie });
+    assert.equal(r.status, 303); assert.match(r.headers.get('location'), /\/admin\/settings#commission$/);
+    set = await (await request('/admin/settings', undefined, { Cookie: cookie })).text();
+    assert.match(set, /From 1 Feb 2099<\/b><\/span><span class="st-q">6% · 60 days window · 21 days hold/); assert.match(set, /5% of net/, 'the live rate is unchanged until then');
+    assert.ok(await row("SELECT 1 AS x FROM admin_audit WHERE action='attribution terms published'"));
+    assert.equal((await request('/admin/settings/commission', { rate: '6', window_days: '60', hold_days: '21', starts: '2099-02-01', reason: 'x' }, { Cookie: cookie })).status, 403, 'needs CSRF');
+    const id = creator.creator.id;
+    await request(`/admin/creators/${id}/rate`, { csrf: key, rate: '7.5' }, { Cookie: cookie });
+    const prof = await (await request(`/admin/creators/${id}`, undefined, { Cookie: cookie })).text();
+    assert.match(prof, /<span>Commission rate<\/span><span>7\.5%/); assert.match(prof, /v-rate"><span>From [^<]+<\/span><span class="m">7\.5%/, 'the override and when it started');
+    await request(`/admin/creators/${id}/rate`, { csrf: key, rate: '' }, { Cookie: cookie });
+  });
   await t.test('the Tasks badge is the same number on every page and matches "See all N"', async () => {
     await store.apply(cleanApplication({ ...applicant, email: 'console-badge@example.test' }), 'test-ip');
     await pool.query("INSERT INTO owner_alerts(run_id,idempotency_key,body_enc) SELECT r.id,'badge-test',$1 FROM workflow_runs r LIMIT 1", [privacy(env).encrypt('Badge test', 'owner_alerts.body')]).catch(() => {});

@@ -1,7 +1,9 @@
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { token, tokenHash } = require('./security');
-const { WINDOW, REGISTRATION_DEDUPE_MS } = require('./rules');
+const { REGISTRATION_DEDUPE_MS } = require('./rules');
+// The click window of the terms version live at that instant (engine/attribution/terms.js).
+const termsAt = (db, at) => require('../engine/attribution/terms').at(db, at);
 const fail = (status, publicMessage) => { throw Object.assign(new Error('Request could not be completed'), { status, publicMessage }); };
 const rows = async (db, sql, values = []) => {
   try { return (await db.query(sql, values)).rows; }
@@ -62,7 +64,7 @@ class Store {
   async credit(db, a, cookies, emailHmac, ip, now) {
     const links = require('./links'), set = await links.settings(db);
     const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code,c.email_hmac AS own_email FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
-      WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - WINDOW), now]) : null;
+      WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - (await termsAt(db, now)).windowMs), now]) : null;
     const named = cookies.ca_ref ? (await links.resolveCreator(db, cookies.ca_ref))?.creator : null;
     const clicked = click && named && String(named.id) === String(click.id) ? click : null;
     const typedRef = typeof a.referral_code === 'string' ? await links.resolveCreator(db, a.referral_code.trim()) : null;
@@ -112,7 +114,7 @@ class Store {
       if (opts.held) {
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + opts.held]);
         const k = await first(db, `SELECT k.creator_id FROM counted_clicks k JOIN creators c ON c.id=k.creator_id WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL
-          AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [opts.held, new Date(+now - WINDOW), now]);
+          AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [opts.held, new Date(+now - (await termsAt(db, now)).windowMs), now]);
         if (!k || await first(db, 'SELECT 1 AS x FROM registrations WHERE cookie_id=$1 LIMIT 1', [opts.held])) fail(401);
         held = { id: k.creator_id };
       }

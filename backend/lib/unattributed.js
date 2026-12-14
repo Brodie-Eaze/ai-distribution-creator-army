@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { rows, first, fail } = require('./store');
 const { validEmail } = require('./input');
-const { commission, refundReversal, lastTouch, WINDOW, RATE_BP } = require('./rules');
+const { commission, refundReversal } = require('./rules');
 const { reportSale } = require('./payments');
 
 const NOTE = 'payments.manual_note', REASON = 'payment_credits.reason';
@@ -47,14 +47,14 @@ async function credit(store, paymentId, b = {}) {
     if (p.fee_pending) fail(409, 'The Stripe fee for this sale is not confirmed yet. Credit it once it is.');
     if (await first(db, "SELECT id FROM commissions WHERE payment_id=$1 AND status<>'clawback_owed'", [pid])) fail(409, 'This sale is already credited.');
     if (!await first(db, 'SELECT id FROM creators WHERE id=$1', [creatorId])) fail(404, 'That creator does not exist.');
-    const touch = touchAt(b.touched_on, p.ts);
-    if (!lastTouch([{ ts: touch }], p.ts)) fail(409, `That date is not within the ${WINDOW / 86400000} days before the sale.`);
+    const touch = touchAt(b.touched_on, p.ts), t = await require('../engine/attribution/terms').at(db, p.ts);
+    if (!(+touch <= +new Date(p.ts) && +touch >= +new Date(p.ts) - t.windowMs)) fail(409, `That date is not within the ${t.windowMs / 86400000} days before the sale.`);
     const rate = await first(db, `SELECT COALESCE((SELECT h.rate_bp FROM creator_rate_changes h WHERE h.creator_id=$1 AND h.changed_at<=$2
-      ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$3) AS bp`, [creatorId, p.ts, RATE_BP]);
+      ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$3) AS bp`, [creatorId, p.ts, t.bp]);
     const amount = commission(Number(p.net), rate.bp), input = reversalInput(p), reversed = refundReversal(amount, Number(p.gross), input);
     const status = input === Number(p.gross) && Number(p.gross) > 0 ? 'reversed' : 'pending';
-    const c = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,reversed_amount,status,ts,rate_bp) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [pid, creatorId, amount, reversed, status, p.ts, rate.bp]);
+    const c = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,reversed_amount,status,ts,rate_bp,payable_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [pid, creatorId, amount, reversed, status, p.ts, rate.bp, new Date(+new Date(p.ts) + t.holdMs)]);
     await db.query('INSERT INTO payment_credits(payment_id,creator_id,commission_id,touch_at,reason_enc) VALUES($1,$2,$3,$4,$5)',
       [pid, creatorId, c.id, touch, store.privacy.encrypt(reason, REASON)]);
     await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('sale credited to creator',$1,$2)", [String(pid), `creator ${creatorId}, commission ${c.id}: ${amount} cents`]);

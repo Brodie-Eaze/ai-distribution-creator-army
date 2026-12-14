@@ -49,7 +49,8 @@ async function stats(s) {
       UNION ALL SELECT 'hold',((p.ts + interval '${rules.COMMISSION_HOLD_DAYS} days') AT TIME ZONE 'UTC')::date,count(*)::int FROM commissions c JOIN payments p ON p.id=c.payment_id
       WHERE p.ts BETWEEN now()-interval '${rules.COMMISSION_HOLD_DAYS + 30} days' AND now()-interval '${rules.COMMISSION_HOLD_DAYS} days' GROUP BY 2`)
   ]);
-  return { runs: [...runs, ...money], last: new Map(last.map(r => [String(r.workflow_id), r.at])), sale, hold };
+  const t = await require('../../../backend/engine/attribution/terms').at(s.pool);
+  return { runs: [...runs, ...money], last: new Map(last.map(r => [String(r.workflow_id), r.at])), sale, hold, terms: { pct: t.bp / 100, hold: t.holdMs / 864e5 } };
 }
 // 30 days into 10 buckets of 3 days, oldest first, so a quiet workflow draws a flat line instead of nothing.
 function series(list, id) {
@@ -77,7 +78,7 @@ async function listPage(s, csrf, said) {
 <div class="ph"><div><h1>Workflows</h1></div><div class="acts"><a class="kb kb-g" href="/admin/workflows?view=classic">Full builder</a><button class="kb kb-p" type="button" id="wfNew" aria-controls="wfTpl">New workflow</button></div></div>
 <p class="v-said" id="wfSaid" role="status"${said ? '' : ' hidden'}>${said ? `<span>${e(said)}</span>` : ''}</p>
 <div class="wf-head" aria-hidden="true"><span>Workflow</span><span>Runs, 30 days</span><span>Last run</span><span>On</span></div>
-<div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${rules.RATE_BP / 100}%`, `Hold ${rules.COMMISSION_HOLD_DAYS} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
+<div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${st.terms.pct}%`, `Hold ${st.terms.hold} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
 </div></section>
 <dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Workflows</p><h2 id="wfTplT">Start from a template</h2>
 <div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${e(t[0])}</b><small>${e(t[1])}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
@@ -87,7 +88,7 @@ async function listPage(s, csrf, said) {
 // What a locked rule shows: its sentence and steps from the real constants, nothing to edit.
 function fixedPage(kind, csrf, st) {
   const r = st[kind], runs = `${r.n} ${r.n === 1 ? 'run' : 'runs'} in the last 30 days${r.at ? ' · last ' + day(r.at) : ''}`;
-  const sale = kind === 'sale', steps = sale ? [['Credit the creator', `${rules.RATE_BP / 100}% of the cash collected, net of Stripe fees`], ['Hold', `${rules.COMMISSION_HOLD_DAYS} days`], ['Tell you', 'A commission is held for this creator']]
+  const sale = kind === 'sale', steps = sale ? [['Credit the creator', `${st.terms.pct}% of the cash collected, net of Stripe fees`], ['Hold', `${st.terms.hold} days`], ['Tell you', 'A commission is held for this creator']]
     : [['Mark commission payable', 'The hold has passed'], ['Tell you', 'A commission is ready to pay']];
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}<a class="wf-back" href="/admin/workflows">‹ Workflows</a>
 <div class="wf-bh"><div><h1>When ${sale ? 'a sale is made through a creator link' : 'the hold ends'}</h1><p>${e(runs)}</p></div><div class="wf-ba"><label class="wf-onl">${sw('', true, 'Always on', true)}On</label></div></div>

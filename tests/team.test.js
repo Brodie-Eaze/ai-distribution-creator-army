@@ -248,7 +248,7 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.equal((await asOwner('/admin/settings/save', { questions: [{ id: '999999', label: 'x' }] })).status, 409);
     assert.equal((await asOwner('/admin/settings/save', { questions: [{ id: '', label: '' }] })).status, 400);
     const html = await (await page('/admin/settings')).text();
-    assert.match(html, /Test Co/); assert.match(html, /Creators earn 5% of the cash collected/); assert.match(html, /Fixed rules/);
+    assert.match(html, /Test Co/); assert.match(html, /<b>Rate<\/b><\/span><span class="st-q">5% of net/); assert.match(html, /Change commission/);
     assert.match((await one("SELECT detail FROM admin_audit WHERE action='settings saved' ORDER BY id DESC LIMIT 1")).detail, /by owner/);
     const gone = await (await asOwner('/admin/settings/save', { questions: [qs[0]] })).json();
     assert.equal(gone.questions.length, 1, 'a question left out is removed');

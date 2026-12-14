@@ -5,7 +5,6 @@ const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { rows, first, fail, Store } = require('./store');
 const { token, signSession, readSession } = require('./security');
-const { WINDOW } = require('./rules');
 const { cleanRegistration, validRegistration } = require('./input');
 const { period } = require('./portal');
 const blocks = require('./funnel-render');
@@ -240,7 +239,7 @@ function choose(variants, cookieId, stepId) {
 async function visitorCreator(db, privacy, cookies, now = new Date()) {
   if (!CID.test(cookies?.ca_cid || '') || !cookies?.ca_ref) return null;
   const k = await first(db, `SELECT k.ts,k.utm,c.id,c.code,c.display_name FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
-    WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - WINDOW), now]);
+    WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - (await require('../engine/attribution/terms').at(db, now)).windowMs), now]);
   if (!k || k.code !== cookies.ca_ref) return null;
   const link = k.utm?.utm_campaign ? await first(db, 'SELECT id FROM creator_links WHERE creator_id=$1 AND campaign=$2', [k.id, k.utm.utm_campaign]) : null;
   return { id: k.id, code: k.code, name: privacy.decrypt(k.display_name, 'creators.display_name'), linkId: link?.id || null };

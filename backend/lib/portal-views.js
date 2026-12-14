@@ -149,7 +149,7 @@ function query(data, changes = {}) {
   return '?' + escape(new URLSearchParams(Object.entries(values).filter(([, value]) => value)).toString());
 }
 // URLs use the creator's link name (spec 6.2); the old creator code keeps working but is no longer shown.
-const linkUrl = (env, share, campaign, sub) => `${share.host || env.PUBLIC_URL}/c/${share.slug || ''}${campaign ? '/' + campaign : ''}${sub ? '?sub=' + encodeURIComponent(sub) : ''}`;
+const linkUrl = (env, share, campaign, sub) => require('./links').urlFor(env, { link_host: share.host }, share.slug || '', campaign ? { campaign } : null, { sub });
 const qrHref = url => url.replace(/\?.*$/, '') + '/qr.svg' + (url.includes('?') ? url.slice(url.indexOf('?')) : '');
 function trackingLinks(c, env, data, csrf) {
   const share = data.share;
@@ -176,7 +176,7 @@ function performance(title, id, items, data, path = '/hub/results') {
     const col = columns[i], selected = data.sort === col, direction = selected && data.dir === 'asc' ? 'desc' : 'asc';
     return `<th scope="col"${i ? ' class="num"' : ''}${selected ? ` aria-sort="${data.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><a href="${path}${query(data, { sort: col, dir: direction })}#${id}">${i === 0 && id === 'platforms' ? 'Platform' : label}</a></th>`;
   }).join('');
-  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td>${data.countsOnly ? '' : `<td class="num">${moneyList(r.money)}</td>`}<td class="num">${escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion))} per 100 clicks</td></tr>`).join('')}</tbody></table></div>`;
+  const table = rows => `<div class="table-wrap" role="region" aria-label="${title}" tabindex="0"><table><thead><tr>${headings}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td class="num">${r.clicks}</td><td class="num">${r.registrations}</td><td class="num">${r.attended}</td><td class="num">${r.partners}</td>${data.countsOnly ? '' : `<td class="num">${moneyList(r.money)}</td>`}<td class="num">${r.conversion == null ? '' : escape(new Intl.NumberFormat('en-AU', { maximumFractionDigits: 1 }).format(r.conversion)) + ' per 100 clicks'}</td></tr>`).join('')}</tbody></table></div>`;
   const active = items.filter(r => !r.archived_at), archived = items.filter(r => r.archived_at);
   return `<section class="card" id="${id}" aria-labelledby="${id}-title"><h2 id="${id}-title">${title}</h2>${active.length ? table(active) : '<p>No activity in this period.</p>'}${archived.length ? `<details><summary>Archived</summary>${table(archived)}</details>` : ''}</section>`;
 }
@@ -218,7 +218,7 @@ function areaChart(daily, label = 'Clicks and sign-ups', series = [['clicks', 'C
 const chartCard = (title, chartHtml, nav = '', cls = '') => `<section class="chart-card${cls}"><div class="cchead"><h2>${title}</h2>${nav}</div>${chartHtml}</section>`;
 // Error page inside the app: the sign-in card layout with the brand lockup, one message and the way back.
 const LOCKUP = '<p class="auth-mark"><img src="/brand/lockup.svg" width="146" height="28" alt="AI Distribution"></p>';
-const appError = (heading, message, home = '/hub') => `${head('Please try again | AI Distribution')}<body class="auth"><main id="content" class="login-box errbox">${LOCKUP}<h1>${escape(heading)}</h1><p>${escape(message)}</p><div class="erract"><button class="btn outline" type="button" data-back>Go back</button><a class="btn primary" href="${home}">${home === '/admin' ? 'Open the console' : 'Open the hub'}</a></div></main></body></html>`;
+const appError = (heading, message, home = '/hub', label = '') => `${head('Please try again | AI Distribution')}<body class="auth"><main id="content" class="login-box errbox">${LOCKUP}<h1>${escape(heading)}</h1>${message ? `<p>${escape(message)}</p>` : ''}<div class="erract"><button class="btn outline" type="button" data-back>Go back</button><a class="btn primary" href="${home}">${label ? escape(label) : home === '/admin' ? 'Open the console' : 'Open the hub'}</a></div></main></body></html>`;
 function relative(date, now) {
   const seconds = Math.max(0, Math.floor((+now - +date) / 1000));
   if (seconds < 60) return 'Just now';

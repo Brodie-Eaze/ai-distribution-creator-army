@@ -6,6 +6,7 @@ const { shell, av, day, clock, dm, plural, countdown, invite, dollars, e, hidden
 const { markdown, pname, LIMITS } = require('./hub-views');
 const { videoEmbed } = require('../../../backend/lib/hub');
 const { detailsLabel } = require('../../../backend/lib/payouts');
+const { linkPath } = require('../../../backend/lib/links');
 const { mono, pts } = require('../../admin-portal/backend/console-views');
 const { comingUp } = require('../../admin-portal/backend/console-views-more');
 
@@ -115,7 +116,8 @@ const EVENT = { click: () => 'A click on your link', registration: () => 'A work
   commission: ev => `Commission earned ${dollars(ev.amount)}`, reversal: () => 'A refund reversed a commission', paid: ev => `Payout marked as paid ${dollars(ev.amount)}` };
 function results(c, r, x, opts) {
   const base = opts.base || '', m = r.current, range = r.range.range, name = range === 'all' ? 'All time' : `Last ${range} days`;
-  const links = r.links.filter(l => !l.archived_at).map(l => ({ ...l, url: l.campaign ? `${x.link}?${new URLSearchParams({ utm_source: l.source, utm_campaign: l.campaign })}` : x.link }));
+  // The same address /hub/links shows and copies (links.linkPath): /c/<slug>/<campaign>, on the main link's host.
+  const links = r.links.filter(l => !l.archived_at).map(l => ({ ...l, url: l.campaign ? new URL(linkPath(r.share.slug, l) + (l.sub_id ? '?sub=' + encodeURIComponent(l.sub_id) : ''), x.link).href : x.link }));
   const rows = links.length ? `<div class="v-row v-lkc v-hd"><span>Link</span><span>Address</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span class="r">New partners</span><span></span></div>${links.map(l => `<div class="v-row v-lkc"><span><b class="fw5">${e(l.label)}</b></span><span class="m">${e(path(l.url))}</span><span class="r">${n0(l.clicks)}</span><span class="r">${n0(l.registrations)}</span><span class="r">${n0(l.partners)}</span><span class="r">${copyBtn(l.url, 'kb-g kb-s', 'Copy')}</span></div>`).join('')}` : '';
   const events = r.events.slice(0, 12).map(ev => `<div class="v-row v-evr"><span class="m">${e(day(ev.ts))}</span><span>${e(EVENT[ev.kind] ? EVENT[ev.kind](ev) : ev.kind)}</span><span class="m">${e(ev.label || (ev.platform ? pname[ev.platform] || ev.platform : ''))}</span></div>`).join('');
   const body = screen('s-results', `${ph('Results', `<a class="kb kb-g" href="${base}/hub/links">Make a tracking link</a>`)}
@@ -158,7 +160,7 @@ function earnings(c, en, x, csrf, opts, show) {
   const hold = en.open ? ['Payout requested', Number(en.open.amount_cents)] : t.available > 0 ? ['Ready to request', t.available] : ['On hold', t.pending];
   const from = t.next ? day(t.next) : '';
   const why = en.open ? `You asked for ${dollars(Number(en.open.amount_cents))} on ${day(en.open.requested_at)}. It shows as paid here once the transfer is sent.`
-    : !en.details ? 'Add payout details to request a payout.' : t.available > 0 ? (t.owed >= t.available ? 'What you owe back from refunds is more than what is ready.' : `To your ${detailsLabel(c).toLowerCase()}.`)
+    : !en.details ? 'Add payout details to request a payout.' : t.available > 0 ? (t.owed >= t.available ? 'What you owe back from refunds is more than what is ready.' : en.short || `To your ${detailsLabel(c).toLowerCase()}.`)
     : t.pending > 0 ? (from ? `You can request this from ${from}.` : t.review ? 'A new partner is being checked by the team. You can request it once that is done.' : 'You can request this once the payment settles.') : 'Nothing to request yet.';
   const can = en.canRequest && !opts.readonly;
   const part = (v, l) => v ? `<span><b>${e(dollars(v))}</b> ${l}</span>` : '';

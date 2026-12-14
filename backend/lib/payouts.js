@@ -20,7 +20,7 @@ function commissionState(r, now = Date.now()) {
 const lineKey = ids => crypto.createHash('sha256').update(ids.map(String).sort().join(',')).digest('base64url').slice(0, 22);
 const lineId = (r, content = r.content) => (content ? 'e' : 'c') + r.id;
 const availableOn = r => new Date(r.payable_at || +new Date(r.payment_ts) + HOLD);
-const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,c.review_status,c.payable_at,c.flags,
+const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.reversed_at,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,c.review_status,c.payable_at,c.flags,
   p.id AS payment_id,p.gross,p.fee,p.net,p.refunded_amount,p.currency,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts,r.reference
   FROM commissions c JOIN payments p ON p.id=c.payment_id LEFT JOIN payout_requests r ON r.id=c.payout_request_id AND r.status='paid'
   WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed')) ORDER BY c.ts DESC,c.id DESC`, [creatorId]);
@@ -48,7 +48,7 @@ function lines(list, now = Date.now(), content = []) {
     const state = commissionState(r, now);
     const held = state === 'pending' && r.review_status === 'held';
     out.push({ ...sale, kind: 'sale', state, amount: Number(r.amount), paid_at: r.paid_at, reference: r.reference, held, available_on: state === 'pending' && !held ? availableOn(r) : null });
-    if (Number(r.reversed_amount)) out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: -Number(r.reversed_amount) });
+    if (Number(r.reversed_amount)) out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: -Number(r.reversed_amount), date: r.reversed_at || r.ts });
   }
   for (const r of content) {
     const base = { content: true, campaign: r.campaign, submission_id: r.submission_id, currency: r.currency, capped: r.capped };
@@ -82,6 +82,10 @@ function totals(list, now = Date.now(), content = []) {
   }
   return t;
 }
+// The payout minimum (Settings, terms) and the one sentence every screen shows when the amount is under it.
+const minimumCents = async db => require('./agreement').minimum((await first(db, "SELECT value FROM platform_settings WHERE key='payout_minimum_cents'"))?.value);
+const aud = v => (v / 100).toLocaleString('en-AU', { style: 'currency', currency: 'AUD' });
+const belowMinimum = (amount, min) => amount > 0 && amount < min ? `Payouts start at ${aud(min)}. You have ${aud(amount)} ready.` : '';
 async function earnings(pool, creator, now = Date.now()) {
   const [list, content] = await Promise.all([commissionRows(pool, creator.id), contentRows(pool, creator.id)]);
   const open = await first(pool, "SELECT * FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creator.id]);
@@ -92,7 +96,8 @@ async function earnings(pool, creator, now = Date.now()) {
     ...content.filter(r => unsettled(r) || (r.status === 'pending' && contentState(r, now) === 'available')).map(r => lineId(r, true))]);
   // The terms in force now (rate, click window, hold): every screen that explains commission reads them from here.
   const terms = await require('../engine/attribution/terms').at(pool, new Date(now));
-  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && details && !open, terms, payKey };
+  const minimum = await minimumCents(pool), short = belowMinimum(t.available - t.owed, minimum);
+  return { totals: t, lines: lines(list, now, content), open, history, details, canRequest: t.available > t.owed && !short && details && !open, terms, payKey, minimum, short };
 }
 
 const text = (v, max, message) => { const t = typeof v === 'string' ? v.trim() : ''; if (!t || t.length > max || /[\u0000-\u001f\u007f]/.test(t)) fail(400, message); return t; };
@@ -142,6 +147,8 @@ async function requestPayout(pool, creatorId, now = Date.now()) {
     const cReady = (await contentRows(db, creatorId)).filter(r => !r.payout_request_id && contentState(r, now) === 'available'), cOwed = await openContentClawbacks(db, creatorId);
     const amount = [...ready, ...cReady].reduce((n, r) => n + Number(r.amount) - Number(r.reversed_amount), 0) + [...owed, ...cOwed].reduce((n, r) => n + Number(r.v), 0);
     if (amount <= 0) fail(409, (owed.length || cOwed.length) && (ready.length || cReady.length) ? 'What you owe back is more than what is available.' : 'Nothing is available to pay out yet.');
+    const short = belowMinimum(amount, await minimumCents(db));
+    if (short) fail(409, short);
     const req = await first(db, 'INSERT INTO payout_requests(creator_id,amount_cents,payout_method,payout_last3,details_hash) VALUES($1,$2,$3,$4,$5) RETURNING *', [creatorId, amount, ...destination(c)]);
     await link(db, req.id, [...ready, ...owed].map(r => r.id));
     await linkContent(db, req.id, [...cReady, ...cOwed].map(r => r.id));
@@ -177,7 +184,7 @@ async function markPaid(pool, id, ref) {
 async function cancel(pool, id, why) {
   const reason = text(why, 300, 'Give a reason for cancelling.');
   await transaction(pool, async db => {
-    const req = await first(db, "UPDATE payout_requests SET status='cancelled',cancel_reason=$2 WHERE id=$1 AND status='requested' RETURNING id", [id, reason]);
+    const req = await first(db, "UPDATE payout_requests SET status='cancelled',cancel_reason=$2,cancelled_at=now() WHERE id=$1 AND status='requested' RETURNING id", [id, reason]);
     if (!req) fail(409, 'This request is already closed.');
     await db.query("UPDATE commissions SET payout_request_id=NULL WHERE payout_request_id=$1 AND (status='pending' OR (status='clawback_owed' AND settled_at IS NULL))", [id]);
     await db.query("UPDATE content_earnings SET payout_request_id=NULL WHERE payout_request_id=$1 AND (status='pending' OR (status='clawback_owed' AND settled_at IS NULL))", [id]);
@@ -213,6 +220,8 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
       if (expect && currency !== expect.currency) continue;
       const mine = due.filter(r => r.currency === currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount <= 0 || !mine.some(r => r.status === 'pending')) continue;
+      const min = await minimumCents(db);
+      if (amount < min) fail(409, `This is ${aud(amount)}, under the ${aud(min)} payout minimum. Nothing was recorded.`);
       if (!c.payout_details_enc) fail(409, 'This creator has no payout details on file. Ask them to add them before you record a payout.');
       const req = await first(db, `INSERT INTO payout_requests(creator_id,amount_cents,currency,status,paid_at,reference,paid_by,payout_method,payout_last3,details_hash)
         VALUES($1,$2,$3,'paid',now(),$4,'owner',$5,$6,$7) RETURNING id`, [creatorId, amount, currency, value, ...destination(c)]);
@@ -268,4 +277,4 @@ async function saveDetails(store, creator, b, {emailVerified = false} = {}) {
 const readDetails = (store, c) => c.payout_details_enc ? JSON.parse(store.privacy.decrypt(c.payout_details_enc, context(c.id))) : null;
 const detailsLabel = c => !c.payout_details_enc ? '' : c.payout_method === 'bank' ? `Bank account ending ${c.payout_last3}` : 'Other method';
 
-module.exports = { contentState, contentRows, commissionState, availableOn, lineKey, lineId, commissionRows, lines, totals, earnings, requestPayout, markPaid, cancel, payAll, settleClawbacks, requests, saveDetails, readDetails, detailsLabel };
+module.exports = { belowMinimum, minimumCents, contentState, contentRows, commissionState, availableOn, lineKey, lineId, commissionRows, lines, totals, earnings, requestPayout, markPaid, cancel, payAll, settleClawbacks, requests, saveDetails, readDetails, detailsLabel };

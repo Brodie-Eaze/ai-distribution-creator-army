@@ -145,7 +145,7 @@ function profilePage(d, csrf, env, flash, tab) {
   const c = d.creator, id = c.id, life = d.life, m = d.report.current, earn = d.earn, onboarded = c.agreement_accepted_at && c.password_hash;
   const at = 2 + (life.paid ? 5 : life.partners ? 4 : life.registrations ? 3 : d.posts ? 2 : onboarded ? 1 : 0);
   const stage = d.deletion?.completed_at ? 'Erased' : d.deletion ? 'Asked to delete' : c.status !== 'active' ? 'Paused' : JOURNEY[Math.min(at, 7)];
-  const due = Math.max(0, earn.totals.available - earn.totals.owed), owesBack = Math.max(0, earn.totals.owed - earn.totals.available), hold = earn.totals.pending, link = `${env.PUBLIC_URL}/c/${c.code}`;
+  const due = Math.max(0, earn.totals.available - earn.totals.owed), owesBack = Math.max(0, earn.totals.owed - earn.totals.available), hold = earn.totals.pending, link = d.mainLink;
   const copy = (v, label = 'Copy') => `<button class="v-cp" type="button" data-copy="${e(v)}">${label}</button>`;
   const form = (path, label, cls, fields = {}) => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${label}</button></form>`;
   let next;
@@ -196,7 +196,7 @@ function profilePage(d, csrf, env, flash, tab) {
 <a href="/admin/payouts"><span>Earned</span><b>${e(money(Number(m.money.aud?.earned) || 0, 'aud'))}</b></a><div><span>Last active</span><b>${d.lastSeen ? ago(d.lastSeen) : 'Never'}</b></div></div>
 ${said(flash)}<div class="v-prof"><div><div class="tabs v-track" role="tablist">${tb('overview', 'Overview')}${tb('activity', 'Activity')}${tb('links', 'Links', d.report.links.length)}${tb('payouts', 'Payouts', earn.lines.length)}${tb('settings', 'Settings')}</div>
 ${pane('overview', overview)}${pane('activity', `<div class="v-list">${acts}</div>`)}${pane('links', `<div class="v-list">${linkRows || '<p class="v-more">No links yet.</p>'}</div>`)}${pane('payouts', `<div class="v-list">${payTab}</div>`)}${pane('settings', `<div class="v-list">${settings}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working and they are signed out of the hub and the app.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They set a new one from their invite.', `/admin/creators/${id}/reset-password`, 'Reset')}`)}</div>
-<aside class="v-facts" aria-label="Facts"><div class="v-fh"><h2>Facts</h2></div><dl class="v-dl"><div><dt>Creator code</dt><dd>${e(c.code)}</dd></div><div><dt>Main link</dt><dd>/c/${e(c.code)}${copy(link)}</dd></div>
+<aside class="v-facts" aria-label="Facts"><div class="v-fh"><h2>Facts</h2></div><dl class="v-dl"><div><dt>Creator code</dt><dd>${e(d.code)}</dd></div><div><dt>Main link</dt><dd>/c/${e(d.code)}${copy(link)}</dd></div>
 <div><dt>Agreement</dt><dd>${c.agreement_accepted_at ? 'Signed ' + e(day(c.agreement_accepted_at)) : '<span class="v-dot am"></span>Not signed'}</dd></div><div><dt>Password</dt><dd>${c.password_hash ? 'Set' : '<span class="v-dot am"></span>Not set'}</dd></div><div><dt>Joined</dt><dd>${e(day(c.created_at))}</dd></div></dl>${setup(d.onboarding, d.creator)}</aside></div>${sheets}
 </div></section>`;
 }

@@ -8,7 +8,7 @@ const { LIMITS } = require('../../apps/creator-portal/backend/hub-views'), { HOL
 const { signSession,readSession,tokenHash } = require('./security');
 const money = (v,currency = 'aud') => ({cents:Number(v),currency,display:views.money(Number(v),currency)});
 const counts = ({clicks,registrations,attended,partners}) => ({clicks,registrations,attended,partners});
-const mainLink = (s,c) => `${s.env.PUBLIC_URL}/c/${c.slug || c.code}`;
+const linkLib = require('./links'), kitPiece = require('../../apps/creator-portal/backend/portal-data').piece;
 const label = c => payouts.detailsLabel(c) || null;
 const payout = r => ({id:r.id,requested_at:r.requested_at,amount:money(r.amount_cents,r.currency),status:r.status,reference:r.reference || null});
 const account = a => ({id:a.id,platform:a.platform,handle:a.handle,verified:a.status === 'active',used:a.used,created_at:a.created_at});
@@ -32,13 +32,15 @@ async function syncInbox(s,c) {
     SELECT $1,n.* FROM (
       SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM counted_registrations WHERE creator_id=$1
       UNION ALL SELECT 'att:'||id,'attended','Workshop attended','Someone you referred attended the workshop.','creatorarmy://earnings/results',attended_at FROM counted_registrations WHERE creator_id=$1 AND attended_at IS NOT NULL
-      UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','A sale was credited to your link.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
+      UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','A referral joined as a partner.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
+      UNION ALL SELECT 'reversal:'||k.id||':'||(k.status='clawback_owed'),'sale','Commission reversed','A refund reversed a commission.','creatorarmy://earnings',CASE WHEN k.status='clawback_owed' THEN k.ts ELSE COALESCE(k.reversed_at,k.ts) END FROM commissions k WHERE k.creator_id=$1 AND (k.status='clawback_owed' OR k.reversed_amount>0)
+      UNION ALL SELECT 'payout-cancelled:'||id,'payout_sent','Payout request cancelled',COALESCE(NULLIF(cancel_reason,''),'Open Earnings to request again.'),'creatorarmy://earnings/payouts/'||id,COALESCE(cancelled_at,requested_at) FROM payout_requests WHERE creator_id=$1 AND status='cancelled'
       UNION ALL SELECT 'payout:'||id,'payout_sent','Payout marked paid','Your payout was marked paid.','creatorarmy://earnings/payouts/'||id,paid_at FROM payout_requests WHERE creator_id=$1 AND status='paid'
       UNION ALL SELECT 'campaign-post:'||id||':'||status,'post_'||status,'Post removed','Open the post to see why.','creatorarmy://posts/campaign/'||id,reviewed_at FROM content_submissions WHERE creator_id=$1 AND status='rejected'
       UNION ALL SELECT 'membership:'||id||':'||status,'application_decided','Campaign application reviewed','Open the campaign to see the decision.','creatorarmy://campaigns/'||campaign_id,decided_at FROM content_campaign_members WHERE creator_id=$1 AND status IN ('approved','declined')
       UNION ALL SELECT 'campaign:'||id,'new_campaign','New campaign',title,'creatorarmy://campaigns/'||id,launched_at FROM content_campaigns WHERE status='live'
       UNION ALL SELECT 'details:'||payout_details_changed_at::text,'payout_details_changed','Payout details changed','If this was not you, contact the team.','creatorarmy://me/payout',payout_details_changed_at FROM creators WHERE id=$1
-      UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE COALESCE(NULLIF(left(body,280),''),'From the team.') END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND media_url<>'' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
+      UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE COALESCE(NULLIF(left(body,280),''),'From the team.') END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND item_type<>'hook' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
     ) n WHERE n.at >= $2 ON CONFLICT(creator_id,source) DO NOTHING`,[c.id,c.created_at]);
 }
 const unread = async (s,c) => (await first(s.pool,'SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL',[c.id])).n;
@@ -60,14 +62,15 @@ async function me(s,c) {
   const n = await first(s.pool,`SELECT (SELECT count(*)::int FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL) campaigns,
     (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,EXISTS(SELECT 1 FROM mobile_devices WHERE session_id=$2) device`,[c.id,c.session_id]);
   const steps = path.steps(c,n).map(([key,title,why,done]) => key === 'password' ? {key:'notifications',title:'Turn on notifications',why:'Hear about sign-ups, post decisions and payouts.',done:n.device,optional:true} : {key,title,why,done});
-  return {id:c.id,display_name:c.display_name,code:c.code,status:c.status,main_link:mainLink(s,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:steps.filter(v => v.done).length,of:steps.length,steps}};
+  const code = await linkLib.publicSlug(s.pool,c);
+  return {id:c.id,display_name:c.display_name,code,status:c.status,main_link:await linkLib.mainUrl(s.pool,s.env,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:steps.filter(v => v.done).length,of:steps.length,steps}};
 }
 async function earnings(s,c,q) {
   const e = await payouts.earnings(s.pool,c), t = e.totals;
   const amounts = Object.fromEntries(['available','pending','paid','owed'].map(k => [k,money(t[k])]));
   const state = r => r.kind === 'reversal' ? 'Reversed' : r.held ? 'On hold' : r.state === 'pending' && r.available_on && !r.fee_pending ? `Pending until ${new Date(r.available_on).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric',timeZone:'Australia/Brisbane'})}` : r.state[0].toUpperCase()+r.state.slice(1);
   const line = r => ({date:r.date,amount:money(r.amount,r.currency),state:state(r)});
-  return {...amounts,can_request:e.canRequest,why_not:path.payoutWhy(e,'') || null,summary:`Pending ${amounts.pending.display}. Paid ${amounts.paid.display}.`,open_request:e.open ? payout(e.open) : null,destination_label:label(c),
+  return {...amounts,can_request:e.canRequest,why_not:path.payoutWhy(e,'') || (e.details && e.short) || null,summary:`Pending ${amounts.pending.display}. Paid ${amounts.paid.display}.`,open_request:e.open ? payout(e.open) : null,destination_label:label(c),
     series:path.earnedSeries(e.lines.filter(r => r.currency === 'aud'),['7','90','365'].includes(q.get('range')) ? +q.get('range') : 30),seat_sales:e.lines.filter(r => !r.content).map(r => ({...line(r),id:r.kind+'-'+r.payment_id,partner_ref:'Partner '+tokenHash(String(r.payment_id)).slice(0,6),available_on:r.available_on || null})),
     campaign_earnings:e.lines.filter(r => r.content).map(r => ({...line(r),campaign:r.campaign,post_id:r.submission_id,reversal:r.kind === 'reversal'})),history:e.history.map(payout)};
 }
@@ -100,13 +103,12 @@ const teamStats = async (pool,read) => await screens.on(pool,'mobile',read) ? Ob
   FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
   WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
-  const [list,links,stats,perf,team] = await Promise.all([hub.items(s.pool,'content'),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool)]);
+  const [list,links,stats,perf,team,main] = await Promise.all([hub.kit(s.pool,c.audience),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool),linkLib.mainUrl(s.pool,s.env,c)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
   // The feed follows the owner's gallery order in the console, then the old Order number, oldest first on a tie.
-  const items = hub.forAudience(list.filter(i => i.media_url),c.audience).sort((a,b) => (a.kit_position ?? 1e9)-(b.kit_position ?? 1e9) || a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
-    const url = mainLink(s,c) + '?' + new URLSearchParams({...(links[i.platform] ? {utm_source:i.platform,utm_campaign:links[i.platform]} : {}),utm_content:'k'+i.id});
-    // Every post that carries the link must be disclosed, so the copy always opens with #ad unless the body already discloses.
-    const copy_text = `${/#ad\b|paid partnership/i.test(i.body) ? '' : '#ad '}${i.body}\n\n${url}`, char_limit = LIMITS[i.platform] || 2200;
+  // The same pieces, link and caption as the web kit (hub.kit, portal-data.piece); text-only pieces included.
+  const items = list.sort((a,b) => (a.kit_position ?? 1e9)-(b.kit_position ?? 1e9) || a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
+    const copy_text = kitPiece(i,main,links,stats).copy, char_limit = LIMITS[i.platform] || 2200;
     return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,banner:!!i.banner,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
@@ -143,7 +145,7 @@ async function results(s,c,q) {
   // On the read API (read_api_mobile) the results carry counts only: no earned column and no amounts (R-92).
   const read = await screens.on(s.pool,'mobile'), stats = read ? l => ({label:l.label,...counts(l),conversion:l.conversion}) : linkStats;
   return {range:r.range.range,current:counts(r.current),previous:r.previous && counts(r.previous),sentence:sentence(r.current,r.range.range),daily:r.daily,
-    by_link:r.links.map(stats),by_platform:r.platforms.map(stats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'You made a sale' : eventText(e),...(read ? {} : {amount:e.currency ? money(e.amount,e.currency) : null})})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
+    by_link:r.links.map(stats),by_platform:r.platforms.map(stats),events:r.events.map(e => ({ts:e.ts,kind:e.kind,text:e.kind === 'registration' ? `Sign-up from ${e.label}` : e.kind === 'commission' ? 'A referral joined as a partner' : eventText(e),...(read ? {} : {amount:e.currency ? money(e.amount,e.currency) : null})})),milestones:ms.map(x => ({...x,next:x===next})),best_creative:topPosts[0] || null};
 }
 const reviewPost = r => ({id:r.id,kind:'review',campaign_title:null,platform:r.platform,url:r.url,status:r.status === 'changes' ? 'rejected' : r.status,reason:hub.REJECT_REASONS[r.reason_code] || null,note:r.reason || null,submitted_at:r.created_at});
 const campaignPost = r => ({id:r.id,kind:'campaign',campaign_title:r.title,platform:r.platform,url:r.url,status:r.status,on_hold:!!r.flagged_at,views:Number(r.views),earned:money(r.earned),available_on:r.first_pending && new Date(+r.first_pending + HOLD),submitted_at:r.submitted_at});

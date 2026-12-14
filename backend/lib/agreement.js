@@ -26,8 +26,10 @@ const money = cents => `A$${(cents / 100).toFixed(2)}`;
 // _terms: the commission terms version live now (Settings, Commission), so the agreement states the rate and hold in force.
 const settingsOf = async db => ({ ...Object.fromEntries((await rows(db, 'SELECT key,value FROM platform_settings')).map(r => [r.key, r.value])), _terms: await require('../engine/attribution/terms').at(db) });
 // The commercial terms. Defaults are the spec's section 12 recommendations; each is an owner setting.
+// The payout minimum in cents (owner setting, default A$50). payouts.js enforces it on every request and recorded payout.
+const minimum = v => /^\d{1,9}$/.test(v || '') ? Number(v) : 5000;
 function terms(s) {
-  const min = /^\d{1,9}$/.test(s.payout_minimum_cents || '') ? Number(s.payout_minimum_cents) : 5000;
+  const min = minimum(s.payout_minimum_cents);
   const bp = s._terms?.bp ?? RATE_BP, hold = s._terms ? s._terms.holdMs / 86400000 : COMMISSION_HOLD_DAYS;
   return { rate: `${bp / 100}%`, hold_days: String(hold), payout_minimum: money(min), payout_minimum_cents: min,
     payout_schedule: s.payout_schedule || 'monthly, for everything that became payable by the end of the previous month',
@@ -153,5 +155,5 @@ function parts(text) {
   return { title: m[1].trim(), summary: m[2].trim(), clauses: text.slice(text.indexOf('## 1.')) };
 }
 
-module.exports = { sha256, CONSENTS, BUSINESS, template, terms, business, missingBusiness, fill, settingsOf, latest, required, standing, accept,
+module.exports = { minimum, sha256, CONSENTS, BUSINESS, template, terms, business, missingBusiness, fill, settingsOf, latest, required, standing, accept,
   draft, saveDraft, publish, versions, bySha, acceptanceCount, toHtml, parts, escape };

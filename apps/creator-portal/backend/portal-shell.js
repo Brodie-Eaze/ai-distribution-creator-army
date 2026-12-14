@@ -28,7 +28,9 @@ function updates(x) {
   const line = n => ({
     joined: [`A referral joined as a partner`, `${dollars(n.amount)} ${+new Date(n.until) > Date.now() ? 'on hold until ' + day(n.until) : 'ready to request'}`],
     signup: ['A workshop sign-up through your link', path(x.link)],
+    reversed: ['A commission was reversed', `${dollars(n.amount)} taken off`],
     paid: ['Your payout was marked as paid', dollars(n.amount)],
+    cancelled: ['Your payout request was cancelled', n.title || dollars(n.amount)],
     details: ['Your payout details were changed', ''],
     note: [n.title, 'From the team'],
     kit: ['New pieces in the kit', plural(n.amount, 'new piece')],
@@ -36,7 +38,7 @@ function updates(x) {
   })[n.kind];
   return x.bell.map(n => { const [t, s] = line(n); return { t, s, ts: new Date(n.ts).toISOString(), kind: n.kind }; });
 }
-const HREF = { joined: '/hub/payouts', signup: '/hub/results', paid: '/hub/payouts?show=paid', details: '/hub/settings#payout', note: '/hub', kit: '/hub/content', posted: '/hub/content' };
+const HREF = { joined: '/hub/payouts', signup: '/hub/results', reversed: '/hub/payouts', paid: '/hub/payouts?show=paid', cancelled: '/hub/payouts', details: '/hub/settings#payout', note: '/hub', kit: '/hub/content', posted: '/hub/content' };
 
 // active: a NAV key (or 'settings'). crumb: the current page name. x: portal-data.context(). opts: { base, readonly, banner, csrf }.
 // legacy: an older page body (settings, rules, links...) that still needs its scoped stylesheet; wrap: false when the body is already console markup.

@@ -179,9 +179,11 @@
       return p;
     };
     const draw = () => {
-      const q = $('#kq').value.toLowerCase(), cnt = { all: KIT.filter(x => !x.isNew).length, reel: KIT.filter(x => x.visible && x.type === 'reel').length, image: KIT.filter(x => x.visible && x.type !== 'reel').length, hidden: KIT.filter(x => !x.visible).length };
+      // Same groups as contentPage: reels, images (image or story), text (caption or hook).
+      const group = x => x.type === 'reel' ? 'reel' : ['image', 'story'].includes(x.type) ? 'image' : 'text', n = g => KIT.filter(x => x.visible && group(x) === g).length;
+      const q = $('#kq').value.toLowerCase(), cnt = { all: KIT.filter(x => !x.isNew).length, reel: n('reel'), image: n('image'), text: n('text'), hidden: KIT.filter(x => !x.visible).length };
       $$('.kfil button').forEach(b => { b.querySelector('span').textContent = cnt[b.dataset.k]; });
-      const list = KIT.map((x, i) => [x, i]).filter(([x]) => (filt === 'all' || (filt === 'hidden' ? !x.visible : x.visible && (filt === 'reel' ? x.type === 'reel' : x.type !== 'reel'))) && x.title.toLowerCase().includes(q));
+      const list = KIT.map((x, i) => [x, i]).filter(([x]) => (filt === 'all' || (filt === 'hidden' ? !x.visible : x.visible && group(x) === filt)) && x.title.toLowerCase().includes(q));
       // Reuse a tile while its content is unchanged, so opening a piece never reloads every reel on the page.
       const reuse = ([x, i]) => { const key = JSON.stringify([i, x.id, x.title, x.type, x.platform, x.visible, x.banner, x.creators, x.image, x.media, x.caption, x.clicks, x.signups]), c = cache.get(x);
         const el = c && c.key === key ? c.el : tile(x, i); cache.set(x, { key, el }); el.classList.toggle('on', i === open); return el; };

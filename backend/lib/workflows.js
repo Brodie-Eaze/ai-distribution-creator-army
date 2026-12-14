@@ -476,7 +476,7 @@ async function mergeValues(db, system, run, ev, fx, tz) {
   if (run.contact_id) { const c = await contactRow(db, system, run.contact_id); if (c?.first_name) v.first_name = c.first_name; }
   if (run.creator_id) {
     const c = await first(db, 'SELECT code, display_name FROM creators WHERE id=$1', [run.creator_id]);
-    if (c) { v.creator_name = system.privacy.decrypt(c.display_name, 'creators.display_name'); v.creator_link = `${origin}/c/${c.code}`; }
+    if (c) { v.creator_name = system.privacy.decrypt(c.display_name, 'creators.display_name'); v.creator_link = await require('./links').mainUrl(db, system.env, { id: run.creator_id, code: c.code }); }
   }
   if (Number.isSafeInteger(ev.data?.amount)) v.commission_amount = money(ev.data.amount, ev.data.currency);
   if (ev.data?.available_on && !isNaN(Date.parse(ev.data.available_on))) v.available_on = fmt({ dateStyle: 'long' }).format(new Date(ev.data.available_on));

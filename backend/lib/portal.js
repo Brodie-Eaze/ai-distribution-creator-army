@@ -41,6 +41,9 @@ const attribution = `WITH reg AS (
   SELECT DISTINCT ON (COALESCE(email_hmac,'payment:'||id)) * FROM pay WHERE gross>refunded_amount+disputed_amount AND status='seat'
   ORDER BY COALESCE(email_hmac,'payment:'||id),ts,id
 )`;
+// Sign-ups per 100 clicks, or null when it says nothing: no clicks, or more sign-ups than clicks (a typed code or a copied link
+// signs up with no click on that link).
+const rate = r => r.clicks && r.registrations <= r.clicks ? r.registrations / r.clicks * 100 : null;
 const blank = () => ({ clicks: 0, registrations: 0, attended: 0, partners: 0, money: {}, conversion: 0 });
 function sorted(items, sort, dir) {
   return items.sort((a, b) => {
@@ -117,7 +120,7 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
       if (r.currency) target.money[r.currency] = (target.money[r.currency] || 0) + Number(r.earned);
     }
   }
-  for (const r of [...byCampaign.values(), ...bySource.values()]) r.conversion = r.clicks ? r.registrations / r.clicks * 100 : 0;
+  for (const r of [...byCampaign.values(), ...bySource.values()]) r.conversion = rate(r);
   const chartSince = new Date(Math.max(+range.since, +metrics.startOfDay(new Date(+range.until - 1)) - 364 * DAY));
   const daily = await rows(pool, `WITH days AS (
     SELECT to_char(g::date,'YYYY-MM-DD') AS day FROM generate_series(($2::timestamptz AT TIME ZONE '${metrics.TZ}')::date,(($3::timestamptz-interval '1 millisecond') AT TIME ZONE '${metrics.TZ}')::date,interval '1 day') g
@@ -126,7 +129,7 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
     UNION ALL SELECT ts,0,1 FROM counted_registrations WHERE creator_id=$1 AND ts>=$2 AND ts<$3
   ) SELECT d.day,COALESCE(sum(e.clicks),0)::int AS clicks,COALESCE(sum(e.registrations),0)::int AS registrations
     FROM days d LEFT JOIN events e ON ${metrics.dayOf('e.ts')}=d.day GROUP BY d.day ORDER BY d.day`, [creatorId, chartSince, range.until]);
-  // Reversals are dated only when a refund lands after payout (clawback rows); earlier refunds show in the seat sales table.
+  // A refund after payout is its clawback row; a refund or void before payout is the reversed part of the commission, dated when it happened.
   const events = await rows(pool, `${attribution}, events AS (
     SELECT k.id,k.ts,'click' AS kind,COALESCE(NULLIF(k.utm->>'utm_source',''),'Direct') AS platform,COALESCE(l.label,'Main link') AS label,0::bigint AS amount,'' AS currency
       FROM counted_clicks k LEFT JOIN creator_links l ON l.creator_id=$1 AND l.campaign=k.utm->>'utm_campaign' WHERE k.creator_id=$1
@@ -135,6 +138,8 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
     UNION ALL SELECT id,ts,'partner','','',0,'' FROM partners
     UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
+    UNION ALL SELECT c.id,COALESCE(c.reversed_at,c.ts),'reversal','','',-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id
+      WHERE c.creator_id=$1 AND c.status<>'clawback_owed' AND c.reversed_amount>0
     UNION ALL SELECT c.id,c.paid_at,'paid','','',c.amount-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND c.status='paid' AND c.paid_at IS NOT NULL
   ) SELECT ts,kind,platform,label,amount,currency FROM events WHERE ts>=$2 AND ts<$3 AND ($4='' OR kind=$4 OR ($4='outcomes' AND kind<>'click')) ORDER BY ts DESC,id DESC,kind LIMIT 30`, [creatorId, range.since, range.until, type]);
   const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
@@ -153,7 +158,7 @@ async function readReport(pool, creatorId, o) {
     if (!bySource.has(src)) bySource.set(src, { ...blank(), source: src, label: platformNames[src] || src || 'Direct' });
     for (const t of [l, bySource.get(src)]) { t.clicks += r.clicks; t.registrations += r.signups; t.attended += r.attended; t.partners += r.partners; }
   }
-  for (const r of [main, ...links, ...bySource.values()]) r.conversion = r.clicks ? r.registrations / r.clicks * 100 : 0;
+  for (const r of [main, ...links, ...bySource.values()]) r.conversion = rate(r);
   const chartSince = new Date(Math.max(+range.since, +metrics.startOfDay(new Date(+range.until - 1)) - 364 * DAY)), by = new Map((await R.creatorDaily(pool, creatorId, { since: chartSince, until: range.until })).map(d => [d.day, d]));
   const daily = []; for (let t = +metrics.startOfDay(chartSince); t < +range.until; t += DAY) { const day = metrics.dayKey(t), d = by.get(day); daily.push({ day, clicks: d?.clicks || 0, registrations: d?.signups || 0 }); }
   const L = require('./links'), set = await L.settings(pool), slug = await L.liveSlug(pool, creatorId),
@@ -162,4 +167,4 @@ async function readReport(pool, creatorId, o) {
   return { countsOnly: !o.admin, range, sort: o.sort, dir: o.dir, status: o.status, type: o.type, current, previous, share, links: [main, ...sorted(links, o.sort, o.dir)], platforms: sorted([...bySource.values()], o.sort, o.dir), daily,
     events: [], ledger: o.admin ? await ledger(pool, creatorId, range, o.status) : [] };
 }
-module.exports = { platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };
+module.exports = { rate, platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };

@@ -112,12 +112,19 @@ async function changeSlug(pool, { creatorId, slug, by, actor }) {
 
 // ---------- URLs ----------
 const base = (env, s) => s.link_host || env.PUBLIC_URL;
+// The one shape of a tracking link address: /c/<slug> for the main link, /c/<slug>/<campaign> for any other.
+const linkPath = (slug, link = null) => link && !link.is_default ? `/c/${slug}/${link.campaign}` : `/c/${slug}`;
 function urlFor(env, s, slug, link = null, { sub = null, qr = false } = {}) {
-  const u = new URL(link && !link.is_default ? `/c/${slug}/${link.campaign}` : `/c/${slug}`, base(env, s));
+  const u = new URL(linkPath(slug, link), base(env, s));
   if (sub) u.searchParams.set('sub', sub);
   if (qr) u.searchParams.set('utm_medium', 'qr');
   return u.href;
 }
+// The one code and main link every screen shows and copies (portal, app, console, emails): the live link name, which /c/ resolves first,
+// else the old creator code. /c/<code> and retired names keep crediting; they are just never shown. Rows that carry slug (store
+// bySession, byToken, creators) skip the lookup.
+const publicSlug = async (db, c) => ('slug' in c ? c.slug : await liveSlug(db, c.id)) || c.code;
+const mainUrl = async (db, env, c) => urlFor(env, await settings(db), await publicSlug(db, c));
 const campaignUtm = link => link && !link.is_default ? { utm_campaign: link.campaign, ...(PLATFORMS.includes(link.source) ? { utm_source: link.source } : {}) } : {};
 
 // ---------- Creator links (1.4, 6.1) ----------
@@ -242,13 +249,16 @@ async function findLink(db, creatorId, campaign, utmCampaign = null) {
 // Clicks (counted), sign-ups and attended over the same Brisbane window the rest of the app uses. A sign-up belongs to the link of the
 // creator's latest counted click on that browser at or before the sign-up. Self-referral sign-ups are left out like everywhere else.
 // key: the screen asking (mobile), so it follows its own read_api flag; on the read API clicks, sign-ups and attended come from read.creatorLinks.
+// A sign-up with no tagged click before it (the code typed on the form, a copied link) is the main link's, as on /hub/links and Results.
+const linkOfReg = `COALESCE((SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
+  CASE WHEN l.is_default THEN l.id END)=l.id`;
 async function creatorLinks(pool, creator, env, { days = 30, now = new Date(), key = 'mobile', read } = {}) {
-  const w = metrics.window(days, now), s = await settings(pool), slug = (await liveSlug(pool, creator.id)) || creator.code;
+  const w = metrics.window(days, now), s = await settings(pool), slug = await publicSlug(pool, creator);
   const list = await rows(pool, `SELECT ${LINK_COLS.split(',').map(c => 'l.' + c).join(',')},
       (SELECT count(*)::int FROM counted_clicks k WHERE (k.link_id=l.id OR (k.link_id IS NULL AND k.creator_id=l.creator_id AND l.is_default)) AND k.ts>=$2 AND k.ts<$3) AS clicks,
       (SELECT count(*)::int FROM clicks k WHERE k.link_id=l.id AND k.ts>=$2 AND k.ts<$3 AND NOT k.counted) AS filtered,
-      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.ts>=$2 AND r.ts<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS registrations,
-      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.attended_at>=$2 AND r.attended_at<$3 AND (SELECT k.link_id FROM counted_clicks k WHERE k.creator_id=r.creator_id AND k.cookie_id=r.cookie_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1)=l.id) AS attended
+      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.ts>=$2 AND r.ts<$3 AND ${linkOfReg}) AS registrations,
+      (SELECT count(*)::int FROM counted_registrations r WHERE r.creator_id=l.creator_id AND r.attended_at>=$2 AND r.attended_at<$3 AND ${linkOfReg}) AS attended
     FROM creator_links l WHERE l.creator_id=$1 ORDER BY l.is_default DESC,l.id`, [creator.id, w.since, w.until]);
   if (await require('../engine/attribution/screens').on(pool, key, read)) {
     const by = new Map((await require('../engine/attribution/read').creatorLinks(pool, creator.id, w)).map(r => [String(r.link_id), r])), main = by.get('null');
@@ -308,6 +318,6 @@ const deviceOf = ua => /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua
 // Rotation key for a new random campaign name.
 const rotated = () => 'r' + crypto.randomBytes(4).toString('hex');
 
-module.exports = { SLUG_RE, RESERVED, PLATFORMS, SOURCES, STATUSES, SUB_RE, DEFAULTS, LINK_COLS, settings, saveSettings, forget, audit, logChange, slugProblem, slugify, freeSlug, liveSlug, claimSlug, changeSlug,
+module.exports = { publicSlug, mainUrl, linkPath, SLUG_RE, RESERVED, PLATFORMS, SOURCES, STATUSES, SUB_RE, DEFAULTS, LINK_COLS, settings, saveSettings, forget, audit, logChange, slugProblem, slugify, freeSlug, liveSlug, claimSlug, changeSlug,
   slugChangesLeft, urlFor, campaignUtm, linkSnapshot, insertLink, ensureLinks, backfill, applyTemplateToAll, createLink, archiveLink, cleanCampaign, resolveCreator, findLink, creatorLinks,
   destination, deviceTarget, deviceOf, rotated, trackedParams };

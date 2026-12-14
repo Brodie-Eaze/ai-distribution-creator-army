@@ -103,6 +103,10 @@ const forAudience = (list, audience) => {
   const mine = list.filter(i => !audience || !i.section || i.section === 'Anyone' || i.section === audience);
   return list.some(i => i.kit_position != null) ? mine : mine.sort((a, b) => !!b.media_url - !!a.media_url);
 };
+// The kit: the one list of kit pieces every count and screen uses (portal kit, nav badge, bell, app feed and inbox).
+// Hooks are not kit pieces (they live on Hooks); a text-only caption is.
+const isKitPiece = i => i.item_type !== 'hook';
+const kit = async (pool, audience) => forAudience((await items(pool, 'content')).filter(isKitPiece), audience);
 const audiences = async pool => ['Anyone', ...(await rows(pool, "SELECT DISTINCT section FROM hub_items WHERE kind IN ('content','drop') AND section NOT IN ('','Anyone') AND deleted_at IS NULL ORDER BY section")).map(r => r.section)];
 async function setAudience(pool, creatorId, value) {
   const list = await audiences(pool), v = String(value || '');
@@ -477,5 +481,5 @@ async function seed2(pool) {
   });
 }
 
-module.exports = { forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
+module.exports = { kit, isKitPiece, forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
   leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };

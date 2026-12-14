@@ -7,6 +7,7 @@ const portal = require('./portal');
 const d = require('./console-data');
 const screens = require('../engine/attribution/screens');
 const attrRead = require('../engine/attribution/read');
+const L = require('./links');
 const { DAY, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, nextWorkshop } = d;
 
 const STAGES = ['Applied', 'Interview', 'Approved', 'Onboarding', 'Posting', 'Sign-ups', 'Partner'];
@@ -68,7 +69,8 @@ async function creatorProfile(s, id, read) {
   // This creator's own rate overrides, newest first, and the standard rate from the terms live now (Settings, Commission).
   const rates = { standard: (await require('../engine/attribution/terms').at(s.pool)).bp, changes: await rows(s.pool, 'SELECT rate_bp,changed_at FROM creator_rate_changes WHERE creator_id=$1 ORDER BY changed_at DESC,id DESC LIMIT 20', [c.id]) };
   return { creator: c, deletion, rates, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
-    series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts };
+    series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts,
+    code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c) };
 }
 
 // ---- Workshops: the guest list comes from sign-ups; sessions come from Zoom when there are any.
@@ -139,7 +141,7 @@ async function linksPage(s, range, who, read, now = Date.now()) {
     rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until])]);
   const label = new Map(links.map(l => [`${l.creator_id}:${l.campaign}`, l]));
   const out = new Map();
-  const row = (cid, camp) => { const k = `${cid}:${camp}`; if (!out.has(k)) { const c = cr.by.get(String(cid)), l = label.get(k); out.set(k, { key: k, creatorId: String(cid), campaign: camp, path: camp ? `/c/${c?.code || ''}?utm_campaign=${camp}` : `/c/${c?.code || ''}`, title: camp ? (l?.label || camp) : 'Main link', platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} }); } return out.get(k); };
+  const row = (cid, camp) => { const k = `${cid}:${camp}`; if (!out.has(k)) { const c = cr.by.get(String(cid)), l = label.get(k); out.set(k, { key: k, creatorId: String(cid), campaign: camp, path: camp && !l ? `${L.linkPath(c?.slug || c?.code || '')}?utm_campaign=${camp}` : L.linkPath(c?.slug || c?.code || '', l), title: camp ? (l?.label || camp) : 'Main link', platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} }); } return out.get(k); };
   for (const r of clicks) { const x = row(r.creator_id, r.campaign), i = keys.indexOf(r.k); x.clicks += r.n; if (i >= 0) x.series[i] += r.n; }
   for (const r of regs) row(r.creator_id, r.campaign).signups += r.n;
   for (const r of devices) row(r.creator_id, r.campaign).devices[r.device] = r.n;

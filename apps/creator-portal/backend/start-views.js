@@ -53,7 +53,7 @@ ${field('gst_registered', 'Registered for GST?', `<select id="gst_registered" na
 
 // ---- The setup page ----
 function startPage(system, cr, s, std, csrf, opts, x, params) {
-  const base = opts.base || '', origin = system.env.PUBLIC_URL, link = `${origin}/c/${cr.code}`;
+  const base = opts.base || '', origin = system.env.PUBLIC_URL, link = x.link;
   const want = params.get('step'), current = (s.items.find(i => i.key === want) || s.next || s.items.find(i => !i.done) || s.items[0]).key;
   const err = String(params.get('err') || '').slice(0, 200);
   const pct = Math.round(s.done_count / s.total * 100);

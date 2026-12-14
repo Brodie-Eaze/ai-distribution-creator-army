@@ -59,7 +59,7 @@ async function issue(s,db,c,device) {
   // Only worth a notice when another device is already signed in: the creator just did this sign-in themselves.
   await db.query(`INSERT INTO mobile_notifications(creator_id,source,key,title,body,deep_link) SELECT $1,$2,'new_device','New sign-in','A device signed in to your creator account.','creatorarmy://me'
     WHERE EXISTS (SELECT 1 FROM mobile_sessions WHERE creator_id=$1 AND id<>$3 AND last_seen_at>now()-interval '60 days')`,[c.id,'session:'+session.id,session.id]);
-  return {session_token:value,expires_at:session.expires_at,creator:{id:c.id,code:c.code,display_name:s.store.decode(c).display_name}};
+  return {session_token:value,expires_at:session.expires_at,creator:{id:c.id,code:await require('./links').publicSlug(db,{id:c.id,code:c.code}),display_name:s.store.decode(c).display_name}};
 }
 async function providerLogin(s,provider,b) {
   const {sub,email} = await require('./mobile-identity').identity(provider,provider==='apple' ? b.identity_token : b.id_token,s.env);

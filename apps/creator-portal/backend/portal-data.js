@@ -5,52 +5,62 @@ const screens = require('../../../backend/engine/attribution/screens');
 const metrics = require('../../../backend/lib/metrics');
 const hub = require('../../../backend/lib/hub');
 const payouts = require('../../../backend/lib/payouts');
+const linkLib = require('../../../backend/lib/links');
 const { nextWorkshop } = require('../../../backend/lib/console-data');
 
 const TZ = 'Australia/Brisbane';
 // Uploaded files live at /media/<sha1>.<ext>. Images and videos are checked apart, so a reel is never used as a photo and the reverse.
 const mediaPath = p => /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(p || '') ? p : '';
 const videoPath = p => /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(p || '') ? p : '';
-const mainLink = (env, c) => `${env.PUBLIC_URL}/c/${c.slug || c.code}`;
 // Every post that carries the link is disclosed, so a copied caption opens with #ad unless the body already says so.
 const withAd = body => /#ad\b|paid partnership/i.test(body) ? body : '#ad ' + body;
 
-// A kit piece as the portal shows it: the tracked link for its platform, and the exact text Copy caption puts on the clipboard.
-function piece(i, env, c, links, stats) {
-  const link = mainLink(env, c) + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
+// A kit piece as the portal and the app show it: the tracked link for its platform, and the exact text Copy caption puts on the clipboard.
+// main: the creator's main link (links.mainUrl).
+function piece(i, main, links, stats) {
+  const link = main + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
   const art = mediaPath(i.image_url) || (i.media_kind === 'image' ? mediaPath(i.media_url) : '') || (/^https:\/\//.test(i.image_url || '') ? i.image_url : '');
   return { id: i.id, title: i.title, platform: i.platform, type: i.item_type, banner: !!i.banner, body: withAd(i.body), link, copy: `${withAd(i.body)}\n\n${link}`,
     art, video: i.media_kind === 'video' ? videoPath(i.media_url) : '', download: mediaPath(i.media_url) || videoPath(i.media_url), reel: i.media_kind === 'video' || i.item_type === 'reel',
     posted: stats.byItem[i.id] || 0, created: i.created_at };
 }
-// The owner's gallery order (kit_position) and visibility come straight from hub.items and hub.forAudience.
+// The owner's gallery order (kit_position) and visibility come straight from hub.kit, the one list of kit pieces.
 async function kit(system, c, stats) {
   const { pool, env } = system;
-  const [list, links] = await Promise.all([hub.items(pool, 'content').then(l => hub.forAudience(l, c.audience).filter(i => i.item_type !== 'hook')), hub.campaignLinks(pool, c.id)]);
-  return list.map(i => piece(i, env, c, links, stats));
+  const [list, links, main] = await Promise.all([hub.kit(pool, c.audience), hub.campaignLinks(pool, c.id), linkLib.mainUrl(pool, env, c)]);
+  return list.map(i => piece(i, main, links, stats));
 }
 
 // The bell: the latest five things that happened, in plain words. No guest names, ever.
-async function bell(pool, c) {
+// A referral that joined shows only while some of its commission stands; a refund or void shows as its own reversed line.
+// The kit line counts the same pieces the kit page and the app show (items), never hooks or another niche's pieces.
+async function bell(pool, c, items = []) {
   const list = await rows(pool, `SELECT * FROM (
-    SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t,cm.payable_at AS pa,p.ts AS pt FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud'
-    UNION ALL SELECT ts,'signup',0,'',NULL::timestamptz,NULL::timestamptz FROM counted_registrations WHERE creator_id=$1
+    SELECT cm.ts,'joined' AS k,cm.amount-cm.reversed_amount AS amt,'' AS t,cm.payable_at AS pa,p.ts AS pt FROM commissions cm JOIN payments p ON p.id=cm.payment_id
+      WHERE cm.creator_id=$1 AND cm.status IN ('pending','paid') AND cm.amount>cm.reversed_amount AND p.status='seat' AND p.currency='aud'
+    UNION ALL SELECT COALESCE(cm.reversed_at,cm.ts),'reversed',cm.reversed_amount,'',NULL::timestamptz,NULL::timestamptz FROM commissions cm JOIN payments p ON p.id=cm.payment_id
+      WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND cm.reversed_amount>0 AND p.currency='aud'
+    UNION ALL SELECT cm.ts,'reversed',-cm.amount,'',NULL,NULL FROM commissions cm JOIN payments p ON p.id=cm.payment_id WHERE cm.creator_id=$1 AND cm.status='clawback_owed' AND p.currency='aud'
+    UNION ALL SELECT ts,'signup',0,'',NULL,NULL FROM counted_registrations WHERE creator_id=$1
     UNION ALL SELECT paid_at,'paid',amount_cents,'',NULL,NULL FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
+    UNION ALL SELECT COALESCE(cancelled_at,requested_at),'cancelled',amount_cents,COALESCE(cancel_reason,''),NULL,NULL FROM payout_requests WHERE creator_id=$1 AND status='cancelled' AND currency='aud'
     UNION ALL SELECT payout_details_changed_at,'details',0,'',NULL,NULL FROM creators WHERE id=$1
     UNION ALL SELECT created_at,'note',0,title,NULL,NULL FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
-    UNION ALL SELECT max(created_at),'kit',count(*),'',NULL,NULL FROM hub_items WHERE kind='content' AND published AND deleted_at IS NULL AND created_at>now()-interval '7 days' HAVING count(*)>0
     UNION ALL SELECT p.posted_at,'posted',0,i.title,NULL,NULL FROM creator_posts p JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1
   ) n WHERE ts IS NOT NULL AND ts>now()-interval '60 days' ORDER BY ts DESC LIMIT 5`, [c.id]);
-  return list.map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t, until: n.k === 'joined' ? payouts.availableOn({ payable_at: n.pa, payment_ts: n.pt }) : null }));
+  const fresh = items.filter(i => +new Date(i.created) > Date.now() - 7 * 864e5);
+  if (fresh.length) list.push({ ts: new Date(Math.max(...fresh.map(i => +new Date(i.created)))), k: 'kit', amt: fresh.length, t: '' });
+  return list.sort((a, b) => +new Date(b.ts) - +new Date(a.ts)).slice(0, 5)
+    .map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t, until: n.k === 'joined' ? payouts.availableOn({ payable_at: n.pa, payment_ts: n.pt }) : null }));
 }
 
 // Context for the shell on every redesigned page.
 async function context(system, c, items) {
   const { pool, store, env } = system;
-  const [board, lessons, earnings, ws, notes] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c)]);
+  const [board, lessons, earnings, ws, notes, link] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c, items), linkLib.mainUrl(pool, env, c)]);
   const me = board.find(r => r.me);
   const newest = items.reduce((m, i) => +new Date(i.created) > m ? +new Date(i.created) : m, 0);
-  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link: mainLink(env, c), code: c.code,
+  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link,
     kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel, created: i.created })), newest: newest ? new Date(newest).toISOString() : '',
     lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
     workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes };
@@ -76,8 +86,8 @@ async function celebration(pool, c) {
     (SELECT min(g.ts) FROM counted_registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
     (SELECT min(k.ts) FROM counted_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
     FROM commissions cm JOIN payments p ON p.id=cm.payment_id
-    WHERE cm.creator_id=$1 AND cm.status<>'clawback_owed' AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
+    WHERE cm.creator_id=$1 AND cm.status IN ('pending','paid') AND cm.amount>cm.reversed_amount AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;
 }
 
-module.exports = { TZ, kit, piece, context, today, celebration, mainLink, mediaPath, videoPath };
+module.exports = { TZ, kit, piece, context, today, celebration, mediaPath, videoPath };

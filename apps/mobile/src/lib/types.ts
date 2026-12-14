@@ -88,7 +88,7 @@ export type Link = {
   registrations: number;
   attended: number;
   partners: number;
-  conversion: number;
+  conversion: number | null;
 };
 export type Links = {
   main: { url: string; label: string; clicks: number; registrations: number };
@@ -161,8 +161,8 @@ export type Results = {
   previous: Counts | null;
   sentence: string;
   daily: { day: string; clicks: number; registrations: number }[];
-  by_link: (Counts & { label: string; conversion: number })[];
-  by_platform: (Counts & { label: string; conversion: number })[];
+  by_link: (Counts & { label: string; conversion: number | null })[];
+  by_platform: (Counts & { label: string; conversion: number | null })[];
   events: { ts: string; kind: string; text: string; amount: Money | null }[];
   milestones: { label: string; target: number; have: number; done: boolean; next: boolean }[];
 };

@@ -8,7 +8,9 @@ const payouts = require('../../../backend/lib/payouts');
 const { nextWorkshop } = require('../../../backend/lib/console-data');
 
 const TZ = 'Australia/Brisbane';
+// Uploaded files live at /media/<sha1>.<ext>. Images and videos are checked apart, so a reel is never used as a photo and the reverse.
 const mediaPath = p => /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(p || '') ? p : '';
+const videoPath = p => /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(p || '') ? p : '';
 const mainLink = (env, c) => `${env.PUBLIC_URL}/c/${c.slug || c.code}`;
 // Every post that carries the link is disclosed, so a copied caption opens with #ad unless the body already says so.
 const withAd = body => /#ad\b|paid partnership/i.test(body) ? body : '#ad ' + body;
@@ -18,7 +20,7 @@ function piece(i, env, c, links, stats) {
   const link = mainLink(env, c) + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
   const art = mediaPath(i.image_url) || (i.media_kind === 'image' ? mediaPath(i.media_url) : '') || (/^https:\/\//.test(i.image_url || '') ? i.image_url : '');
   return { id: i.id, title: i.title, platform: i.platform, type: i.item_type, banner: !!i.banner, body: withAd(i.body), link, copy: `${withAd(i.body)}\n\n${link}`,
-    art, video: i.media_kind === 'video' ? mediaPath(i.media_url) : '', download: mediaPath(i.media_url), reel: i.media_kind === 'video' || i.item_type === 'reel',
+    art, video: i.media_kind === 'video' ? videoPath(i.media_url) : '', download: mediaPath(i.media_url) || videoPath(i.media_url), reel: i.media_kind === 'video' || i.item_type === 'reel',
     posted: stats.byItem[i.id] || 0, created: i.created_at };
 }
 // The owner's gallery order (kit_position) and visibility come straight from hub.items and hub.forAudience.
@@ -49,7 +51,7 @@ async function context(system, c, items) {
   const me = board.find(r => r.me);
   const newest = items.reduce((m, i) => +new Date(i.created) > m ? +new Date(i.created) : m, 0);
   return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link: mainLink(env, c), code: c.code,
-    kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel })), newest: newest ? new Date(newest).toISOString() : '',
+    kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel, created: i.created })), newest: newest ? new Date(newest).toISOString() : '',
     lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
     workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes };
 }
@@ -78,4 +80,4 @@ async function celebration(pool, c) {
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;
 }
 
-module.exports = { TZ, kit, context, today, celebration, mainLink, mediaPath };
+module.exports = { TZ, kit, piece, context, today, celebration, mainLink, mediaPath, videoPath };

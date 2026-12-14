@@ -120,7 +120,7 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
       if (r.status === 303 || r.status === 302) landed = await (await fetch(base + where.replace(/^https?:\/\/[^/]+/, ''), { redirect: 'manual', headers: { Cookie: [cookie, said].filter(Boolean).join('; ') } })).text();
       else landed = await r.text();
       const told = /class="(said|v-said)"[^>]*role="status">(<span>)?[^<]{3,}/.test(landed) || /<h1>[^<]{3,}<\/h1>/.test(landed) && r.status === 200;
-      results.push({ id, page: key(f.page), label: b.label || '', status: r.status, said: told, why: r.status >= 400 ? (landed.match(/<p[^>]*>([^<]{4,160})<\/p>/) || [])[1] || '' : '' });
+      results.push({ id, page: key(f.page), label: b.label || '', status: r.status, said: told, why: r.status >= 400 ? (landed.match(/<(?:p|h1)[^>]*>([^<]{4,160})<\/(?:p|h1)>/) || [])[1] || '' : '' });
     }
   }
   // 409 (it changed since you loaded it) and 502 (the other service said no) are fine when they say what to do next. Every

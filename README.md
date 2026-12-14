@@ -16,35 +16,6 @@ The public landing page is served at `/` and the web build of the app at `/app/`
 
 Engineering (run, test, deploy, backups, runbooks, security): [docs/cto/README.md](docs/cto/README.md).
 
-## How the money and attribution work
-
-```mermaid
-flowchart TD
-  A[Creator posts with a tracked link] --> B[Someone clicks the link]
-  B --> C[Click and touch recorded against the creator]
-  C --> D[Visitor signs up for a free live workshop]
-  D --> E[Visitor attends the workshop]
-  E --> F[Visitor joins as a partner: a new sale]
-  F --> G[Stripe payment arrives by webhook]
-  G --> H[Fees read from Stripe, net cash worked out]
-  H --> I[Commission created: 5% of net, tied to the creator whose touch is inside the 90 day window]
-  I --> J[Held for 14 days]
-  J --> K[Payable]
-  K --> L[Owner pays the creator by hand, marks it paid in the admin portal]
-```
-
-The rules, all in `backend/lib/rules.js`:
-
-- Rate: 500 basis points, which is 5%, applied to cash collected net of Stripe fees. A per-creator override is fixed on each commission when it is created.
-- Attribution: the last click inside a 90 day window before the sale wins.
-- Hold: each commission waits 14 days before it can be paid.
-- Refunds reverse commission in proportion to the amount refunded.
-- Creators see the word commission and a dollar amount. The rate, gross, fees and net show in the admin portal only.
-- Money is integer cents in code (BigInt for the arithmetic).
-- Nothing in the codebase sends money. The system computes, records and instructs. Stripe is read only.
-
-Creators can also earn from content campaigns (flat per post or per 1,000 views). Those rules are also in `rules.js` and are separate from referral commission.
-
 Screenshots below are from the demo instance (`DEMO_MODE=1`, `scripts/demo-seed.js`), which runs on sample data only and never calls GHL, Stripe, Zoom, email or SMS.
 
 ## The three products

@@ -89,12 +89,19 @@ function creatorsPage(d, csrf, flash, view) {
   const by = {}; for (const p of d.people) (by[p.stage] ||= []).push(p);
   const stack = g => g.filter(p => p.photo).slice(0, 2).map(p => av(p, 'sm')).join('');
   const pipe = d.stages.map(s => { const g = by[s] || []; return `<button class="v-stg" type="button" data-stg="${s}" aria-pressed="false">${stack(g) ? `<span class="v-stack">${stack(g)}</span>` : ''}<span class="lb">${s}<b>${g.length}</b></span></button>`; }).join('<span class="v-sep">›</span>');
-  const order = [...d.people].sort((a, b) => d.stages.indexOf(b.stage) - d.stages.indexOf(a.stage));
+  // Active creators by sign-ups then clicks, then paused creators, then applicants.
+  const rank = p => p.kind === 'application' ? 2 : p.paused ? 1 : 0;
+  const order = [...d.people].sort((a, b) => rank(a) - rank(b) || (b.signups || 0) - (a.signups || 0) || (b.clicks || 0) - (a.clicks || 0) || d.stages.indexOf(b.stage) - d.stages.indexOf(a.stage));
   const stOf = p => p.paused ? 'Paused' : p.stage + (p.onb ? ' · ' + p.onb : '');
-  const tile = p => `<div class="v-tile" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}" tabindex="0"${st({ '--img': require('./console-shell').url(p.photo) || 'none' })}>
-    ${p.kind === 'creator' ? `<button class="v-tsel" type="button" data-cs="${p.id}" aria-pressed="false" aria-label="Select ${e(p.name)}">✓</button>` : ''}${p.dot ? `<span class="v-tdot ${dotCls(p.dot)}"></span>` : ''}
-    <a class="v-cover" href="${e(p.href)}" aria-label="Open ${e(p.name)}"></a><div class="tb"><h3>${e(p.name)}</h3><p class="ts">${e(stOf(p))}${p.sub ? ' · ' + e(p.sub) : ''}</p>
-    <p class="tm">${p.kind === 'application' ? `<span>Active ${ago(p.last)} ago</span>` : `<span><b>${n0(p.clicks)}</b> clicks</span><span><b>${n0(p.signups)}</b> sign-ups</span><span><b>${e(money(p.earned, 'aud'))}</b></span>`}</p></div></div>`;
+  // Top three by sign-ups among active creators; nobody is marked while every count is zero.
+  const top = new Set(d.people.filter(p => p.kind === 'creator' && !p.paused && p.signups > 0).sort((a, b) => b.signups - a.signups || b.clicks - a.clicks).slice(0, 3).map(p => p.id));
+  const setupBar = o => { const m = /^(\d+) of (\d+)/.exec(o || ''), done = o === 'Done' || o === 'Setup complete'; if (!m && !done) return ''; const n = m ? +m[1] : 8, t = m ? +m[2] : 8;
+    return `<span class="v-su" aria-label="Setup ${n} of ${t}"><span class="v-sub">${Array.from({ length: t }, (_, i) => `<i${i < n ? ' class="d"' : ''}></i>`).join('')}</span>${done || n === t ? 'Setup done' : `Setup ${n} of ${t}`}</span>`; };
+  const idle = p => p.kind === 'creator' && !p.clicks && !p.signups && !p.earned;
+  const tile = p => `<div class="v-tile${p.paused ? ' off' : ''}${top.has(p.id) ? ' top' : ''}" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}" tabindex="0"${st({ '--img': require('./console-shell').url(p.photo) || 'none' })}>
+    ${p.kind === 'creator' ? `<button class="v-tsel" type="button" data-cs="${p.id}" aria-pressed="false" aria-label="Select ${e(p.name)}">✓</button>` : ''}${p.flag ? `<span class="v-tflag${p.dot === 'pk' ? ' pk' : ''}">${e(p.flag)}</span>` : ''}${top.has(p.id) ? '<span class="kfr-tab" aria-label="Top creator"><span>Top</span></span>' : ''}
+    <a class="v-cover" href="${e(p.href)}" aria-label="Open ${e(p.name)}"></a><div class="tb"><h3>${e(p.name)}</h3><p class="ts">${e(p.paused ? 'Paused' : p.stage)}${p.sub ? ' · ' + e(p.sub) : ''}</p>${p.kind === 'creator' ? setupBar(p.onb) : ''}
+    <p class="tm">${p.kind === 'application' ? `<span>Applied ${ago(p.last)} ago</span>` : idle(p) ? '<span>Not started yet</span>' : `<span><b>${n0(p.clicks)}</b> clicks</span><span><b>${n0(p.signups)}</b> sign-ups</span><span><b>${e(money(p.earned, 'aud'))}</b> earned</span>`}</p></div><span class="kfr" aria-hidden="true"></span></div>`;
   const row = p => `<div class="v-row v-cr v-crk go" data-p="${p.kind}-${p.id}" data-stage="${p.stage}" data-q="${e((p.name + ' ' + p.sub + ' ' + p.stage).toLowerCase())}"><span>${p.kind === 'creator' ? `<input type="checkbox" data-cs="${p.id}" aria-label="Select ${e(p.name)}">` : ''}</span>
     <a class="v-who" href="${e(p.href)}">${av(p)}<span><span class="v-nm"><b>${e(p.name)}</b></span><small>${e(p.sub)}</small></span></a><span>${p.dot ? `<span class="v-dot ${dotCls(p.dot)}"></span>` : ''}${e(stOf(p))}</span>
     ${p.kind === 'application' ? '<span></span><span></span><span></span><span></span>' : `<span class="r">${n0(p.clicks)}</span><span class="r">${n0(p.signups)}</span><span class="r">${n0(p.partners)}</span><span class="r">${p.earned ? e(money(p.earned, 'aud')) : '<span class="f">$0.00</span>'}</span>`}<span class="r m">${p.last ? ago(p.last) : 'Never'}</span></div>`;

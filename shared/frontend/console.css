@@ -1407,3 +1407,27 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kfr-tab span{display:block;padding:7px 38px 8px;background:#0b0b0d;clip-path:polygon(0 0,100% 0,calc(100% - 15px) 100%,15px 100%);font-size:11px;line-height:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#e4e4e7}
 #kgrid .kt:not(.khero)::after{bottom:-15px}
 @media (prefers-reduced-motion:reduce){#kgrid .kt:not(.khero):hover{transform:none}.kt:hover .kt-v{transform:none}}
+/* Open panel: the preview takes the panel's picture (the base rule resets --img), and the close button sits in its own gutter */
+.kpanel .kp-art{--img:inherit}
+.kpanel{padding-right:76px}
+.kpanel .kp-x{z-index:5}
+@media (max-width:1100px){.kpanel{padding-right:40px}.kpanel .kp-x{right:14px;top:14px}}
+/* Creators gallery: chrome frame like Content, status in words, setup progress line, Top tab for the leaders */
+.v-gal{gap:16px}
+.v-tile{overflow:visible;isolation:isolate;box-shadow:0 12px 32px rgba(0,0,0,.45);transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+.v-tile:hover{filter:none;box-shadow:0 22px 48px rgba(0,0,0,.6)}
+.v-tile.cur,.v-tile.picked{outline:none}
+.v-tile.picked .kfr,.v-tile.cur .kfr{opacity:1;padding:2px;background:linear-gradient(150deg,#fff,#d4d4d8 40%,#fff 70%,#a1a1aa)}
+.v-tile.off{filter:grayscale(.85) brightness(.6)}
+.v-tile.off:hover{filter:grayscale(.5) brightness(.75)}
+.v-tile .tb{z-index:2}
+.v-tile .ts{font-size:13px;color:rgba(255,255,255,.7);overflow:hidden;text-overflow:ellipsis}
+.v-tile .tm{font-size:12px;gap:12px;margin-top:10px;padding-top:10px;border-top-color:rgba(255,255,255,.14)}
+.v-tflag{position:absolute;right:12px;top:12px;z-index:2;height:24px;line-height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500;color:#fff;background:rgba(10,10,12,.5);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.v-tflag.pk{background:rgba(255,61,119,.88);box-shadow:none}
+.v-tsel{z-index:4}
+.v-su{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:11px;color:rgba(255,255,255,.6);white-space:nowrap}
+.v-sub{display:flex;gap:3px;flex:0 0 96px}
+.v-sub i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.18)}
+.v-sub i.d{background:linear-gradient(90deg,#e4e4e7,#a1a1aa)}
+.v-tile .kfr-tab span{padding:6px 26px 7px}

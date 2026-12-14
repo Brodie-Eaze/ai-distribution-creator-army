@@ -20,7 +20,7 @@ async function creatorsPage(s) {
   const people = [];
   for (const a of apps.filter(x => x.status === 'pending')) {
     const name = [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant', iv = a.interview_status;
-    people.push({ kind: 'application', id: String(a.id), href: `/admin/applications/${a.id}`, name, sub: subOf(a.data), stage: iv ? 'Interview' : 'Applied', photo: '', dot: iv === 'done' || !iv ? 'pk' : 'am', last: a.interview_updated_at || a.created_at,
+    people.push({ kind: 'application', id: String(a.id), href: `/admin/applications/${a.id}`, name, sub: subOf(a.data), stage: iv ? 'Interview' : 'Applied', photo: '', dot: iv === 'done' || !iv ? 'pk' : 'am', flag: ({ done: 'Needs a decision', booked: 'Interview booked', link_sent: 'Link sent', no_show: 'Missed interview' })[iv] || 'New', last: a.interview_updated_at || a.created_at,
       next: iv === 'done' ? 'Interviewed. Approve them or decline.' : iv === 'booked' ? 'Interview booked.' : iv === 'link_sent' ? 'Interview link sent. Mark it booked once they pick a time.' : iv === 'no_show' ? 'Missed the interview.' : 'New application. Read it and book an interview.' });
   }
   for (const c of list) {
@@ -30,6 +30,7 @@ async function creatorsPage(s) {
     const ask = asked.get(String(c.id));
     const dot = ask ? 'pk' : c.status !== 'active' ? 'gy' : !c.agreement_accepted_at || !c.password_hash ? 'am' : '';
     people.push({ kind: 'creator', id: String(c.id), onb: onb.get(String(c.id)) || '', href: `/admin/creators/${c.id}`, name: c.display_name, sub: subOf(a), stage, paused: c.status !== 'active', photo: photoOf(c), dot, last: last[c.id] || null,
+      flag: ask ? 'Asked to be paid' : c.status !== 'active' ? 'Paused' : !c.agreement_accepted_at ? 'Not signed' : !c.password_hash ? 'No password' : '',
       clicks: m.clicks, signups: m.registrations, partners: m.partners, earned,
       next: ask ? `Asked to be paid. Record it once you send it.` : c.status !== 'active' ? 'Paused. Their links do not credit them.' : !c.agreement_accepted_at ? 'Has not signed the agreement.' : !c.password_hash ? 'Has not set a password.' : stage === 'Partner' ? 'Partner.' : stage === 'Sign-ups' ? 'Sending sign-ups. No partner yet.' : stage === 'Posting' ? 'Posting. No sign-ups yet.' : 'Ready to post.' });
   }

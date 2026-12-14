@@ -124,7 +124,9 @@ async function linksPage(s, range, who, read) {
   read = await screens.on(s.pool, 'links', read);
   const days = RANGES[range] || 30, hourly = days === 1, since = hourly ? new Date(Date.now() - DAY) : metrics.window(days).since; // the 24 hour view is a rolling day, as its label says
   const cut = hourly ? `to_char(ts AT TIME ZONE '${metrics.TZ}','HH24')` : bucket('ts');
-  const keys = hourly ? Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')) : dayKeys(days);
+  // The 24 hour view runs oldest hour first and ends on the current Brisbane hour, so its last point is now (and partial).
+  const hNow = +new Date().toLocaleString('en-AU', { timeZone: metrics.TZ, hour: '2-digit', hourCycle: 'h23' });
+  const keys = hourly ? Array.from({ length: 24 }, (_, i) => String((hNow + 1 + i) % 24).padStart(2, '0')) : dayKeys(days);
   const [clicks, regs, links, cr, devices, sources] = await Promise.all([
     rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM counted_clicks WHERE ts>=$1 GROUP BY 1,2,3`, [since]),
     rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT k.utm->>'utm_campaign' FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC LIMIT 1),'') AS campaign,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
@@ -147,7 +149,7 @@ async function linksPage(s, range, who, read) {
   }
   const list = [...out.values()].sort((a, b) => b.clicks - a.clicks);
   const total = list.reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.signups }), { clicks: 0, signups: 0 });
-  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, chain: await creditChain(s, who, cr.by) };
+  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, chain: await creditChain(s, who, cr.by), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
 }
 // Who gets credit: the last creator link a new partner clicked before buying, read from the sale's own touch.
 async function creditChain(s, who, by) {

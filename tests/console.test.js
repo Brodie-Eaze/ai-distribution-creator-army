@@ -181,6 +181,20 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.doesNotMatch(html, /Zoom recording is ready\./, 'alert titles drop the trailing full stop');
   });
 
+  await t.test('owner notes 14 Dec, Links: one set of section tabs (parity owner only), Filter beside the ranges, a partial last point, every row opens its detail', async () => {
+    const html = await (await request('/admin/links?range=7', undefined, { Cookie: cookie })).text();
+    const tabs = /<nav class="ptabs" aria-label="Links sections">([\s\S]*?)<\/nav>/.exec(html)[1];
+    assert.deepEqual([...tabs.matchAll(/>([^<]+)<\/a>/g)].map(m => m[1]), ['Links', 'Control', 'Link templates', 'Attribution parity']);
+    assert.doesNotMatch(html, /class="kb kb-g" href="\/admin\/links\/control"/, 'no header buttons');
+    assert.match(html, /<div class="v-fl v-lr"><details class="dd"><summary class="kb kb-g kb-s">Filter<\/summary>[\s\S]*?<\/details><nav class="v-seg"/, 'Filter on the range row');
+    assert.match(html, /class="v-part"/); assert.match(html, /<span>Today so far<\/span><\/div><\/div>/);
+    const opens = [...html.matchAll(/class="v-row v-lk go" data-open="(ls-\d+)"/g)].map(m => m[1]);
+    for (const id of opens) assert.ok(html.includes(`<dialog id="${id}"`), id);
+    const V = require('../apps/admin-portal/backend/console-views-more'), d = await require('../backend/lib/console-pages').linksPage({ pool, store, privacy: store.privacy, env }, '30', null);
+    assert.doesNotMatch(V.linksPage(d, 'x', env, '', { owner: false }), /Attribution parity/, 'parity is owner only');
+    assert.match(V.linksPage({ ...d, keys: d.keys.slice(0, 3), hourly: true, links: [] }, 'x', env, '', {}), /This hour so far/);
+  });
+
   await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
     assert.match(await page('/admin/links'), /href="\/admin\/links\/control"/);

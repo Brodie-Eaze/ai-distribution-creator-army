@@ -1473,3 +1473,7 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 /* Workshops: the hero meta line is plain text, and the guests heading sits close under the hero. */
 .v-ln.v-lnp{text-decoration:none;font-size:15px;color:rgba(255,255,255,.75);overflow:visible}
 #s-workshops .v-photo+.v-h2{margin-top:32px}
+/* Links: Filter sits with the ranges, the chart follows the summary closely and its dates sit on the baseline. */
+.v-lr .pop{left:auto;right:0}
+#s-links .v-sum+.v-chart{margin-top:12px}
+#s-links .v-axis{margin-top:6px}

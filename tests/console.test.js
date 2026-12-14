@@ -90,6 +90,23 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     }
   });
 
+  await t.test('owner notes 14 Dec: the workshops hero is the session picked in the strip, with its actions; plain meta line; an All tile that reads', async () => {
+    const day = 864e5, now = Date.now(), get = async q => (await request('/admin/workshops' + q, undefined, { Cookie: cookie })).text();
+    const past = (await row('INSERT INTO workshop_dates(starts_at,title) VALUES($1,$2) RETURNING id', [new Date(now - 20 * day), 'Old one'])).id;
+    const z = (await row(`INSERT INTO workshops(title,zoom_kind,starts_at,timezone,duration_minutes,zoom_sends_emails,status,zoom_id) VALUES('Zoom one','meeting',$1,'Australia/Brisbane',60,false,'scheduled','98765432101') RETURNING id`, [new Date(now + 60 * day)])).id;
+    try {
+      const hero = h => /<section class="v-hero v-photo"[\s\S]*?<\/section>/.exec(h)[0];
+      const p = hero(await get('?session=d' + past)), fmt = x => new Date(x).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric' });
+      assert.match(p, /Past session/); assert.match(p, new RegExp(`<h1 class="v-name">\\w+ ${fmt(now - 20 * day)} `)); assert.doesNotMatch(p, /class="v-cd"/, 'no countdown for a session that has run');
+      const zh = hero(await get('?session=' + z));
+      assert.match(zh, /Upcoming session/); assert.match(zh, /Move this session/); assert.match(zh, /Values to paste into GHL/); assert.match(zh, /Registrants and Zoom/);
+      assert.doesNotMatch(/<p class="v-ln[^"]*">[\s\S]*?<\/p>/.exec(zh)[0], /<a /, 'the meta line is plain text');
+      const all = await get('?session=all');
+      assert.doesNotMatch(all, /<b>·<\/b>|>GHL values</); assert.match(all, /<span class="w">All<\/span><b>\d+<\/b><span class="mo">sessions<\/span>/);
+      const guestsAt = all.indexOf('id="guests"'), actsAfter = all.slice(guestsAt).indexOf('Move this session');
+      assert.equal(actsAfter, -1, 'no session actions row between the strip and the guest list');
+    } finally { await pool.query('DELETE FROM workshop_dates WHERE id=$1', [past]); await pool.query('DELETE FROM workshops WHERE id=$1', [z]); }
+  });
   await t.test('mobile kit carries banner and the owner order', async () => {
     const [x, y] = [await mk('Mobile X'), await mk('Mobile Y')];
     await pool.query("UPDATE hub_items SET media_url='/media/'||repeat('a',40)||'.jpg',media_kind='image' WHERE id=ANY($1::bigint[])", [[x, y]]);

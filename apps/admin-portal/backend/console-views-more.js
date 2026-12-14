@@ -8,13 +8,18 @@ const who = (p, cls = '') => `<span class="v-who">${av(photoOf(p), cls) || '<spa
 
 // ---- WORKSHOPS
 function workshopsPage(d, csrf, env, flash, tab, q) {
-  const ws = d.next, S = d.pick;
-  const img = st({ '--img': d.photo });
-  const hero = ws ? `<section class="v-hero v-photo" aria-label="Next session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session · Free live workshop on Zoom</p><h1 class="v-name">${e(day(ws.startsAt))}, ${e(clock(ws.startsAt))}</h1>
-    <p class="v-ln">Brisbane time${ws.zoom ? '<i></i><span>Zoom ready</span>' : ''}<i></i><a href="#guests"><b>${n0(d.nextCount ?? d.guests.length)}</b> ${(d.nextCount ?? d.guests.length) === 1 ? 'sign-up' : 'sign-ups'}</a></p>
-    <div class="v-cd" data-at="${e(new Date(ws.startsAt).toISOString())}" aria-label="Time until the session">${countdown(ws.startsAt)}</div>
-    <div class="v-acts">${env.WORKSHOP_URL ? `<button class="kb kb-p" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<button class="kb kb-g" type="button" data-open="wSheet">Add a date</button></div></div></section>`
-    : `<section class="v-hero v-photo" aria-label="Next session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Add a date</button></div></div></section>`;
+  // The hero is the session picked in the strip (the next one by default, and on "All sessions").
+  const S = d.pick, H = S || (d.next ? { startsAt: d.next.startsAt, next: true, count: d.nextCount ?? d.guests.length } : null);
+  const img = st({ '--img': d.photo }), soon = H && +H.startsAt > Date.now(), zoomOk = H && (S?.kind === 'zoom' || (H.next && d.next?.zoom));
+  const acts = H ? [H.next && soon && env.WORKSHOP_URL ? `<button class="kb kb-p" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : '',
+    S?.kind === 'zoom' && soon ? `<a class="kb kb-g" href="/admin/workshops/${e(S.id)}/reschedule">Move this session</a>` : '',
+    S?.kind === 'zoom' ? `<a class="kb kb-g" href="/admin/workshops/${e(S.id)}/ghl-values">Values to paste into GHL</a><a class="kb kb-t" href="/admin/workshops?view=classic&amp;session=${e(S.id)}">Registrants and Zoom</a>` : ''].join('') : '';
+  const cnt = H?.count ?? 0;
+  const hero = H ? `<section class="v-hero v-photo" aria-label="Selected session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">${H.next ? 'Next session' : soon ? 'Upcoming session' : 'Past session'} · Free live workshop on Zoom</p><h1 class="v-name">${e(day(H.startsAt))}, ${e(clock(H.startsAt))}</h1>
+    <p class="v-ln v-lnp">Brisbane time${zoomOk ? '<i></i><span>Zoom ready</span>' : ''}<i></i><span><b>${n0(cnt)}</b> ${cnt === 1 ? 'sign-up' : 'sign-ups'}</span></p>
+    ${soon ? `<div class="v-cd" data-at="${e(new Date(H.startsAt).toISOString())}" aria-label="Time until the session">${countdown(H.startsAt)}</div>` : ''}
+    ${acts ? `<div class="v-acts">${acts}</div>` : ''}</div></section>`
+    : `<section class="v-hero v-photo" aria-label="Selected session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Add a date</button></div></div></section>`;
   const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'Joined', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
   const cur = tabs.find(t => t[0] === tab) || tabs[0];
   const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';
@@ -27,7 +32,7 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
   const mx = Math.max(1, ...d.sessions.map(() => 1));
   // Sessions as a strip of date tiles: weekday, day, month and sign-ups. The open one wears the chrome frame.
   const bris = (dt, o) => new Date(dt).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', ...o });
-  const dtile = (href, on, at, count, tag) => `<a class="v-dt${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="true"' : ''}>${at ? `<span class="w">${e(bris(at, { weekday: 'short' }))}</span><b>${e(bris(at, { day: 'numeric' }))}</b><span class="mo">${e(bris(at, { month: 'short' }))}</span>` : '<span class="w">All</span><b>·</b><span class="mo">dates</span>'}<span class="n"><em>${n0(count)}</em> signed up</span>${tag ? `<span class="tg">${tag}</span>` : ''}${on ? '<span class="kfr" aria-hidden="true"></span>' : ''}</a>`;
+  const dtile = (href, on, at, count, tag) => `<a class="v-dt${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="true"' : ''}>${at ? `<span class="w">${e(bris(at, { weekday: 'short' }))}</span><b>${e(bris(at, { day: 'numeric' }))}</b><span class="mo">${e(bris(at, { month: 'short' }))}</span>` : `<span class="w">All</span><b>${n0(d.sessions.length)}</b><span class="mo">${d.sessions.length === 1 ? 'session' : 'sessions'}</span>`}<span class="n"><em>${n0(count)}</em> signed up</span>${tag ? `<span class="tg">${tag}</span>` : ''}${on ? '<span class="kfr" aria-hidden="true"></span>' : ''}</a>`;
   const upcoming = d.sessions.filter(x => +x.startsAt > Date.now() - 3 * 3600e3), past = d.sessions.filter(x => !upcoming.includes(x)).reverse();
   const pills = d.sessions.length ? [...upcoming, ...past].map(x => dtile(`/admin/workshops?session=${x.id}`, !d.all && S?.id === x.id, x.startsAt, x.count, x.next ? 'Next' : upcoming.includes(x) ? '' : 'Past')).join('') + dtile('/admin/workshops?session=all', d.all, null, d.total, '') : '';
   const dates = (d.dates || []).length ? `<h2 class="v-h2"><span class="v-t">Upcoming dates</span></h2><div class="v-list">${d.dates.map(x => `<div class="v-row v-kv"><span>${e(day(x.starts_at))}, ${e(clock(x.starts_at))}</span><span class="m">${e(x.title || 'Free live workshop')}</span><form class="inl" action="/admin/workshops/dates/${x.id}/delete" method="post">${hidden('csrf', csrf)}<button class="kb kb-g kb-s" type="submit">Remove</button></form></div>`).join('')}</div>` : '';
@@ -35,11 +40,11 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
     <label class="v-fld">Date<input type="date" name="date" min="${new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' })}" required></label><label class="v-fld">Time, Brisbane<input type="time" name="time" required></label><label class="v-fld">Title<input name="title" maxlength="120" placeholder="Free live workshop"></label>
     <p class="v-shnote">Every creator link and the workshop page show the new date straight away.</p><div class="v-acts"><button class="kb kb-p" type="submit">Save date</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   return `<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div><div class="acts"><a class="kb kb-g" href="/admin/workshops?view=classic">Zoom sessions</a><button class="kb kb-g" type="button" data-open="wSheet">Add a date</button></div></div>
-${said(flash)}${hero}${dates}<h2 class="v-h2" id="guests"><span class="v-t">${head}</span>${d.all || (S && !S.next) ? '<a class="v-link" href="/admin/workshops">Back to next session</a>' : ''}</h2>
-${pills ? `<nav class="v-dts" aria-label="Session">${pills}</nav>` : ''}${S?.kind === 'zoom' && !d.all ? `<div class="v-acts">${+S.startsAt > Date.now() ? `<a class="kb kb-g kb-s" href="/admin/workshops/${e(S.id)}/reschedule">Move this session</a>` : ''}<a class="kb kb-g kb-s" href="/admin/workshops/${e(S.id)}/ghl-values">GHL values</a><a class="kb kb-t kb-s" href="/admin/workshops?view=classic&amp;session=${e(S.id)}">Registrants and Zoom</a></div>` : ''}<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" data-gf="${k}" href="/admin/workshops?${d.all ? 'session=all&' : S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
+${said(flash)}${hero}<h2 class="v-h2" id="guests"><span class="v-t">${head}</span>${d.all || (S && !S.next) ? '<a class="v-link" href="/admin/workshops">Back to next session</a>' : ''}</h2>
+${pills ? `<nav class="v-dts" aria-label="Session">${pills}</nav>` : ''}<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" data-gf="${k}" href="/admin/workshops?${d.all ? 'session=all&' : S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
 <div class="v-tr2"><label class="v-srch"><input id="gQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off" value="${e(q || '')}"></label></div></div><div class="v-list" id="wGuests">${guests}</div>
 <h2 class="v-h2"><span class="v-t">Sign-ups by creator link</span></h2><div class="v-rks">${rank || '<p class="v-more crs-empty">No sign-ups yet.</p>'}</div>
-${sheet}</div></section>`;
+${dates}${sheet}</div></section>`;
 }
 
 // ---- LINKS

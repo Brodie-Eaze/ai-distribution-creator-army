@@ -7,3 +7,9 @@ npm test from the clone: exit 0 in 53 s
 # pass 606
 # fail 0
 # skipped 2
+
+Second pass, following docs/cto/onboarding.md word for word at commit 5982e569 (HOME pointed at a scratch folder):
+initdb, pg_ctl on localhost:5433, createdb: ok
+.env as written, npm start: /healthz {"ok":true,...}; log lines are JSON, "creator army ready" level info, demo-seed done
+admin sign-in 303; / 200, /hub 302, /app/ 200
+TEST_DATABASE_URL=postgres://$USER@localhost:5433/creator_army npm test: exit 0 in 36 s, 608 tests, 606 pass, 0 fail, 2 skipped

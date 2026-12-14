@@ -80,6 +80,8 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.ok(!plain.includes('creator@example.com'));
     assert.ok(!plain.includes('Pat'));
     assert.ok(!plain.includes('0400123456'));
+    // The GHL relay runs after the reply (no timing tell on repeat emails), so give it a moment.
+    for (let i = 0; i < 40 && !logs.includes('apply: GHL_HOOK not set'); i++) await new Promise(r => setTimeout(r, 50));
     assert.ok(logs.includes('apply: GHL_HOOK not set'));
     assert.equal((await request('/api/register', registrant, { Origin: 'https://alternate.up.railway.app' })).status, 200);
     const malformed = await fetch(base + '/api/register', { method: 'POST', body: 'null' }); assert.equal(malformed.status, 400);

@@ -118,16 +118,6 @@ function inject(html, script) {
 }
 
 // ---------- Serving ----------
-// Paused and archived variations are skipped; the bucket is scaled to the live total, so with live weights at 100 the
-// result equals funnels.choose (shortcut: kept here because lib/funnels.js is not ours to edit; move into funnels.choose).
-function chooseLive(variants, cookieId, stepId) {
-  const live = variants.filter(v => !v.archived_at && !v.paused_at && v.published_version_id && v.weight > 0).sort((a, b) => Number(a.id) - Number(b.id));
-  if (live.length <= 1) return live[0] || null;
-  const total = live.reduce((t, v) => t + v.weight, 0), b = Math.floor(funnels.bucket(cookieId, stepId) * total / 100);
-  let run = 0;
-  for (const v of live) { run += v.weight; if (run > b) return v; }
-  return live.at(-1);
-}
 async function loadStep(db, fSlug, sSlug, { published = true } = {}) {
   if (!funnels.SLUG.test(fSlug || '') || (sSlug != null && !funnels.SLUG.test(sSlug))) return null;
   const funnel = await first(db, `SELECT * FROM funnels WHERE slug=$1 ${published ? "AND status='published'" : ''}`, [fSlug]);
@@ -189,7 +179,7 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
   const live = id => variants.find(v => String(v.id) === String(id) && !v.archived_at && !v.paused_at && v.published_version_id && v.weight > 0);
   // Sticky: the variation of this visitor's latest view on the step, while it is still live; else bucket.
   const last = await first(db, 'SELECT variant_id FROM funnel_views WHERE cookie_id=$1 AND step_id=$2 ORDER BY ts DESC,id DESC LIMIT 1', [cookieId, step.id]);
-  const variant = (last && live(last.variant_id)) || chooseLive(variants, cookieId, step.id);
+  const variant = (last && live(last.variant_id)) || funnels.choose(variants, cookieId, step.id);
   if (!variant) return { status: 404 };
   const pv = await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id]);
   const { version, files } = await versionFiles(db, pv.content.html_version_id);
@@ -312,5 +302,5 @@ async function event(system, raw, ip = '', { limited = eventLimited, now = Date.
 module.exports = {
   EVENTS_PER_VIEW, EVENT_MAX, REGISTER_MAX, ERRORS, HEADERS, ASSET_HEADERS,
   hostRoute, redirectFromF, page, preview, asset, register, joinHop, event,
-  merge, rewritePaths, hookForms, snippet, chooseLive, fieldsOf
+  merge, rewritePaths, hookForms, snippet, fieldsOf
 };

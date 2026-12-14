@@ -224,11 +224,12 @@ async function restore(pool, funnelId, variantId, versionId) {
 
 // ---------- Split bucketing ----------
 const bucket = (cookieId, stepId) => parseInt(crypto.createHash('sha256').update(`${cookieId}:${stepId}`).digest('hex').slice(0, 8), 16) % 100;
-// Variants ordered by id; first whose running weight exceeds the bucket. One variant is served as is.
+// Live variants ordered by id (archived and paused ones skipped); first whose running weight exceeds the bucket,
+// scaled to the live total so the split holds when weights do not add up to 100. One variant is served as is.
 function choose(variants, cookieId, stepId) {
-  const live = variants.filter(v => !v.archived_at && v.published_version_id && v.weight > 0).sort((a, b) => Number(a.id) - Number(b.id));
+  const live = variants.filter(v => !v.archived_at && !v.paused_at && v.published_version_id && v.weight > 0).sort((a, b) => Number(a.id) - Number(b.id));
   if (live.length <= 1) return live[0] || null;
-  const b = bucket(cookieId, stepId);
+  const b = Math.floor(bucket(cookieId, stepId) * live.reduce((t, v) => t + v.weight, 0) / 100);
   let run = 0;
   for (const v of live) { run += v.weight; if (run > b) return v; }
   return live.at(-1);

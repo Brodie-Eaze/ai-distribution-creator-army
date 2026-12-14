@@ -66,6 +66,7 @@ async function workshopsPage(s, sessionId) {
   const [ws, zoom, ended] = await Promise.all([nextWorkshop(s), require('./workshops').open(s),
     rows(s.pool, "SELECT id,title,starts_at FROM workshops WHERE status='ended' ORDER BY starts_at DESC LIMIT 12")]);
   const sessions = [...zoom.map(w => ({ id: String(w.id), title: w.title, startsAt: new Date(w.starts_at), next: false })), ...ended.map(w => ({ id: String(w.id), title: w.title, startsAt: new Date(w.starts_at), next: false }))];
+  if (sessions.length) { const n = new Map((await rows(s.pool, "SELECT workshop_id::text id,count(*)::int n FROM workshop_registrants WHERE workshop_id=ANY($1::bigint[]) AND status IN ('registered','pending') GROUP BY 1", [sessions.map(x => x.id)])).map(r => [r.id, r.n])); for (const x of sessions) x.count = n.get(x.id) || 0; }
   const pick = /^\d{1,18}$/.test(sessionId || '') ? sessions.find(x => x.id === sessionId) : null;
   let guests;
   if (pick) {

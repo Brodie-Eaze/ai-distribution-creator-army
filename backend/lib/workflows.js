@@ -1232,6 +1232,14 @@ async function saveDraft(pool, id, { name, folder, def } = {}) {
     return { errors: validate(clean, { ...await publishContext(db), workflowId: id, confirm: true }) };
   });
 }
+// A journey session sends nothing itself (WORKSHOP-FUNNEL F4), so it needs a published workflow with settings.journey.
+const journeyReady = db => first(db, `SELECT 1 AS x FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
+  WHERE w.status='published' AND COALESCE((v.def->'settings'->>'journey')::boolean, false) LIMIT 1`);
+// Run after any change to which version is live (publish, pause, archive): refuses the change if a session still to run would go silent.
+async function keepJourney(db) {
+  if (!await journeyReady(db) && await first(db, "SELECT 1 AS x FROM workshops WHERE journey AND status IN ('draft','scheduled') LIMIT 1"))
+    fail(409, 'A workshop session still uses the Workshop journey. Switch its journey off first.');
+}
 async function publish(pool, id, { confirm } = {}) {
   return transaction(pool, async db => {
     const w = await first(db, "SELECT * FROM workflows WHERE id=$1 AND status<>'archived' FOR UPDATE", [id]) || fail(404);
@@ -1241,6 +1249,8 @@ async function publish(pool, id, { confirm } = {}) {
     const version = w.version + 1;
     await db.query('INSERT INTO workflow_versions(workflow_id,version,def) VALUES($1,$2,$3)', [id, version, JSON.stringify(cleanDef(w.draft))]);
     await db.query("UPDATE workflows SET status='published',version=$2,first_published_at=COALESCE(first_published_at,now()),updated_at=now() WHERE id=$1", [id, version]);
+    // Republishing the journey with settings.journey off would leave its sessions' guests unmessaged.
+    await keepJourney(db);
     await audit(db, 'workflow published', String(id), `version ${version}`);
     return { errors: [], version };
   });
@@ -1250,10 +1260,7 @@ async function setStatus(pool, id, action) {
   const m = MOVES[action] || fail(400);
   await transaction(pool, async db => {
     await first(db, `UPDATE workflows SET status=$2,updated_at=now() WHERE id=$1 AND status<>'archived' AND ($3::text IS NULL OR status=$3) RETURNING id`, [id, m[1], m[0]]) || fail(409, 'The workflow cannot do that now.');
-    // Journey sessions send nothing themselves: the last published journey workflow stays on while one is still to run.
-    if (m[1] !== 'published' && !await first(db, `SELECT 1 AS x FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
-        WHERE w.status='published' AND COALESCE((v.def->'settings'->>'journey')::boolean, false) LIMIT 1`)
-      && await first(db, "SELECT 1 AS x FROM workshops WHERE journey AND status IN ('draft','scheduled') LIMIT 1")) fail(409, 'A workshop session still uses the Workshop journey. Switch its journey off first.');
+    await keepJourney(db);
     await audit(db, `workflow ${action}`, String(id));
   });
 }
@@ -1492,7 +1499,7 @@ module.exports = {
   MAX_STEPS, ENROL_BATCH, PAUSED_MINUTES, MAX_WAIT_DAYS, ENDPOINT_PAUSE_AFTER, HTTP_TIMEOUT_MS,
   TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS, WAIT_EVENTS, JOURNEY,
   cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue, laterSteps,
-  publishContext, create, saveDraft, publish, setStatus, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
+  publishContext, create, saveDraft, publish, setStatus, journeyReady, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
   taskList, taskAction, attentionCount, ownerAttention, readAlert,
   endpoints, inbound, deliver, deliverSlack, sign, blocked, httpsPost, advance, pass, REASON, TRIGGER_ALIAS, STEP_ALIAS, OP_ALIAS
 };

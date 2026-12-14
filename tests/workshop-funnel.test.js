@@ -171,6 +171,12 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.deepEqual((await wf.publish(pool, wfId, { confirm: true })).errors, []);
     await workshops.save(system, plain, { journey: 'yes' });
     assert.equal((await wf.setStatus(pool, wfId, 'pause').catch(x => x)).status, 409, 'pausing would leave the session silent');
+    // Review 15 Dec: republishing it with the journey setting off would leave the session silent too.
+    const draft = (await row('SELECT draft FROM workflows WHERE id=$1', [wfId])).draft, live = (await row('SELECT version FROM workflows WHERE id=$1', [wfId])).version;
+    await wf.saveDraft(pool, wfId, { def: { ...draft, settings: { ...draft.settings, journey: false } } });
+    assert.equal((await wf.publish(pool, wfId, { confirm: true }).catch(x => x)).status, 409, 'a republish without the journey setting is refused');
+    assert.equal((await row('SELECT version FROM workflows WHERE id=$1', [wfId])).version, live, 'the journey version stays live');
+    await wf.saveDraft(pool, wfId, { def: draft });
     await pool.query("UPDATE workshops SET status='cancelled' WHERE id=$1", [plain]);
     await wf.setStatus(pool, wfId, 'pause'); await wf.setStatus(pool, wfId, 'resume');
   });

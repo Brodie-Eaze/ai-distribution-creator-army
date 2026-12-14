@@ -68,9 +68,7 @@ const zoomFail = (e, what) => { if (e?.status) throw e; fail(502, `Zoom did not 
 const template = (db, id) => id ? first(db, 'SELECT * FROM message_templates WHERE id=$1 AND deleted_at IS NULL', [id]) : null;
 // A journey session sends nothing itself (no Zoom emails, template confirmation, reminders or GHL relay), so switching
 // it on needs a published workflow with settings.journey, or guests would get no message from anyone.
-const journeyReady = db => first(db, `SELECT 1 AS x FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
-  WHERE w.status='published' AND COALESCE((v.def->'settings'->>'journey')::boolean, false) LIMIT 1`);
-const needJourney = async (db, v) => { if (v.journey && !await journeyReady(db)) fail(409, 'Publish the Workshop journey workflow first.'); };
+const needJourney = async (db, v) => { if (v.journey && !await require('./workflows').journeyReady(db)) fail(409, 'Publish the Workshop journey workflow first.'); };
 
 async function lock(db, id) { return await first(db, 'SELECT * FROM workshops WHERE id=$1 FOR UPDATE', [id]) || fail(404); }
 const active = (db, id) => first(db, "SELECT count(*)::int AS n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('pending','registered')", [id]).then(r => r.n);

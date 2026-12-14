@@ -3,8 +3,13 @@
 #
 # Two ways to reach the database:
 #   scripts/db-backup.sh --railway Postgres-GMSw     dump runs INSIDE the Railway Postgres container (right pg_dump version,
-#                                                    private network) and streams to this machine over `railway ssh`. Read-only.
-#   DATABASE_URL=postgres://... scripts/db-backup.sh dump over a normal connection (needs a reachable URL, e.g. a TCP proxy).
+#                                                    private network), is fully read back there with that server's own
+#                                                    pg_restore, then copied here over `railway ssh` and checked against the
+#                                                    SHA-256 taken there. Reads the database only.
+#   DATABASE_URL=postgres://... scripts/db-backup.sh dump over a normal connection (needs a reachable URL, e.g. a TCP proxy),
+#                                                    read back here with the local pg_restore, which must be the server's major
+#                                                    version or newer (PG_BIN). An older one cannot read the dump and fails.
+# Verification reads every data block (pg_restore -f /dev/null), so a dump cut off halfway fails. Any failure: no backup, exit 1.
 #
 # Env: BACKUP_DIR (default ~/creator-army-backups)   BACKUP_KEEP (default 14, newest dumps kept per label)
 #      BACKUP_LABEL (default: service name or "db")  BACKUP_S3_URI (optional, e.g. s3://bucket/prefix, needs the aws CLI + owner credentials)
@@ -22,16 +27,28 @@ done
 pgbin="${PG_BIN:+$PG_BIN/}"
 mkdir -p "$dir"; chmod 700 "$dir"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"; out="$dir/$label-$stamp.dump"; tmp="$out.partial"
-trap 'rm -f "$tmp"' EXIT
+die() { echo "backup failed: $*" >&2; exit 1; }
 if [ "$mode" = railway ]; then
-  railway ssh -s "$service" -- 'pg_dump -Fc --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$tmp" 2> >(grep -v '^Using SSH key' >&2)
+  ssh_pg() { railway ssh -s "$service" -- "$1" 2> >(grep -v '^Using SSH key' >&2); }
+  remote="/tmp/ca-backup-$stamp-$$.dump"
+  trap 'rm -f "$tmp"; ssh_pg "rm -f $remote" >/dev/null 2>&1 || true' EXIT
+  # The checksum is printed only when pg_dump and a full read-back both succeeded. Exit codes over `railway ssh` are not relied on.
+  said="$(ssh_pg "set -e; pg_dump -Fc --no-owner --no-privileges -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" > $remote
+    pg_restore -f /dev/null $remote; echo \"verified \$(sha256sum $remote | cut -d' ' -f1)\"")" || true
+  want="$(sed -n 's/^verified \([0-9a-f]\{64\}\)$/\1/p' <<<"$said")"
+  [ -n "$want" ] || die "the dump did not pass a full pg_restore read-back inside $service"
+  ssh_pg "cat $remote" > "$tmp" || true
+  [ "$(shasum -a 256 "$tmp" | cut -d' ' -f1)" = "$want" ] || die "the copy here does not match the verified dump in $service (cut off in transit?)"
 else
+  trap 'rm -f "$tmp"' EXIT
   : "${DATABASE_URL:?set DATABASE_URL or use --railway <postgres-service>}"
   "${pgbin}pg_dump" -Fc --no-owner --no-privileges -d "$DATABASE_URL" > "$tmp"
+  "${pgbin}pg_restore" -f /dev/null "$tmp" || die "the dump did not pass a full pg_restore read-back (a local pg_restore older than the server cannot read it: set PG_BIN)"
 fi
-[ "$(head -c 5 "$tmp")" = "PGDMP" ] || { echo "backup failed: output is not a pg_dump archive" >&2; exit 1; }
-"${pgbin}pg_restore" -l "$tmp" > /dev/null || { echo "backup failed: archive does not list" >&2; exit 1; }
-mv "$tmp" "$out"; trap - EXIT
+[ "$(head -c 5 "$tmp")" = "PGDMP" ] || die "output is not a pg_dump archive"
+mv "$tmp" "$out"
+if [ "$mode" = railway ]; then ssh_pg "rm -f $remote" >/dev/null 2>&1 || true; fi
+trap - EXIT
 ( cd "$dir" && shasum -a 256 "$(basename "$out")" > "$(basename "$out").sha256" )
 echo "backup ok: $out ($(wc -c < "$out" | tr -d ' ') bytes)"
 if [ -n "${BACKUP_S3_URI:-}" ]; then aws s3 cp "$out" "${BACKUP_S3_URI%/}/$(basename "$out")" --only-show-errors && echo "uploaded to off-site storage"; fi

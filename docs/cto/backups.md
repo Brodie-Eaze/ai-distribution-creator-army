@@ -12,7 +12,7 @@ Checked 14 Dec 2026 through the Railway API (read-only queries `volumeInstanceBa
 
 So today the live database has no automatic backup of any kind. A disk loss on `Postgres-GMSw` would lose everything since 13 Dec 2026 13:56 UTC, and uploaded media would be lost entirely. This is the most urgent owner item in this pack.
 
-Tools already in the repo: `scripts/db-backup.sh` (logical dump over `railway ssh`, verified, checksummed, 14 kept), `scripts/db-restore-drill.sh` (restores a dump into a throw-away local Postgres; needs PostgreSQL 18 client binaries, the machine has 16 and 17), and the new `scripts/restore-drill-railway.sh` below.
+Tools already in the repo: `scripts/db-backup.sh` (logical dump over `railway ssh`, read back in full with `pg_restore -f /dev/null` inside the Postgres container so the client matches the server, copied here and matched against the SHA-256 taken there, 14 kept; any failure exits 1 and keeps nothing), `scripts/db-restore-drill.sh` (restores a dump into a throw-away local Postgres; needs PostgreSQL 18 client binaries, the machine has 16 and 17), and the new `scripts/restore-drill-railway.sh` below.
 
 ## Restore drill (demo, measured)
 
@@ -82,3 +82,7 @@ Afterwards: run `scripts/db-check-railway.sh creator-army`, then reconcile Strip
 3. Install PostgreSQL 18 client binaries on the operator machine (`brew install postgresql@18`) so `scripts/db-restore-drill.sh` can read dumps from the version-18 server.
 4. Keep `DATA_KEY` and `HMAC_KEY` in the password manager, apart from the dumps.
 5. Run `scripts/restore-drill-railway.sh` monthly and file the output in `docs/cto/evidence/`.
+
+## Backup check, 14 Dec 2026
+
+Run on demo (`Postgres-U7yO`), read-only: `BACKUP_DIR=<scratch> scripts/db-backup.sh --railway Postgres-U7yO` printed `backup ok` for a 1,232,583 byte dump in 14 s. The same dump cut to its first 600,000 bytes and read back in that container: `pg_restore -l` still exits 0 (it reads only the table of contents), `pg_restore -f /dev/null` fails with `could not read from input file: end of file`. That second check is the one the script now uses. The container's pg_restore is 18.7, the server's version. Locally, Homebrew pg_restore 17.9 reads these dumps; the 16.13 on PATH refuses them with `unsupported version (1.16)`, which is why the check runs in the container.

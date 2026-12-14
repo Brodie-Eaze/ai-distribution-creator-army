@@ -121,7 +121,7 @@ const RANGES = { 1: 1, 7: 7, 30: 30, all: 90 };
 // read: flag read_api_links. Each row's clicks and sign-ups come from read.creatorLinks; the sparkline, devices and sources stay raw click facts.
 async function linksPage(s, range, who, read) {
   read = await screens.on(s.pool, 'links', read);
-  const days = RANGES[range] || 30, hourly = days === 1, since = hourly ? new Date(Date.now() - DAY) : metrics.window(days).since; // the 24 hour view is a rolling day, as its label says
+  const days = RANGES[range] || 30, hourly = days === 1, since = hourly ? new Date(Math.floor(Date.now() / 3600000) * 3600000 - 23 * 3600000) : metrics.window(days).since; // 24 hour view: 23 whole hours and this one so far, so no bucket holds yesterday's same hour
   const cut = hourly ? `to_char(ts AT TIME ZONE '${metrics.TZ}','HH24')` : bucket('ts');
   // The 24 hour view runs oldest hour first and ends on the current Brisbane hour, so its last point is now (and partial).
   const hNow = +new Date().toLocaleString('en-AU', { timeZone: metrics.TZ, hour: '2-digit', hourCycle: 'h23' });

@@ -296,4 +296,15 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.equal(+chain.available, +pay.ts + 7 * DAY, 'the credit chain names the same day');
     assert.equal((await wf.stats(S)).hold.n, cleared + 1, 'the hold-ends stat counts it');
   });
+
+  await t.test('review 15 Dec, findings 9 and 11: the 24 hour chart holds no clicks from this hour yesterday; the 90 day range says 90d', async () => {
+    const S = { pool, store, privacy: p, env: {} }, cp = require('../backend/lib/console-pages'), c = await make('money-hours@example.test');
+    // Just inside 24 hours ago: the same Brisbane hour as now, a day earlier.
+    await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted) VALUES($1,$2,'ip','ua','{}',$3,true)", [c.id, new Date(Date.now() - DAY + 1000), crypto.randomBytes(32).toString('base64url').slice(0, 43)]);
+    const d = await cp.linksPage(S, '1', null, false), mine = d.links.filter(l => l.creatorId === String(c.id));
+    assert.equal(mine.reduce((n, l) => n + l.series.at(-1), 0), 0, 'This hour so far holds no click from yesterday');
+    assert.equal(mine.reduce((n, l) => n + l.clicks, 0), 0, 'the click is outside the 24 hours shown');
+    const html = require('../apps/admin-portal/backend/console-views-more').linksPage(d, 'x', { PUBLIC_URL: 'https://x.test' }, '', {});
+    assert.match(html, />90d<\/a>/); assert.doesNotMatch(html, />All<\/a>/);
+  });
 });

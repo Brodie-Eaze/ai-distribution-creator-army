@@ -1,6 +1,6 @@
 // Page renderers for the redesigned console: Home, Creators, the creator profile, Tasks. Workshops, Links, Payouts and Content are in console-views-more.js.
 // Every figure arrives from console-data / console-pages. Where there is nothing to show the page says so plainly.
-const { frame, json, st, av, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon } = require('./console-shell');
+const { st, av, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden } = require('./console-shell');
 
 const sentence = t => { const x = String(t ?? ''); return x ? x[0].toUpperCase() + x.slice(1) : x; };
 // A POST button or a link, whichever finishes the task.

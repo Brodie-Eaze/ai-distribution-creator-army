@@ -686,7 +686,7 @@ async function pass(system, { senders, jobHandlers } = {}) {
 
 module.exports = {
   TICK_MS, CLAIM_BATCH, REAPER_MINUTES, BACKOFF_MINUTES, MAX_ATTEMPTS,
-  settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl, KEYS: Object.keys(SETTINGS) },
+  settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl },
   integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, disconnect: disconnectIntegration, mark: markIntegration },
   contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, forgetIn: forgetContactIn, backfill: backfillContacts, attribution, GHL_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },

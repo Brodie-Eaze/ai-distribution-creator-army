@@ -1,5 +1,4 @@
-const { transaction } = require('./db');
-const { rows, first, fail, groupedMetrics, emptyMetrics } = require('./store');
+const { rows, fail, groupedMetrics, emptyMetrics } = require('./store');
 const { tokenHash } = require('./security');
 const metrics = require('./metrics');
 const DAY = 86400000;

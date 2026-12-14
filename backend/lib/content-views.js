@@ -2,7 +2,7 @@
 // Numbers go in tables, sentences or one hero figure with a chart. No stat tiles, no icons, no inline styles.
 const { sheet, page, escape, hidden, emptyState, dlg, tabBar, areaChart, chartCard, initials, icon } = require('./portal-views');
 const { markdown, meter } = require('../../apps/creator-portal/backend/hub-views');
-const { shell, h1, pill, act, date, reviewTabs } = require('../../apps/admin-portal/backend/admin-views');
+const { shell, h1, pill, act, date } = require('../../apps/admin-portal/backend/admin-views');
 const content = require('./content');
 const { REJECT_REASONS } = require('./hub');
 const { HOLD } = require('./rules');
@@ -202,7 +202,7 @@ function review(list, csrf, f = {}) {
   const any = f.overdue || f.flagged;
   const filt = (key, label) => `<a href="/admin/campaign-review${key ? '?' + key + '=1' : ''}"${(key ? f[key] : !any) ? ' aria-current="true"' : ''}>${label}</a>`;
   const filters = list.length || any ? `<div class="toolbar"><nav class="seg sm" aria-label="Filter">${filt('', 'All, overdue first')}${filt('overdue', 'Overdue')}${filt('flagged', 'Flagged')}</nav></div>` : '';
-  return shell('Review', `${h1(`Review`)}${reviewTabs('campaign-review')}${filters}
+  return shell('Review', `${h1(`Review`)}${filters}
 ${list.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Post</th><th scope="col">Campaign</th><th scope="col">Creator</th><th scope="col">Submitted</th><th scope="col">Review by</th><th scope="col">Account</th><th scope="col" class="num">Counted views</th><th scope="col">Waiting</th></tr></thead><tbody>${list.map(r => `<tr><td><a href="/admin/campaign-posts/${r.id}">${escape(PN[r.platform])} post ${r.id}</a></td><td>${escape(r.title)}</td><td>${escape(r.display_name)}</td><td>${date(r.submitted_at)}</td><td>${r.status === 'pending' ? `${r.overdue ? pill('Overdue') + ' ' : ''}${short(r.review_due_at)}` : pill(STATUS[r.status])}</td><td>${r.account_status === 'active' ? 'Active' : pill(r.account_status === 'suspended' ? 'Suspended' : 'Not active')}</td><td class="num">${num(r.views)}</td><td>${[r.status === 'pending' && 'Decision', r.pending_snaps && `${r.pending_snaps} view update${r.pending_snaps === 1 ? '' : 's'}`, r.flagged_at && 'Flagged'].filter(Boolean).join(', ')}</td></tr>`).join('')}</tbody></table></div>`
     : emptyState('Nothing to review', any ? 'No posts match this filter.' : '', '<a class="btn" href="/admin/campaigns">Open campaigns</a>')}`, 'campaign-review', csrf);
 }
@@ -228,7 +228,6 @@ function postAdmin(d, csrf) {
 
 // Console: connectors. One row each; Configure opens a sheet with the settings. A new token shows once.
 const CSTATUS = { unconfigured: 'Not set up', ok: 'Ready', error: 'Error', disabled: 'Off', needs_creator_oauth: 'Needs creator sign-in' };
-const KIND = { api: 'API', manual: 'Manual', mcp: 'MCP' };
 function connectors(data, csrf, shown = null, result = null) {
   const once = shown ? `<section class="panel tokenbox" id="token"><h2>New token</h2><p>This is the only time this token is shown.</p><input class="tokenval" aria-label="New token" value="${escape(shown)}" readonly><p class="meta">Select it and copy it now.</p></section>` : '';
   const res = result ? `<p class="note" role="status">${escape(result)}</p>` : '';

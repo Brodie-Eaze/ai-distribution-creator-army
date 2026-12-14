@@ -1,6 +1,6 @@
-const { sheet, userMenu, figTable, escape, hidden, money, moneyList, chart, salesTable, frame, icon, railLink, areaChart, chartCard, wordmark, emptyState, dlg, rpills, initials, tabBar, toolbar, tfoot, railGroup, KBD, copyLink } = require('../../../backend/lib/portal-views');
+const { sheet, userMenu, escape, hidden, money, chart, salesTable, frame, icon, railLink, areaChart, emptyState, dlg, rpills, initials, tabBar, toolbar, tfoot, copyLink } = require('../../../backend/lib/portal-views');
 const { markdown, pname, funnel } = require('../../creator-portal/backend/hub-views');
-const { platforms, types, REJECT_REASONS } = require('../../../backend/lib/hub');
+const { platforms } = require('../../../backend/lib/hub');
 const attention = new (require('node:async_hooks').AsyncLocalStorage)();
 
 // Rail groups, Whop style: an untitled top group, then headed groups.
@@ -56,8 +56,6 @@ function shell(title, body, active, csrf, parent = null) {
   return frame({ cls: 'admin', title: `${title} | AI Distribution console`, home: '/admin', sub: 'Creator Army', crumbs, right: right + umenu, foot, pages, search: '/admin/search.json',
     rail: NAV.map(link).join('') + `<div class="rail-end">${link(SETTINGS)}</div>`, railFoot: card, body: withSaid });
 }
-// Review tabs: campaign posts and the first three posts each creator sends.
-const reviewTabs = () => '';
 // Plain actions post straight away. Actions that need a confirm open a modal with the confirm box and the real button.
 // Destructive confirms (end, ban, suspend, remove, delete, deactivate, revoke) get the destructive button, never the blue one.
 const DESTRUCTIVE = /^(End|Ban|Suspend|Remove|Delete|Deactivate|Revoke|Withdraw)/;
@@ -67,7 +65,6 @@ const act = (href, label, csrf, cls = '', confirm = '') => confirm
 const date = d => d ? escape(new Date(d).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) : '';
 // Table money: AUD shows as $0.00 (the column header names the currency); any other currency keeps its code.
 const amt = (v, cur = 'aud') => escape(cur === 'aud' ? '$' + new Intl.NumberFormat('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v / 100) : money(v, cur));
-const moneyCell = m => { const out = Object.entries(m || {}).filter(([, v]) => v); return out.length ? out.sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => amt(v, c)).join('<br>') : '<span class="zero">$0.00</span>'; };
 
 // Running total of AUD commission across the range, for the single-series balance chart.
 // Change log: readable labels. Route-style rows ('campaigns/#/launch') are dropped when a readable row records the same change.
@@ -197,15 +194,6 @@ function interview(a, d, csrf, url) {
 const STAGES = ['Applied', 'Interview', 'Approved', 'Onboarding', 'Posting', 'Sign-ups', 'Partner', 'Paid'];
 const journey = (at, next, button = '', stopped = '') => `<section class="journey" aria-label="Journey"><ol>${STAGES.map((st, i) => `<li class="${i < at ? 'done' : i === at && !stopped ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${st}</li>`).join('')}</ol><div class="jnext"><p>${stopped || next}</p>${button}</div></section>`;
 const post = (href, label, csrf, fields = {}, cls = 'primary') => `<form action="${href}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="btn ${cls}" type="submit">${label}</button></form>`;
-// After approve or reissue: the creator's invite links, said plainly, with where to go next. Links are shown once (only hashes are kept).
-function issued(csrf, p) {
-  const row = (id, label, v) => `<div class="field"><label for="${id}">${label}</label><div class="copyrow"><input id="${id}" value="${escape(v)}" readonly><button class="btn" type="button" data-copy="${id}">Copy</button><a class="btn ghost" href="${escape(v)}" target="_blank" rel="noopener noreferrer">Open</a></div></div>`;
-  const said = p.sent ? 'Approved. The welcome email with their portal invite was sent. Next: they set a password and finish their profile.'
-    : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
-  return shell('Approved', `${h1('Creator approved')}<p class="said" role="status">${said}</p>
-<section class="sect"><p class="meta">These private links are shown once. Reissue from their profile if they are lost.</p>${row('i-start', 'Portal invite (set password and profile)', p.onboarding_url)}${p.dashboard_url ? row('i-dash', 'Their dashboard', p.dashboard_url) : ''}${row('i-link', 'Their tracked workshop link', p.link)}</section>
-<div class="toolbar"><a class="btn primary" href="/admin/creators/${p.creatorId}">Open their profile</a><a class="btn" href="/admin/applications">Back to applications</a></div>`, 'applications', csrf);
-}
 // One application on one page: contact, socials, portfolio thumbnails, answers, decision.
 function application(a, csrf, interviewUrl = '') {
   const d = a.data, name = `${d.first_name} ${d.last_name}`;
@@ -240,7 +228,6 @@ const ago = d => { if (!d) return ''; const s = (Date.now() - new Date(d)) / 100
 const stageOf = c => c.status !== 'active' ? 'Paused' : !c.agreement_accepted_at ? 'Needs agreement' : !c.password_hash ? 'Needs password' : 'Active';
 const SHOW = { current: ['Active and onboarding', c => c.status === 'active'], onboarding: ['Onboarding', c => c.status === 'active' && stageOf(c) !== 'Active'], paused: ['Paused', c => c.status !== 'active'], all: ['Everyone', () => true] };
 // Creators and Applications share one tab row; the waiting count is the only number in it.
-const peopleTabs = (cur, waiting) => `<nav class="utabs ptabs" aria-label="Creators and applications"><a href="/admin/creators"${cur === 'creators' ? ' aria-current="page"' : ''}>Creators</a><a href="/admin/applications"${cur === 'applications' ? ' aria-current="page"' : ''}>Applications${waiting ? ` <b>${waiting}</b>` : ''}</a></nav>`;
 const showMenu = (base, key, opts, keep) => `<details class="menu showmenu"><summary class="btn">Show: ${escape(opts[key][0])}</summary><div class="pop">${Object.entries(opts).map(([k, [label]]) => `<a href="${qs(base, { ...keep, show: k })}"${k === key ? ' aria-current="true"' : ''}>${escape(label)}</a>`).join('')}</div></details>`;
 function creators(list, q, sort, dir, csrf, p = new URLSearchParams(), deletionQueue = '', waiting = 0) {
   const show = SHOW[p.get('show')] ? p.get('show') : 'current', shown = list.filter(SHOW[show][1]);
@@ -373,19 +360,9 @@ function payoutDetails(c, d, csrf) {
   const rows = !d ? '<p>Not on file.</p>' : d.method === 'bank' ? `<dl class="kv"><div><dt>Account name</dt><dd>${escape(d.account_name)}</dd></div><div><dt>BSB</dt><dd>${escape(d.bsb)}</dd></div><div><dt>Account number</dt><dd>${escape(d.account_number)}</dd></div></dl>` : `<p>${escape(d.other)}</p>`;
   return shell('Payout details', `${h1('Payout details')}<section class="panel list">${rows}<p class="hint">This view was recorded in the change log.</p></section>`, 'creators', csrf, [`/admin/creators/${c.id}`, c.display_name]);
 }
-function review(list, csrf) {
-  const label = { pending: 'Waiting', approved: 'Approved', changes: 'Needs changes', rejected: 'Not approved' };
-  const reject = s => dlg('Reject', 'Reject this post', `<form class="stack" action="/admin/submissions/${s.id}/reject" method="post">${hidden('csrf', csrf)}<div class="field"><label for="code-${s.id}">Reason</label><select id="code-${s.id}" name="code" required><option value="">Choose a reason</option>${Object.keys(REJECT_REASONS).map(k => `<option value="${k}">${escape(k.replaceAll('_', ' '))}</option>`).join('')}</select></div><div class="field"><label for="details-${s.id}">Details for the creator</label><input id="details-${s.id}" name="details" maxlength="500"></div><button class="btn primary wide" type="submit">Reject</button></form>`);
-  return shell('Review', `${h1('Review')}${reviewTabs('review')}<section class="sect">${list.length ? `<div class="table-wrap"><table><thead><tr><th>Creator</th><th>Post</th><th>Status</th><th></th></tr></thead><tbody>${list.map(s => `<tr><td><span class="av24" aria-hidden="true">${initials(s.display_name)}</span><a href="/admin/creators/${s.creator_id}">${escape(s.display_name)}</a> <span class="meta">${s.approved} approved</span></td><td><a href="${escape(s.url)}" target="_blank" rel="noopener noreferrer">${escape(s.url.replace(/^https:\/\/(www\.)?/, '').slice(0, 60))}</a><br><span class="meta">${escape(pname[s.platform] || s.platform)} · ${date(s.created_at)}</span></td><td>${pill(label[s.status])}${s.reason_code ? ` <span class="meta">${escape(s.reason_code.replaceAll('_', ' '))}</span>` : ''}</td><td class="acts">${act(`/admin/submissions/${s.id}/approve`, 'Approve', csrf, 'primary')}${reject(s)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('Nothing sent yet', 'First posts creators send for review show here.', '<a class="btn" href="/admin/creators">View creators</a>')}</section>`, 'review', csrf);
-}
 const payoutsCsv = list => [['Creator', 'Code', 'Currency', 'Commissions', 'Payable now', 'Waiting on fees', 'Owed back'], ...list.map(r => [r.name, r.code, r.currency.toUpperCase(), r.n, (r.payable / 100).toFixed(2), (r.waiting / 100).toFixed(2), (r.owed / 100).toFixed(2)])]
   .map(r => r.map(v => '"' + String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&") + '"').join(',')).join('\r\n') + '\r\n';
 const RECORD = { applications: 'Application', registrations: 'Workshop sign-up' };
-function preview(creators, selected, token, url, qr, csrf) {
-  const picker = `<form class="preview-picker" action="/admin/preview" method="get"><div class="field"><label for="preview-creator">Creator</label><select id="preview-creator" name="creator">${creators.map(c => `<option value="${c.id}"${c.id === selected?.id ? ' selected' : ''}>${escape(c.display_name)}</option>`).join('')}</select></div><button class="btn primary" type="submit">Preview</button></form>`;
-  const body = selected ? `<p class="hint">Read only · 30 minutes</p><div class="preview-surfaces"><section class="preview-mobile"><h2 class="h18">Creator app</h2><div class="preview-phone"><iframe title="Creator app preview" src="/app/?preview=${escape(token)}"></iframe></div><div class="preview-share"><h2 class="h18">Open on your phone</h2>${qr}${copyLink(url, 'preview-link', 'Phone preview link')}</div></section><section class="preview-desktop"><h2 class="h18">Desktop portal</h2><iframe title="Desktop portal preview" src="/hub/_preview?t=${escape(token)}"></iframe></section></div>` : emptyState('No approved creators', 'Approve a creator to preview their app and portal.', '<a class="btn" href="/admin/applications">View applications</a>');
-  return shell('Preview', `${h1('Preview')}${creators.length ? picker : ''}${body}`, 'preview', csrf);
-}
 function queues(q, csrf) {
   const sect = (title, n, table, empty, extra = '') => `<section class="sect"><div class="sh"><h2>${title}</h2><span class="count">${n}</span>${extra}</div>${n ? table : emptyState(empty, '', '', 'envelope')}</section>`;
   const t = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h, i) => `<th${i === head.length - 1 ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -395,4 +372,4 @@ ${sect('Sign-ups with no verified creator', q.unverified.length, t(['Person', 'S
 ${sect('Payments needing review', q.payments.length, t(['Charge', 'Amount', ''], q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="acts">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review')}
 ${sect('Not sent to GHL', q.unrelayed.length, t(['Record', 'Person', 'Status', ''], q.unrelayed.map(r => `<tr><td>${RECORD[r.table] || escape(r.table)} ${escape(r.id)}</td><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}</td><td>${pill(r.relay_error ? 'Error' : 'Not confirmed')}${r.relay_error ? ` <span class="meta">${escape(r.relay_error)}</span>` : ''}</td><td class="acts">${act(`/admin/${r.table}/${r.id}/resend`, 'Resend', csrf, 'ghost')}</td></tr>`).join('')), 'Everything reached GHL', q.unrelayed.length > 1 ? `<span class="push">${act('/admin/queues/resend-all', 'Resend all', csrf)}</span>` : '')}`, 'queues', csrf);
 }
-module.exports = { issued, application, attention, reviewTabs, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, preview, itemsPage, payouts, payoutDetails, review, payoutsCsv, queues, kindPath };
+module.exports = { application, attention, sentence, h1, pill, act, date, amt, qs, fmenu, shell, overview, applications, creators, creator, itemsPage, payouts, payoutDetails, payoutsCsv, queues, kindPath };

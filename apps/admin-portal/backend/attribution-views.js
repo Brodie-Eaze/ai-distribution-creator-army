@@ -1,15 +1,13 @@
 // Console page "Attribution parity" (docs/attribution/DESIGN.md section 21): how the shadow engine compares with today's credit,
 // and the phase E screens, each with today's numbers beside the read API's and the owner's switch. Counts and ids only, except the
 // Sales screen's commission total, which is admin money. Server-rendered; grids come from console.css (.v-par*).
-const { e, day, clock, plural, n0, hidden } = require('./console-shell');
+const { e, n0, hidden } = require('./console-shell');
 const PROBLEM = { 1: 'Typed code beat a real click', 2: 'GHL post trusted without a secret', 3: 'Workshop page fills in the code', 4: 'Click id in URLs, unsigned cookies',
   5: 'Screens count their own way', 6: 'Click took another sign-up\'s email', 7: 'Sale window measured from the click', 8: 'Shared IP merged two people', 9: 'Attendance on the wrong sign-up',
   10: 'One person, several sign-ups', 11: 'Sales matched by email only', 12: 'Workshop links skip click filters', 13: 'Early disputes dropped, refunds never fall',
   14: 'Window hardcoded in payments', 15: 'Hand credits and inactive creators skip holds' };
 const CHECK = { 1: 'Every sale has an action or a reason', 2: 'Amounts match the refund formula', 3: 'Mirrors match legacy commissions', 4: 'Locked code and page leads were confirmed',
   5: 'One live lead per person', 6: 'Session keys point at real sessions', 7: 'Ledger checkpoints recompute', 8: 'Stripe cross-check', 9: 'No unexplained differences' };
-const SCOPE = { admin: 'Console', creator: 'Creators see it', partner: 'Partner apps' };
-const when = d => d ? `${day(d)} ${clock(d)}` : '';
 const said = t => t ? `<p class="v-said" role="status"><span>${e(t)}</span></p>` : '';
 const signed = v => v > 0 ? '+' + n0(v) : n0(v);
 const fig = (v, cents) => cents ? '$' + n0(Math.round(v / 100)) : n0(v);

@@ -1,6 +1,6 @@
 // Workshops, Links, Payouts and the Content kit gallery for the redesigned console.
-const { st, av, url, day, dm, clock, ago, plural, n0, countdown, e, money, hidden, json } = require('./console-shell');
-const { mono, pts, f1, said, sentence } = require('./console-views');
+const { st, av, url, day, dm, clock, plural, n0, countdown, e, money, hidden, json } = require('./console-shell');
+const { mono, pts, said } = require('./console-views');
 const preview = require('../../creator-portal/backend/creator-preview');
 
 const photoOf = p => ({ photo: p?.photo_url || p?.photo || '' });

@@ -144,7 +144,6 @@ async function saveTax(system, creator, b) {
   });
   return refresh(system, creator.id);
 }
-const readAbn = (system, c) => c.abn_enc ? system.privacy.decrypt(c.abn_enc, `creators.abn:${c.id}`) : null;
 
 async function saveProfile(system, creator, b, photoUrl = null) {
   const name = String(b.display_name ?? '').trim(), niche = String(b.niche ?? '').trim(), bio = String(b.bio ?? '').trim();
@@ -165,4 +164,4 @@ async function needsAttention(db) {
   return { stuck, no_payout: noPayout.map(r => r.id) };
 }
 
-module.exports = { BADGE, nudge, STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, readAbn, needsAttention };
+module.exports = { BADGE, nudge, STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, needsAttention };

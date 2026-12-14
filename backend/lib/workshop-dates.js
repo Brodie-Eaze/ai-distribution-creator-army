@@ -36,7 +36,6 @@ function values(w, env = {}) {
     next_session_countdown_iso: at.toISOString().replace('.000Z', 'Z')
   };
 }
-const nextSession = db => first(db, "SELECT * FROM workshops WHERE status='scheduled' AND registration_open AND starts_at>now() ORDER BY starts_at LIMIT 1");
 
 // ---------- Calendar file ----------
 // The same UID for the life of the workshop, SEQUENCE up by one on every move, so calendars update the entry instead of adding another.
@@ -135,4 +134,4 @@ async function reschedule(system, id, b, actor = 'owner') {
   return { changed: true };
 }
 
-module.exports = { LABELS, DEFAULT_ZONES, label, times, values, nextSession, ics, ghl, moved, preview, reschedule, NOTICE };
+module.exports = { LABELS, DEFAULT_ZONES, label, times, values, ics, ghl, moved, preview, reschedule, NOTICE };

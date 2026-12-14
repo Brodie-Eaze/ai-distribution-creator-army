@@ -7,11 +7,10 @@ const { escape } = require('./views');
 const { validEmail } = require('./input');
 
 // ---------- Engineering constants (spec 9) ----------
-const VALUE_MAX = 5000, KEY_MAX = 60, FALLBACK_MAX = 200, NAME_MAX = 120, CACHE_TTL_MS = 5000, FOLDER_STEP = 50;
+const VALUE_MAX = 5000, KEY_MAX = 60, NAME_MAX = 120, CACHE_TTL_MS = 5000, FOLDER_STEP = 50;
 const DATE_STYLE = 'long', TIME_STYLE = 'short'; // Intl styles used only when the owner sets a display_locale
 const CHANNEL = 'ca_config';
 const KEY_RE = /^[a-z0-9_]{1,60}$/, SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, QUERY_KEY_RE = /^[A-Za-z0-9_.-]{1,60}$/;
-const NAMESPACES = ['custom_values', 'contact', 'registration', 'partner'];
 // Object.prototype names: never keys, query keys or lookups (a tag {{custom_values.constructor}} must not read Object).
 const RESERVED_KEYS = ['constructor', 'prototype', '__proto__'];
 const own = (o, k) => o != null && Object.hasOwn(o, k) ? o[k] : undefined;
@@ -627,7 +626,7 @@ const fields = {
 };
 
 module.exports = {
-  VALUE_MAX, KEY_MAX, FALLBACK_MAX, CACHE_TTL_MS, FOLDER_STEP, CHANNEL, COMPUTED, KEY_RE, SLUG_RE,
+  VALUE_MAX, KEY_MAX, CACHE_TTL_MS, FOLDER_STEP, CHANNEL, COMPUTED, KEY_RE, SLUG_RE,
   CONTACT_BUILTINS, saveIn, keyFrom, parse, render, context, build, checkRefs, list, save, remove, move, folders, fields, workshopTypes,
   computedFor, usages, valueUsages, strayTags, listen, invalidate, notify, looksSecret, refuseSecret, SECRET_NAME, audit, logChange, checkRev, REV
 };

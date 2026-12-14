@@ -295,11 +295,6 @@ async function adminSession(db, workshopId) {
     WHERE e.data->>'workshop_id'=$1::text GROUP BY 1,2 ORDER BY 1,2`, [String(workshopId)]);
   return { guests: guests.map(g => ({ ...g, creator_id: Number(g.creator_id) || null })), steps };
 }
-// Admin, per template version: sign-ups per page view and attendance.
-const templateVersions = (db, typeId) => rows(db, `SELECT v.version_id, count(DISTINCT v.id)::int AS views,
-    (SELECT count(*) FROM registrations r WHERE r.funnel_version_id=v.version_id)::int AS signups,
-    (SELECT count(*) FROM registrations r WHERE r.funnel_version_id=v.version_id AND r.attended_at IS NOT NULL)::int AS attended
-  FROM funnel_views v JOIN funnels f ON f.id=v.funnel_id WHERE f.workshop_type_id=$1 AND v.version_id IS NOT NULL GROUP BY v.version_id ORDER BY v.version_id`, [typeId]);
 
-module.exports = { WORDING, provision, provisionAll, resolve, sessions, render, register, e164, check, smokeJob, alertsPass, creatorCounts, adminSession, templateVersions,
+module.exports = { WORDING, provision, provisionAll, resolve, sessions, render, register, e164, check, smokeJob, alertsPass, creatorCounts, adminSession,
   jobHandlers: { funnel_smoke: smokeJob } };

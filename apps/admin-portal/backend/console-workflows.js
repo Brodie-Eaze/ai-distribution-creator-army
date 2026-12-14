@@ -13,7 +13,6 @@ const MONEY_NOTE = 'Money rules are fixed. The system never moves money.';
 // Steps the console builder can edit. Everything else the engine runs is shown and kept, never rewritten here.
 const EDITABLE = { wait: 'Wait', send_email: 'Send email', send_sms: 'Send SMS', notify_creator: 'Tell the creator', notify_owner: 'Tell you', add_tag: 'Add a tag', remove_tag: 'Remove a tag' };
 const TRIGGER = t => wf.TRIGGERS[t]?.label || 'Not set';
-const OFF = new Set(['draft', 'paused']);
 
 // Templates are real drafts: each one starts off and publishes only when the owner turns it on.
 const mk = (id, type, config, next = null) => ({ id, type, config, next });

@@ -1,4 +1,4 @@
-const { LOCKUP, head, figTable, page, escape, hidden, dlg } = require('../../../backend/lib/portal-views');
+const { head, figTable, page, escape, hidden, dlg } = require('../../../backend/lib/portal-views');
 // Content hash, like hub.css and console.css: a fixed ?v= let browsers keep yesterday's sign-in styles for a day after a deploy.
 const SIGNIN_CSS = '/signin.css?v=' + require('node:crypto').createHash('sha1').update(require('node:fs').readFileSync(require('../../../backend/paths').frontendFile('signin.css'))).digest('hex').slice(0, 10);
 

@@ -103,8 +103,16 @@ async function unlink(system, creator, accountId, fetchImpl = fetch) {
   });
 }
 
+// Erasure deletes the tokens in its own transaction; this tells each platform afterwards, best effort, the same way unlink does.
+async function revokeAll(system, tokens, fetchImpl = fetch) {
+  for (const l of tokens) {
+    const cfg = await app(system, l.provider).catch(() => null);
+    if (cfg) await mod(l.provider).revoke(cfg, JSON.parse(system.privacy.decrypt(l.token_enc, CTX)), { fetch: fetchImpl, signal: AbortSignal.timeout(TIMEOUT) }).catch(() => {});
+  }
+}
+
 // Live links for the settings page and the sync pass. No tokens.
 const links = (pool, creatorId) => rows(pool, "SELECT l.account_id,l.provider,l.status FROM social_links l JOIN content_accounts a ON a.id=l.account_id WHERE a.creator_id=$1 AND l.status<>'revoked' AND a.removed_at IS NULL", [creatorId]);
 const linkedIds = async (pool, ids) => new Set((await rows(pool, "SELECT account_id FROM social_links WHERE status='linked' AND account_id=ANY($1::bigint[])", [ids])).map(r => String(r.account_id)));
 
-module.exports = { PROVIDERS, start, complete, session, expire, unlink, links, linkedIds, available, redirectUri };
+module.exports = { PROVIDERS, start, complete, session, expire, unlink, revokeAll, links, linkedIds, available, redirectUri };

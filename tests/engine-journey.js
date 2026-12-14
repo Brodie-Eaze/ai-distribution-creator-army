@@ -314,9 +314,49 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     assert.equal((await adminPost('/admin/creators/'+c.id+'/reactivate',{})).status,409);
     assert.match(await consolePage('creators/'+c.id),/Erase their data/);
     assert.equal((await adminPost('/admin/creators/'+c.id+'/erase',{})).status,400,'needs the confirm tick');
+    // Review 14 Dec, finding 8: money still owed blocks erasure, since an erased creator can never add payout details.
+    assert.ok(await row("SELECT 1 FROM commissions WHERE creator_id=$1 AND status='pending'",[c.id]),'the creator is still owed commission');
+    assert.equal((await adminPost('/admin/creators/'+c.id+'/erase',{confirm:'on'})).status,409,'owed money is settled first');
+    assert.equal((await row('SELECT completed_at FROM deletion_requests WHERE creator_id=$1',[c.id])).completed_at,null);
+    await pool.query("UPDATE commissions SET status='paid',paid_at=now() WHERE creator_id=$1 AND status='pending'",[c.id]);
+    await pool.query("UPDATE content_earnings SET status='paid' WHERE creator_id=$1 AND status='pending'",[c.id]);
+    // Finding 4: every identifying field tied to the creator id. Seed the ones this journey has not made yet.
+    const pre = await row('SELECT code FROM creators WHERE id=$1',[c.id]);
+    const slug = (await row('SELECT slug FROM creator_slugs WHERE creator_id=$1 AND retired_at IS NULL',[c.id]))?.slug
+      || (await row("INSERT INTO creator_slugs(slug,creator_id,source) VALUES('erase-me-now',$1,'creator') RETURNING slug",[c.id])).slug;
+    const handleKey = 'erase-hmac-'+c.id;
+    const acct = await row("INSERT INTO content_accounts(creator_id,platform,handle_enc,handle_hmac) VALUES($1,'instagram','v2:handle',$2) RETURNING id",[c.id,handleKey]);
+    await pool.query("INSERT INTO social_links(account_id,provider,external_user_id,token_enc) VALUES($1,'instagram','ig-user-42','v2:token')",[acct.id]);
+    if (!await row('SELECT 1 FROM creator_pages WHERE creator_id=$1',[c.id])) {
+      const ty = await row("INSERT INTO workshop_types(slug,name) VALUES('erase-type','Erase type') RETURNING id"), fn = await row("INSERT INTO funnels(name,slug) VALUES('Erase page','erase-page') RETURNING id");
+      await pool.query(`INSERT INTO creator_pages(creator_id,workshop_type_id,template_funnel_id,fields) VALUES($1,$2,$3,'{"display_name":"Jane Smith","bio":"Hi"}')`,[c.id,ty.id,fn.id]);
+    } else await pool.query(`UPDATE creator_pages SET fields='{"display_name":"Jane Smith"}' WHERE creator_id=$1`,[c.id]);
+    if (!await row('SELECT 1 FROM agreement_acceptances WHERE creator_id=$1',[c.id])) {
+      const v = await row('SELECT version,body_sha256 FROM agreement_versions LIMIT 1') || await row("INSERT INTO agreement_versions(version,body,body_sha256,material,effective_at) VALUES('2026-01-01','x',repeat('a',64),false,now()) RETURNING version,body_sha256");
+      await pool.query("INSERT INTO agreement_acceptances(creator_id,version,body_sha256,typed_name_enc,ip_hmac,surface) VALUES($1,$2,$3,'v2:typed','ip','portal')",[c.id,v.version,v.body_sha256]);
+    }
     await post('creators/'+c.id+'/erase',{confirm:'on'});
     const gone = await row('SELECT email_hmac,password_hash,payout_details_enc,photo_url,status FROM creators WHERE id=$1',[c.id]);
     assert.deepEqual({...gone},{email_hmac:null,password_hash:null,payout_details_enc:null,photo_url:'',status:'inactive'});
+    assert.equal((await row('SELECT code FROM creators WHERE id=$1',[c.id])).code,'erased-'+c.id,'the handle-based code is gone');
+    assert.notEqual(pre.code,'erased-'+c.id);
+    assert.equal(await row('SELECT 1 FROM creator_slugs WHERE slug=$1 OR slug=$2',[slug,pre.code]),undefined,'their link names are renamed');
+    assert.equal((await row("SELECT count(*)::int n FROM creator_slugs WHERE creator_id=$1 AND (retired_at IS NULL OR slug NOT LIKE 'erased-%')",[c.id])).n,0,'every link name retired and renamed');
+    assert.equal((await request('/c/'+slug)).headers.get('location'),'/w/','the old link no longer resolves to them');
+    assert.equal((await row("SELECT count(*)::int n FROM creator_links WHERE creator_id=$1 AND label<>'Erased link'",[c.id])).n,0,'link labels blanked');
+    const a = await row('SELECT removed_at,handle_enc,handle_hmac FROM content_accounts WHERE id=$1',[acct.id]);
+    assert.ok(a.removed_at); assert.notEqual(a.handle_enc,'v2:handle'); assert.notEqual(a.handle_hmac,handleKey);
+    assert.equal((await row("SELECT count(*)::int n FROM content_accounts WHERE creator_id=$1 AND (removed_at IS NULL OR handle_hmac NOT LIKE 'erased:%')",[c.id])).n,0,'every handle removed');
+    const sl = await row('SELECT status,token_enc,external_user_id FROM social_links WHERE account_id=$1',[acct.id]);
+    assert.deepEqual([sl.status,sl.token_enc],['revoked',null],'OAuth tokens deleted and the link revoked');
+    assert.notEqual(sl.external_user_id,'ig-user-42');
+    const back = await row("INSERT INTO content_accounts(creator_id,platform,handle_enc,handle_hmac) VALUES((SELECT id FROM creators WHERE id<>$1 LIMIT 1),'instagram','v2:h','erase-relink') RETURNING id",[c.id]);
+    await pool.query("INSERT INTO social_links(account_id,provider,external_user_id,token_enc) VALUES($1,'instagram','ig-user-42','v2:t')",[back.id]); // the person can link that account again
+    assert.equal((await row("SELECT count(*)::int n FROM creator_pages WHERE creator_id=$1 AND (enabled OR fields<>'{}')",[c.id])).n,0,'creator page fields cleared and off');
+    assert.equal((await row("SELECT count(*)::int n FROM agreement_acceptances WHERE creator_id=$1 AND typed_name_enc<>'erased'",[c.id])).n,0,'typed name blanked');
+    assert.ok(await row('SELECT 1 FROM agreement_acceptances WHERE creator_id=$1',[c.id]),'the acceptance itself stays as the contract record');
+    await assert.rejects(pool.query("UPDATE agreement_acceptances SET surface='app' WHERE creator_id=$1",[c.id]),/append-only/);
+    assert.ok(await row("SELECT 1 FROM payout_requests WHERE creator_id=$1",[c.id]),'payout records stay');
     assert.ok((await row('SELECT completed_at FROM deletion_requests WHERE creator_id=$1',[c.id])).completed_at,'the request is closed');
     assert.ok((await row('SELECT count(*)::int n FROM mobile_sessions WHERE creator_id=$1',[c.id])).n === 0);
     assert.match(await consolePage('creators/'+c.id),/were erased on/);

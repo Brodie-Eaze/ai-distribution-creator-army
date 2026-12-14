@@ -184,17 +184,33 @@ class Store {
       const req = await first(db, 'SELECT * FROM deletion_requests WHERE creator_id=$1 FOR UPDATE', [id]) || fail(409, 'They have not asked to delete their account.');
       if (req.completed_at) return { already: true };
       const c = await first(db, 'SELECT id,application_id FROM creators WHERE id=$1 FOR UPDATE', [id]) || fail(404);
-      await db.query(`UPDATE creators SET status='inactive',display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,
+      // Once erased they cannot sign in to add payout details, so money still owed would never be recorded as paid.
+      if (await first(db, `SELECT 1 AS x FROM commissions WHERE creator_id=$1 AND status='pending'
+          UNION ALL SELECT 1 FROM content_earnings WHERE creator_id=$1 AND status='pending' LIMIT 1`, [id]))
+        fail(409, 'They are still owed money. Pay or settle what they are owed first, then erase.');
+      await db.query(`UPDATE creators SET status='inactive',code='erased-'||id,display_name=$2,email_hmac=NULL,password_hash=NULL,dashboard_token_hash=$3,onboarding_token_hash=$4,
         payout_details_enc=NULL,payout_last3=NULL,payout_method=NULL,abn_enc=NULL,abn_last3=NULL,tax_residency=NULL,gst_registered=NULL,photo_url='',bio='',niche='',
         audience='',owner_note_enc=NULL,agreement_ip_hmac=NULL,leaderboard_visible=false WHERE id=$1`, [id, this.privacy.encrypt('Deleted creator', 'creators.display_name'), tokenHash(token()), tokenHash(token())]);
       if (c.application_id) await db.query('UPDATE applications SET payload_enc=$2,email_hmac=$3 WHERE id=$1', [c.application_id,
         this.privacy.encrypt(JSON.stringify({ first_name: 'Deleted', last_name: 'creator', email: '', phone: '', platforms: [] }), 'applications.payload_enc'), 'erased:' + c.application_id]);
       for (const sql of ['DELETE FROM mobile_devices WHERE session_id IN (SELECT id FROM mobile_sessions WHERE creator_id=$1)', 'DELETE FROM mobile_sessions WHERE creator_id=$1', 'DELETE FROM mobile_identities WHERE creator_id=$1'])
         await db.query(sql, [id]);
-      await db.query('UPDATE creator_links SET archived_at=COALESCE(archived_at,now()) WHERE creator_id=$1', [id]);
+      await db.query("UPDATE creator_links SET archived_at=COALESCE(archived_at,now()),label='Erased link' WHERE creator_id=$1", [id]);
+      // Their link names (often their name or handle) are renamed and retired, so /c/<name> stops resolving and the name is free again.
+      await db.query(`UPDATE creator_slugs s SET slug='erased-'||s.creator_id||'-'||x.n,retired_at=COALESCE(s.retired_at,now())
+        FROM (SELECT slug, row_number() OVER (ORDER BY created_at, slug) AS n FROM creator_slugs WHERE creator_id=$1) x WHERE s.slug=x.slug`, [id]);
+      // Social accounts: handles blanked, OAuth tokens deleted (returned so the caller can revoke them at the platform), platform ids freed.
+      const tokens = await rows(db, `SELECT l.provider,l.token_enc FROM social_links l JOIN content_accounts a ON a.id=l.account_id
+        WHERE a.creator_id=$1 AND l.token_enc IS NOT NULL FOR UPDATE OF l`, [id]);
+      await db.query(`UPDATE social_links l SET status='revoked',token_enc=NULL,revoked_at=COALESCE(l.revoked_at,now()),external_user_id='erased-'||l.id,last_error=NULL
+        FROM content_accounts a WHERE a.id=l.account_id AND a.creator_id=$1`, [id]);
+      await db.query("UPDATE content_accounts SET removed_at=COALESCE(removed_at,now()),handle_enc=$2,handle_hmac='erased:'||id WHERE creator_id=$1",
+        [id, this.privacy.encrypt('', 'content_accounts.handle')]);
+      await db.query("UPDATE creator_pages SET fields='{}',enabled=false,updated_at=now() WHERE creator_id=$1", [id]);
+      await db.query("UPDATE agreement_acceptances SET typed_name_enc='erased' WHERE creator_id=$1 AND typed_name_enc<>'erased'", [id]);
       await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
       await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
-      return { already: false };
+      return { already: false, tokens };
     });
   }
   async attend(email) {

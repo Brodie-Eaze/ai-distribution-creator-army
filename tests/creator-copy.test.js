@@ -96,6 +96,7 @@ test('creator copy on a real database', { skip }, async t => {
     const paid = await add('lesson', 'Paid', 'Payouts are made by the owner by hand and recorded in **Payouts**, where you can see pending.');
     const hook = await add('content', 'The skill from my sales job I am now curious to use for myself', 'The skill from my sales job I am now curious to use for myself', 'Men 25 to 35 in high-ticket sales');
     const own = await add('content', 'Owner wrote this', 'A sale I made on my own words.');
+    const edited = await add('content', 'I watched a team of AI agents book sales calls. Here is what that looked like', 'My own caption for this hook.');
     const c = await f.approve('copy-mig@example.test', 'copymig');
     await pool.query("UPDATE creators SET audience='Men 25 to 35 in high-ticket sales' WHERE id=$1", [c.id]);
     const body = async id => (await row('SELECT title,body,section FROM hub_items WHERE id=$1', [id]));
@@ -108,6 +109,7 @@ test('creator copy on a real database', { skip }, async t => {
     assert.deepEqual(await body(hook), { title: 'The skill I use closing every day, I am now curious to use for myself', body: 'The skill I use closing every day, I am now curious to use for myself', section: 'Men 25 to 35 who close for a living' });
     assert.equal((await row('SELECT audience FROM creators WHERE id=$1', [c.id])).audience, 'Men 25 to 35 who close for a living');
     assert.equal((await body(own)).body, 'A sale I made on my own words.', 'text that is not a seed is left alone');
+    assert.deepEqual(await body(edited), { title: 'I watched a team of AI agents book calls. Here is what that looked like', body: 'My own caption for this hook.', section: '' }, 'an owner-edited hook body is kept');
     await pool.query('DELETE FROM hub_items');
   });
 
@@ -143,6 +145,16 @@ test('creator copy on a real database', { skip }, async t => {
     await agreement.saveDraft(pool, agreement.template().replace('Keep non-public information', 'Keep all non-public information'), 'owner');
     await agreement.publish(system, { by: 'owner', summary: 'Wording.', material: false });
     assert.equal((await msgs('creator.agreement_ready:%')).length, waiting, 'a later version is the update email, not this one');
+    // review 8: the version is committed before the emails, so a mail failure is logged and the publish still succeeds.
+    const realUpdated = mail.agreementUpdated, realLog = system.log, logged = [];
+    mail.agreementUpdated = async () => { throw Object.assign(new Error('provider down'), { code: 'EMAILDOWN' }); };
+    system.log = m => logged.push(m);
+    try {
+      await agreement.saveDraft(pool, agreement.template().replace('Keep non-public information', 'Keep every piece of non-public information'), 'owner');
+      const v3 = await agreement.publish(system, { by: 'owner', summary: 'Wording again.', material: false });
+      assert.ok((await row('SELECT 1 AS x FROM agreement_versions WHERE version=$1', [v3.version])), 'published');
+      assert.ok(logged.some(m => /agreement .* emails not queued \(EMAILDOWN\)/.test(m)), logged.join('\n'));
+    } finally { mail.agreementUpdated = realUpdated; system.log = realLog; }
   });
 
 });

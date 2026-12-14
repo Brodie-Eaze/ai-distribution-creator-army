@@ -126,8 +126,11 @@ async function publish(system, { by, summary, material, effectiveAt }) {
     return { version, material: isMaterial, effective, first: !previous };
   });
   // Every active creator hears about a new version. The very first one has nothing to re-accept: it tells the creators waiting on step 1 instead.
-  if (result.first) await require('./mail').agreementReady(system);
-  else await require('./mail').agreementUpdated(system, result.version);
+  // The version is already published: a mail failure is logged, never a 500. The messages are keyed once per creator, so running it again is safe.
+  try {
+    if (result.first) await require('./mail').agreementReady(system);
+    else await require('./mail').agreementUpdated(system, result.version);
+  } catch (e) { system.log?.(`mail: agreement ${result.version} emails not queued (${e.code || e.name})`); }
   return result;
 }
 const versions = db => rows(db, 'SELECT version,body_sha256,change_summary,material,effective_at,published_by,published_at FROM agreement_versions ORDER BY published_at DESC, version DESC');

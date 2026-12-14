@@ -9,9 +9,14 @@ UPDATE hub_items SET body = replace(body, E'Save a free seat:', E'Save your free
 UPDATE hub_items SET body = replace(body, E'The partner talks to the business and makes the sale.', E'The partner talks to the business and closes the deal.')
   WHERE kind IN ('content', 'drop') AND body LIKE '%The partner talks to the business and makes the sale.%';
 UPDATE hub_items SET body = replace(body, E'talk to the business and make the sale.', E'talk to the business and close the deal.') WHERE kind = 'drop' AND body LIKE '%talk to the business and make the sale.%';
-UPDATE hub_items SET title = E'I watched a team of AI agents book calls. Here is what that looked like', body = E'I watched a team of AI agents book calls. Here is what that looked like'
+-- Hooks: the seed's body is the title. Each column moves only while it still holds the exact seeded text, so an owner's edit is kept.
+UPDATE hub_items SET body = E'I watched a team of AI agents book calls. Here is what that looked like'
+  WHERE kind = 'content' AND body = E'I watched a team of AI agents book sales calls. Here is what that looked like';
+UPDATE hub_items SET title = E'I watched a team of AI agents book calls. Here is what that looked like'
   WHERE kind = 'content' AND title = E'I watched a team of AI agents book sales calls. Here is what that looked like';
-UPDATE hub_items SET title = E'The skill I use closing every day, I am now curious to use for myself', body = E'The skill I use closing every day, I am now curious to use for myself'
+UPDATE hub_items SET body = E'The skill I use closing every day, I am now curious to use for myself'
+  WHERE kind = 'content' AND body = E'The skill from my sales job I am now curious to use for myself';
+UPDATE hub_items SET title = E'The skill I use closing every day, I am now curious to use for myself'
   WHERE kind = 'content' AND title = E'The skill from my sales job I am now curious to use for myself';
 
 -- The seeded persona is a niche creators pick, so creators already on it move with it.

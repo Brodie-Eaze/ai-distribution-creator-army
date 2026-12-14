@@ -5,13 +5,14 @@ const { cleanApplication } = require('../backend/lib/input');
 const payouts = require('../backend/lib/payouts');
 const { HOLD } = require('../backend/lib/rules');
 const hub = require('../backend/lib/hub');
+const creatorSession = require('./creator-session');
 const owed = async (id, st) => { const g = (await hub.pendingPayouts(st)).find(r => String(r.creator_id) === String(id) && r.currency === 'aud'); return { amount: String(g?.payable ?? 0), currency: 'aud', lines: g?.lines ?? require('../backend/lib/payouts').lineKey([]) }; };
 
 module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, applicant, adminLogin, stripe, charge }) {
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000;
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const page = async (route, cookie) => (await request(route, undefined, { Cookie: cookie })).text();
   const bell = html => /<div class="tpop" id="bellPop"[\s\S]*?(?=<div class="tm"><button class="owner")/.exec(html)?.[0] || '';
   const a = await make('p0-a@example.test'), b = await make('p0-b@example.test');

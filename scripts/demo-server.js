@@ -32,6 +32,6 @@ const env = { DATABASE_URL: 'postgresql://localhost/hubdemo', DATA_KEY: 'cd'.rep
   await pool.query("INSERT INTO applications(email_hmac,payload_enc,ip_hmac) SELECT 'x', payload_enc, 'ip' FROM applications LIMIT 1");
   const lessons = (await pool.query("SELECT id FROM hub_items WHERE kind='lesson' ORDER BY section,position LIMIT 2")).rows;
   for (const l of lessons) await hub.complete(pool, out[0].creator.id, l.id);
-  fs.writeFileSync(`${S}/hubdemo-links.txt`, out.map(c => `http://localhost:4502/me/${c.dashboard}`).join('\n') + '\n');
+  fs.writeFileSync(`${S}/hubdemo-links.txt`, out.map(c => `http://localhost:4502/start/${c.onboarding}`).join('\n') + '\n');
   server.listen(4502, '127.0.0.1', () => console.log('demo on 4502'));
 })();

@@ -18,6 +18,7 @@ const links = require('../backend/lib/links');
 const consoleLinks = require('../backend/lib/console-links');
 const payouts = require('../backend/lib/payouts');
 const tracking = require('../backend/lib/tracking');
+const creatorSession = require('./creator-session');
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 const DAY = 86400000;
 // Errors carry their user-facing text in publicMessage; the Error message is generic.
@@ -436,7 +437,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
   });
   await t.test('portal Links page: link name URL, code, QR, sub-ID helper, no banned words', async () => {
     const F = await makeCreator('Portal'); await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [F.creator.id]);
-    const { dashboard } = await store.reissue(F.creator.id, { signOut: true }), jarCookie = jar(await fetch(`${base}/me/${dashboard}`, { redirect: 'manual' }));
+    const { dashboard } = await store.reissue(F.creator.id, { signOut: true }), jarCookie = await creatorSession(pool, env, dashboard);
     const res = await fetch(`${base}/hub/links`, { headers: { Cookie: jarCookie } }), html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, /Your code: <strong>/); assert.ok(html.includes(`/c/${F.slug}">Copy my link`), 'the top bar copies the link with the link name');

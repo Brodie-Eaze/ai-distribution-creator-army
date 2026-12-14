@@ -163,6 +163,7 @@ test('mail and onboarding on a real database', { skip }, async t => {
     await Promise.all([ob.refresh(system, c.id), ob.refresh(system, c.id), ob.refresh(system, c.id)]);
     await ob.refresh(system, c.id);
     assert.ok((await row('SELECT onboarding_completed_at FROM creators WHERE id=$1', [c.id])).onboarding_completed_at);
+    assert.deepEqual({ ...await row('SELECT onboarding_token_hash,onboarding_expires_at FROM creators WHERE id=$1', [c.id]) }, { onboarding_token_hash: null, onboarding_expires_at: null }, 'finishing setup retires the welcome link');
     assert.equal((await msgs(`onb:${c.id}:done`)).length, 1); assert.equal((await pool.query("SELECT count(*)::int n FROM events WHERE type='creator.onboarded' AND creator_id=$1", [c.id])).rows[0].n, 1);
     assert.equal((await ob.state(system, c.id)).label, 'Done');
     assert.equal((await row('SELECT abn_last3,tax_residency FROM creators WHERE id=$1', [c.id])).abn_last3, '556');

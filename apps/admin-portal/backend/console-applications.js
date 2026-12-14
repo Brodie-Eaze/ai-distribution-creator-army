@@ -82,7 +82,7 @@ function issuedPage(p, again) {
     : 'Approved. The welcome email is not connected, so nothing was sent. Copy their invite link below and send it to them yourself.';
   return `<section class="screen" id="s-issued"><div class="wrap"><div class="crumb"><a href="${again ? '/admin/creators">Creators' : '/admin/applications">Applications'} ›</a></div><div class="ph"><div><h1>${again ? 'New private links' : 'Creator approved'}</h1><p>These private links are shown once. Reissue from their profile if they are lost.</p></div>
 <div class="acts"><a class="kb kb-g" href="${again ? '/admin/creators' : '/admin/applications'}">${again ? 'Back to creators' : 'Back to applications'}</a><a class="kb kb-p" href="/admin/creators/${e(p.creatorId)}">Open their profile</a></div></div>
-<p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${row('Portal invite', p.onboarding_url)}${p.dashboard_url ? row('Their dashboard', p.dashboard_url) : ''}${row('Tracked workshop link', p.link)}</div></div></section>`;
+<p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${row('Portal invite', p.onboarding_url)}${row('Tracked workshop link', p.link)}</div></div></section>`;
 }
 
 module.exports = { listPage, detailPage, issuedPage };

@@ -21,7 +21,7 @@ Status: Pass. Fixed: initial-letter avatar on the invite replaced by photo or si
 Gap: the /w page is the older gold-accent theme, not the portal black. The look belongs to the funnel rebuild.
 
 ## 3. Onboarding (approval email to first portal visit)
-Who: an approved creator. Entry: `/start/<token>` (onboarding link) or `/me/<token>` (portal magic link); both set the session cookie.
+Who: an approved creator. Entry: `/start/<token>` (welcome link, until setup is finished and at most 14 days), a one-use sign-in link from the sign in page, or email and password. `/me/<token>` no longer signs in.
 Steps on `/start/`: save creator link, acknowledge agreement, read disclosure rules, pre-post checklist, "Save progress". Then "Go to your portal" (`/hub`).
 Expected: ticks and agreement version persist; the acceptance time and IP hash are recorded once; a stale agreement version is refused (409); a bad token is 404; POST needs the CSRF token.
 Status: Pass for the data. Fixed: the exit button said "Open console" (a staff word, and it went through a redirect); now "Go to your portal".
@@ -70,7 +70,7 @@ New creator (zero data): every page loads with plain sentences, no console error
 
 ## What I would change in the onboarding, email, agreement and link rebuild
 - Put `/start` on the portal shell as a single guided page: link, agreement (real text, scroll to sign, typed name), password, payout details, rules check, first post. Today four of those are in four other pages.
-- Give the approval email one button to `/start/<token>`; `/me/<token>` is a standing magic link with no expiry. Decide expiry and re-issue.
+- Done: the approval email has one button to `/start/<token>`. It works until setup is finished and at most 14 days, a reissue makes a new one, and `/me/<token>` no longer signs in.
 - Add self-serve "email me a sign-in link".
 - Creator links: `/c/<code>` is `<name>-<3 random>` and uses first platform handle; per-creator workshop custom values need a field on the creator and a place in the GHL redirect (`ghlLink` passes only `creator` and `cid`).
 - Receipt email on apply.

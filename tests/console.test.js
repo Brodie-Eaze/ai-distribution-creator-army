@@ -4,12 +4,13 @@ const { privacy } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
 const mobileData = require('../backend/lib/mobile-data');
+const creatorSession = require('./creator-session');
 
 // Redesigned owner console: kit ordering, banner and visibility persistence, and the new routes' auth and CSRF.
 module.exports = async function consoleTests(t, { pool, env, request, cookies, csrf, applicant, adminLogin }) {
   const store = new Store(pool, privacy(env));
   const creator = (await store.approve((await store.apply(cleanApplication({ ...applicant, email: 'console-a@example.test' }), 'test-ip')).id));
-  const cCookie = cookies(await request(`/me/${creator.dashboard}`));
+  const cCookie = await creatorSession(pool, env, creator.dashboard);
   const { cookie, key } = await adminLogin();
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
   const post = (route, body = {}, as = cookie) => request(route, { csrf: key, ...body }, { Cookie: as, Accept: 'application/json' });

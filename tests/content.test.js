@@ -11,6 +11,7 @@ const hub = require('../backend/lib/hub');
 const rules = require('../backend/lib/rules');
 const { HOLD } = rules;
 const fixtures = require('./content-fixtures');
+const creatorSession = require('./creator-session');
 
 module.exports = async function contentTests(t, { pool, env, base, request, cookies, csrf, applicant, stripe, charge, adminLogin }) {
   const f = fixtures(pool, env, applicant, 'cr'), { store, DAY, campaign, ready, url, submit } = f;
@@ -27,7 +28,7 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
       +(SELECT COALESCE(sum(amount),0) FROM content_earnings WHERE campaign_id=k.id AND status='clawback_owed' AND settled_at IS NOT NULL) AS calc FROM content_campaigns k WHERE k.id=$1`, [id]);
     assert.equal(Number(r.spent_cents), Number(r.calc)); assert.ok(Number(r.spent_cents) <= Number(r.budget_cents));
   };
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   // Bodies are always read so keep-alive sockets are freed.
   const call = async (...a) => { const r = await request(...a); await r.text(); return r; };
   const page = async (route, cookie) => { const r = await request(route, undefined, { Cookie: cookie }), text = await r.text(); return { status: r.status, headers: r.headers, text: async () => text }; };

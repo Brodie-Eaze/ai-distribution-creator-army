@@ -4,6 +4,7 @@ const content = require('../backend/lib/content');
 const connectors = require('../backend/lib/connectors');
 const accounts = require('../backend/lib/accounts');
 const fixtures = require('./content-fixtures');
+const creatorSession = require('./creator-session');
 
 module.exports = async function accountTests(t, { pool, env, server, request, cookies, csrf, applicant, adminLogin }) {
   const f = fixtures(pool, env, applicant, 'acct'), { store, campaign, ready, url } = f;
@@ -11,7 +12,7 @@ module.exports = async function accountTests(t, { pool, env, server, request, co
   const count = async (sql, v) => (await row(sql, v)).n;
   const now = () => String(Math.floor(Date.now() / 1000));
   const call = async (...a) => { const r = await request(...a); await r.text(); return r; };
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   await connectors.toggle(store, 'claude-mcp', true);
   // A fresh token per call: the limiter allows a handful of requests per token.
   const ingest = async body => request('/api/connectors/views', body, { Authorization: 'Bearer ' + await connectors.issue(pool, { purpose: 'ingest', connectorId: 'claude-mcp', label: 'acct' }), 'X-CA-Timestamp': now() });

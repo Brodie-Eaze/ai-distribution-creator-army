@@ -3,6 +3,7 @@ const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
+const creatorSession = require('./creator-session');
 
 // Creator and visitor web journeys, server side: public link to workshop, sign-in, onboarding, the portal pages on one shell,
 // brand-new creator empty states, and the wording rule that no creator-facing page shows the sale price.
@@ -10,7 +11,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
   const p = privacy(env), store = new Store(pool, p);
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const fresh = await make('jp-fresh@example.test'), other = await make('jp-other@example.test');
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const get = async (route, s) => (await request(route, undefined, { Cookie: s.cookie })).text();
   const fs = await session(fresh), os = await session(other);
   const visible = html => html.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');

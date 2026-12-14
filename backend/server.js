@@ -61,6 +61,8 @@ function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce =
     'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com${extra.emailPreview ? " 'unsafe-inline'" : ''}; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview || extra.emailPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
+// Every private link that is unknown, used or past its time gets the same page, so a link never tells whether its account exists.
+const linkExpired = () => Object.assign(new Error('Link expired'), { status: 404, heading: 'This link has expired.', publicMessage: 'Sign in, or ask for a new link on the sign in page.', back: '/login', backLabel: 'Sign in' });
 // After a console action, the next page says what happened: the line rides in a cookie that lives for one page view.
 const redirect = (res, location, status = 303) => {
   const said = res.resultOf && (res.resultLine ?? results.line(res.resultOf.path, res.resultOf.body));
@@ -143,7 +145,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
     const payload = { email: result.data.email, first_name: result.data.first_name, link: await links.mainUrl(system.pool, env, result.creator),
-      dashboard_url: result.dashboard ? `${env.PUBLIC_URL}/me/${result.dashboard}` : null, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
+      dashboard_url: `${env.PUBLIC_URL}/hub`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
     // sent: it really goes out, through connected email or the GHL hook (creator-lifecycle.md 11).
     const queued = await mail.approved(system, result).then(id => !!id, () => { log('mail: welcome email not queued'); return false; });
@@ -583,7 +585,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (spend) {
           if (!c.ca_signin || !secretEqual(c.ca_signin, csrf(spend[1]))) fail(403);
           const once = await store.useSignin(spend[1]);
-          if (!once) throw Object.assign(new Error('Sign-in link used or expired'), { status: 404, publicMessage: 'This sign-in link was used or has expired. Ask for a new one on the sign in page.' });
+          if (!once) throw linkExpired();
           sessionCookie(once, res); return redirect(res, '/start?next=hub', 302);
         }
         if (u.pathname.startsWith('/hub/')) {
@@ -870,10 +872,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
       m = /^\/(start|me)(?:\/([\w-]+))?\/?$/.exec(u.pathname);
       if (m) {
         if (c.ca_preview !== undefined) { await creatorSession(c); return redirect(res, '/hub', 302); }
-        const creator = m[2] ? await store.byToken(m[2], m[1] === 'me' ? 'dashboard' : 'onboarding') : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
+        // /me/<token> was a sign-in that never expired; it is retired. A creator signs in with their password or a one-use email link.
+        const creator = m[2] ? m[1] === 'start' && await store.byToken(m[2]) : await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
         // A login page sign-in link works once: it signs in, then goes on without the token (setup for a creator not yet set up).
-        if (!creator && m[1] === 'start' && m[2]) {
-          if (!await store.signinValid(m[2])) throw Object.assign(new Error('Sign-in link used or expired'), { status: 404, publicMessage: 'This sign-in link was used or has expired. Ask for a new one on the sign in page.' });
+        if (!creator && m[2]) {
+          if (m[1] === 'me' || !await store.signinValid(m[2])) throw linkExpired();
           // Only a browser that opened this page can press its button: a page elsewhere cannot sign someone into the wrong account.
           res.setHeader('Set-Cookie', `ca_signin=${csrf(m[2])}; Path=/start; HttpOnly; SameSite=Strict; Max-Age=1800${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`);
           return send(res, 200, hubViews.signinLinkPage(m[2]));

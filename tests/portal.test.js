@@ -8,6 +8,7 @@ const { migrate } = require('../backend/lib/db');
 const { privacy, signSession, tokenHash } = require('../backend/lib/security');
 const { Store } = require('../backend/lib/store');
 const { cleanApplication } = require('../backend/lib/input');
+const creatorSession = require('./creator-session');
 
 module.exports = async function portalTests(t, { pool, config, env, request, cookies, csrf, applicant, stripe, charge }) {
   const portal = require('../backend/lib/portal'), p = privacy(env), store = new Store(pool, p);
@@ -15,7 +16,7 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
   const owner = await makeCreator('portal-owner@example.test'), other = await makeCreator('portal-other@example.test');
   // Links unlock after the rules check; the link forms live on /hub/links.
   await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [owner.creator.id]);
-  const opened = await request(`/me/${owner.dashboard}`), cookie = cookies(opened), html = await (await request('/hub/links', undefined, { Cookie: cookie })).text(), key = csrf(html);
+  const cookie = await creatorSession(pool, env, owner.dashboard), html = await (await request('/hub/links', undefined, { Cookie: cookie })).text(), key = csrf(html);
   const post = (route, body = {}, session = cookie) => request(route, { csrf: key, ...body }, { Cookie: session });
   const row = async (sql, values) => (await pool.query(sql, values)).rows[0];
   let link;
@@ -154,7 +155,6 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     const saved = await row('SELECT display_name FROM creators WHERE id=$1', [owner.creator.id]); assert.ok(!saved.display_name.includes('New creator')); assert.equal(p.decrypt(saved.display_name, 'creators.display_name'), 'New creator');
     assert.equal((await store.creator(other.creator.code)).display_name, other.creator.display_name);
     const signedOut = await post('/me/signout'); assert.equal(signedOut.status, 303); assert.match(signedOut.headers.get('set-cookie'), /ca_creator=;.*Max-Age=0/);
-    assert.equal((await request(`/me/${owner.dashboard}`)).status, 302);
   });
   await t.test('migration 003 upgrades a database already at 002 without changing existing rows', async () => {
     // Later migrations reference creator_links, so the upgrade runs on its own schema held at 002 rather than dropping the live table.

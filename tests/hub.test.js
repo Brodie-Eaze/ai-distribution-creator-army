@@ -4,12 +4,13 @@ const { privacy } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
 const { markdown } = require('../apps/creator-portal/backend/hub-views');
+const creatorSession = require('./creator-session');
 
 module.exports = async function hubTests(t, { pool, env, request, cookies, csrf, applicant, adminLogin }) {
   const p = privacy(env), store = new Store(pool, p);
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const a = await make('hub-a@example.test'), b = await make('hub-b@example.test');
-  const open = async token => { const r = await request(`/me/${token}`); return cookies(r); };
+  const open = token => creatorSession(pool, env, token);
   const aCookie = await open(a.dashboard), bCookie = await open(b.dashboard);
   const page = async (route, cookie) => { const r = await request(route, undefined, { Cookie: cookie }); return { status: r.status, html: await r.text(), r }; };
   const aKey = csrf((await page('/hub', aCookie)).html), bKey = csrf((await page('/hub', bCookie)).html);

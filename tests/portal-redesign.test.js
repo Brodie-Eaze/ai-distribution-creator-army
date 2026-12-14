@@ -3,13 +3,14 @@ const { Store } = require('../backend/lib/store');
 const { privacy } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
+const creatorSession = require('./creator-session');
 
 // The creator portal redesign: Home week sentence, no sale price or "seat" wording, kit order, Mark as posted, the bell.
 module.exports = async function portalRedesignTests(t, { pool, env, request, cookies, csrf, applicant, stripe, charge }) {
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000;
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
   const w = await make('redesign-w@example.test'), other = await make('redesign-o@example.test');
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const get = async (route, s) => (await request(route, undefined, { Cookie: s.cookie })).text();
   const ws = await session(w), os = await session(other);
 

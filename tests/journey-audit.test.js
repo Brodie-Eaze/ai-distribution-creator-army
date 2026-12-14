@@ -7,12 +7,13 @@ const { cleanApplication } = require('../backend/lib/input');
 const hub = require('../backend/lib/hub');
 const links = require('../backend/lib/links');
 const payouts = require('../backend/lib/payouts');
+const creatorSession = require('./creator-session');
 
 // The journey audit of 15 Dec: one number per fact on every surface, refunds never celebrated, every visible control works.
 module.exports = async function journeyAuditTests(t, { pool, env, server, request, cookies, csrf, applicant, stripe, charge, adminLogin }) {
   const p = privacy(env), store = new Store(pool, p), DAY = 86400000, system = server.system;
   const make = async email => store.approve((await store.apply(cleanApplication({ ...applicant, email }), 'test-ip')).id);
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const get = async (route, s) => (await request(route, undefined, { Cookie: s.cookie })).text();
   const data = require('../apps/creator-portal/backend/portal-data');
   const cr = async c => store.decode((await pool.query('SELECT * FROM creators WHERE id=$1', [c.creator.id])).rows[0]);
@@ -192,7 +193,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.match(await (await request('/start?next=hub', undefined, { Cookie: cookie })).text(), /Setup: \d of 8/, 'signed in on the setup page');
     assert.equal((await request(`/start/${one.signin}`, {}, { Cookie: opened })).status, 404, 'the second use is refused');
     const spent = await request(`/start/${one.signin}?next=hub`);
-    assert.equal(spent.status, 404); assert.match(await spent.text(), /Ask for a new one on the sign in page/, 'and the spent link says how to get a new one');
+    assert.equal(spent.status, 404); assert.match(await spent.text(), /This link has expired\.<\/h1><p>Sign in, or ask for a new link on the sign in page\./, 'and the spent link says how to get a new one');
     assert.equal((await request(welcome)).status, 200, 'the welcome link still works');
     const late = await store.signinLink(fresh.creator.id), lateCookie = cookies(await request(`/start/${late.signin}`));
     await pool.query("UPDATE creators SET signin_expires_at=now()-interval '1 second' WHERE id=$1", [fresh.creator.id]);
@@ -202,6 +203,37 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     const link = await store.signinLink(done.creator.id), first = await request(`/start/${link.signin}`, {}, { Cookie: cookies(await request(`/start/${link.signin}`)) });
     const hub2 = await request('/start?next=hub', undefined, { Cookie: cookies(first) });
     assert.equal(hub2.status, 302); assert.equal(hub2.headers.get('location'), '/hub', 'a set-up creator lands on the hub');
+  });
+
+  await t.test('welcome links expire: 14 days, cleared once set up, reissue renews; /me/<token> no longer signs in; sessions survive', async () => {
+    const fresh = await make('ja-expiry@example.test'), id = fresh.creator.id, welcome = `/start/${fresh.onboarding}`;
+    const expired = async (path, body) => { const r = await request(path, body); const html = await r.text();
+      assert.equal(r.status, 404, path); assert.match(html, /This link has expired\./); assert.match(html, /Sign in, or ask for a new link on the sign in page\./); assert.match(html, /href="\/login"/);
+      assert.doesNotMatch(String(r.headers.get('set-cookie')), /ca_creator=[^;]/, 'no session'); return html.replace(/[\w-]{43}/g, ''); };
+    const unknown = await expired(`/me/${fresh.dashboard}`);
+    assert.equal(await expired(`/start/${'z'.repeat(43)}`), unknown, 'an unknown link looks the same, so links do not tell who has an account');
+    const days = (await pool.query("SELECT round(extract(epoch FROM onboarding_expires_at-now())/86400)::int d FROM creators WHERE id=$1", [id])).rows[0].d;
+    assert.equal(days, 14, 'a new welcome link lasts 14 days');
+    const opened = await request(welcome); assert.equal(opened.status, 200); const session = cookies(opened);
+    await pool.query("UPDATE creators SET onboarding_expires_at=now()-interval '1 second' WHERE id=$1", [id]);
+    assert.equal(await expired(welcome), unknown, 'past 14 days the welcome link is the same expired page');
+    assert.equal((await request('/hub', undefined, { Cookie: session })).status, 200, 'a session already signed in keeps working');
+    const again = await store.reissue(id);
+    assert.equal((await request(`/start/${again.onboarding}`)).status, 200, 'a reissued link works again with a fresh 14 days');
+    await expired(welcome);
+    await pool.query("UPDATE creators SET onboarding_expires_at=now()+interval '1 day' WHERE id=$1", [id]);
+    const signin = await store.signinLink(id), page = await request(`/start/${signin.signin}`), button = cookies(page);
+    assert.equal((await request(`/start/${signin.signin}`, {}, { Cookie: button })).status, 302);
+    assert.equal(await expired(`/start/${signin.signin}?next=hub`), unknown, 'a used sign-in link gives the same page');
+    // Migration 068 on tokens already out: finished creators lose theirs, the rest get 14 days from the deploy.
+    const done = await make('ja-expiry-done@example.test');
+    await pool.query("UPDATE creators SET onboarding_completed_at=now(),onboarding_expires_at=NULL WHERE id=$1", [done.creator.id]);
+    await pool.query('UPDATE creators SET onboarding_expires_at=NULL WHERE id=$1', [id]);
+    for (const sql of fs.readFileSync(path.join(__dirname, '../database/migrations/068-welcome-link-expiry.sql'), 'utf8').split(';').filter(q => /^\s*(--[^\n]*\n\s*)*UPDATE/.test(q))) await pool.query(sql);
+    assert.equal((await pool.query('SELECT onboarding_token_hash FROM creators WHERE id=$1', [done.creator.id])).rows[0].onboarding_token_hash, null);
+    await expired(`/start/${done.onboarding}`);
+    assert.equal((await pool.query("SELECT round(extract(epoch FROM onboarding_expires_at-now())/86400)::int d FROM creators WHERE id=$1", [id])).rows[0].d, 14);
+    assert.equal((await request(`/start/${again.onboarding}`)).status, 200);
   });
 
   await t.test('audit 10: the Send test result shows on an email page whose path looks like a file, then clears', async () => {

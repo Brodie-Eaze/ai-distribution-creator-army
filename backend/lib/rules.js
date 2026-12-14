@@ -12,6 +12,7 @@ const RATE_BP = 500;
 const commission = (net, bp = RATE_BP) => roundRatio(cents(net) * BigInt(bp), 10000n);
 const COMMISSION_HOLD_DAYS = 14; // set by Brodie 12 Dec 2026: commission becomes payable 14 days after the sale
 const HOLD = COMMISSION_HOLD_DAYS * 86400000;
+const WELCOME_LINK_DAYS = 14; // a welcome (setup) link works this long, and only until setup is finished
 // The new partner price in AUD cents, shown to the owner on Settings only. Set by Brodie; no payment path reads it.
 const SEAT_PRICE_CENTS = 699700;
 function refundReversal(amount, gross, refunded) {
@@ -33,4 +34,4 @@ function cpmEarned(views, rateCents, minViews, minPayoutCents, maxPayoutCents) {
   if (v < BigInt(minViews) || raw < BigInt(minPayoutCents)) return 0;
   return Number(raw > BigInt(maxPayoutCents) ? BigInt(maxPayoutCents) : raw);
 }
-module.exports = { CLICK_DEDUPE_MS, REGISTRATION_DEDUPE_MS, SEAT_PRICE_CENTS, VIEW_JUMP_MULTIPLE, cpmEarned, WINDOW, RATE_BP, COMMISSION_HOLD_DAYS, HOLD, commission, refundReversal, remainingNet, lastTouch };
+module.exports = { CLICK_DEDUPE_MS, REGISTRATION_DEDUPE_MS, SEAT_PRICE_CENTS, VIEW_JUMP_MULTIPLE, cpmEarned, WINDOW, RATE_BP, COMMISSION_HOLD_DAYS, HOLD, WELCOME_LINK_DAYS, commission, refundReversal, remainingNet, lastTouch };

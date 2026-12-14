@@ -3,6 +3,7 @@ const { Store } = require('../backend/lib/store');
 const { privacy, signSession, readSession, tokenHash } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
 const preview = require('../apps/creator-portal/backend/creator-preview');
+const creatorSession = require('./creator-session');
 
 module.exports = async function previewTests(t, { pool, env, base, request, cookies, csrf, applicant, adminLogin }) {
   const store = new Store(pool, privacy(env));
@@ -10,7 +11,7 @@ module.exports = async function previewTests(t, { pool, env, base, request, cook
   const a = await make('PreviewAlpha', 'preview-alpha@example.test'), b = await make('PreviewBeta', 'preview-beta@example.test');
   const id = a.creator.id, { cookie: owner } = await adminLogin();
   const signed = preview.mint(id, env.HMAC_KEY), headers = { Authorization: `Preview ${signed}` };
-  const open = await request('/me/' + b.dashboard), real = cookies(open);
+  const real = await creatorSession(pool, env, b.dashboard);
   let cookie;
   const api = (path, body, extra = {}) => request('/api/m/v1' + path, body, { ...headers, ...extra });
   const snap = async () => {

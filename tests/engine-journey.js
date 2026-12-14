@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomUUID,generateKeyPairSync,sign } = require('node:crypto');
 const { sections } = require('../apps/admin-portal/backend/engine-views');
 const cv = require('../backend/lib/custom-values');
+const creatorSession = require('./creator-session');
 
 module.exports = async function engineJourney(t, { server,pool,request,base,cookies,adminCookie,adminCsrf,adminPost,env,registrant,logs }) {
   const owner = { Cookie:adminCookie };
@@ -23,7 +24,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
   // Sample: an active creator with two live posts. Skip fixtures whose payout reference reads "net", which the privacy scan would flag.
   const sample = await row(`SELECT s.creator_id,s.id post,s.campaign_id campaign FROM content_submissions s JOIN creators c ON c.id=s.creator_id WHERE c.status='active' AND s.status='approved' AND s.flagged_at IS NULL AND (SELECT count(*) FROM content_submissions x WHERE x.creator_id=s.creator_id)>=2 AND NOT EXISTS(SELECT 1 FROM payout_requests p WHERE p.creator_id=s.creator_id AND p.reference ILIKE '%net%') ORDER BY s.id LIMIT 1`);
   const {creator:c,data,dashboard} = await server.system.store.reissue(sample.creator_id,{signOut:true});
-  const creatorCookie = cookies(await request('/me/'+dashboard));
+  const creatorCookie = await creatorSession(pool,env,dashboard);
   await t.test('engine console pages require owner authentication and CSRF',async () => {
     for (const key of Object.keys(sections)) {
       assert.equal((await request('/admin/'+key)).status,302,key);

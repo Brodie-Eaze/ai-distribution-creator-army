@@ -184,7 +184,7 @@ const sql = q => require('node:child_process').execFileSync('psql', ['-h', proce
     state.newId = sql(`select id from creators order by id desc limit 1`);
     const issued = await check(a, J, 'approved-links-issued', { admin: true, must: ['Creator links are ready.'] });
     state.links = await a.$$eval('.links a', x => x.map(l => l.getAttribute('href')));
-    state.dashboard = state.links.find(l => l.includes('/me/')); state.onboarding = state.links.find(l => l.includes('/start/')); state.track = state.links.find(l => l.includes('/c/'));
+    state.onboarding = state.links.find(l => l.includes('/start/')); state.track = state.links.find(l => l.includes('/c/'));
     if (!state.onboarding) throw new Error('no onboarding link in ' + issued.slice(0, 200));
     await go(a, '/admin/applications');
     await post(a, mine[1]);

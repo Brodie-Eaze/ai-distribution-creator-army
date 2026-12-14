@@ -3,11 +3,12 @@
 const assert = require('node:assert/strict');
 const connectors = require('../backend/lib/connectors');
 const fixtures = require('./content-fixtures');
+const creatorSession = require('./creator-session');
 
 module.exports = async function socialTests(t, { pool, env, server, request, cookies, csrf, applicant }) {
   const f = fixtures(pool, env, applicant, 'soc'), { store, ready } = f, system = server.system;
   const row = async (sql, v) => (await pool.query(sql, v)).rows[0];
-  const session = async c => { const cookie = cookies(await request(`/me/${c.dashboard}`)); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
+  const session = async c => { const cookie = await creatorSession(pool, env, c.dashboard); return { cookie, key: csrf(await (await request('/hub', undefined, { Cookie: cookie })).text()) }; };
   const page = async s => (await request('/hub/settings', undefined, { Cookie: s.cookie })).text();
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   // Fake platforms. `seen` keeps every call so the test can check what was sent.

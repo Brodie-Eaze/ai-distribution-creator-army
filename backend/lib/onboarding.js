@@ -93,7 +93,7 @@ async function refresh(system, creatorId) {
     return s;
   }
   const first_time = await transaction(system.pool, async db => {
-    const r = await first(db, 'UPDATE creators SET onboarding_completed_at=now() WHERE id=$1 AND onboarding_completed_at IS NULL AND status=\'active\' RETURNING id', [creatorId]);
+    const r = await first(db, 'UPDATE creators SET onboarding_completed_at=now(),onboarding_token_hash=NULL,onboarding_expires_at=NULL WHERE id=$1 AND onboarding_completed_at IS NULL AND status=\'active\' RETURNING id', [creatorId]);
     if (!r) return false;
     await platform.events.emit(db, { type: 'creator.onboarded', dedupeKey: `onboarded:${creatorId}`, creatorId, data: {} });
     await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE creator_id=$1 AND status='queued' AND idempotency_key LIKE 'onb:%' AND idempotency_key <> 'onb:' || $1 || ':done'", [creatorId]);

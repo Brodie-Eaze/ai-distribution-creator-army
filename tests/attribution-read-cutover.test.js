@@ -10,6 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { createServer } = require('../backend/server');
+const creatorSession = require('./creator-session');
 const { Store, groupedMetrics } = require('../backend/lib/store');
 const { privacy, tokenHash } = require('../backend/lib/security');
 const { cleanApplication } = require('../backend/lib/input');
@@ -185,7 +186,7 @@ test('attribution read cutover', { skip: !process.env.TEST_DATABASE_URL && !hasP
   const MONEY_KEY = /"[^"]*(amount|cents|net|gross|rate|fee|price|email|name|phone|earned)[^"]*":/i;
   await t.test('creator portal: Home, Results and Leaderboard show counts only (T-K5)', async () => {
     await pool.query('UPDATE creators SET quiz_passed_at=now(),agreement_accepted_at=COALESCE(agreement_accepted_at,now()) WHERE id=$1', [c.id]);
-    const portal = cookieOf(await get(`/me/${A.dashboard}`));
+    const portal = await creatorSession(pool, env, A.dashboard);
     const main = html => (/<main id="content"[^>]*>([\s\S]*?)<\/main>/.exec(html) || [])[1] || '';
     for (const route of ['/hub', '/hub/results', '/hub/leaderboard', '/hub/links']) {
       const res = await get(route, portal); assert.equal(res.status, 200, route);

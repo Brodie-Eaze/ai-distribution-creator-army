@@ -1,7 +1,8 @@
 const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { token, tokenHash } = require('./security');
-const { REGISTRATION_DEDUPE_MS } = require('./rules');
+const { REGISTRATION_DEDUPE_MS, WELCOME_LINK_DAYS } = require('./rules');
+const WELCOME_UNTIL = `now()+interval '${WELCOME_LINK_DAYS} days'`;
 // The click window of the terms version live at that instant (engine/attribution/terms.js).
 const termsAt = (db, at) => require('../engine/attribution/terms').at(db, at);
 const fail = (status, publicMessage) => { throw Object.assign(new Error('Request could not be completed'), { status, publicMessage }); };
@@ -20,9 +21,11 @@ class Store {
     const found = await require('./links').resolveCreator(this.pool, code);
     return found?.creator.status === 'active' ? this.decode(found.creator) : null;
   }
-  async byToken(value, kind) {
-    if (!/^[\w-]{43}$/.test(value) || !['dashboard', 'onboarding'].includes(kind)) return null;
-    return this.decode(await first(this.pool, `SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c WHERE ${kind}_token_hash=$1 AND status='active'`, [tokenHash(value)]));
+  // The welcome (setup) link. Good until setup is finished (onboarding.refresh clears it) and for WELCOME_LINK_DAYS from when it was made.
+  async byToken(value) {
+    if (!/^[\w-]{43}$/.test(value)) return null;
+    return this.decode(await first(this.pool, `SELECT c.*,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.id AND g.retired_at IS NULL) AS slug FROM creators c
+      WHERE onboarding_token_hash=$1 AND onboarding_expires_at>now() AND status='active'`, [tokenHash(value)]));
   }
   async bySession(session) {
     if (session?.role !== 'creator' || !/^\d+$/.test(String(session.id))) return null;
@@ -306,8 +309,8 @@ class Store {
       let creator;
       for (let i = 0; i < 10 && !creator; i++) {
         const suffix = Array.from({ length: 3 }, () => crypto.randomInt(36).toString(36)).join('');
-        creator = await first(db, `INSERT INTO creators(application_id,code,display_name,dashboard_token_hash,onboarding_token_hash,email_hmac)
-          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(code) DO NOTHING RETURNING *`,
+        creator = await first(db, `INSERT INTO creators(application_id,code,display_name,dashboard_token_hash,onboarding_token_hash,email_hmac,onboarding_expires_at)
+          VALUES($1,$2,$3,$4,$5,$6,${WELCOME_UNTIL}) ON CONFLICT(code) DO NOTHING RETURNING *`,
         [id, `${slug}-${suffix}`, this.privacy.encrypt(name, 'creators.display_name'), tokenHash(dashboard), tokenHash(onboarding), this.privacy.email(data.email)]);
       }
       if (!creator) fail(503);
@@ -325,12 +328,12 @@ class Store {
     const result = await first(this.pool, "UPDATE applications SET status='declined',decline_reason=$2 WHERE id=$1 AND status='pending' RETURNING id", [id, this.privacy.encrypt(why, 'applications.decline_reason')]);
     if (!result) fail(409);
   }
-  // A new invite link. Sessions in the hub and the app are bound to the dashboard token, so it changes only when the owner
-  // asks for new private links (signOut), never for a reminder (creator-lifecycle.md 6).
+  // A new invite link, good for WELCOME_LINK_DAYS. Sessions in the hub and the app are bound to the dashboard token (never a login link
+  // itself), so it changes only when the owner asks for new private links (signOut), never for a reminder (creator-lifecycle.md 6).
   async reissue(id, { signOut = false } = {}) {
     return transaction(this.pool, async db => {
       const dashboard = signOut ? token() : null, onboarding = token();
-      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2,
+      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2,onboarding_expires_at=${WELCOME_UNTIL},
         signin_token_hash=CASE WHEN $1::text IS NULL THEN signin_token_hash END,signin_expires_at=CASE WHEN $1::text IS NULL THEN signin_expires_at END
         WHERE id=$3 AND status='active' RETURNING *`, [dashboard && tokenHash(dashboard), tokenHash(onboarding), id]);
       if (!c) fail(404);

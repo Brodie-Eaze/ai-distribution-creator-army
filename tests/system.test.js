@@ -109,13 +109,13 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request(`/admin/applications/${a.id}/approve`, {}, { Cookie: adminCookie })).status, 403);
     const approved = await request(`/admin/applications/${a.id}/approve`, { csrf: adminCsrf }, { Cookie: adminCookie });
     assert.equal(approved.status, 200); page = await approved.text();
-    links = { dashboard: /href="([^\"]*\/me\/[^\"]+)"/.exec(page)?.[1], onboarding: /href="([^\"]*\/start\/[^\"]+)"/.exec(page)?.[1] };
-    assert.ok(links.dashboard && links.onboarding);
+    links = { onboarding: /href="([^\"]*\/start\/[^\"]+)"/.exec(page)?.[1] };
+    assert.ok(links.onboarding); assert.doesNotMatch(page, /\/me\/[\w-]{43}/, 'no bookmark sign-in link');
     creator = await row('SELECT * FROM creators');
     assert.match(creator.code, /^[a-z0-9-]+-[a-z0-9]{3}$/);
     assert.match(creator.code, /^pat-[a-z0-9]{3}$/);
     assert.equal(creator.dashboard_token_hash.length, 64);
-    assert.ok(!JSON.stringify(creator).includes(links.dashboard.split('/').at(-1)));
+    assert.ok(!JSON.stringify(creator).includes(links.onboarding.split('/').at(-1)));
     assert.ok(!JSON.stringify(creator).replace(/v2:[A-Za-z0-9+/=]+/g, '').includes('Pat'));
     const again = await request(`/admin/applications/${a.id}/approve`, { csrf: adminCsrf }, { Cookie: adminCookie });
     assert.equal(again.status, 409);
@@ -178,7 +178,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await row("SELECT fee_pending FROM payments WHERE stripe_charge_id='ch_two'")).fee_pending, true);
     // The fixture puts collection after registration in the next second; let that time arrive before reporting.
     if (charge.created * 1000 > Date.now()) await new Promise(resolve => setTimeout(resolve, charge.created * 1000 - Date.now()));
-    const html = await (await request('/hub/results', undefined, { Cookie: cookies(await request(new URL(links.dashboard).pathname)) })).text();
+    const html = await (await request('/hub/results', undefined, { Cookie: cookies(await request(new URL(links.onboarding).pathname)) })).text();
     assert.match(html, /New partners/); assert.match(html, /\b1 new partner\b/);
     const { metrics } = require('../backend/lib/store'); const m = await metrics(pool, creator.id);
     assert.equal(m.all.partners, 1); assert.equal(m.all.clicks, 1); assert.equal(m.all.registrations, 1); assert.equal(m.all.attended, 1);
@@ -518,7 +518,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request(`/admin/creators/${creator.id}/deactivate`, {}, { Cookie: adminCookie })).status, 403);
     assert.equal((await adminPost(`/admin/creators/${creator.id}/deactivate`)).status, 303);
     assert.equal((await request(`/c/${creator.code}`)).headers.get('location'), '/w/');
-    assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);
+    assert.equal((await request(new URL(links.onboarding).pathname)).status, 404);
     assert.equal((await adminPost(`/admin/creators/${creator.id}/reactivate`)).status, 303);
     assert.match((await request(`/c/${creator.code}`)).headers.get('location'), /^\/w\/pat-creator\?creator=pat-creator&cid=[\w-]{43}$/);
   });
@@ -556,7 +556,6 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   await require('./engine-journey')(t, { server,pool,request,base,cookies,adminCookie,adminCsrf,adminPost,env,registrant,logs });
   await t.test('reissuing tokens invalidates old links and sessions', async () => {
     const res = await request(`/admin/creators/${creator.id}/reissue`, { csrf: adminCsrf }, { Cookie: adminCookie }); assert.equal(res.status, 200);
-    assert.equal((await request(new URL(links.dashboard).pathname)).status, 404);
     assert.equal((await request(new URL(links.onboarding).pathname)).status, 404);
     assert.equal((await request('/me/', undefined, { Cookie: startCookie })).status, 404);
   });

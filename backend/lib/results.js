@@ -12,7 +12,7 @@ const LINES = [
   [/^\/admin\/creators\/#\/deactivate$/, 'Paused. Their links stop crediting them until you reactivate.'],
   [/^\/admin\/creators\/#\/reactivate$/, 'Reactivated. Their links credit them again.'],
   [/^\/admin\/creators\/#\/reissue$/, 'New private links issued. The old ones stopped working and they were signed out.'],
-  [/^\/admin\/creators\/#\/reset-password$/, 'Password cleared. They set a new one from their next invite link.'],
+  [/^\/admin\/creators\/#\/reset-password$/, 'Password cleared. They sign in with an emailed link, then set a new one.'],
   [/^\/admin\/creators\/#\/name$/, 'Name saved.'],
   [/^\/admin\/creators\/#\/rate$/, 'Commission rate saved. It applies to new commissions only.'],
   [/^\/admin\/creators\/#\/photo$/, 'Photo saved. It shows on tiles, the timeline and their page.'],

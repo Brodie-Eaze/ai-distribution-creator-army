@@ -152,6 +152,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const emailOn = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
     const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: emailOn || !err, creatorId: result.creator.id };
   };
+  // Reissue and the Home nudges. A creator who finished setup has no welcome link any more (store.reissue): they get a one-use sign-in link.
+  const reach = async (id, opts) => {
+    const store = system.store, r = await store.reissue(id, opts);
+    if (r.onboarding) return issue(r);
+    const s = await store.signinLink(r.creator.id), queued = await mail.signin(system, s).then(x => !!x, () => { log('mail: sign-in link not queued'); return false; });
+    const sent = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
+    return { signin_url: `${env.PUBLIC_URL}/start/${s.signin}?next=hub`, link: await links.mainUrl(system.pool, env, r.creator), sent, creatorId: r.creator.id };
+  };
   // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
   // Read per request: the owner can change it in the console (workshop-settings copies it into env).
   const ghlPageOf = () => /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
@@ -519,7 +527,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const [one, oneId] = String(b.one || '').split(':');
             const action = one || b.action, ids = (oneId ? [oneId] : [].concat(b.ids || []).flatMap(x => String(x).split(','))).filter(x => /^\d{1,18}$/.test(x)).slice(0, 100);
             if (!['remind', 'pause', 'resume'].includes(action) || !ids.length) fail(400, 'Pick at least one creator.');
-            if (action === 'remind') { let sent = 0; const live = new Set((await pool.query("SELECT id::text id FROM creators WHERE id=ANY($1::bigint[]) AND status='active'", [ids])).rows.map(r => r.id)); for (const id of ids.filter(x => live.has(x)).slice(0, 25)) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
+            // A reminder is for creators still setting up; one who finished is skipped.
+            if (action === 'remind') { let sent = 0; const live = new Set((await pool.query("SELECT id::text id FROM creators WHERE id=ANY($1::bigint[]) AND status='active' AND onboarding_completed_at IS NULL", [ids])).rows.map(r => r.id)); const todo = ids.filter(x => live.has(x)).slice(0, 25); for (const id of todo) sent += (await issue(await store.reissue(id))).sent ? 1 : 0; if (!todo.length) res.resultLine = 'They have all finished setup, so no invite was sent.'; else if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent. Open a creator and copy their link to send it yourself.'; }
             else {
               // A creator who asked to delete their account is never resumed; the rest go ahead and the line says who was skipped.
               const gone = action === 'resume' ? new Set((await pool.query('SELECT creator_id::text id FROM deletion_requests WHERE creator_id=ANY($1::bigint[])', [ids])).rows.map(r => r.id)) : new Set();
@@ -533,11 +542,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.');
             const why = m[1] === 'agreement' ? 'agreement not accepted' : 'no password set';
             const group = (await hub.attention(store)).filter(c => c.why.includes(why)).slice(0, 25);
-            let sent = 0; for (const c of group) sent += (await issue(await store.reissue(c.id))).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent.';
+            let sent = 0; for (const c of group) sent += (await reach(c.id)).sent ? 1 : 0; if (!sent) res.resultLine = 'New invite links made, but the welcome email is not connected, so nothing was sent.';
             return redirect(res, `/admin?nudged=${group.length}`);
           }
           m = /^\/admin\/creators\/(\d+)\/reissue$/.exec(u.pathname);
-          if (m) return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.reissue(m[1], { signOut: true })), who, true));
+          if (m) return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await reach(m[1], { signOut: true }), who, true));
         }
         if (u.pathname === '/start/' || u.pathname === '/start') {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));

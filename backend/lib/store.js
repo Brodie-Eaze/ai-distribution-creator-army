@@ -328,17 +328,20 @@ class Store {
     const result = await first(this.pool, "UPDATE applications SET status='declined',decline_reason=$2 WHERE id=$1 AND status='pending' RETURNING id", [id, this.privacy.encrypt(why, 'applications.decline_reason')]);
     if (!result) fail(409);
   }
-  // A new invite link, good for WELCOME_LINK_DAYS. Sessions in the hub and the app are bound to the dashboard token (never a login link
+  // A new invite link, good for WELCOME_LINK_DAYS, for a creator still setting up. One who finished setup gets none (onboarding is null):
+  // callers send them a sign-in link instead. Sessions in the hub and the app are bound to the dashboard token (never a login link
   // itself), so it changes only when the owner asks for new private links (signOut), never for a reminder (creator-lifecycle.md 6).
   async reissue(id, { signOut = false } = {}) {
     return transaction(this.pool, async db => {
       const dashboard = signOut ? token() : null, onboarding = token();
-      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),onboarding_token_hash=$2,onboarding_expires_at=${WELCOME_UNTIL},
+      const c = await first(db, `UPDATE creators SET dashboard_token_hash=COALESCE($1,dashboard_token_hash),
+        onboarding_token_hash=CASE WHEN onboarding_completed_at IS NULL THEN $2 ELSE onboarding_token_hash END,
+        onboarding_expires_at=CASE WHEN onboarding_completed_at IS NULL THEN ${WELCOME_UNTIL} ELSE onboarding_expires_at END,
         signin_token_hash=CASE WHEN $1::text IS NULL THEN signin_token_hash END,signin_expires_at=CASE WHEN $1::text IS NULL THEN signin_expires_at END
         WHERE id=$3 AND status='active' RETURNING *`, [dashboard && tokenHash(dashboard), tokenHash(onboarding), id]);
       if (!c) fail(404);
       const a = await first(db, 'SELECT payload_enc FROM applications WHERE id=$1', [c.application_id]);
-      return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard, onboarding };
+      return { creator: this.decode(c), data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard, onboarding: c.onboarding_completed_at ? null : onboarding };
     });
   }
   // A sign-in link from the login page: its own token, good once for 30 minutes. The welcome (onboarding) link is left as it was.

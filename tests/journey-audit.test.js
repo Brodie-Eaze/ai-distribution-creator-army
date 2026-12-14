@@ -236,6 +236,22 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.equal((await request(`/start/${again.onboarding}`)).status, 200);
   });
 
+  await t.test('a creator who finished setup gets no welcome link back: Reissue sends a sign-in link, remind skips them', async () => {
+    const done = await make('ja-reissue-done@example.test'), id = done.creator.id;
+    await pool.query('UPDATE creators SET onboarding_completed_at=now(),onboarding_token_hash=NULL,onboarding_expires_at=NULL WHERE id=$1', [id]);
+    const welcome = async () => (await pool.query('SELECT onboarding_token_hash h,onboarding_expires_at x FROM creators WHERE id=$1', [id])).rows[0];
+    const r = await store.reissue(id);
+    assert.equal(r.onboarding, null); assert.deepEqual(await welcome(), { h: null, x: null }, 'no welcome token and no expiry');
+    const { cookie, key } = await adminLogin();
+    const page = await (await request(`/admin/creators/${id}/reissue`, { csrf: key }, { Cookie: cookie })).text();
+    assert.match(page, /Sign-in link/); assert.doesNotMatch(page, /Portal invite/);
+    assert.ok(await store.signinValid(/\/start\/([\w-]{43})\?next=hub/.exec(page)[1]), 'the link shown is a live one-use sign-in link');
+    assert.deepEqual(await welcome(), { h: null, x: null });
+    const bulk = await request('/admin/creators/bulk', { csrf: key, action: 'remind', ids: String(id) }, { Cookie: cookie });
+    assert.equal(bulk.status, 303); assert.deepEqual(await welcome(), { h: null, x: null }, 'remind skips a finished creator');
+    assert.match(decodeURIComponent(String(bulk.headers.get('set-cookie'))), /They have all finished setup, so no invite was sent\./);
+  });
+
   await t.test('migration 072: a welcome token written the old way, with no expiry, gets 14 days', async () => {
     const { token, tokenHash } = require('../backend/lib/security');
     const c = await make('ja-oldway@example.test'), id = c.creator.id;

@@ -132,24 +132,37 @@ async function linksPage(s, range, who, read, now = Date.now()) {
   // The 24 hour view runs oldest hour first and ends on the current Brisbane hour, so its last point is now (and partial).
   const hNow = +new Date(now).toLocaleString('en-AU', { timeZone: metrics.TZ, hour: '2-digit', hourCycle: 'h23' });
   const keys = hourly ? Array.from({ length: 24 }, (_, i) => String((hNow + 1 + i) % 24).padStart(2, '0')) : dayKeys(days, new Date(now));
-  const [clicks, regs, links, cr, devices, sources] = await Promise.all([
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,${cut} AS k,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
-    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT k.utm->>'utm_campaign' FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC LIMIT 1),'') AS campaign,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
+  // Each click's row is its template (a template link click) or its creator link (links.clickLinkSql); a sign-up takes the row of the
+  // click that credited it, else the creator's main link.
+  const rowOf = k => `CASE WHEN ${k}.link_id IS NULL AND ${k}.link_template_id IS NOT NULL THEN 't'||${k}.link_template_id ELSE 'l'||COALESCE((${L.clickLinkSql(k)})::text,'') END`;
+  const [clicks, regs, links, templates, cr, devices, sources] = await Promise.all([
+    rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,${cut} AS k,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
+    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT ${rowOf('k')} FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
+        'l'||COALESCE((SELECT x.id FROM creator_links x WHERE x.creator_id=r.creator_id AND x.is_default)::text,'')) AS row,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
       FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 AND r.ts<$2 GROUP BY 1,2,3`, [since, until]),
-    rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default FROM creator_links'), creatorsById(s),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
-    rows(s.pool, `SELECT creator_id,COALESCE(utm->>'utm_campaign','') AS campaign,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until])]);
-  const label = new Map(links.map(l => [`${l.creator_id}:${l.campaign}`, l]));
+    rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default FROM creator_links'), rows(s.pool, 'SELECT id,slug,name FROM link_templates'), creatorsById(s),
+    rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
+    rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until])]);
+  const byLink = new Map(links.map(l => [String(l.id), l])), byTemplate = new Map(templates.map(t => [String(t.id), t])), mainOf = new Map(links.filter(l => l.is_default).map(l => [String(l.creator_id), 'l' + l.id]));
   const out = new Map();
-  const row = (cid, camp) => { const k = `${cid}:${camp}`; if (!out.has(k)) { const c = cr.by.get(String(cid)), l = label.get(k); out.set(k, { key: k, creatorId: String(cid), campaign: camp, path: camp && !l ? `${L.linkPath(c?.slug || c?.code || '')}?utm_campaign=${camp}` : L.linkPath(c?.slug || c?.code || '', l), title: camp ? (l?.label || camp) : 'Main link', platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} }); } return out.get(k); };
-  for (const r of clicks) { const x = row(r.creator_id, r.campaign), i = keys.indexOf(r.k); x.clicks += r.n; if (i >= 0) x.series[i] += r.n; }
-  for (const r of regs) row(r.creator_id, r.campaign).signups += r.n;
-  for (const r of devices) row(r.creator_id, r.campaign).devices[r.device] = r.n;
-  for (const r of sources) row(r.creator_id, r.campaign).sources[r.source] = r.n;
+  // Named by what the creator called the link, the template's name for a template link, else Main link.
+  const row = (cid, key) => {
+    const k = `${cid}:${key}`;
+    if (!out.has(k)) {
+      const c = cr.by.get(String(cid)), slug = c?.slug || c?.code || '', t = key[0] === 't' && byTemplate.get(key.slice(1)), l = !t && byLink.get(key.slice(1));
+      out.set(k, { key: k, creatorId: String(cid), path: t ? `/w/${t.slug}/${slug}` : L.linkPath(slug, l), title: t ? t.name : l && !l.is_default ? l.label : 'Main link',
+        platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} });
+    }
+    return out.get(k);
+  };
+  for (const r of clicks) { const x = row(r.creator_id, r.row), i = keys.indexOf(r.k); x.clicks += r.n; if (i >= 0) x.series[i] += r.n; }
+  for (const r of regs) row(r.creator_id, r.row).signups += r.n;
+  for (const r of devices) row(r.creator_id, r.row).devices[r.device] = r.n;
+  for (const r of sources) row(r.creator_id, r.row).sources[r.source] = r.n;
   if (read) {
     for (const x of out.values()) { x.clicks = 0; x.signups = 0; }
-    const camp = new Map(links.filter(l => l.id).map(l => [String(l.id), l.is_default ? '' : l.campaign])), at = { since, until };
-    for (const c of cr.list) for (const r of await attrRead.creatorLinks(s.pool, c.id, at)) { const x = row(c.id, camp.get(String(r.link_id)) ?? ''); x.clicks += r.clicks; x.signups += r.signups; }
+    const at = { since, until };
+    for (const c of cr.list) for (const r of await attrRead.creatorLinks(s.pool, c.id, at)) { const x = row(c.id, r.link_id ? 'l' + r.link_id : mainOf.get(String(c.id)) || 'l'); x.clicks += r.clicks; x.signups += r.signups; }
     for (const [k, x] of out) if (!x.clicks && !x.signups && !x.series.some(Boolean)) out.delete(k);
   }
   const list = [...out.values()].sort((a, b) => b.clicks - a.clicks);

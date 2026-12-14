@@ -368,7 +368,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const abPost = await affB.adminPost(system, u, b, who);
           if (abPost) { res.resultLine = abPost.line; return redirect(res, abPost.location); }
           const consolePost = await consoleRoutes.post(system, u, b, form, who);
-          if (consolePost) return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location);
+          if (consolePost) { if (consolePost.line) res.resultLine = consolePost.line; return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location); }
           // Workshop link and dates, shown at the top of the Workshops page.
           if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
           if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }

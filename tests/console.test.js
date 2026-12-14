@@ -241,9 +241,17 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     // A bulk link change can be undone from the console.
     const lk = await row('SELECT id FROM creator_links WHERE creator_id=$1 LIMIT 1', [creator.creator.id]);
     const cl = require('../backend/lib/console-links'), bulk = await cl.bulkApply(pool, 'owner', { links: [String(lk.id)] }, { action: 'pause', reason: 'Audit', expected: 1 });
-    assert.match(await page(`/admin/links/control?msg=bulk&bulk=${bulk.id}`), new RegExp(`/admin/links/control/bulk/${bulk.id}/undo`));
+    assert.match(await page(`/admin/links/control?bulk=${bulk.id}`), new RegExp(`/admin/links/control/bulk/${bulk.id}/undo`));
     const undo = await request(`/admin/links/control/bulk/${bulk.id}/undo`, { csrf: key }, { Cookie: cookie });
-    assert.match(undo.headers.get('location'), /msg=bulkundo&n=1/);
+    assert.equal(undo.headers.get('location'), '/admin/links/control');
+    // Every Links control action says what happened through the shared result line, the bulk Preview and Resume buttons too.
+    const said = r => decodeURIComponent((/ca_said=([^;]*)/.exec(String(r.headers.get('set-cookie'))) || [])[1] || '');
+    assert.equal(said(undo), '1 link put back.');
+    for (const body of [{ action: 'pause', reason: 'Audit', links: String(lk.id) }, { action: 'resume', links: String(lk.id) }]) {
+      const r = await request('/admin/links/control/bulk/preview', { csrf: key, ...body }, { Cookie: cookie }), line = said(r);
+      assert.equal(r.status, 303); assert.match(line, /Check how many links this changes/, body.action);
+      assert.match(await (await request(r.headers.get('location'), undefined, { Cookie: `${cookie}; ca_said=${encodeURIComponent(line)}` })).text(), /class="v-said" role="status"><span>Check how many links this changes/);
+    }
     assert.equal((await row('SELECT status FROM creator_links WHERE id=$1', [lk.id])).status, 'active');
   });
 };

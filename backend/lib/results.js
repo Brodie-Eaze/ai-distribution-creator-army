@@ -70,6 +70,14 @@ const LINES = [
   [/^\/admin\/accounts\/bulk$/, 'Accounts updated.'],
   [/^\/admin\/tasks\/#\/(done|approve|reject|read-alert)$/, (b, m) => ({ done: 'Marked done.', approve: 'Approved.', reject: 'Rejected.', 'read-alert': 'Alert marked read.' })[m[1]]],
   [/^\/admin\/attribution\/read-api$/, b => b.value === 'on' ? 'Screen switched to the read API. Its numbers now come from the engine.' : 'Screen switched back to legacy numbers.'],
+  [/^\/admin\/links\/control\/bulk\/preview$/, 'Check how many links this changes, then apply it.'],
+  [/^\/admin\/links\/control\/bulk\/apply$/, 'Bulk change applied. Undo it below if it was a mistake.'],
+  [/^\/admin\/links\/control\/bulk\/#\/undo$/, 'Bulk change undone.'],
+  [/^\/admin\/links\/control\/settings$/, 'Links settings saved.'],
+  [/^\/admin\/links\/control\/#\/(status|destination|rotate|undo)$/, (b, m) => ({ status: 'Status saved. The creator sees the reason.', destination: 'Destination saved.', rotate: 'Link rotated. The old name still works for a while.', undo: 'Change undone.' })[m[1]]],
+  [/^\/admin\/commissions\/#\/review$/, b => b.decision === 'void' ? 'Commission voided.' : 'Commission approved.'],
+  [/^\/admin\/commissions\/payments\/#\/approve$/, 'Counted as a partner seat. The commission is on hold until its refund period ends.'],
+  [/^\/admin\/creators\/#\/(pause|resume|slug)$/, (b, m) => ({ pause: 'Creator paused. Their links stop crediting.', resume: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.' })[m[1]]],
   [/^\/admin\/workflows/, 'Workflow saved.']
 ];
 // path is the request path; ids become # so one line covers every record.

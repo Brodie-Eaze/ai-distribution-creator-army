@@ -1,8 +1,8 @@
 // Links control (spec 9): list, one link, bulk change, settings, held commissions. Markup follows the console classes (Payouts rows, Settings rows, pill buttons); no cards, no icons.
 const { e, ago, money, hidden } = require('./console-shell');
 
-const MSG = { approved: 'Counted as a partner seat. The commission is on hold until its refund period ends.', saved: 'Saved.', undone: 'Change undone.', paused: 'Creator paused. Their links stop crediting.', resumed: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.', rotated: 'Link rotated. The old name still works for a while.', bulk: 'Bulk change applied.', settings: 'Settings saved.' };
-const said = k => MSG[k] ? `<p class="v-said" role="status"><span>${e(MSG[k])}</span></p>` : '';
+// Every action here lands with the console's shared result line (results.js, ca_said); the pages only show it.
+const said = text => text ? `<p class="v-said" role="status"><span>${e(text)}</span></p>` : '';
 const screen = inner => `<section class="screen" id="s-lc"><div class="wrap">${inner}</div></section>`;
 const head = (title, sub, acts = '') => `<div class="ph"><div><h1>${e(title)}</h1>${sub ? `<p>${e(sub)}</p>` : ''}</div>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 const form = (csrf, action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>${hidden('csrf', csrf)}${inner}</form>`;
@@ -19,7 +19,7 @@ const STATE = { active: ['', 'Active'], paused: ['am', 'Paused'], archived: ['gy
 const dot = k => STATE[k]?.[0] ? `<span class="v-dot ${STATE[k][0]}"></span>` : '';
 const name = l => `${l.slug || ''}${l.is_default ? '' : '/' + l.campaign}`;
 
-// last: the bulk change just applied (Undo it) or undone (how many).
+// last.bulk: the bulk change just applied, so it can be undone.
 function controlPage(d, q, csrf, msg, templates, last = {}) {
   const filtered = q.search || q.status || q.health || q.template;
   const filters = `<form method="get" action="/admin/links/control" class="v-lcf" role="search"><label class="v-srch"><input id="lcQ" name="search" value="${e(q.search || '')}" placeholder="Search name or campaign" aria-label="Search name or campaign" autocomplete="off"></label>
@@ -33,17 +33,16 @@ ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 
     <p class="v-shnote">You see how many links this changes before anything is saved.</p><div class="v-acts"><button class="kb kb-p" type="submit">Preview</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   const bar = `<form class="v-fbar" id="lbar" method="post" action="/admin/links/control/bulk/preview" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}<input type="hidden" name="links" value=""><span><b id="lbarN"></b></span>
 <button class="kb kb-g" type="button" data-open="lcPause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="kb kb-g" type="button" data-open="lcDest">Set destination</button><button class="v-fx" type="button" id="lbarX" aria-label="Clear selection">×</button></form>`;
-  const undoBulk = msg === 'bulk' && last.bulk ? form(csrf, `/admin/links/control/bulk/${last.bulk}/undo`, `<div class="v-acts">${btn('Undo this change', false)}</div>`) : '';
-  const undone = msg === 'bulkundo' ? `<p class="v-said" role="status"><span>${e(String(Number(last.n) || 0))} ${Number(last.n) === 1 ? 'link' : 'links'} put back.${Number(last.skipped) ? ` ${e(String(Number(last.skipped)))} changed since and were left alone.` : ''}</span></p>` : '';
-  return screen(`${tabs('control')}${head('Links control', '')}${msg === 'bulkundo' ? undone : said(msg)}${undoBulk}${filters}${list}${next}${bar}
+  const undoBulk = last.bulk ? form(csrf, `/admin/links/control/bulk/${last.bulk}/undo`, `<div class="v-acts">${btn('Undo this change', false)}</div>`) : '';
+  return screen(`${tabs('control')}${head('Links control', '')}${said(msg)}${undoBulk}${filters}${list}${next}${bar}
 ${sheet('lcPause', 'Pause links', 'pause', '<label class="v-fld">Reason, shown to the creator<input name="reason" maxlength="200" autocomplete="off"></label>')}${sheet('lcDest', 'Set destination', 'destination', '<label class="v-fld">Destination (https)<input name="destination_url" maxlength="480" autocomplete="off"></label>')}`);
 }
 
-function bulkPreviewPage(p, f, b, csrf, back) {
+function bulkPreviewPage(p, f, b, csrf, back, msg = '') {
   const hidden_ = Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: f.template || '', creators: (f.creators || []).join(','), links: (f.links || []).join(',') }).filter(([, v]) => v).map(([k, v]) => hidden(k, v)).join('');
   const what = { pause: 'Pause', resume: 'Resume', destination: 'Set the destination of' }[b.action] || 'Change';
   const apply = p.over || !p.count ? '' : form(csrf, '/admin/links/control/bulk/apply', `${hidden_}${hidden('expected', p.count)}<div class="v-acts">${btn(`${what} ${p.count} ${p.count === 1 ? 'link' : 'links'}`)}<a class="kb kb-t" href="${back}">Back</a></div>`);
-  return screen(`${tabs('control')}${head('Bulk preview', `${p.count} ${p.count === 1 ? 'link' : 'links'}${p.over ? ', too many. Narrow the selection' : ''}.`)}
+  return screen(`${tabs('control')}${head('Bulk preview', `${p.count} ${p.count === 1 ? 'link' : 'links'}${p.over ? ', too many. Narrow the selection' : ''}.`)}${said(msg)}
 <div class="v-list"><div class="v-row v-al v-hd"><span>Link</span><span>Status</span></div>${p.sample.map(l => `<div class="v-row v-al"><span>${e(l.campaign)}</span><span>${dot(l.status)}${STATE[l.status]?.[1] || e(l.status)}</span></div>`).join('')}</div>${apply || `<div class="v-acts"><a class="kb kb-g" href="${back}">Back</a></div>`}`);
 }
 

@@ -63,7 +63,7 @@ async function get(s, u, csrf, said, count, who = null) {
     return page(s, csrf, count, { title: 'Workshops', active: 'workshops', crumbs: [['Workshops']], body: M.workshopsPage(w, csrf, s.env, said, q.get('tab'), q.get('q')) });
   }
   if (/^\/admin\/workshops\/\d+\/(?:reschedule|ghl-values)$/.test(p)) { const wd = await require('./console-workshop-dates').get(s, u, csrf, page); if (wd) return wd; }
-  if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page); if (lc) return lc; }
+  if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page, said); if (lc) return lc; }
   if (p === '/admin/links') {
     const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
     return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, owner: !who || who.role === 'owner' }) });

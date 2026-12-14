@@ -12,16 +12,16 @@ const namedDetail = (s, d) => ({ ...d, link: { ...d.link, display_name: plain(s,
 const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control';
 const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE status='active' ORDER BY name LIMIT 200");
 const actorOf = who => String(who?.by || 'owner');
-const back = (path, msg) => ({ location: `${path}?msg=${msg}` });
 const ids = v => String(v || '').split(',').map(x => x.trim()).filter(x => ID.test(x));
 const filterOf = b => ({ creators: ids(b.creators), links: ids(b.links), template: b.template || '' });
 
-async function get(s, u, csrf, page) {
-  const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = q.msg;
+// said: the console's shared result line (ca_said), shown at the top of whichever page the action lands on.
+async function get(s, u, csrf, page, said = '') {
+  const p = u.pathname, q = Object.fromEntries(u.searchParams), msg = said;
   const at = (title, body) => page(s, csrf, 0, { title, active: 'links', crumbs: [['Links', '/admin/links'], [title]], body });
-  if (p === BASE) return at('Links control', V.controlPage(named(s, await cl.list(s.pool, q)), q, csrf, msg, await templates(s.pool), { bulk: ID.test(q.bulk || '') ? q.bulk : '', n: q.n, skipped: q.skipped }));
+  if (p === BASE) return at('Links control', V.controlPage(named(s, await cl.list(s.pool, q)), q, csrf, msg, await templates(s.pool), { bulk: ID.test(q.bulk || '') ? q.bulk : '' }));
   if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
-  if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE));
+  if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE, msg));
   if (p === '/admin/commissions') {
     const held = await rows(s.pool, `SELECT c.id,c.amount,c.flags,c.ts,c.payable_at,cr.display_name,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.creator_id AND g.retired_at IS NULL) AS slug
       FROM commissions c JOIN creators cr ON cr.id=c.creator_id WHERE c.review_status='held' AND c.status<>'clawback_owed' ORDER BY c.id DESC LIMIT 200`);
@@ -38,19 +38,19 @@ async function get(s, u, csrf, page) {
 async function post(s, u, b, who) {
   const p = u.pathname, pool = s.pool, actor = actorOf(who);
   const review = /^\/admin\/commissions\/(\d{1,18})\/review$/.exec(p);
-  if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor); return { location: '/admin/commissions?msg=saved' }; }
+  if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor); return { location: '/admin/commissions' }; }
   const seat = /^\/admin\/commissions\/payments\/(\d{1,18})\/approve$/.exec(p);
-  if (seat) { await payments.approvePayment(pool, seat[1]); return { location: '/admin/commissions?msg=approved' }; }
+  if (seat) { await payments.approvePayment(pool, seat[1]); return { location: '/admin/commissions' }; }
   if (!p.startsWith(BASE)) return null;
-  if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return back(BASE + '/settings', 'settings'); }
+  if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return { location: BASE + '/settings' }; }
   if (p === BASE + '/bulk/preview') {
     await cl.bulkPreview(pool, filterOf(b), b);
     const keep = new URLSearchParams(Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: b.template, creators: b.creators, links: b.links }).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 600)]));
     return { location: `${BASE}/preview?${keep}` };
   }
   const bu = /^\/admin\/links\/control\/bulk\/(\d{1,18})\/undo$/.exec(p);
-  if (bu) { const r = await cl.bulkUndo(pool, actor, bu[1]); return { location: `${BASE}?msg=bulkundo&n=${r.restored}&skipped=${r.skipped}` }; }
-  if (p === BASE + '/bulk/apply') { const r = await cl.bulkApply(pool, actor, filterOf(b), b); return { location: `${BASE}?msg=bulk&bulk=${r.id}` }; }
+  if (bu) { const r = await cl.bulkUndo(pool, actor, bu[1]); return { location: BASE, line: `${r.restored} ${r.restored === 1 ? 'link' : 'links'} put back.${r.skipped ? ` ${r.skipped} changed since and were left alone.` : ''}` }; }
+  if (p === BASE + '/bulk/apply') { const r = await cl.bulkApply(pool, actor, filterOf(b), b); return { location: `${BASE}?bulk=${r.id}` }; }
   const m = /^\/admin\/links\/control\/(\d{1,18})\/(status|destination|rotate|undo)$/.exec(p);
   if (!m) return null;
   const id = m[1];
@@ -58,7 +58,7 @@ async function post(s, u, b, who) {
   else if (m[2] === 'destination') await cl.update(pool, actor, id, { destination_url: b.destination_url ?? '', expires_at: b.expires_at ?? '', expired_url: b.expired_url ?? '' });
   else if (m[2] === 'rotate') await cl.rotate(pool, actor, id);
   else { if (!ID.test(b.change || '')) fail(400, 'Choose a change to undo.'); await cl.undo(pool, actor, b.change); }
-  return back(`${BASE}/${id}`, { status: 'saved', destination: 'saved', rotate: 'rotated', undo: 'undone' }[m[2]]);
+  return { location: `${BASE}/${id}` };
 }
 
 // Creator level controls sit under /admin/creators, next to the creator.
@@ -68,7 +68,7 @@ async function postCreator(s, u, b, who) {
   const actor = actorOf(who);
   if (m[2] === 'slug') await cl.setSlug(s.pool, actor, m[1], b.slug);
   else await cl.pauseCreator(s.pool, actor, m[1], b.reason, m[2] === 'resume');
-  return { location: `/admin/creators/${m[1]}?tab=settings&msg=${m[2] === 'slug' ? 'slug' : m[2] === 'pause' ? 'paused' : 'resumed'}` };
+  return { location: `/admin/creators/${m[1]}?tab=settings` };
 }
 
 module.exports = { get, post, postCreator };

@@ -185,7 +185,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const S = { pool, store, privacy: p, env };
     assert.ok((await require('../backend/lib/console-data').tasks(S, { quiet: true })).some(x => x.id === 'review-payments'));
     const r = await require('../backend/lib/console-links-routes').post(S, new URL('http://x/admin/commissions/payments/' + pay.id + '/approve'), {}, { by: 'owner' });
-    assert.equal(r.location, '/admin/commissions?msg=approved');
+    assert.equal(r.location, '/admin/commissions');
     assert.equal((await row('SELECT status FROM payments WHERE id=$1', [pay.id])).status, 'seat');
     const team = require('../backend/lib/team');
     assert.throws(() => team.authorize({ perms: { areas: { payouts: { v: true, e: true } }, rec: false } }, 'POST', '/admin/commissions/payments/1/approve'), e => e.status === 403, 'needs Record payouts');

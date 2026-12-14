@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="AI Distribution">
-  <!-- Split: one origin, then each ripple divides as it travels. 1 to 2 to 3. Corner origin (5,43), bands 16-25 and 30-38, parallel 5u gaps. -->
-  <path d="M5 43L5 32A11 11 0 0 1 16 43Z" fill="currentColor"/>
-  <path d="M5 18A25 25 0 0 1 20.82 23.64L14.41 30.06A16 16 0 0 0 5 27Z" fill="currentColor"/>
-  <path d="M24.36 27.18A25 25 0 0 1 30 43L21 43A16 16 0 0 0 17.94 33.59Z" fill="currentColor"/>
-  <path d="M5 5A38 38 0 0 1 21.79 8.91L17.78 15.86A30 30 0 0 0 5 13Z" fill="currentColor"/>
-  <path d="M26.12 11.41A38 38 0 0 1 36.59 21.88L29.64 25.89A30 30 0 0 0 22.11 18.36Z" fill="currentColor"/>
-  <path d="M39.09 26.21A38 38 0 0 1 43 43L35 43A30 30 0 0 0 32.14 30.22Z" fill="currentColor"/>
-</svg>

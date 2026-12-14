@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none" role="img" aria-label="AI Distribution">
-  <!-- Relay: an origin sends a signal, the node it reaches sends its own. Distribution through audiences. -->
-  <circle cx="10" cy="38" r="7" fill="currentColor"/>
-  <path d="M10 21A17 17 0 0 1 27 38" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
-  <circle cx="31" cy="17" r="4.5" fill="currentColor"/>
-  <path d="M31 6A11 11 0 0 1 42 17" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-</svg>

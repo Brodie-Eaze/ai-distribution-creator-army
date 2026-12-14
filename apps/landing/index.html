@@ -449,7 +449,6 @@ const nav=document.getElementById('nav'),film=document.getElementById('film'),sh
 const onScroll=()=>{tk=false;nav.classList.toggle('solid',scrollY>40);if(reduce)return;
 };
 addEventListener('scroll',()=>{if(!tk){tk=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
-// form is not connected yet
 // custom dropdowns: the native select stays underneath for value + validation
 const dd=sel=>{const w=sel.parentElement,b=document.createElement('button'),m=document.createElement('ul');sel.tabIndex=-1;b.type='button';b.setAttribute('aria-haspopup','listbox');m.className='menu';m.setAttribute('role','listbox');
  const opts=[...sel.options].filter(o=>o.value);let a=-1;

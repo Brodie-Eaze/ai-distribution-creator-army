@@ -1,4 +1,4 @@
-// HTML landing pages, public side (research/html-pages-spec.md sections 5, 6, 7, 10.2). No routes are wired here.
+// HTML landing pages, public side. No routes are wired here.
 //
 // Route handlers for server.js. Each returns plain data; the route writes it. /p/* handlers read only ca_cid and ca_ref.
 //   (any host, first)        hostRoute(pageSettings, env, host, pathname, search) -> { status: 301, location } | { status: 404 } | null

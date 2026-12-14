@@ -1,4 +1,4 @@
-/* Owner console. Ported from docs/comp/console-comp.html (the approved design). Pages: Home, Creators, Workshops, Links, Payouts, Tasks, Content.
+/* Owner console. Pages: Home, Creators, Workshops, Links, Payouts, Tasks, Content.
    No inline styles anywhere: CSP forbids them, so values that vary per element ride in data-css and console.js applies them. */
 :root{--page:#09090b;--s1:#0c0c0e;--s2:#111113;--line:#1f1f23;--line2:#2a2a2e;--t1:#fafafa;--t2:#a1a1aa;--t3:#71717a;--pink:#ff3d77;--amber:#f5a524;--red:#ef4444}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -951,7 +951,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 /* Tiles are real photos, so they carry no per-item gradient pair: neutral defaults keep the background declaration valid. */
 .kt,.kp-art,.khero,.kpanel{--a:#2a2a30;--b:#0a0a0c}
 
-/* ---- Settings, Team, My profile, join, Connections and Workflows. Ported from docs/comp/console-comp.html. ---- */
+/* ---- Settings, Team, My profile, join, Connections and Workflows. ---- */
 :is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb:active{transform:scale(.97)}
 :is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb:disabled{opacity:.35;cursor:not-allowed;transform:none}
 :is(#s-team,#s-profile,#s-join,#tmInv,#tmEd) .kb-p{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}

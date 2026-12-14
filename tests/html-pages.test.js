@@ -1,4 +1,4 @@
-// HTML landing pages, owner side (research/html-pages-spec.md section 13, tests 1 to 19).
+// HTML landing pages, owner side.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');

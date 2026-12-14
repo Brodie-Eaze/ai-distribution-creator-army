@@ -1,5 +1,5 @@
 // Connections page: one logo tile per real service in groups, setup in a sheet, and a link straight to the vendor to get keys.
-// Layout and class names follow docs/comp/console-comp.html. Secrets are never printed: a saved key shows only "Set. Leave blank to keep it".
+// Secrets are never printed: a saved key shows only "Set. Leave blank to keep it".
 const { escape: e, hidden } = require('../../../backend/lib/portal-views');
 const { st } = require('./console-shell');
 const LOGO = require('./logos');

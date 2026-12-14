@@ -1,4 +1,4 @@
-// Workshop dates, Zoom and computed values (docs/affiliate-spec/SPEC.md 8, test plan W1-W11). Zoom is stubbed through system.fetch: no real calls.
+// Workshop dates, Zoom and computed values. Zoom is stubbed through system.fetch: no real calls.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -200,7 +200,7 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     assert.equal((await hook(new Date(+w.starts_at + 3600000).toISOString())).status, 200); assert.equal(await alerts(), 1);
     assert.equal(+(await row('SELECT starts_at FROM workshops WHERE id=$1', [id])).starts_at, +w.starts_at, 'our time is unchanged until the owner accepts');
   });
-  await t.test('W5: after a Zoom PATCH the stored personal join link still opens the meeting', { skip: 'Needs the real Zoom sandbox. Launch blocker, see docs/affiliate-spec/DECISIONS-PENDING.md.' }, () => {});
+  await t.test('W5: after a Zoom PATCH the stored personal join link still opens the meeting', { skip: 'Needs the real Zoom sandbox. Launch blocker.' }, () => {});
   await t.test('bad input: an invalid zone, a past time and a missing date are refused', async () => {
     for (const bad of [{ date: '2020-01-01', time: '10:00', timezone: TZ }, { date: '2030-02-30', time: '10:00', timezone: TZ }, { date: '', time: '', timezone: TZ }, { date: '2030-01-01', time: '10:00', timezone: 'Mars/Base' }])
       await assert.rejects(dates.reschedule(system, id, bad), e => e.status === 400, JSON.stringify(bad));

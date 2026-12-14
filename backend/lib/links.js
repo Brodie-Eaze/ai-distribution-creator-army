@@ -1,4 +1,4 @@
-// Creator links (docs/affiliate-spec/SPEC.md 1.1, 1.4, 6, 7.2 step 8 and 9): vanity slugs, the default and campaign links of every creator,
+// Creator links: vanity slugs, the default and campaign links of every creator,
 // the settings that control them, and where a link sends the visitor. Clicks are recorded in link-click.js; the owner's controls are in console-links.js.
 // `db` is a pool or a transaction client. Every owner or system change writes config_changes (append only) and admin_audit.
 const crypto = require('node:crypto');

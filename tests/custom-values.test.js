@@ -1,4 +1,4 @@
-// Custom values, custom fields and workshop types (research/custom-values-spec.md section 10, tests 1 to 25 that live
+// Custom values, custom fields and workshop types (tests that live
 // in lib/custom-values.js). Route-level tests (20, 24) belong with the server.js wiring. Same Postgres setup as platform.test.js.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

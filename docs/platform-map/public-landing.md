@@ -4,7 +4,7 @@ Purpose: the marketing home page at `/` that explains the Creator Army and leads
 Who can see it: anyone, no session. `/` and assets are served by `staticFile` (backend/server.js:86) when the path matches the `PUBLIC` allow list (backend/server.js:49); every other unknown path is a 302 to `/`. `/app` is served by `appFile` (backend/server.js:69), routed at backend/server.js:247.
 URL(s): `/`, `/index.html`, `/base.css`, `/base.js`, `/apps.css`, `/apps.js`, `/img/*`, `/vid/*`, `/brand/*` and the other names in `PUBLIC`; `/app`, `/app/*`, `/app/?preview=<signed>`.
 
-Source of the page: apps/landing/index.html (one file with an inline script; `frontendRoots` in backend/paths.js lists apps/landing last). The apply form on this page is mapped in public-apply.md. `marketing/creators-landing/index.html` and `original-index.html` are not in `frontendRoots`, so no route serves them; they are an older copy that differs from apps/landing/index.html.
+Source of the page: apps/landing/index.html (one file with an inline script; `frontendRoots` in backend/paths.js lists apps/landing last). The apply form on this page is mapped in public-apply.md.
 
 ## Controls
 | Control | Role | Route / method | Handler | What it changes | What the user sees after | Proof test | Status |

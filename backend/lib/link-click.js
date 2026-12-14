@@ -1,4 +1,4 @@
-// GET /c/<slug>[/<campaign>] and its QR code (docs/affiliate-spec/SPEC.md 6.2, 6.4, 7.2).
+// GET /c/<slug>[/<campaign>] and its QR code.
 // Every request is answered with a redirect and recorded; `counted` and `filter_reason` say whether it credits anyone. A visitor is never shown an error.
 const { token, readSession } = require('./security');
 const { str, utm: cleanUtm } = require('./input');

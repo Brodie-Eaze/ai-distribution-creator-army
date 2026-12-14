@@ -2,7 +2,7 @@
 
 Status: design for build. Nothing here is built yet. The app is a native iOS client for the creator hub that already runs in `creator-portal-build`. It reads and writes through the mobile JSON API in `API.md`. Every rule and every number on screen comes from the server, which stays the single source of truth.
 
-Source of every feature below: `creator-portal-build/server.js`, `lib/path-views.js`, `lib/hub-views.js`, `lib/content-views.js`, `lib/portal-views.js`, `lib/hub.js`, `lib/content.js`, `lib/payouts.js`, `research/content-rewards-build-spec.md`, `WHOP-TEARDOWN.md` section 2.
+Source of every feature below: `creator-portal-build/server.js`, `lib/path-views.js`, `lib/hub-views.js`, `lib/content-views.js`, `lib/portal-views.js`, `lib/hub.js`, `lib/content.js`, `lib/payouts.js`, `WHOP-TEARDOWN.md` section 2.
 
 ---
 

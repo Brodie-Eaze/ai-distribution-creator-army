@@ -1,6 +1,6 @@
 # Creator agreement: brief for the lawyer
 
-This brief is for drafting. Creators never see it. Once the reviewed agreement is ready, it replaces creators-variations/content/agreement.md. The onboarding page shows that file, and creators tick that they accept it.
+This brief is for drafting. Creators never see it. Once the reviewed agreement is ready, it replaces content/agreement.md. The onboarding page shows that file, and creators tick that they accept it.
 
 ## What the system already does
 

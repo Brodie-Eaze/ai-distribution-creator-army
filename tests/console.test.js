@@ -137,9 +137,33 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
       const r = await request(route, undefined, { Cookie: cookie }), html = await r.text();
       assert.equal(r.status, 200, route); assert.match(html, /console\.css/, route); assert.doesNotMatch(html, /<[^>]+ style=/, route + ' has an inline style, which the CSP blocks');
       assert.equal((await request(route, undefined, { Cookie: cCookie })).status, route === '/admin' ? 200 : 302, route);
-      assert.doesNotMatch(await (await request(route + '?view=classic', undefined, { Cookie: cookie })).text(), /console\.css/, route);
+      // The classic view keeps its extra controls, drawn in the same console frame. The old Home is gone: it sends the owner to the console Home.
+      const classic = await request(route + '?view=classic', undefined, { Cookie: cookie });
+      if (route === '/admin') assert.equal(classic.status, 302); else if (classic.status === 200) assert.match(await classic.text(), /console\.css/, route);
     }
     assert.equal((await request('/admin/creators/999999999', undefined, { Cookie: cookie })).status, 404);
+  });
+  await t.test('standard 14 Dec: no admin page renders the legacy hub shell or its markup', async () => {
+    const id = creator.creator.id, legacy = /hub\.css|class="sbcard"|class="btn[ "]|class="empty"|class="table-wrap|<div class="notice"|class="lempty"|class="av24"|class="pmark"/;
+    for (const route of ['/admin?log=all', '/admin/creators?view=classic', `/admin/creators/${id}?view=classic`, `/admin/creators/${id}?view=classic&tab=payouts`, `/admin/creators/${id}?view=classic&tab=settings`,
+      '/admin/payouts?view=classic', '/admin/content?view=classic', '/admin/training', '/admin/announcements', '/admin/workshops?view=classic', '/admin/tasks?view=classic',
+      '/admin/link-templates', '/admin/custom-values', '/admin/attribution', '/admin/funnels', '/admin/html-pages', '/admin/unattributed', '/admin/queues',
+      '/admin/campaigns', '/admin/campaigns/new', '/admin/campaign-review', '/admin/campaign-settings', '/admin/accounts', '/admin/connectors/integrations?view=classic', '/admin/workflows?view=classic']) {
+      const r = await request(route, undefined, { Cookie: cookie }), html = await r.text();
+      assert.equal(r.status, 200, route); assert.match(html, /console\.css/, route); assert.match(html, /id="s-lc"/, route);
+      assert.doesNotMatch(html, legacy, route + ' still renders legacy shell markup');
+      assert.doesNotMatch(html, /[\u2013\u2014]/, route + ' has a dash'); assert.doesNotMatch(html, /<[^>]+ style=/, route + ' has an inline style');
+    }
+    // Workshops: no red Zoom bar and no explaining prose under an empty list.
+    const ws = await (await request('/admin/workshops?view=classic', undefined, { Cookie: cookie })).text();
+    assert.doesNotMatch(ws, /Zoom off|sessions save as drafts|the app shows it to every creator/);
+    // Accounts: one line when empty, never a boxed "Accounts 0".
+    assert.doesNotMatch(await (await request('/admin/accounts', undefined, { Cookie: cookie })).text(), /<span class="count">0<\/span>|<h3>/);
+    // Content kit: the usage column shows a count, never a raw object.
+    assert.doesNotMatch(await (await request('/admin/content?view=classic', undefined, { Cookie: cookie })).text(), /\[object Object\]/);
+    // Creator campaigns board: one plain line when nothing is open, not a centred box.
+    const board = require('../backend/lib/content-views').board([], 'new', '', {});
+    assert.match(board, /<p class="v-more">No campaigns right now\.<\/p>/); assert.doesNotMatch(board, /<div class="empty">/);
   });
   await t.test('owner notes 14 Dec: no console page renders an Actions menu; each action sits by what it acts on', async () => {
     const app = await store.apply(cleanApplication({ ...applicant, email: 'console-actions@example.test' }), 'test-ip');

@@ -466,6 +466,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const cr = await hub.creatorById(store, x[1]);
             if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}?tab=settings`); }
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
+            adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
             return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(who.cookie)));
           }
           // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome hook all match.
@@ -683,32 +684,14 @@ async function createServer({ pool, env = process.env, log = line => console.err
         team.authorize(who, 'GET', u.pathname);
         const home = await consoleRoutes.get(system, u, csrf(who.cookie), adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
         if (home) return send(res, 200, home.html);
-        const ownerAttention = await engines.workflows.ownerAttention(system);
-        const range = ['7', '90', '365'].includes(u.searchParams.get('range')) ? u.searchParams.get('range') : '30';
-        const readHome = await attrScreens.on(pool, 'home');
-        const [o7, o30, all] = await Promise.all([hub.overview(pool, 7, readHome), hub.overview(pool, 30, readHome), store.creators()]);
-        const win = metrics.window(+range), month = await attrScreens.grouped(pool, 'home', null, win.since, win.until, readHome);
-        // Scoreboard: every active creator with their numbers for the range, zeros included.
-        const board = all.filter(x => x.status === 'active').map(x => ({ ...x, m: month[x.id] || emptyMetrics() }));
-        const top = all.map(x => ({ ...x, m: month[x.id] || emptyMetrics() })).filter(x => x.m.clicks || x.m.registrations).sort((a, b) => b.m.partners - a.m.partners || b.m.registrations - a.m.registrations || b.m.clicks - a.m.clicks).slice(0, 10);
-        const total = Object.values(month).reduce((a, m) => ({ clicks: a.clicks + m.clicks, registrations: a.registrations + m.registrations, attended: a.attended + m.attended, partners: a.partners + m.partners }), { clicks: 0, registrations: 0, attended: 0, partners: 0 });
-        const owed = Number((await pool.query("SELECT COALESCE(sum(amount-reversed_amount),0) AS v FROM content_earnings WHERE status='pending' AND payout_request_id IS NULL")).rows[0].v);
+        // The change log, from the Owner menu. Anything else asking for the old Home lands on the console Home.
+        if (!u.searchParams.get('log')) return redirect(res, '/admin', 302);
+        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
+        const all = await store.creators();
         // Change log record names: handles and display names only, behind the admin session.
         const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
           accounts: Object.fromEntries((await accounts.list(store)).map(r => [String(r.id), r.handle])), creators: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        // Recent activity for the Home panel: real rows only, newest first.
-        const activity = {
-          commissions: (await pool.query("SELECT creator_id,amount-reversed_amount AS amount,status,ts FROM commissions ORDER BY ts DESC,id DESC LIMIT 100")).rows,
-          signups: readHome ? (await attrRead.adminActivity(pool, { since: new Date(0), until: new Date(Date.now() + 86400000) }, 300)).filter(r => r.kind === 'signup.received' && r.creator_id && !r.self_referral).slice(0, 100).map(r => ({ creator_id: r.creator_id, ts: r.occurred_at, attended_at: null }))
-            : (await pool.query('SELECT creator_id,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 100')).rows,
-          names: Object.fromEntries(all.map(x => [String(x.id), x.display_name])) };
-        // Today: every item waiting on the owner, one row each, oldest first, each with the button that finishes it.
-        const today = {
-          apps: (await store.applications()).filter(a => a.status === 'pending'),
-          payouts: (await pool.query("SELECT id,creator_id,amount_cents,currency,requested_at FROM payout_requests WHERE status='requested' ORDER BY requested_at")).rows,
-          sales: (await unattributed.queue(store)).slice(0, 20),
-          stuck: await hub.attention(store) };
-        return send(res, 200, adminViews.overview(o7, o30, top, await hub.auditLog(pool), csrf(who.cookie), { ...ownerAttention, today, total, range, owed, names, activity, board, tab: u.searchParams.get('activity'), page: u.searchParams.get('page'), nudged: Math.min(25, Math.max(0, parseInt(u.searchParams.get('nudged'), 10) || 0)), logAll: u.searchParams.get('log') === 'all', daily: await hub.daily(pool, +range, readHome), attention: await hub.attention(store), sync: await store.queues().then(q => Object.values(q).reduce((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)), content: await content.attention(pool) }));
+        return send(res, 200, adminViews.changeLog(await hub.auditLog(pool), csrf(who.cookie), names));
       }
       if (u.pathname.startsWith('/admin/')) {
         const who = await team.principal(system, c);
@@ -731,6 +714,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (abGet) return send(res, 200, (await consoleRoutes.framed(system, t, adminViews.attention.getStore().count, who, { title: abGet.title, active: 'settings', crumbs: abGet.crumbs, body: abGet.body })).html, 'text/html; charset=utf-8', '', { consolePreview: true });
         const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
         if (redesigned) return redesigned.location ? redirect(res, redesigned.location, 302) : send(res, 200, redesigned.html);
+        // Every page below draws in the console frame: its rail needs the same data the console pages get.
+        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.

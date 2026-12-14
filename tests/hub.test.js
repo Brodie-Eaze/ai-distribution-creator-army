@@ -114,7 +114,7 @@ module.exports = async function hubTests(t, { pool, env, request, cookies, csrf,
     assert.equal(view.status, 200); assert.match(view.html, /Read only/); assert.match(view.html, /class="readonly"/);
     const audit = (await pool.query('SELECT action,target FROM admin_audit ORDER BY id')).rows.map(r => r.action);
     assert.match((await page('/admin/content?view=classic', cookie)).html, /No images or reels yet/);
-    assert.match((await page('/admin?view=classic', cookie)).html, /Needs attention/);
+    assert.equal((await page('/admin?view=classic', cookie)).status, 302, 'the old Home is gone: it sends the owner to the console Home');
     for (const action of ['items/content/save', 'items/content/#/delete', 'creators/#/note', 'creators/#/reset-password']) assert.ok(audit.includes(action), action);
     assert.ok(!audit.some(x => /hub-a|Owner only/.test(x)));
     assert.match((await page('/admin?view=classic&log=all', cookie)).html, /Creators: note/);

@@ -1,8 +1,9 @@
 // Accounts hub pages: console list and account page, and the creator's Connected accounts section.
 // Numbers go in tables, sentences or one hero figure with a chart. No stat tiles, no icons in tables, no inline styles.
-const { escape, hidden, emptyState, dlg, areaChart, chartCard, rpills, initials, toolbar, tfoot, icon } = require('../../../backend/lib/portal-views');
+const { escape, hidden, dlg } = require('../../../backend/lib/portal-views');
 const { APPICON, GLOSS } = require('./appicons');
-const { shell, h1, pill, act, date, fmenu, qs } = require('./admin-views');
+const { framed, h1, h2, none, pill, act, sheet, chk, submit, post, tbl, date, qs, hubAct } = require('./admin-views');
+const { mono, pts } = require('./console-views');
 const { PNAME: PN, PLATFORMS } = require('../../../backend/lib/content');
 const { fits } = require('../../../backend/lib/accounts');
 
@@ -10,57 +11,59 @@ const num = v => new Intl.NumberFormat('en-AU').format(Number(v) || 0);
 const short = d => d ? escape(new Date(d).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' })) : '';
 const SOURCE = { instagram: 'Instagram login', tiktok: 'TikTok login', apify: 'Apify', youtube: 'YouTube Data API', 'claude-mcp': 'Claude MCP skill', demo: 'Apify' };
 // One empty marker everywhere: a muted word, never a lone dot.
-const NONE = '<span class="zero">None</span>';
+const NONE = '<span class="muted">None</span>';
 const source = s => s ? escape(SOURCE[s] || s) : NONE;
-// 16px platform mark before an account name.
-const plat = p => APPICON[p] ? `<span class="pmark" aria-hidden="true">${APPICON[p]}</span>` : '';
 const when = d => escape(new Date(d).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
 const STATUS = { pending: 'Pending', active: 'Active', suspended: 'Suspended' };
-const change = n => n == null ? NONE : n > 0 ? `<span class="trend"><span aria-hidden="true">▲</span>${num(n)}</span>` : n < 0 ? `-${num(-n)}` : '0';
+const change = n => n == null ? NONE : n > 0 ? `+${num(n)}` : n < 0 ? `-${num(-n)}` : '0';
 const ext = (href, text) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-const syncCell = a => a.last_sync_at ? `<span title="${escape(a.last_sync_status === 'ok' ? 'Last sync worked' : a.last_sync_status || '')}"${a.last_sync_status && a.last_sync_status !== 'ok' ? ' class="syncbad"' : ''}>${when(a.last_sync_at)}</span>` : '<span class="zero">Never</span>';
+const syncCell = a => a.last_sync_at ? `${when(a.last_sync_at)}${a.last_sync_status && a.last_sync_status !== 'ok' ? `<span class="sub">${escape(a.last_sync_status)}</span>` : ''}` : '<span class="muted">Never</span>';
 
 // Activation asks the owner to open the profile and confirm it belongs to the creator.
-const activateDlg = (a, csrf) => dlg('Activate', `Activate @${escape(a.handle)}`, `<form class="stack" action="/admin/accounts/${a.id}/activate" method="post">${hidden('csrf', csrf)}
-<p>Open the profile and check it belongs to ${escape(a.display_name)}.</p><p>${ext(a.profile_url, `${escape(PN[a.platform])} @${escape(a.handle)}`)}</p>
-<label class="check"><input type="checkbox" name="confirm" required> This profile belongs to ${escape(a.display_name)}</label>
-<p class="meta">Once active, enabled connectors read its public posts and view counts.</p><button class="btn primary wide" type="submit">Activate</button></form>`, 'primary');
+const activateDlg = (a, csrf) => sheet('Activate', `Activate @${escape(a.handle)}`, post(`/admin/accounts/${a.id}/activate`, csrf,
+  `<p class="lead">${ext(a.profile_url, `${escape(PN[a.platform])} @${escape(a.handle)}`)}</p>${chk('confirm', `This profile belongs to ${escape(a.display_name)}`)}${submit('Activate')}`), 'primary');
 
-// Console: every account across all creators.
+// Console: every account across all creators. Filters sit in one bar, as in Linear: search, then a select per field.
 function list(rows, all, f, csrf) {
-  const u = o => qs('/admin/accounts', { ...f, ...o });
   const creators = [...new Map(all.map(a => [String(a.creator_id), a.display_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const menus = fmenu('Platform', f.platform, [['', 'All', u({ platform: '' })], ...PLATFORMS.map(p => [p, PN[p], u({ platform: p })])])
-    + fmenu('Status', f.status, [['', 'All', u({ status: '' })], ...Object.entries(STATUS).map(([k, t]) => [k, t, u({ status: k })])])
-    + fmenu('Creator', f.creator, [['', 'All', u({ creator: '' })], ...creators.map(([id, n]) => [id, escape(n), u({ creator: id })])]);
-  const search = `<form class="searchbar" action="/admin/accounts" method="get" role="search">${icon('search', 16)}<input name="q" type="search" value="${escape(f.q || '')}" placeholder="Search handle or creator" aria-label="Search accounts">${['platform', 'status', 'creator'].filter(k => f[k]).map(k => hidden(k, f[k])).join('')}</form>`;
-  // Shown by ui.js only while one or more rows are ticked (shadcn data table selection bar).
-  const bulk = `<div class="bulkbar" hidden><span class="bcount" data-bulk-count>0 selected</span><select id="bulk-action" name="action" required aria-label="Action for the selected accounts"><option value="">Choose an action</option><option value="activate">Activate</option><option value="suspend">Suspend</option></select><label class="check"><input type="checkbox" name="confirm"> Each profile checked</label><button class="btn primary" type="submit">Apply</button></div>`;
-  const body = rows.length ? `<form action="/admin/accounts/bulk" method="post" data-bulk>${hidden('csrf', csrf)}<div class="table-wrap"><table><thead><tr><th scope="col" class="cbox"><input type="checkbox" data-selall aria-label="Select all accounts"></th><th scope="col">Account</th><th scope="col">Platform</th><th scope="col">Creator</th><th scope="col">Status</th><th scope="col">Last sync</th><th scope="col" class="srccol col-source">Source</th><th scope="col" class="num">Followers</th><th scope="col" class="num col-posts">Posts found</th></tr></thead><tbody>${rows.map(a => `<tr><td class="cbox"><input type="checkbox" name="id_${a.id}" aria-label="Select @${escape(a.handle)}"></td><td><a href="/admin/accounts/${a.id}">@${escape(a.handle)}</a></td><td><span class="pname">${plat(a.platform)}${escape(PN[a.platform])}</span></td><td><span class="av24" aria-hidden="true">${initials(a.display_name)}</span><a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a></td><td>${pill(STATUS[a.status])}${a.removed_at ? ' <span class="meta">Removed by creator</span>' : ''}</td><td>${syncCell(a)}</td><td class="srccol col-source">${source(a.last_sync_source)}</td><td class="num">${a.follower_count == null ? NONE : num(a.follower_count)}</td><td class="num col-posts">${a.posts}</td></tr>`).join('')}</tbody></table></div>${bulk}</form>${tfoot(rows.length, 'account')}${GLOSS}`
-    : all.length ? '<p class="muted">No accounts match these filters.</p>' : emptyState('No accounts yet', 'Creators add the accounts they post from. They show here for you to activate.');
-  return shell('Accounts', `${h1(`Accounts <span class="count">${all.length}</span>`)}${toolbar(menus, '', search, { end: '' })}<section class="sect">${body}</section>`, 'accounts', csrf);
+  const pick = (name, label, cur, pairs) => `<span class="v-selw"><select class="v-sel" name="${name}" aria-label="${label}"><option value="">${label}: all</option>${pairs.map(([v, t]) => `<option value="${escape(v)}"${String(v) === String(cur || '') ? ' selected' : ''}>${label}: ${escape(t)}</option>`).join('')}</select></span>`;
+  const bar = `<form class="v-lcf" action="/admin/accounts" method="get" role="search"><label class="v-srch"><input name="q" type="search" value="${escape(f.q || '')}" placeholder="Search handle or creator" aria-label="Search accounts"></label>${pick('platform', 'Platform', f.platform, PLATFORMS.map(p => [p, PN[p]]))}${pick('status', 'Status', f.status, Object.entries(STATUS))}${pick('creator', 'Creator', f.creator, creators)}<span class="v-count">${rows.length} of ${all.length}</span></form>`;
+  // Tick rows, then pick what to do with them.
+  const bulk = `<div class="v-lcf"><span class="v-selw"><select class="v-sel" name="action" required aria-label="Action for the ticked accounts"><option value="">Choose an action</option><option value="activate">Activate</option><option value="suspend">Suspend</option></select></span>${chk('confirm', 'Each profile checked', '')}<button class="kb kb-p kb-s" type="submit">Apply to ticked</button></div>`;
+  const row = a => `<tr><td><input type="checkbox" name="id_${a.id}" aria-label="Select @${escape(a.handle)}"></td><td><a class="nm" href="/admin/accounts/${a.id}">@${escape(a.handle)}</a></td><td>${escape(PN[a.platform])}</td><td><a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a></td><td>${pill(STATUS[a.status])}${a.removed_at ? '<span class="sub">Removed by creator</span>' : ''}</td><td>${syncCell(a)}</td><td>${source(a.last_sync_source)}</td><td class="r">${a.follower_count == null ? NONE : num(a.follower_count)}</td><td class="r">${a.posts}</td></tr>`;
+  const body = rows.length ? `<form action="/admin/accounts/bulk" method="post">${hidden('csrf', csrf)}${tbl('<th><span class="sr">Select</span></th><th>Account</th><th>Platform</th><th>Creator</th><th>Status</th><th>Last sync</th><th>Source</th><th class="r">Followers</th><th class="r">Posts found</th>', rows.map(row).join(''))}${bulk}</form>`
+    : none(all.length ? 'No accounts match these filters.' : 'No accounts yet.');
+  return framed('Social accounts', `${h1('Social accounts')}${all.length ? bar : ''}${body}`, 'accounts', csrf);
+}
+
+// One hero figure and its line, as on the Links page: views over the range, nothing boxed.
+function viewsChart(daily) {
+  const v = daily.map(d => Number(d.views) || 0), n = v.length; if (n < 2) return '';
+  const W = 1000, H = 200, P = pts(v, Math.max(...v, 1) * 1.3, W, H, 10), line = mono(P), day = d => escape(new Date(d.day || d.date || d.ts).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }));
+  return `<div class="v-chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Views across this account"><path d="${line}" fill="none" stroke="#ededee" stroke-width="1.6" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="rgba(255,255,255,.16)" vector-effect="non-scaling-stroke"/></svg><div class="v-axis"><span>${day(daily[0])}</span><span>${day(daily[n - 1])}</span></div></div>`;
 }
 
 // Console: one account.
 function detail(a, csrf) {
-  const actions = [a.status !== 'active' && !a.removed_at && activateDlg(a, csrf), a.status !== 'suspended' && act(`/admin/accounts/${a.id}/suspend`, 'Suspend', csrf, 'outline', 'Suspend this account. Connectors stop reading it at once.')].filter(Boolean).join('');
+  const actions = [a.status !== 'active' && !a.removed_at && activateDlg(a, csrf), a.status !== 'suspended' && act(`/admin/accounts/${a.id}/suspend`, 'Suspend', csrf, '', 'Suspend this account. Connectors stop reading it at once.'), `<a class="kb kb-g kb-s" href="${escape(a.profile_url)}" target="_blank" rel="noopener noreferrer">Open profile</a>`].filter(Boolean).join('');
   const last = a.daily.length ? a.daily[a.daily.length - 1].views : 0, first = a.daily.length ? a.daily[0].views : 0;
   const range = a.days === 365 ? 'last year' : `last ${a.days} days`;
-  const hero = `<section class="balhero"><p class="ballabel">Views on this account · seen by connectors</p><p class="balance">${num(last)}</p><p class="balsub">${last - first > 0 ? `<span class="trend"><span aria-hidden="true">▲</span>${num(last - first)}</span> in the ${range}` : `No new views in the ${range}`}${a.follower_count == null ? '' : `. ${num(a.follower_count)} followers on ${short(a.follower_count_at)}`}</p>${chartCard('Views', areaChart(a.daily, 'Views across this account', [['views', 'Views']], num), rpills(`/admin/accounts/${a.id}`, a.days, [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']]))}</section>`;
+  const seg = `<nav class="v-seg" aria-label="Chart range">${[['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '1Y']].map(([v, t]) => `<a class="seg${String(a.days) === v ? ' on' : ''}" href="/admin/accounts/${a.id}?range=${v}"${String(a.days) === v ? ' aria-current="true"' : ''}>${t}</a>`).join('')}</nav>`;
+  const hero = `<div class="v-tools"><div class="v-sum"><div class="v-big">${num(last)}<small>views</small></div><p>${last - first > 0 ? `${num(last - first)} more in the ${range}` : `No new views in the ${range}`}${a.follower_count == null ? '' : `. ${num(a.follower_count)} followers on ${short(a.follower_count_at)}`}.</p></div></div><div class="v-lcf">${seg}</div>${viewsChart(a.daily)}`;
   // Only campaigns this post fits: posted after the start and inside the submit window, the same rule a creator submit follows.
-  const attachDlg = p => { const ks = a.campaigns.filter(k => fits(k, p.posted_at)); return ks.length ? dlg('Attach', 'Attach to a campaign', `<form class="stack" action="/admin/account-posts/${p.id}/attach" method="post">${hidden('csrf', csrf)}<p>${ext(p.url, 'Open the post')}</p><div class="field"><label for="ac-${p.id}">Campaign</label><select id="ac-${p.id}" name="campaign_id" required>${ks.map(k => `<option value="${k.id}">${escape(k.title)}</option>`).join('')}</select></div><p class="meta">Submits this post for ${escape(a.display_name)}, marked as added by you. It goes to review like any other post.</p><button class="btn primary wide" type="submit">Attach</button></form>`, 'ghost small') : ''; };
+  const attachDlg = p => { const ks = a.campaigns.filter(k => fits(k, p.posted_at)); return ks.length ? sheet('Attach', 'Attach to a campaign', post(`/admin/account-posts/${p.id}/attach`, csrf, `<p class="lead">${ext(p.url, 'Open the post')}</p><label class="v-fld">Campaign<select name="campaign_id" required>${ks.map(k => `<option value="${k.id}">${escape(k.title)}</option>`).join('')}</select></label>${submit('Attach')}`)) : ''; };
   // Links with no handle need the owner to confirm the post is from this account before it can be attached.
-  const confirmDlg = p => dlg('Confirm owner', 'Confirm this post is from this account', `<form class="stack" action="/admin/account-posts/${p.id}/confirm" method="post">${hidden('csrf', csrf)}<p>${ext(p.url, 'Open the post')}</p>${p.disputed_at ? '<p>Another account was also reported with this post. Check who posted it.</p>' : ''}<label class="check"><input type="checkbox" name="confirm" required> @${escape(a.handle)} posted this</label><button class="btn primary wide" type="submit">Confirm</button></form>`, 'ghost small');
-  const flags = p => [p.flagged_at && pill('Flagged'), p.ignored_at && pill('Ignored'), p.disputed_at && pill('Disputed'), !p.owner_confirmed_at && pill('Owner not confirmed', 'outline'), p.submission_source === 'owner' && pill('Added by owner', 'outline')].filter(Boolean).join(' ') || NONE;
-  const postActs = p => p.submission_id || p.ignored_at || a.status !== 'active' ? '' : `<span class="hov actrow-btns">${p.owner_confirmed_at ? attachDlg(p) : confirmDlg(p)}${act(`/admin/account-posts/${p.id}/ignore`, 'Ignore', csrf, 'ghost small')}</span>`;
+  const confirmDlg = p => sheet('Confirm owner', 'Confirm this post is from this account', post(`/admin/account-posts/${p.id}/confirm`, csrf, `<p class="lead">${ext(p.url, 'Open the post')}</p>${p.disputed_at ? '<p class="muted">Another account was also reported with this post.</p>' : ''}${chk('confirm', `@${escape(a.handle)} posted this`)}${submit('Confirm')}`));
+  const flags = p => [p.flagged_at && 'Flagged', p.ignored_at && 'Ignored', p.disputed_at && 'Disputed', !p.owner_confirmed_at && 'Owner not confirmed', p.submission_source === 'owner' && 'Added by owner'].filter(Boolean).join(', ') || NONE;
+  const postActs = p => p.submission_id || p.ignored_at || a.status !== 'active' ? '' : `<span class="v-hold">${p.owner_confirmed_at ? attachDlg(p) : confirmDlg(p)}${act(`/admin/account-posts/${p.id}/ignore`, 'Ignore', csrf)}</span>`;
   const mx = a.posts.some(p => p.latest_metrics);
-  const posts = a.posts.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Post</th><th scope="col">Posted</th><th scope="col" class="num">Latest views</th><th scope="col" class="num">Change</th>${mx ? '<th scope="col" class="num">Likes</th><th scope="col" class="num">Comments</th><th scope="col" class="num">Shares</th>' : ''}<th scope="col">Campaign</th><th scope="col">Flags</th><th scope="col" class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${a.posts.map(p => `<tr><td class="url">${ext(p.url, escape(p.url.replace(/^https:\/\/(www\.)?/, '')))}</td><td>${p.posted_at ? short(p.posted_at) : `<span class="meta">Seen ${short(p.first_seen_at)}</span>`}</td><td class="num">${p.latest == null ? NONE : num(p.latest)}</td><td class="num">${change(p.change)}</td>${mx ? ['likes', 'comments', 'shares'].map(k => `<td class="num">${p.latest_metrics?.[k] == null ? NONE : num(p.latest_metrics[k])}</td>`).join('') : ''}<td>${p.submission_id ? `<a href="/admin/campaign-posts/${p.submission_id}">${escape(p.campaign_title)}</a>` : '<span class="zero">Not submitted</span>'}</td><td>${flags(p)}</td><td class="act">${postActs(p)}</td></tr>`).join('')}</tbody></table></div>`
-    : `<p class="muted">${a.status === 'active' ? 'No posts found yet. They show here after the next connector pass.' : 'Connectors read this account once it is active.'}</p>`;
-  const syncs = a.syncs.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Time</th><th scope="col">Connector</th><th scope="col">Result</th><th scope="col">Detail</th></tr></thead><tbody>${a.syncs.map(x => `<tr><td>${date(x.ts)}</td><td>${source(x.source)}</td><td>${pill(x.result === 'ok' ? 'OK' : x.result, x.result === 'ok' ? 'outline' : 'danger')}</td><td class="wrapcell">${escape(x.detail)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No syncs yet.</p>';
-  const meta = `${pill(STATUS[a.status])}<span class="pname">${plat(a.platform)}${escape(PN[a.platform])}</span><span>· <a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a>${a.removed_at ? ' · removed by creator' : ''}${a.activated_at ? ' · activated ' + short(a.activated_at) : ''}${a.link_status === 'linked' ? ' · linked by the creator' : a.link_status === 'expired' ? ' · link expired' : ''} · ${ext(a.profile_url, 'Open profile')}</span>`;
-  return shell(`@${a.handle}`, `${GLOSS}${h1(`@${escape(a.handle)}`, actions, meta)}${hero}
-<section class="sect"><div class="sh"><h2>Posts</h2><span class="count">${a.posts.length}</span></div>${posts}</section>
-<section class="sect"><div class="sh"><h2>Sync log</h2></div>${syncs}</section>`, 'accounts', csrf, ['/admin/accounts', 'Accounts']);
+  const posts = a.posts.length ? tbl(`<th>Post</th><th>Posted</th><th class="r">Latest views</th><th class="r">Change</th>${mx ? '<th class="r">Likes</th><th class="r">Comments</th><th class="r">Shares</th>' : ''}<th>Campaign</th><th>Flags</th><th></th>`, a.posts.map(p => `<tr><td>${ext(p.url, escape(p.url.replace(/^https:\/\/(www\.)?/, '').slice(0, 48)))}</td><td>${p.posted_at ? short(p.posted_at) : `Seen ${short(p.first_seen_at)}`}</td><td class="r">${p.latest == null ? NONE : num(p.latest)}</td><td class="r">${change(p.change)}</td>${mx ? ['likes', 'comments', 'shares'].map(k => `<td class="r">${p.latest_metrics?.[k] == null ? NONE : num(p.latest_metrics[k])}</td>`).join('') : ''}<td>${p.submission_id ? `<a href="/admin/campaign-posts/${p.submission_id}">${escape(p.campaign_title)}</a>` : '<span class="muted">Not submitted</span>'}</td><td>${flags(p)}</td><td>${postActs(p)}</td></tr>`).join(''))
+    : none(a.status === 'active' ? 'No posts found yet.' : 'Connectors read this account once it is active.');
+  const syncs = a.syncs.length ? tbl('<th>Time</th><th>Connector</th><th>Result</th><th>Detail</th>', a.syncs.map(x => `<tr><td>${date(x.ts)}</td><td>${source(x.source)}</td><td>${pill(x.result === 'ok' ? 'OK' : x.result)}</td><td>${escape(x.detail)}</td></tr>`).join('')) : none('No syncs yet.');
+  const meta = [STATUS[a.status], escape(PN[a.platform]), `<a href="/admin/creators/${a.creator_id}">${escape(a.display_name)}</a>`, a.removed_at && 'Removed by creator', a.activated_at && 'Activated ' + short(a.activated_at), a.link_status === 'linked' ? 'Linked by the creator' : a.link_status === 'expired' && 'Link expired'].filter(Boolean).join(' · ');
+  return framed(`@${a.handle}`, `${h1(`@${escape(a.handle)}`, actions, meta)}${hero}
+${h2(`Posts <span class="muted">${a.posts.length}</span>`)}${posts}
+${h2('Sync log')}${syncs}`, 'accounts', csrf, ['/admin/accounts', 'Social accounts']);
 }
 
 // Creator Settings: Connected accounts. One row per account, or a Connect row per platform with none.
@@ -72,8 +75,8 @@ function creatorSection(list, csrf, opts = {}) {
   const base = opts.base || '', ro = opts.readonly, logins = opts.providers || [], links = new Map((opts.links || []).map(l => [String(l.account_id), l.status]));
   const login = (p, label) => `<a class="btn conn-btn" href="${base}/hub/connect/${p}">${label}</a>`;
   const byHandle = p => dlg('Connect', `Connect ${PN[p]}`, `<form class="stack" action="${base}/hub/accounts" method="post">${hidden('csrf', csrf)}${hidden('platform', p)}<div class="field"><label for="handle-${p}">Handle</label><input id="handle-${p}" name="handle" required maxlength="51" autocomplete="off" placeholder="@yourhandle"></div><p class="meta">The team checks the handle is yours before we read it.</p><button class="btn primary wide" type="submit">Connect</button></form>`, 'conn-btn');
-  const remove = a => a.used ? '' : act(`${base}/hub/accounts/${a.id}/remove`, 'Remove', csrf, 'ghost small conn-off', `Remove @${a.handle}. Your past posts and earnings stay.`);
-  const unlink = a => act(`${base}/hub/accounts/${a.id}/disconnect`, 'Disconnect', csrf, 'ghost small conn-off', `Disconnect ${PN[a.platform]}. We stop reading your stats. Your past posts and earnings stay.`);
+  const remove = a => a.used ? '' : hubAct(`${base}/hub/accounts/${a.id}/remove`, 'Remove', csrf, 'ghost small conn-off', `Remove @${a.handle}. Your past posts and earnings stay.`);
+  const unlink = a => hubAct(`${base}/hub/accounts/${a.id}/disconnect`, 'Disconnect', csrf, 'ghost small conn-off', `Disconnect ${PN[a.platform]}. We stop reading your stats. Your past posts and earnings stay.`);
   const done = t => `<span class="conn-done"><span aria-hidden="true">✓</span> ${t}</span>`;
   const action = (p, a) => {
     const viaLogin = logins.includes(p), link = a && links.get(String(a.id));

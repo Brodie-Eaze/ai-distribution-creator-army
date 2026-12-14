@@ -58,6 +58,21 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.equal((await post('/admin/creators/999999999/photo')).status, 400);
   });
 
+  await t.test('kit media swap: a video turns a piece into a reel, a file is required, and staff need the owner session', async () => {
+    const id = await mk('Swap me'), base = new URL((await request('/login')).url).origin;
+    const send = async (as, withFile = true) => { const f = new FormData(); f.set('csrf', key);
+      if (withFile) f.set('media', new Blob([Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypmp42'), Buffer.alloc(64)])], { type: 'video/mp4' }), 'r.mp4');
+      const r = await fetch(`${base}/admin/kit/${id}/media`, { method: 'POST', headers: { Cookie: as, Accept: 'application/json' }, body: f }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    assert.ok([400, 401, 403].includes((await send(cCookie)).status), 'creator session is refused');
+    assert.equal((await row('SELECT media_kind FROM hub_items WHERE id=$1', [id])).media_kind || '', '', 'nothing changed');
+    assert.equal((await send(cookie, false)).status, 400, 'no file');
+    const ok = await send(cookie);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const item = await row('SELECT * FROM hub_items WHERE id=$1', [id]);
+    assert.equal(item.media_kind, 'video'); assert.equal(item.item_type, 'reel'); assert.match(item.media_url, /^\/media\/[a-f0-9]{40}\.mp4$/);
+    assert.equal(ok.body.item.media_url, item.media_url);
+  });
+
   await t.test('mobile kit carries banner and the owner order', async () => {
     const [x, y] = [await mk('Mobile X'), await mk('Mobile Y')];
     await pool.query("UPDATE hub_items SET media_url='/media/'||repeat('a',40)||'.jpg',media_kind='image' WHERE id=ANY($1::bigint[])", [[x, y]]);

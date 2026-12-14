@@ -1440,3 +1440,4 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .v-gbox .v-hd{position:sticky;top:0;z-index:2;background:#0c0c0e}
 .v-gbox::-webkit-scrollbar{width:8px}.v-gbox::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
 .v-gbox:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:2px}
+.v-spills{margin:4px 0 14px}

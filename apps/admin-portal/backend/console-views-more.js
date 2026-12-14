@@ -33,10 +33,10 @@ function workshopsPage(d, csrf, env, flash, tab, q) {
   return `<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Actions ▾</summary><div class="pop">
 <button class="mi" type="button" data-open="wSheet">Schedule a session</button>${env.WORKSHOP_URL ? `<button class="mi" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : ''}<a class="mi" href="/admin/workshops?view=classic">Classic view and Zoom sessions</a></div></details></div></div>
 ${said(flash)}${hero}${dates}<h2 class="v-h2" id="guests"><span class="v-t">${head}</span>${S ? '<a class="v-link" href="/admin/workshops">Back to next session</a>' : ''}</h2>
-<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" data-gf="${k}" href="/admin/workshops?${S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
+${pills ? `<div class="v-spills" aria-label="Session">${pills}</div>` : ''}<div class="v-tools"><nav class="v-fil" aria-label="Guest status">${tabs.map(([k, l, a]) => `<a class="fil${k === cur[0] ? ' on' : ''}" data-gf="${k}" href="/admin/workshops?${S ? 'session=' + S.id + '&' : ''}tab=${k}">${l}<span>${a.length}</span></a>`).join('')}</nav>
 <div class="v-tr2"><label class="v-srch"><input id="gQ" placeholder="Search guests" aria-label="Search guests" autocomplete="off" value="${e(q || '')}"></label></div></div><div class="v-list" id="wGuests">${guests}</div>
 <h2 class="v-h2"><span class="v-t">Sign-ups by creator link</span></h2><div class="v-rks">${rank || '<p class="v-more crs-empty">No sign-ups yet.</p>'}</div>
-${pills ? `<h2 class="v-h2"><span class="v-t">Sessions</span></h2><div class="v-spills">${pills}</div>` : ''}${sheet}</div></section>`;
+${sheet}</div></section>`;
 }
 
 // ---- LINKS

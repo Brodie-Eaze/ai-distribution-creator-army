@@ -6,6 +6,7 @@ const { clientIp, cleanApplication, cleanRegistration, validApplication, validRe
 const { runtime, errorLabel } = require('./lib/runtime');
 const { fail, emptyMetrics } = require('./lib/store');
 const portal = require('./lib/portal');
+const ops = require('./lib/ops');
 const tracking = require('./lib/tracking');
 const metrics = require('./lib/metrics');
 const attrScreens = require('./engine/attribution/screens'), attrRead = require('./engine/attribution/read');
@@ -236,6 +237,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     let u;
     try {
       u = new URL(req.url, 'http://internal'); const c = cookies(req);
+      if (u.pathname === '/healthz') { const h = await ops.health(system); res.setHeader('Cache-Control', 'no-store'); return send(res, h.ok ? 200 : 503, JSON.stringify(h), 'application/json'); }
       // The result line from the last console action: shown once on the next console page, then cleared.
       if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !/\.\w+$/.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
       const { store, privacy: p, pool } = system;
@@ -271,8 +273,9 @@ async function createServer({ pool, env = process.env, log = line => console.err
         const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/media|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
-          if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) fail(400);
-          await handleStripe(pool, parseBody(raw), env, p, log); return send(res, 200, '{}', 'application/json');
+          if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) { await ops.stripeProblem(system, 'signature'); fail(400); }
+          try { await handleStripe(pool, parseBody(raw), env, p, log); } catch (e) { if (!(e.status < 500)) await ops.stripeProblem(system, 'failed'); throw e; }
+          return send(res, 200, '{}', 'application/json');
         }
         const form = upload || pageUpload || mediaUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
         const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
@@ -885,8 +888,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
 async function main() {
   const demo = require('./lib/demo');
   if (demo.on()) demo.lock(process.env);
-  const server = await createServer({});
-  server.listen(process.env.PORT || 3000, () => console.log('creator army ready'));
+  // One JSON object per line on stderr, so Railway log search can filter on level and msg. Lines never carry request bodies.
+  const log = (msg, level = 'error') => console.error(JSON.stringify({ ts: new Date().toISOString(), level, msg: String(msg).slice(0, 500), service: process.env.RAILWAY_SERVICE_NAME || 'creator-army' }));
+  process.on('unhandledRejection', e => log(`unhandledRejection: ${errorLabel(e || {})}`));
+  const server = await createServer({ log });
+  server.listen(process.env.PORT || 3000, () => log('creator army ready', 'info'));
   // Demo instance only: fill an empty database with sample data once the schema is ready. A failure is logged and the app keeps serving.
   if (demo.on()) server.system.initial.then(() => require('../scripts/demo-seed').seed(server.system)).catch(e => console.error('demo-seed failed', e?.message));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());

@@ -379,6 +379,7 @@ async function tick(s) {
   await plugins.pass(s);
   await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
   await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
+  await require('./ops').alertsPass(s).catch(e => s.log?.(`ops.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   // Workshop and workflow messages go through Postmark / Twilio when connected, else the log adapter (WORKSHOP-FUNNEL R-F51).
   await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }

@@ -22,7 +22,7 @@ function configuration(env) {
 const errorLabel = error => `${String(error.name || 'Error').replace(/[^\w]/g, '')} ${String(error.code || '').replace(/[^\w]/g, '')}`.trim();
 function runtime(pool, env, log) {
   let busy, owned = false, stopped = false, lastProblem;
-  const state = { env, log, ready: false, pool, retryInterval: 30000, feeInterval: 900000 };
+  const state = { env, log, ready: false, pool, retryInterval: 30000, feeInterval: 900000, startedAt: Date.now(), lastTickAt: null };
   const problem = line => { state.ready = false; if (line !== lastProblem) log(line); lastProblem = line; };
   const poolError = () => problem('system: DATABASE_URL unavailable');
   pool?.on?.('error', poolError);
@@ -51,7 +51,7 @@ function runtime(pool, env, log) {
   const engines = require('./engine-routes');
   let listener, engineJob;
   const engineTimer = setInterval(() => {
-    if (state.ready && !engineJob && !stopped) engineJob = engines.tick(state).catch(e => log('engines: ' + errorLabel(e))).finally(() => { engineJob = null; });
+    if (state.ready && !engineJob && !stopped) engineJob = engines.tick(state).then(() => { state.lastTickAt = Date.now(); }, e => log('engines: ' + errorLabel(e))).finally(() => { engineJob = null; });
   }, 60000);
   engineTimer.unref();
   state.initial = state.refresh();

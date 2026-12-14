@@ -24,6 +24,7 @@ const ALLOW = {
   'backend/lib/workshop-dates.js': [2, 'date sign-up counts, phase G'],
   'backend/lib/console-links.js': [1, 'link table, phase G'],
   'backend/lib/console-links-routes.js': [1, 'link routes, phase G'],
+  'backend/lib/ops.js': [1, 'integrity alert (a commission above its sale net), not a screen; same check as scripts/db-check.js'],
   'apps/admin-portal/backend/console-workflows.js': [4, 'workflow facts, phase G'],
   // Legacy branches behind a read_api flag. They go when the flag is on in production and the legacy branch is deleted.
   'backend/server.js': [3, 'read_api_home, read_api_creators'],

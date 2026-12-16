@@ -123,7 +123,7 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   const { creator, page, funnel } = hit;
   const step = await first(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position LIMIT 1', [funnel.id]);
   if (!step) return { status: 404 };
-  const setCookie = !CID.test(cookies.ca_cid || ''), cookieId = setCookie ? token() : cookies.ca_cid;
+  const { cookieId, setCookie, click, creator: verified } = await require('../../lib/funnels').visitor(db, system.privacy, cookies, query, now);
   const variant = require('../../lib/funnels').choose(await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]), cookieId, step.id);
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
@@ -132,12 +132,11 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   const prior = values?.ca_v ? readSession(values.ca_v, system.env.HMAC_KEY, +now) : null;
   const clickId = verifyClickRef(system.env, query.get('k'), +now) || (prior?.role === 'jv' ? prior.k : null);
   const tokenValue = signSession({ role: 'jv', c: String(creator.id), p: String(page.id), t: String(page.workshop_type_id), v: String(variant.published_version_id),
-    k: clickId || null, cid: cookieId }, system.env.HMAC_KEY, +now);
+    k: clickId || null, cid: cookieId, click: click || (prior?.role === 'jv' ? prior.click : null) }, system.env.HMAC_KEY, +now);
   const action = `/j/${hit.slug}/${page.type_slug}/register`;
   if (record) await transaction(db, async t => {
     const view = await first(t, `INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,version_id,ts) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [funnel.id, step.id, variant.id, cookieId, creator.id, variant.published_version_id, now]);
-    const verified = setCookie ? null : await require('../../lib/funnels').visitorCreator(t, system.privacy, cookies, now);
     if (url) await require('../../lib/tracking').record(t, system, { kind: 'funnel', cookieId, creatorId: verified?.id, funnelViewId: view.id, mediumId: variant.id, url, referrer, ip, ua, at: now });
   });
   const settings = {};
@@ -203,7 +202,7 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
     await t.query("UPDATE registrations SET funnel_version_id=COALESCE(funnel_version_id,$2),relay_error='Workshop funnel: not sent to GHL' WHERE id=$1", [regId, Number(v.v) || null]);
   };
   const saveReferral = async t => {
-    const r = await new Store(t, system.privacy, system.env).register(a, cookies, ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
+    const r = await new Store(t, system.privacy, system.env).register(a, require('../../lib/link-click').withPageClick(cookies, v.click?.cid, v.click?.creator), ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
     await consents(t, r.id);
     return { id: r.id, creator_id: r.creator?.id };
   };

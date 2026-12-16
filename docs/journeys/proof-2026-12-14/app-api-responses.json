@@ -1,0 +1,525 @@
+{
+  "/results?range=30": {
+    "range": "30",
+    "current": {
+      "clicks": 2,
+      "registrations": 2,
+      "attended": 0,
+      "partners": 0
+    },
+    "previous": {
+      "clicks": 0,
+      "registrations": 0,
+      "attended": 0,
+      "partners": 0
+    },
+    "sentence": "2 clicks and 2 sign-ups in the last 30 days.",
+    "daily": [
+      {
+        "day": "2026-11-15",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-16",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-17",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-18",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-19",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-20",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-21",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-22",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-23",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-24",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-25",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-26",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-27",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-28",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-29",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-11-30",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-01",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-02",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-03",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-04",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-05",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-06",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-07",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-08",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-09",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-10",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-11",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-12",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-13",
+        "clicks": 0,
+        "registrations": 0
+      },
+      {
+        "day": "2026-12-14",
+        "clicks": 2,
+        "registrations": 2
+      }
+    ],
+    "by_link": [
+      {
+        "label": "Main link",
+        "clicks": 2,
+        "registrations": 2,
+        "attended": 0,
+        "partners": 0,
+        "earned": [],
+        "conversion": 100
+      },
+      {
+        "label": "Dec Reel - money myths",
+        "clicks": 0,
+        "registrations": 0,
+        "attended": 0,
+        "partners": 0,
+        "earned": [],
+        "conversion": null
+      }
+    ],
+    "by_platform": [
+      {
+        "label": "Direct",
+        "clicks": 1,
+        "registrations": 1,
+        "attended": 0,
+        "partners": 0,
+        "earned": [],
+        "conversion": 100
+      },
+      {
+        "label": "TikTok",
+        "clicks": 1,
+        "registrations": 1,
+        "attended": 0,
+        "partners": 0,
+        "earned": [],
+        "conversion": 100
+      }
+    ],
+    "events": [
+      {
+        "ts": "2026-12-14T12:01:55.390Z",
+        "kind": "registration",
+        "text": "Sign-up from Main link",
+        "amount": null
+      },
+      {
+        "ts": "2026-12-14T12:00:14.657Z",
+        "kind": "registration",
+        "text": "Sign-up from Main link",
+        "amount": null
+      }
+    ],
+    "milestones": [
+      {
+        "label": "First click",
+        "key": "clicks",
+        "target": 1,
+        "have": 2,
+        "done": true,
+        "next": false
+      },
+      {
+        "label": "25 clicks",
+        "key": "clicks",
+        "target": 25,
+        "have": 2,
+        "done": false,
+        "next": true
+      },
+      {
+        "label": "100 clicks",
+        "key": "clicks",
+        "target": 100,
+        "have": 2,
+        "done": false,
+        "next": false
+      },
+      {
+        "label": "First sign-up",
+        "key": "registrations",
+        "target": 1,
+        "have": 2,
+        "done": true,
+        "next": false
+      },
+      {
+        "label": "10 sign-ups",
+        "key": "registrations",
+        "target": 10,
+        "have": 2,
+        "done": false,
+        "next": false
+      },
+      {
+        "label": "First attendee",
+        "key": "attended",
+        "target": 1,
+        "have": 0,
+        "done": false,
+        "next": false
+      },
+      {
+        "label": "First partner",
+        "key": "partners",
+        "target": 1,
+        "have": 0,
+        "done": false,
+        "next": false
+      },
+      {
+        "label": "5 partners",
+        "key": "partners",
+        "target": 5,
+        "have": 0,
+        "done": false,
+        "next": false
+      }
+    ],
+    "best_creative": null
+  },
+  "/links": {
+    "slug": "riley-proofmaker",
+    "code": "riley-proofmaker",
+    "paused": false,
+    "can_change_slug": true,
+    "main": {
+      "url": "http://127.0.0.1:4789/c/riley-proofmaker",
+      "qr_url": "http://127.0.0.1:4789/c/riley-proofmaker/qr.svg",
+      "label": "Main link",
+      "clicks": 1,
+      "registrations": 1,
+      "attended": 0
+    },
+    "items": [
+      {
+        "id": "2",
+        "label": "Dec Reel - money myths",
+        "clicks": 1,
+        "registrations": 1,
+        "attended": 0,
+        "filtered_clicks": 2,
+        "source": "tiktok",
+        "campaign": "dec-reel-money-myths",
+        "sub_id": "reel-0412",
+        "status": "active",
+        "status_reason": null,
+        "archived_at": null,
+        "url": "http://127.0.0.1:4789/c/riley-proofmaker/dec-reel-money-myths?sub=reel-0412",
+        "qr_url": "http://127.0.0.1:4789/c/riley-proofmaker/dec-reel-money-myths/qr.svg?sub=reel-0412"
+      }
+    ],
+    "active": 1,
+    "limit": 20
+  },
+  "/me": {
+    "id": "1",
+    "display_name": "Riley Proofmaker",
+    "code": "riley-proofmaker",
+    "status": "active",
+    "main_link": "http://127.0.0.1:4789/c/riley-proofmaker",
+    "leaderboard_visible": true,
+    "payout_details": {
+      "on_file": true,
+      "label": "Bank account ending 678"
+    },
+    "path": {
+      "done": 8,
+      "of": 8,
+      "steps": [
+        {
+          "key": "agreement",
+          "title": "Accept the creator agreement",
+          "why": "Read it, type your name and tick each box. Your links switch on once it is accepted.",
+          "done": true,
+          "optional": false
+        },
+        {
+          "key": "rules",
+          "title": "Pass the rules check",
+          "why": "Quick scenarios about what you can post. 10 of 11 right to pass.",
+          "done": true,
+          "optional": false
+        },
+        {
+          "key": "links",
+          "title": "Copy your link",
+          "why": "Copy your default link, or make one for each platform.",
+          "done": true,
+          "optional": false
+        },
+        {
+          "key": "payout",
+          "title": "Payout and tax details",
+          "why": "We need these before your first payout. They never block your links.",
+          "done": true,
+          "optional": false
+        },
+        {
+          "key": "password",
+          "title": "Set a password",
+          "why": "Sign in with your email instead of a private link. Recommended.",
+          "done": true,
+          "optional": true
+        },
+        {
+          "key": "profile",
+          "title": "Your profile",
+          "why": "A photo, your display name and your niche. They show on the leaderboard.",
+          "done": true,
+          "optional": true
+        },
+        {
+          "key": "social",
+          "title": "Connect a social account",
+          "why": "So we can show view counts for your posts.",
+          "done": true,
+          "optional": true
+        },
+        {
+          "key": "app",
+          "title": "Get the app",
+          "why": "Install the app and switch on notifications. Recommended.",
+          "done": true,
+          "optional": true
+        }
+      ]
+    }
+  },
+  "/home": {
+    "greeting_name": "Riley",
+    "next_move": {
+      "title": "Make your next post",
+      "why": "Today's pick is ready to copy.",
+      "action": "creatorarmy://content/kit"
+    },
+    "earnings": {
+      "available": {
+        "cents": 0,
+        "currency": "aud",
+        "display": "AUD 0.00"
+      },
+      "pending": {
+        "cents": 0,
+        "currency": "aud",
+        "display": "AUD 0.00"
+      },
+      "paid": {
+        "cents": 0,
+        "currency": "aud",
+        "display": "AUD 0.00"
+      },
+      "owed": {
+        "cents": 0,
+        "currency": "aud",
+        "display": "AUD 0.00"
+      },
+      "can_request": false,
+      "why_not": "Nothing is available to pay out yet."
+    },
+    "post_of_day": {
+      "id": "4",
+      "platform": "linkedin",
+      "type": "caption",
+      "title": "The model in three lines",
+      "body": "The model I keep hearing about from AI Distribution:\n\nThe AI agents find leads, make content and book calls.\nThe partner talks to the business and closes the deal.\nTheir team installs, onboards, trains and supports every customer.\n\nThey walk through it on a free live workshop. Save your spot:",
+      "image_url": null,
+      "media_url": null,
+      "media_kind": null,
+      "niche": "Anyone",
+      "copy_text": "#ad The model I keep hearing about from AI Distribution:\n\nThe AI agents find leads, make content and book calls.\nThe partner talks to the business and closes the deal.\nTheir team installs, onboards, trains and supports every customer.\n\nThey walk through it on a free live workshop. Save your spot:\n\nhttp://127.0.0.1:4789/c/riley-proofmaker?utm_content=k4",
+      "char_count": 354,
+      "char_limit": 3000,
+      "over_limit": false,
+      "banner": false,
+      "posted_count": 0,
+      "results": {
+        "clicks": 0,
+        "signups": 0,
+        "sales": 0
+      },
+      "team_signups_7d": 0,
+      "hot": false
+    },
+    "open_tasks": [
+      {
+        "id": "20",
+        "title": "What my manager doesn't know I do after six",
+        "kind": "drop"
+      },
+      {
+        "id": "21",
+        "title": "I close for a living. So I asked why not for me",
+        "kind": "drop"
+      },
+      {
+        "id": "22",
+        "title": "Most people use AI like a search bar",
+        "kind": "drop"
+      },
+      {
+        "id": "23",
+        "title": "The model in three words: find, close, deliver",
+        "kind": "drop"
+      }
+    ],
+    "month": {
+      "clicks": 2,
+      "registrations": 2,
+      "attended": 0,
+      "partners": 0,
+      "sentence": "2 clicks and 2 sign-ups in the last 30 days."
+    },
+    "rank": {
+      "rank": 1,
+      "of": 1
+    },
+    "announcements": [
+      {
+        "id": "1",
+        "title": "Welcome to the Creator Army",
+        "body_markdown": "Welcome in. Start with Training, then grab a post from Content. Every post goes out with your own link so sign-ups are tracked to you. Questions? Reply to your welcome email.",
+        "pinned": true,
+        "created_at": "2026-12-14T11:42:21.077Z"
+      }
+    ],
+    "next_workshop": {
+      "starts_at": "2026-12-20T09:00:00.000Z",
+      "label": "Free live workshop: Start your AI distribution business",
+      "display": "Sunday, 20 December 2026 at 7:00 pm Brisbane time"
+    },
+    "unread_notifications": 3,
+    "posting": {
+      "streak": 0,
+      "week": 0,
+      "last_posted_on": null,
+      "posted_today": false
+    }
+  },
+  "/leaderboard": {
+    "me": {
+      "rank": 1,
+      "of": 1
+    },
+    "items": [
+      {
+        "rank": 1,
+        "name": "Riley Proofmaker",
+        "me": true,
+        "partners": 0,
+        "registrations": 2,
+        "clicks": 2
+      }
+    ]
+  }
+}

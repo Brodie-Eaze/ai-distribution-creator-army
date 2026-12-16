@@ -34,7 +34,7 @@ async function syncInbox(s,c) {
       SELECT 'reg:'||id AS src,'registration' AS key,'Workshop sign-up' AS title,'Someone registered through your link.' AS body,'creatorarmy://earnings/results' AS dest,ts AS at FROM counted_registrations WHERE creator_id=$1
       UNION ALL SELECT 'att:'||id,'attended','Workshop attended','Someone you referred attended the workshop.','creatorarmy://earnings/results',attended_at FROM counted_registrations WHERE creator_id=$1 AND attended_at IS NOT NULL
       UNION ALL SELECT 'sale:'||k.id,'sale','Commission earned','Someone you referred joined as a partner.','creatorarmy://earnings',k.ts FROM commissions k JOIN payments p ON p.id=k.payment_id WHERE k.creator_id=$1 AND p.status='seat' AND k.status<>'clawback_owed'
-      UNION ALL SELECT 'reversal:'||k.id||':'||(k.status='clawback_owed'),'sale','Commission reversed','A refund reversed a commission.','creatorarmy://earnings',CASE WHEN k.status='clawback_owed' THEN k.ts ELSE COALESCE(k.reversed_at,k.ts) END FROM commissions k WHERE k.creator_id=$1 AND (k.status='clawback_owed' OR k.reversed_amount>0)
+      UNION ALL SELECT 'reversal:'||k.id||':'||(k.status='clawback_owed'),'sale',CASE WHEN k.amount>0 AND k.status='clawback_owed' THEN 'Commission returned' ELSE 'Commission reversed' END,CASE WHEN k.amount>0 AND k.status='clawback_owed' THEN 'A disputed payment was won, so your commission is back.' ELSE 'A refund reversed a commission.' END,'creatorarmy://earnings',CASE WHEN k.status='clawback_owed' THEN k.ts ELSE COALESCE(k.reversed_at,k.ts) END FROM commissions k WHERE k.creator_id=$1 AND (k.status='clawback_owed' OR k.reversed_amount>0)
       UNION ALL SELECT 'payout-cancelled:'||id,'payout_sent','Payout request cancelled',COALESCE(NULLIF(cancel_reason,''),'Open Earnings to request again.'),'creatorarmy://earnings/payouts/'||id,COALESCE(cancelled_at,requested_at) FROM payout_requests WHERE creator_id=$1 AND status='cancelled'
       UNION ALL SELECT 'payout:'||id,'payout_sent','Payout marked paid','Your payout was marked paid.','creatorarmy://earnings/payouts/'||id,paid_at FROM payout_requests WHERE creator_id=$1 AND status='paid'
       UNION ALL SELECT 'campaign-post:'||id||':'||status,'post_'||status,'Post removed','Open the post to see why.','creatorarmy://posts/campaign/'||id,reviewed_at FROM content_submissions WHERE creator_id=$1 AND status='rejected'
@@ -87,7 +87,7 @@ async function links(s,c,q) {
 // read (flag read_api_mobile): the same three counts per creative from read.creatorCreatives, partners as sales.
 async function creativeStats(pool,creatorId,read) {
   if (await screens.on(pool,'mobile',read)) return Object.fromEntries((await attrRead.creatorCreatives(pool,creatorId,{since:new Date(0),until:new Date(8.64e15)})).map(r => [r.item_id,{clicks:r.clicks,signups:r.signups,sales:r.partners}]));
-  const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+  const tagged = `SELECT DISTINCT ON (r.id) r.id,r.email_hmac,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN credit_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
     AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' WHERE r.creator_id=$1 ORDER BY r.id,k.ts DESC`;
   const [clicks,signups,sales] = await Promise.all([
     rows(pool,`SELECT utm->>'utm_content' AS tag,count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND utm->>'utm_content' ~ '^k[0-9]+$' GROUP BY 1`,[creatorId]),
@@ -100,7 +100,7 @@ async function creativeStats(pool,creatorId,read) {
 }
 // Team-wide sign-ups per creative over the last 7 days: a count only, never who.
 const teamStats = async (pool,read) => await screens.on(pool,'mobile',read) ? Object.fromEntries((await attrRead.adminCreatives(pool,metrics.window(7))).filter(r => r.signups).map(r => [r.item_id,r.signups])) : Object.fromEntries((await rows(pool,`SELECT tag,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag
-  FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
+  FROM counted_registrations r JOIN credit_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
   WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
   const [list,links,stats,perf,team,main] = await Promise.all([hub.kit(s.pool,c.audience),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool),linkLib.mainUrl(s.pool,s.env,c)]);

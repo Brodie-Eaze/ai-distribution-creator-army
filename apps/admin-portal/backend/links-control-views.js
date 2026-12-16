@@ -63,25 +63,33 @@ function settingsPage(s, csrf, msg, templates) {
   const f = (k, label, extra = '') => row(label, inp(k, s[k], label, extra));
   return screen(`${tabs('settings')}${head('Links settings', '')}${said(msg)}${form(csrf, '/admin/links/control/settings', `
 ${sec('Counting', `${f('max_active_links', 'Active links per creator')}${f('repeat_window_minutes', 'Repeat window, minutes')}${f('slug_creator_changes', 'Link name changes a creator may make')}${f('alias_days', 'Days an old name keeps working')}`)}
-${sec('Credit', `${srow('A typed referral code beats the cookie', 'code_wins', s.code_wins, [['on', 'On'], ['off', 'Off']])}${srow('A creator buying through their own link', 'self_referral', s.self_referral, [['hold', 'Hold for review'], ['block', 'Block']])}${srow('Credit only creators who finished onboarding', 'require_onboarding', s.require_onboarding, [['off', 'Off'], ['on', 'On']])}`)}
+${sec('Credit', `${srow('A typed referral code beats the cookie', 'code_wins', s.code_wins, [['on', 'On'], ['off', 'Off']])}${srow('A creator buying through their own link', 'self_referral', s.self_referral, [['hold', 'Hold for review'], ['block', 'Block']])}${srow('A sale whose click cannot be proven to come first', 'unproven_order', s.unproven_order, [['hold', 'Hold for review'], ['accept', 'Credit by recorded time']])}${srow('Credit only creators who finished onboarding', 'require_onboarding', s.require_onboarding, [['off', 'Off'], ['on', 'On']])}`)}
 ${sec('Links', `${srow('A paused link goes to', 'paused_behaviour', s.paused_behaviour, [['workshop_page', 'The workshop page']])}${f('link_host', 'Link host', ' placeholder="https://go.example.com"')}${srow('Template every new creator gets', 'default_template_id', s.default_template_id, [['', 'None'], ...templates.map(t => [t.id, t.name])])}${btn('Save settings')}`)}`)}`);
 }
 
 // Commissions held for a look (self-referral, a code that beat a cookie, a flagged sign-up, a paused creator). Nothing moves until the owner decides.
 // Why a commission is held, in words. Flags come from store.credit and payments.syncCommission.
 const FLAG = { self_referral: 'Buyer matches the creator', same_ip_as_creator: 'Same network as the creator', creator_paused: 'Creator was paused', creator_inactive: 'Creator was inactive',
-  disposable_email: 'Throwaway email address', code_cookie_conflict: 'Code and link point to different creators', no_agreement: 'Creator had not signed the agreement' };
+  disposable_email: 'Throwaway email address', code_cookie_conflict: 'Code and link point to different creators', no_agreement: 'Creator had not signed the agreement',
+  click_unclear: 'Their browser also clicked another creator, and who made that click is not certain',
+  unclear_order: 'The records cannot prove the click came before the payment' };
 const why = flags => (flags || []).map(f => FLAG[f] || String(f).replace(/_/g, ' ')).join('. ') || 'Held for review';
 const dayOf = t => new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', year: 'numeric' });
 // Review: payments Stripe could not match to the seat product, then commissions held for review. Both need the owner before anything is payable.
-function heldPage(list, csrf, msg, pays = []) {
-  const rows = list.map(c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>Sale ${e(dayOf(c.ts))}. ${e(why(c.flags))}</small></span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
-    ${form(csrf, `/admin/commissions/${c.id}/review`, `<input class="v-pin" name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" autocomplete="off"><button class="kb kb-p kb-s" type="submit" name="decision" value="approve">Approve</button><button class="kb kb-g kb-s" type="submit" name="decision" value="void">Void</button>`, 'v-hold')}</div>`).join('');
+const pager = p => p && (p.at || p.more) ? `<div class="v-lcn">${p.at ? `<a class="kb kb-g kb-s" href="?page=${p.at - 1}">Previous</a>` : ''}${p.more ? `<a class="kb kb-g kb-s" href="?page=${p.at + 1}">Next</a>` : ''}</div>` : '';
+// The newest record on the page goes with the answer, so one that arrives in between is not taken as read.
+const seen = c => `<input type="hidden" name="seen" value="${e(c.seen || 0)}">`;
+function heldPage(list, csrf, msg, pays = [], late = [], pages = null) {
+  const rows = list.map(c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>Sale ${e(dayOf(c.ts))}. ${e(why(c.flags))}</small>${c.evidence ? `<small>${e(c.evidence)}</small>` : ''}</span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
+    ${form(csrf, `/admin/commissions/${c.id}/review`, `${seen(c)}<input class="v-pin" name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" autocomplete="off"><button class="kb kb-p kb-s" type="submit" name="decision" value="approve">Approve</button><button class="kb kb-g kb-s" type="submit" name="decision" value="void">Void</button>`, 'v-hold')}</div>`).join('');
   const prow = p => `<div class="v-row v-hc" id="payment-${e(p.id)}"><span><b class="fw5">${e(p.buyer || 'Unknown buyer')}</b><small>Paid ${e(dayOf(p.ts))}. Not matched to the partner seat product</small></span><span class="r">${e(money(Number(p.gross), p.currency))}</span>
     ${form(csrf, `/admin/commissions/payments/${p.id}/approve`, '<button class="kb kb-p kb-s" type="submit">Count as a partner seat</button>', 'v-hold')}</div>`;
   const payBlock = pays.length ? `<h2 class="v-h2">Payments to check</h2><div class="v-list"><div class="v-row v-hc v-hd"><span>Buyer</span><span class="r">Amount</span><span></span></div>${pays.map(prow).join('')}</div>` : '';
-  const heldBlock = `<h2 class="v-h2">Held commissions</h2>${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : '<p class="v-more crs-empty">Nothing is held.</p>'}`;
-  return screen(`${head('Review sales', '')}${said(msg)}${payBlock}${heldBlock}`);
+  const heldBlock = `<h2 class="v-h2">Held commissions</h2>${list.length ? `<div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${rows}</div>` : `<p class="v-more crs-empty">${pages?.at || pages?.held ? 'No held commissions on this page.' : 'Nothing is held.'}</p>`}`;
+  const lrow = c => `<div class="v-row v-hc"><span><b class="fw5">${e(c.display_name)}</b><small>Sale ${e(dayOf(c.ts))}. ${c.status === 'paid' ? 'Already paid' : 'Already decided'}. New records since</small><small>${e(c.evidence)}</small></span><span class="r">${e(money(Number(c.amount), 'aud'))}</span>
+    ${form(csrf, `/admin/commissions/${c.id}/review`, seen(c) + '<input class="v-pin" name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" autocomplete="off"><button class="kb kb-p kb-s" type="submit" name="decision" value="keep">Keep as it is</button>', 'v-hold')}</div>`;
+  const lateBlock = late.length ? `<h2 class="v-h2">Decided sales with new records</h2><div class="v-list"><div class="v-row v-hc v-hd"><span>Creator</span><span class="r">Amount</span><span></span></div>${late.map(lrow).join('')}</div>` : '';
+  return screen(`${head('Review sales', '')}${said(msg)}${payBlock}${lateBlock}${heldBlock}${pager(pages)}`);
 }
 
-module.exports = { heldPage, controlPage, bulkPreviewPage, linkPage, settingsPage, screen, head, form, btn, row, inp, sel, sec, said };
+module.exports = { pager, heldPage, controlPage, bulkPreviewPage, linkPage, settingsPage, screen, head, form, btn, row, inp, sel, sec, said };

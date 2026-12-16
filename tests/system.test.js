@@ -142,18 +142,22 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await row('SELECT count(*)::int AS n FROM applications')).n, 1);
   });
   await t.test('creator links set private 90-day cookies and preserve UTM while unknown links fall back', async () => {
+    const clicks = async () => (await row('SELECT count(*)::int AS n FROM clicks')).n, before = await clicks();
     const head = await fetch(`${base}/c/${creator.code}`, { method: 'HEAD', redirect: 'manual' });
-    assert.equal(head.status, 302);
+    assert.equal(head.status, 302); assert.equal(await clicks(), before, 'HEAD is not a click');
     const click = await request(`/c/${creator.code}?utm_source=instagram&email=private@example.com`);
     assert.equal(click.status, 302); assert.match(click.headers.get('location'), /^\/w\/pat-creator\?utm_source=instagram&creator=pat-creator&cid=[\w-]{43}$/);
     assert.match(click.headers.get('set-cookie'), /HttpOnly/); assert.match(click.headers.get('set-cookie'), /SameSite=Lax/);
     assert.match(click.headers.get('set-cookie'), /Max-Age=7776000/); referralCookie = cookies(click);
     assert.equal((await request('/c/missing')).headers.get('location'), '/w/');
     assert.equal((await request('/c/NOT_A_CODE')).headers.get('location'), '/w/');
-    const html = await (await request(`/w/${creator.code}`)).text();
+    assert.equal(await clicks(), before + 1, 'one click for the link, none for names nobody has');
+    const html = await (await request(click.headers.get('location'), undefined, { Cookie: referralCookie })).text();
+    assert.equal(await clicks(), before + 1, 'arriving on the page after the link is the same click, not a second one');
+    assert.equal((await request(`/w/${creator.code}`)).status, 200); assert.equal(await clicks(), before + 2, 'R-18: the page opened directly is a click too');
     assert.match(html, /Shared by Pat Creator/); assert.match(html, /free live workshop/i);
     assert.doesNotMatch(html, /[\u2013\u2014]/);
-    assert.equal((await row('SELECT count(*)::int AS n FROM clicks')).n, 1);
+    assert.equal((await row('SELECT count(*)::int AS n FROM counted_clicks')).n, 1, 'all inside the hour from one browser and network: one counted click');
   });
   await t.test('registration honors the recorded cookie over page code and GHL attendance is authenticated', async () => {
     const reg = await request('/api/register', { ...registrant, creator_code: 'missing' }, { Cookie: referralCookie }); assert.equal(reg.status, 200);
@@ -221,7 +225,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     const second = (await s.approve(a.id)).creator;
     const one = await request(`/c/${creator.code}`), browserCookie = cookies(one);
     const two = await request(`/c/${second.code}`, undefined, { Cookie: browserCookie });
-    const cid = /ca_cid=([^;]+)/.exec(browserCookie)[1];
+    const cid = /ca_cid=([\w-]{43})/.exec(browserCookie)[1];
     await pool.query(`UPDATE clicks SET ts=date_trunc('second',now()-interval '1 day')+
       CASE WHEN creator_id=$2 THEN interval '100 microseconds' ELSE interval '200 microseconds' END WHERE cookie_id=$1`, [cid, creator.id]);
     assert.equal((await request('/api/register', { ...registrant, email: 'lastclick@example.com', creator_code: creator.code }, { Cookie: cookies(two) })).status, 200);
@@ -234,7 +238,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request(`/c/${second.code}`)).headers.get('location'), '/w/');
   });
   await t.test('a recent registration cannot renew an expired click and direct page codes require review', async () => {
-    const click = await request(`/c/${creator.code}`), browserCookie = cookies(click), cid = /ca_cid=([^;]+)/.exec(browserCookie)[1];
+    const click = await request(`/c/${creator.code}`), browserCookie = cookies(click), cid = /ca_cid=([\w-]{43})/.exec(browserCookie)[1];
     await pool.query("UPDATE clicks SET ts=now()-interval '89 days' WHERE cookie_id=$1", [cid]);
     assert.equal((await request('/api/register', { ...registrant, email: 'expired@example.com' }, { Cookie: browserCookie })).status, 200);
     const r = await row('SELECT * FROM registrations ORDER BY id DESC');
@@ -420,6 +424,9 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) })).status, 303);
     assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending');
     await pool.query("UPDATE payments SET ts=ts-interval '15 days' WHERE id=$1", [p.id]);
+    await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-H', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) });
+    assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending', 'past the date but still held, so it is not paid');
+    await require('./approve-sale')(pool, 'ch_job');
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) })).status, 303);
     const paid = await row('SELECT * FROM commissions WHERE payment_id=$1', [p.id]); assert.equal(paid.status, 'paid'); assert.ok(paid.paid_at);
     await pool.query('UPDATE payments SET fee_pending=true WHERE id=$1', [p.id]);
@@ -435,6 +442,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
   });
   await t.test('refunds of historical paid payments create clawbacks even while product review is pending', async () => {
     await stripe('evt_paid_review', 'charge.succeeded', { ...charge, id: 'ch_paid_review' });
+    await require('./approve-sale')(pool, 'ch_paid_review');
     const p = await row("SELECT * FROM payments WHERE stripe_charge_id='ch_paid_review'");
     await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-2a', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) });
     assert.equal((await row('SELECT status FROM commissions WHERE payment_id=$1', [p.id])).status, 'pending'); // still inside the 14 day hold
@@ -471,7 +479,10 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
       assert.equal(to.origin + to.pathname, 'https://example.com/workshop'); assert.equal(to.searchParams.get('creator'), 'pat-creator', 'the redirect names the creator by link name');
       assert.equal(to.searchParams.get('utm_source'), 'tiktok'); assert.equal(to.searchParams.get('x'), '1');
       const cid = to.searchParams.get('cid'); assert.match(cid, /^[\w-]{43}$/);
-      assert.equal(new URL((await fetch(`${gbase}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location')).searchParams.get('creator'), creator.code);
+      const directClicks = (await row('SELECT count(*)::int n FROM clicks WHERE creator_id=$1', [creator.id])).n;
+      const direct = new URL((await fetch(`${gbase}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location'));
+      assert.equal(direct.searchParams.get('creator'), creator.code); assert.match(direct.searchParams.get('cid'), /^[\w-]{43}$/, 'R-18: a direct visit carries its click to the outside page');
+      assert.equal((await row('SELECT count(*)::int n FROM clicks WHERE creator_id=$1', [creator.id])).n, directClicks + 1);
       const raw = (body, headers = {}) => fetch(`${gbase}/hooks/ghl/registered`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
       const post = (body, headers = {}) => raw(body, { 'x-ghl-secret': env.GHL_INBOUND_SECRET, ...headers });
       const lead = { first_name: 'Lee', last_name: 'Ghl', email: 'lee@example.com', phone: '0400111222', consent: 'on', creator: creator.code, cid };
@@ -505,9 +516,13 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
       await pool.query("INSERT INTO platform_settings(key,value) VALUES('ghl_registered_auth','open')");
       assert.equal((await raw({ ...lead, email: 'open@example.com' })).status, 200);
       await pool.query("DELETE FROM platform_settings WHERE key='ghl_registered_auth'"); await pool.query("DELETE FROM registrations WHERE email_hmac=$1", [require('../backend/lib/security').privacy(env).email('open@example.com')]);
-      assert.deepEqual(await (await post(lead)).json(), { creator: creator.code });
+      assert.deepEqual(await (await post(lead)).json(), { creator: null }, 'R-12: a page address that already signed someone else up credits nobody');
+      const copied = await row('SELECT creator_id,suggested_creator_id,needs_review,flags FROM registrations ORDER BY id DESC');
+      assert.deepEqual([copied.creator_id, String(copied.suggested_creator_id), copied.needs_review, copied.flags], [null, String(creator.id), true, ['shared_click']], 'it is held for the owner');
+      const own = async name => { const at = new URL((await fetch(`${gbase}/c/${creator.code}`, { redirect: 'manual', headers: { 'user-agent': name } })).headers.get('location')); return { cid: at.searchParams.get('cid'), url: at.href }; };
+      assert.deepEqual(await (await post({ ...lead, email: 'lee.own@example.com', cid: (await own('lee')).cid })).json(), { creator: creator.code });
       assert.equal((await row('SELECT creator_id FROM registrations ORDER BY id DESC')).creator_id, creator.id);
-      assert.deepEqual(await (await post({ first_name: 'Ana', last_name: 'Url', email: 'ana@example.com', phone: '0400111333', page_url: to.toString() }, { 'x-ghl-secret': 'ghl-test' })).json(), { creator: creator.code });
+      assert.deepEqual(await (await post({ first_name: 'Ana', last_name: 'Url', email: 'ana@example.com', phone: '0400111333', page_url: (await own('ana')).url }, { 'x-ghl-secret': 'ghl-test' })).json(), { creator: creator.code });
       await post({ ...lead, email: 'nocid@example.com', cid: '' });
       await post({ ...lead, email: 'fake@example.com', cid: 'x'.repeat(43) });
       const r = await row('SELECT creator_id,needs_review FROM registrations ORDER BY id DESC'); assert.equal(r.creator_id, null); assert.equal(r.needs_review, true);

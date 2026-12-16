@@ -121,6 +121,7 @@ test('demo seed', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set 
     assert.ok(pays.some(p => p.cstatus === 'paid'), 'one payout recorded');
     assert.ok(pays.filter(p => p.cstatus === 'pending' && age(p) >= HOLD).length >= 2, 'some are ready');
     assert.ok(pays.filter(p => p.cstatus === 'pending' && age(p) < HOLD).length >= 2, 'some are on hold');
+    assert.equal((await one("SELECT count(*)::int n FROM commissions WHERE review_status='held'")).n, 1, 'the newest waits for review');
     assert.equal((await one("SELECT count(*)::int n FROM payout_requests WHERE status='paid'")).n, 1);
     const events = await all("SELECT id FROM stripe_events WHERE id LIKE 'evt_demo_%'");
     assert.equal(events.length, 8, 'each sale arrived as a fake test event');

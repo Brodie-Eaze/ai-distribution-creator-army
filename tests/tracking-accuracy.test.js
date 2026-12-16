@@ -208,10 +208,11 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
     const v = cid(); await click(A, v, {}, at(10)); await register('xdev@example.test', v, A, at(10));
     const sale = await charge('xdev@example.test');
     assert.equal(String(sale.credited), String(A.creator.id)); assert.equal(Number(sale.commission), 4885);
-    // Two creators: sign up via A, then click B's link on the same browser, then buy: the last touch (B) is paid; the sign-up stays A's.
+    // Two creators: sign up via A, then click B's link on the same browser, then buy. Was: B was paid. Who should get it is owner decision C1, still open,
+    // and the click does not say who made it (R-41): the sale waits for the owner with the sign-up's creator named.
     const w = cid(); await click(A, w, {}, at(12)); await register('two@example.test', w, A, at(12)); await click(B, w, {}, at(2));
     const two = await charge('two@example.test');
-    assert.equal(String(two.credited), String(B.creator.id));
+    assert.equal(String(two.credited), String(A.creator.id)); assert.deepEqual((await pool.query('SELECT c.review_status,c.flags FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.email_hmac=$1', [p.email('two@example.test')])).rows, [{ review_status: 'held', flags: ['click_unclear', 'unclear_order'] }]);
     assert.equal(await count('SELECT count(*) n FROM registrations WHERE email_hmac=$1 AND creator_id=$2', [p.email('two@example.test'), A.creator.id]), 1);
     // Window boundary, to the second: the sign-up credit is at attributed_at; the sale at charge.created.
     const created = Math.floor(Date.now() / 1000) - 7200;

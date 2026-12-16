@@ -16,25 +16,27 @@ const STATUSES = ['active', 'paused', 'archived'];
 
 // ---------- Settings (decisions D3, D6, D8, D14 to D18 and D18: each has the spec's recommendation as its default) ----------
 // Stored in platform_settings as links_<key>. Read through a short cache because every click needs them.
-const DEFAULTS = { max_active_links: 20, repeat_window_minutes: 60, slug_creator_changes: 1, code_wins: 'on', self_referral: 'hold', alias_days: 365,
+const DEFAULTS = { max_active_links: 20, repeat_window_minutes: 60, slug_creator_changes: 1, code_wins: 'on', self_referral: 'hold', unproven_order: 'hold', alias_days: 365,
   require_onboarding: 'off', link_host: '', default_template_id: '', paused_behaviour: 'workshop_page' };
-const CHOICES = { code_wins: ['on', 'off'], self_referral: ['hold', 'block'], require_onboarding: ['on', 'off'], paused_behaviour: ['workshop_page'] };
+const CHOICES = { code_wins: ['on', 'off'], self_referral: ['hold', 'block'], unproven_order: ['hold', 'accept'], require_onboarding: ['on', 'off'], paused_behaviour: ['workshop_page'] };
 const RANGES = { max_active_links: [1, 500], repeat_window_minutes: [1, 1440], slug_creator_changes: [0, 10], alias_days: [1, 3650] };
-const cache = new WeakMap();
+// Keyed by pool or by the client of a transaction, so forget marks every entry old at once instead of finding them.
+const cache = new WeakMap(); let saved = 0;
 const TTL = 15000;
 async function settings(db, now = Date.now()) {
   const base = db.pool || db, hit = cache.get(base);
-  if (hit && hit.exp > now) return hit.value;
+  if (hit && hit.exp > now && hit.saved === saved) return hit.value;
+  const asked = saved;
   const set = Object.fromEntries((await rows(db, "SELECT key,value FROM platform_settings WHERE key LIKE 'links\\_%'")).map(r => [r.key.slice(6), r.value]));
   const value = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) {
     if (set[k] === undefined) continue;
     value[k] = typeof DEFAULTS[k] === 'number' ? Number(set[k]) : set[k];
   }
-  cache.set(base, { value, exp: now + TTL });
+  cache.set(base, { value, exp: now + TTL, saved: asked });
   return value;
 }
-const forget = db => cache.delete(db.pool || db);
+const forget = () => { saved++; };
 async function saveSettings(pool, actor, b) {
   const before = await settings(pool, 0), next = {};
   for (const k of Object.keys(DEFAULTS)) {
@@ -45,7 +47,7 @@ async function saveSettings(pool, actor, b) {
     else if (k === 'link_host') { if (v && !/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/.test(v)) fail(400, 'Use a host such as https://go.example.com with no path.'); next[k] = v; }
     else if (k === 'default_template_id') { if (v && !/^\d{1,18}$/.test(v)) fail(400, 'Choose a template.'); next[k] = v; }
   }
-  return transaction(pool, async db => {
+  const out = await transaction(pool, async db => {
     for (const [k, v] of Object.entries(next)) {
       if (v === '' || v === undefined) await db.query('DELETE FROM platform_settings WHERE key=$1', ['links_' + k]);
       else await db.query('INSERT INTO platform_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=$2,updated_at=now()', ['links_' + k, String(v)]);
@@ -53,9 +55,10 @@ async function saveSettings(pool, actor, b) {
     const after = { ...before, ...next };
     await logChange(db, { entity: 'link_setting', id: 0, ref: Object.keys(next).join(',') || 'none', before, after, actor });
     await audit(db, 'link settings saved', '', Object.keys(next).join(','));
-    forget(pool);
     return after;
   });
+  forget(); // after the commit, or a read in between would keep the old value
+  return out;
 }
 
 // ---------- History ----------
@@ -254,7 +257,7 @@ const clickLinkSql = k => `COALESCE(${k}.link_id,(SELECT x.id FROM creator_links
   AND (x.is_default OR (${k}.link_template_id IS NULL AND x.campaign=${k}.utm->>'utm_campaign')) ORDER BY x.is_default LIMIT 1))`;
 // A sign-up belongs to the link of the creator's latest counted click on that browser at or before it, the click store.credit
 // credits; with no such click (the code typed on the form, a copied link) it is the main link's. `r` is the alias of a registrations row.
-const regLinkSql = r => `COALESCE((SELECT ${clickLinkSql('k')} FROM counted_clicks k WHERE k.creator_id=${r}.creator_id AND k.cookie_id=${r}.cookie_id
+const regLinkSql = r => `COALESCE((SELECT ${clickLinkSql('k')} FROM credit_clicks k WHERE k.creator_id=${r}.creator_id AND k.cookie_id=${r}.cookie_id
   AND k.ts<=${r}.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),(SELECT x.id FROM creator_links x WHERE x.creator_id=${r}.creator_id AND x.is_default))`;
 
 // ---------- Link list for a creator (portal and app) ----------
@@ -303,7 +306,7 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
   // With a workshop page set, home is that page itself: /w/<slug> would send the visitor back through /c.
   const { pool, env } = system, funnels = require('./funnels'), master = await funnels.master(pool), home = master ? `/f/${master.slug}` : `/w/${slug}`;
   if (reason === 'link_expired') return link?.expired_url || home;
-  // No slug: /w/<slug> would prefill their referral code and the sign-up would still credit them.
+  // No slug: the page would name a creator this visit does not credit.
   if (['link_paused', 'link_archived', 'creator_paused', 'agreement_missing'].includes(reason)) return '/w';
   const ctx = { utm, slug, cid }, rel = u => u.origin === 'http://internal' ? u.pathname + u.search : u.href;
   const url = href => trackedParams(new URL(href, 'http://internal'), ctx);

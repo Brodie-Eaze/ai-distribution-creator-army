@@ -84,7 +84,7 @@ async function celebration(pool, c) {
   if (await screens.on(pool, 'portal_home')) return null;
   const r = await first(pool, `SELECT cm.id,cm.amount-cm.reversed_amount AS amount,p.ts AS joined_at,cm.payable_at,
     (SELECT min(g.ts) FROM counted_registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id) AS workshop_at,
-    (SELECT min(k.ts) FROM counted_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
+    (SELECT min(k.ts) FROM credit_clicks k WHERE k.creator_id=cm.creator_id AND k.cookie_id IN (SELECT g.cookie_id FROM registrations g WHERE g.email_hmac=p.email_hmac AND g.creator_id=cm.creator_id)) AS clicked_at
     FROM commissions cm JOIN payments p ON p.id=cm.payment_id
     WHERE cm.creator_id=$1 AND cm.status IN ('pending','paid') AND cm.amount>cm.reversed_amount AND p.status='seat' AND p.currency='aud' AND cm.ts>now()-interval '3 days' ORDER BY cm.ts DESC LIMIT 1`, [c.id]);
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;

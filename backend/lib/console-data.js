@@ -90,18 +90,19 @@ async function tasks(s, { quiet = false, read } = {}) {
   const un = read ? (await require('../engine/attribution/read').adminUnplaced(s.pool)).map(r => ({ ...r, gross: num(r.gross) })) : await unassigned(s);
   for (const p of un.filter(x => !x.fee_pending).slice(0, 20)) out.push({ id: 'sale-' + p.id, group: 'Decide', title: `${require('./portal-views').money(p.gross, p.currency)} new sale has no creator`, state: 'Assign', dot: 'pk', ts: p.ts, name: '',
     body: 'No creator link was clicked inside the window before this sale. Assign a creator or leave it as a direct sale.', href: '/admin/unattributed', act: { label: 'Assign creator', href: '/admin/unattributed' } });
+  if (un.total > 20) out.push({ id: 'sales-more', group: 'Decide', title: `${un.total - 20} more sales have no creator`, state: 'Assign', dot: 'pk', ts: un.at(-1).ts, name: '', body: 'Older sales no creator link could claim.', href: '/admin/unattributed', act: { label: 'Open sales', href: '/admin/unattributed' } });
   const reqs = (await payouts.requests(s.store)).filter(r => r.status === 'requested');
   for (const r of reqs) { const c = who(r.creator_id); out.push({ id: 'pay-' + r.id, group: 'Pay', title: `${r.display_name} asked to be paid ${require('./portal-views').money(Number(r.amount_cents), r.currency)}`, state: 'Pay', dot: 'pk', ts: r.requested_at, name: r.display_name, creator: c,
     body: 'Send the transfer from your bank, then record it here. This app never moves money.', href: '/admin/payouts', act: { label: 'Record as paid', href: '/admin/payouts#pay-request-' + r.id } }); }
   // Review (spec 7.5): a held commission is never payable and a payment Stripe could not match to the seat has no commission, until the owner decides.
   const rv = await first(s.pool, `SELECT h.held,h.held_ts,(SELECT count(*)::int FROM payments WHERE status='needs_review') pays,(SELECT min(ts) FROM payments WHERE status='needs_review') pays_ts
-    FROM (SELECT count(*)::int held,min(ts) held_ts FROM commissions WHERE review_status='held' AND status='pending') h`);
+    FROM (SELECT count(*)::int held,min(c.ts) held_ts FROM commissions c WHERE c.status<>'clawback_owed' AND (c.review_status='held' AND c.status='pending' OR ${require('./payments').UNANSWERED})) h`);
   if (rv.pays) out.push({ id: 'review-payments', group: 'Decide', title: `${rv.pays === 1 ? 'A payment needs' : rv.pays + ' payments need'} checking before anyone earns commission`, state: 'Review', dot: 'pk', ts: rv.pays_ts, name: '',
     body: 'Stripe did not match these to the partner seat product. Count each one as a seat, or leave it.', href: '/admin/commissions', act: { label: 'Review payments', href: '/admin/commissions' } });
   for (const [href, title, act] of (await require('./content').attention(s.pool)).filter(a => !a[0].startsWith('/admin/connectors')))
     out.push({ id: 'content-' + href, group: 'Decide', title, state: 'Content', dot: 'am', ts: new Date(), name: '', body: act + '.', href, act: { label: 'Open', href } });
-  if (rv.held) out.push({ id: 'review-held', group: 'Decide', title: `${rv.held === 1 ? 'A commission is' : rv.held + ' commissions are'} held for review`, state: 'Review', dot: 'pk', ts: rv.held_ts, name: '',
-    body: 'Held commissions are never paid until you approve or void them.', href: '/admin/commissions', act: { label: 'Review held sales', href: '/admin/commissions' } });
+  if (rv.held) out.push({ id: 'review-held', group: 'Decide', title: `${rv.held === 1 ? 'A commission needs' : rv.held + ' commissions need'} your review`, state: 'Review', dot: 'pk', ts: rv.held_ts, name: '',
+    body: 'Held commissions are never paid until you approve or void them. A decided one is listed when a new record arrives.', href: '/admin/commissions', act: { label: 'Review held sales', href: '/admin/commissions' } });
   const stuck = await hub.attention(s.store);
   for (const c of stuck) {
     const why = c.why.includes('agreement not accepted') ? 'has not signed the agreement' : c.why.includes('no password set') ? 'has no password' : null;

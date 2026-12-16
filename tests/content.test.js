@@ -158,10 +158,11 @@ module.exports = async function contentTests(t, { pool, env, base, request, cook
 
   await t.test('content 11, 12: seat commission and content lines share one AUD request; cancel, pay, payAll and clawback netting agree', async () => {
     const a = await campaign(), c = await ready(a), cid = c.cr.id;
-    // A seat sale credited through a recorded click, 20 days old.
+    // A seat sale credited through a sign-up, 20 days old.
     const email = 'cr-buyer@example.test', p = store.privacy;
-    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,'cr-click','ip','','{}',$2,$3)", [cid, p.email(email), new Date(Date.now() - 21 * DAY)]);
+    await require('./signed-up')(pool, p, cid, email, new Date(Date.now() - 21 * DAY));
     assert.equal((await stripe('evt_cr_1', 'charge.succeeded', { ...charge, id: 'ch_cr_1', created: Math.floor((Date.now() - 20 * DAY) / 1000), billing_details: { email } })).status, 200);
+    await require('./approve-sale')(pool, 'ch_cr_1');
     const seat = Number((await row("SELECT amount FROM commissions WHERE creator_id=$1 AND status='pending'", [cid])).amount);
     const s = await submit(c, a); await approve(s); await views(s, 1000); await age(s);
     await payouts.saveDetails(store, c.cr, { account_name: 'Test Name', bsb: '062000', account_number: '12345678' });

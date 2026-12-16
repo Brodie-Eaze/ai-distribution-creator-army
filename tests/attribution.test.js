@@ -259,10 +259,14 @@ test('attribution engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgre
     const a = await make(), b = await make(), cid = cookie(), e = p.email('guest108@example.test');
     await click(b, cid, new Date(Date.now() - 2 * DAY));
     await reg(108, { ca_cid: cid, ca_ref: b.code });
-    // A later click on the same browser for creator A inherits the email (store.click's back-fill), so legacy credits A.
+    // Was: a later click on the same browser for creator A inherited the email and the sale credited A. It no longer does (R-16, R-41): B, whose sign-up it was, is named.
+    const now = await payment('guest108@example.test', new Date()); await click(a, cid, new Date(Date.now() - DAY)); await payments.approvePayment(pool, now.id);
+    assert.equal(String((await row('SELECT creator_id FROM commissions WHERE payment_id=$1', [now.id])).creator_id), String(b.id));
+    assert.equal(await row("SELECT 1 FROM attr_shadow_diffs WHERE entity='payment' AND entity_ref=$1 AND diff_kind='creator'", [String(now.id)]), undefined, 'both engines agree');
+    // A commission older code already credited to A that way stays A's, and is still tagged.
     await click(a, cid, new Date(Date.now() - DAY), { email_hmac: e });
-    const pay = await payment('guest108@example.test', new Date());
-    await payments.approvePayment(pool, pay.id);
+    const pay = await payment('guest108@example.test', new Date(), { status: 'seat' });
+    await pool.query("INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,review_status) VALUES($1,$2,4850,now(),500,'approved')", [pay.id, a.id]); await transaction(pool, db => A.shadow.afterPayment(db, null, pay.id));
     assert.equal(String((await row("SELECT creator_id FROM commissions WHERE payment_id=$1", [pay.id])).creator_id), String(a.id));
     const d = await row("SELECT * FROM attr_shadow_diffs WHERE entity='payment' AND entity_ref=$1 AND diff_kind='creator'", [String(pay.id)]);
     assert.equal(d.known_problem, 6); assert.equal(d.engine.creator_id, String(b.id));

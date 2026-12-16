@@ -25,9 +25,21 @@ const CHECKS = [
   // Payouts sum to their lines: sale commissions and content earnings, net of reversals, clawbacks counted negative.
   ['open_payout_not_equal_to_lines', 'FAIL', `SELECT count(*) FROM payout_requests r WHERE r.status='requested' AND r.amount_cents <>
     COALESCE((SELECT sum(amount-reversed_amount) FROM commissions WHERE payout_request_id=r.id),0) + COALESCE((SELECT sum(amount-reversed_amount) FROM content_earnings WHERE payout_request_id=r.id),0)`],
-  // A refund after payment can legitimately change reversed_amount, so a paid mismatch is reported but not failed.
-  ['paid_payout_not_equal_to_lines', 'WARN', `SELECT count(*) FROM payout_requests r WHERE r.status='paid' AND r.amount_cents <>
-    COALESCE((SELECT sum(amount-reversed_amount) FROM commissions WHERE payout_request_id=r.id),0) + COALESCE((SELECT sum(amount-reversed_amount) FROM content_earnings WHERE payout_request_id=r.id),0)`],
+  // A paid line never changes: refunds and disputes go on lines beside it. A mismatch means a line was damaged, and payouts to that creator are refused (payouts.paidOnce).
+  ['paid_payout_not_equal_to_lines', 'FAIL', `SELECT count(*) FROM payout_requests r WHERE r.status='paid' AND r.amount_cents <>
+    COALESCE((SELECT sum(amount-reversed_amount) FROM commissions WHERE payout_request_id=r.id AND (status='paid' OR settled_at IS NOT NULL)),0) + COALESCE((SELECT sum(amount-reversed_amount) FROM content_earnings WHERE payout_request_id=r.id AND (status='paid' OR settled_at IS NOT NULL)),0)`],
+  // The audit entry names the lines a payout covered: a swapped, missing or garbled one, or a payout record that is gone, differs from the rows.
+  ['paid_payout_lines_differ_from_audit', 'FAIL', `SELECT count(*) FROM (SELECT CASE WHEN action='pay all recorded' THEN substring(detail FROM '^payout ([0-9]+):') ELSE target END AS id,substring(detail FROM 'lines (.*)$') AS said FROM admin_audit
+    WHERE action IN ('pay all recorded','payout request marked paid','payout lines confirmed') AND detail LIKE CASE action WHEN 'payout lines confirmed' THEN 'evidence %: lines %' ELSE '%lines %' END) a
+    LEFT JOIN (SELECT l.q,string_agg(l.k,' ' ORDER BY l.k COLLATE "C") AS have FROM (SELECT payout_request_id::text AS q,'c'||id AS k FROM commissions WHERE payout_request_id IS NOT NULL AND (status='paid' OR settled_at IS NOT NULL)
+      UNION ALL SELECT payout_request_id::text,'e'||id FROM content_earnings WHERE payout_request_id IS NOT NULL AND (status='paid' OR settled_at IS NOT NULL)) l GROUP BY l.q) n ON n.q=a.id
+    LEFT JOIN payout_requests r ON r.id::text=a.id WHERE (n.have=a.said AND r.status='paid') IS NOT TRUE`],
+  // Paid with no payout on the line: only its own status says so. If that is lost nothing else shows it was paid.
+  ['paid_line_without_payout', 'WARN', "SELECT (SELECT count(*) FROM commissions WHERE status='paid' AND payout_request_id IS NULL) + (SELECT count(*) FROM content_earnings WHERE status='paid' AND payout_request_id IS NULL)"],
+  // Older records: no audit entry says which lines the payout covered, so only its total can be checked.
+  ['paid_payout_lines_not_on_record', 'WARN', `SELECT count(*) FROM payout_requests r WHERE r.status='paid' AND NOT EXISTS (SELECT 1 FROM admin_audit a WHERE a.detail LIKE CASE a.action WHEN 'payout lines confirmed' THEN 'evidence %: lines %' ELSE '%lines %' END
+    AND (a.action IN ('payout request marked paid','payout lines confirmed') AND a.target=r.id::text OR a.action='pay all recorded' AND a.detail LIKE 'payout '||r.id||':%'))`],
+  ['paid_line_waiting_again', 'FAIL', "SELECT (SELECT count(*) FROM commissions WHERE status='pending' AND paid_at IS NOT NULL) + (SELECT count(*) FROM content_earnings WHERE status='pending' AND paid_at IS NOT NULL)"],
   ['commission_amount_off_formula', 'WARN', "SELECT count(*) FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND NOT p.fee_pending AND c.amount <> round(p.net::numeric*c.rate_bp/10000)"],
   ['reversal_off_refund_ratio', 'WARN', "SELECT count(*) FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.status<>'clawback_owed' AND p.gross>0 AND c.reversed_amount < round(c.amount::numeric*p.refunded_amount/p.gross) - 1 AND c.status<>'paid'"],
   // Hold: commission is payable 14 days after the sale. The rule was set on 12 Dec 2026, so older paid rows are reported, not failed.

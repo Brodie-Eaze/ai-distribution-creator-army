@@ -18,11 +18,13 @@ module.exports = async function p0Tests(t, { pool, env, request, cookies, csrf, 
   const a = await make('p0-a@example.test'), b = await make('p0-b@example.test');
   const as = await session(a), bs = await session(b);
   const post = (s, route, body = {}) => request(route, { csrf: s.key, ...body }, { Cookie: s.cookie });
-  // A seat sale credited to a creator through a recorded click with the buyer's email.
+  // A seat sale credited to a creator through the buyer's sign-up.
   const sale = async (c, id, email, daysAgo, extra = {}) => {
-    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,$2,'ip','','{}',$3,$4)", [c.creator.id, 'p0-' + id, p.email(email), new Date(Date.now() - (daysAgo + 1) * DAY)]);
+    await require('./signed-up')(pool, p, c.creator.id, email, new Date(Date.now() - (daysAgo + 1) * DAY));
     const r = await stripe('evt_' + id, 'charge.succeeded', { ...charge, id, created: Math.floor((Date.now() - daysAgo * DAY) / 1000), billing_details: { email }, ...extra });
     assert.equal(r.status, 200);
+    // Every sale here waits for the owner first. One whose product is not confirmed has nothing to approve yet.
+    if (await row("SELECT 1 FROM payments WHERE stripe_charge_id=$1 AND status='seat'", [id])) await require('./approve-sale')(pool, id);
     return row('SELECT c.* FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE p.stripe_charge_id=$1 AND c.status<>$2', [id, 'clawback_owed']);
   };
 

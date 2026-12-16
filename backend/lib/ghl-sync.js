@@ -103,7 +103,7 @@ async function importSubmission(system, store, api, cfg, formId, s) {
   // at: the submission time, so the touch time and the click window are the person's, not the import's.
   // unlessExists: the live GHL hook may have registered them since the check above; that row is linked instead.
   const { id: regId, creator, existing } = await store.register({ ...person, creator_code: String(q.creator || '').slice(0, 100), utm: {}, source: 'ghl_sync' },
-    cid ? { ca_cid: cid, ca_ref: q.creator } : {}, privacy.ip('ghl_sync'), { at, unlessExists: true });
+    require('./link-click').withPageClick({}, cid, q.creator), privacy.ip('ghl_sync'), { at, unlessExists: true });
   if (existing) return transaction(pool, async db => {
     await db.query('UPDATE registrations SET contact_id=$2 WHERE id=$1 AND contact_id IS NULL', [regId, linked.contactId]);
     await db.query('INSERT INTO ghl_submissions(id,form_id,contact_id,registration_id,submitted_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [sid, formId, linked.contactId, regId, at]);

@@ -4,7 +4,7 @@ const { migrate, poolConfig } = require('./db');
 const { upgradePrivacy, upgradeReviewFixes } = require('./upgrade');
 const { Store } = require('./store');
 const hub = require('./hub');
-const { reconcileFees } = require('./payments');
+const { reconcileFees, recheckOrder } = require('./payments');
 const connectors = require('./connectors');
 const content = require('./content');
 function configuration(env) {
@@ -25,7 +25,10 @@ function runtime(pool, env, log) {
   const state = { env, log, ready: false, pool, retryInterval: 30000, feeInterval: 900000, startedAt: Date.now(), lastTickAt: null };
   const problem = line => { state.ready = false; if (line !== lastProblem) log(line); lastProblem = line; };
   const poolError = () => problem('system: DATABASE_URL unavailable');
-  pool?.on?.('error', poolError);
+  // pg reports a dropped connection as an event on the client while it is checked out, and an unheard 'error' event ends the process.
+  // Nothing is hidden: the next query on that client, COMMIT included, rejects, and the pool throws the client away on release.
+  const watch = p => { p?.on?.('error', poolError); p?.on?.('connect', client => client.on('error', () => {})); };
+  watch(pool);
   state.refresh = () => {
     if (busy || stopped) return busy;
     busy = (async () => {
@@ -35,7 +38,7 @@ function runtime(pool, env, log) {
         env.PUBLIC_URL = new URL(env.PUBLIC_URL).origin;
         if (!state.pool) {
           state.pool = new Pool(poolConfig(env)); owned = true;
-          state.pool.on('error', poolError);
+          watch(state.pool);
         }
         const p = privacy(env);
         await migrate(state.pool, undefined, { log });
@@ -63,6 +66,14 @@ function runtime(pool, env, log) {
     return feeJob;
   };
   const feeTimer = setInterval(state.reconcileFees, state.feeInterval); feeTimer.unref();
+  // Looks again at sales whose records changed. Work left over, or that failed, waits for the next minute.
+  let orderJob;
+  state.recheckOrder = () => {
+    if (!state.ready || orderJob || stopped) return orderJob;
+    orderJob = recheckOrder(state.pool, log).catch(() => log('stripe: sale order recheck failed')).finally(() => { orderJob = null; });
+    return orderJob;
+  };
+  const orderTimer = setInterval(state.recheckOrder, 60000); orderTimer.unref();
   // Connector sweep: checked every minute, runs only once the owner sets an interval (D5). Empty means only Fetch now runs.
   let sweepJob, lastSweep = Date.now();
   state.sweep = async (now = Date.now()) => {
@@ -82,7 +93,8 @@ function runtime(pool, env, log) {
     return healthJob;
   };
   const healthTimer = setInterval(state.linkHealth, 6 * 3600000); healthTimer.unref();
-  state.close = async () => { stopped = true; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
+  let closing;
+  state.close = () => closing ||= (async () => { stopped = true; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); clearInterval(orderTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; await orderJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); })();
   return state;
 }
 module.exports = { runtime, errorLabel };

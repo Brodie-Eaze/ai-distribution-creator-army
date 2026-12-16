@@ -66,9 +66,11 @@ test('missing or invalid configuration preserves the landing page; apply never r
   }
   assert.equal(payloads.length, 0, 'nothing was posted to GHL');
 });
+// What pg answers on an empty database that this stand-in needs: the lock question gets a row, a query with no rows gets none.
+const answer = sql => /AS ok$/.test(sql) ? { rows: [{ ok: true }], rowCount: 1 } : { rows: [], rowCount: 0 };
 test('DB and migration failure do not delay listening; background retry enables routes', async t => {
   let failed = true, connections = 0;
-  const pool = { async query() { return {rows:[]}; }, async connect() { connections++; if (failed) throw Object.assign(new Error('sensitive details'), { code: 'ECONNREFUSED' }); return { on() {}, async query() { return { rows: [] }; }, release() {} }; } };
+  const pool = { async query(sql) { return (await this.connect()).query(sql); }, async connect() { connections++; if (failed) throw Object.assign(new Error('sensitive details'), { code: 'ECONNREFUSED' }); return { on() {}, async query(sql) { return answer(String(sql.text || sql)); }, release() {} }; } };
   const logs = [], server = await createServer({ pool, env: good, log: line => logs.push(line) }), base = await listen(t, server);
   await server.system?.initial;
   assert.equal((await fetch(base)).status, 200);
@@ -82,9 +84,9 @@ test('DB and migration failure do not delay listening; background retry enables 
 test('migration errors keep HTTP available and retries use the 30-second timer', async t => {
   const { runtime } = require('../backend/lib/runtime');
   const logs = []; let attempts = 0, migrationFails = true;
-  const pool = { async connect() { attempts++; return { on() {}, async query(sql) {
+  const pool = { async query(sql) { return (await this.connect()).query(sql); }, async connect() { attempts++; return { on() {}, async query(sql) {
     if (migrationFails && sql.startsWith('CREATE TABLE')) throw Object.assign(new Error('secret migration SQL'), { code: '42703' });
-    return { rows: [] };
+    return answer(String(sql.text || sql));
   }, release() {} }; } };
   const timers = [];
   t.mock.method(global, 'setInterval', (callback, ms) => { timers.push({ callback, ms }); return { unref() {} }; });

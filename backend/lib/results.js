@@ -40,6 +40,7 @@ const LINES = [
   [/^\/admin\/items\/lesson\/save$/, 'Lesson saved to Training.'],
   [/^\/admin\/items\/announcement\/save$/, 'Announcement saved.'],
   [/^\/admin\/items\/\w+\/#\/delete$/, 'Deleted.'],
+  [/^\/admin\/registrations\/#\/dismiss$/, 'Left without a creator.'],
   [/^\/admin\/unattributed\/record$/, 'Sale recorded. Next: assign the creator who referred it.'],
   [/^\/admin\/unattributed\/#\/credit$/, 'Creator assigned. Their commission is on hold until its refund period ends, then payable.'],
   [/^\/admin\/registrations\/#\/attribute$/, 'Sign-up credited to that creator.'],
@@ -79,7 +80,7 @@ const LINES = [
   [/^\/admin\/links\/control\/bulk\/#\/undo$/, 'Bulk change undone.'],
   [/^\/admin\/links\/control\/settings$/, 'Links settings saved.'],
   [/^\/admin\/links\/control\/#\/(status|destination|rotate|undo)$/, (b, m) => ({ status: 'Status saved. The creator sees the reason.', destination: 'Destination saved.', rotate: 'Link rotated. The old name still works for a while.', undo: 'Change undone.' })[m[1]]],
-  [/^\/admin\/commissions\/#\/review$/, b => b.decision === 'void' ? 'Commission voided.' : 'Commission approved.'],
+  [/^\/admin\/commissions\/#\/review$/, b => b.decision === 'void' ? 'Commission voided. To credit another creator, open Unattributed sales.' : b.decision === 'keep' ? 'Kept as it is.' : 'Commission approved.'],
   [/^\/admin\/commissions\/payments\/#\/approve$/, 'Counted as a partner seat. The commission is on hold until its refund period ends.'],
   [/^\/admin\/creators\/#\/(pause|resume|slug)$/, (b, m) => ({ pause: 'Creator paused. Their links stop crediting.', resume: 'Creator resumed.', slug: 'Link name changed. The old one keeps working.' })[m[1]]],
   [/^\/admin\/workflows/, 'Workflow saved.']

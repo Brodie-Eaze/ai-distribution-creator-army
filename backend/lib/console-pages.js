@@ -137,7 +137,7 @@ async function linksPage(s, range, who, read, now = Date.now()) {
   const rowOf = k => `CASE WHEN ${k}.link_id IS NULL AND ${k}.link_template_id IS NOT NULL THEN 't'||${k}.link_template_id ELSE 'l'||COALESCE((${L.clickLinkSql(k)})::text,'') END`;
   const [clicks, regs, links, templates, cr, devices, sources] = await Promise.all([
     rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,${cut} AS k,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
-    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT ${rowOf('k')} FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
+    rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT ${rowOf('k')} FROM credit_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
         'l'||COALESCE((SELECT x.id FROM creator_links x WHERE x.creator_id=r.creator_id AND x.is_default)::text,'')) AS row,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
       FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 AND r.ts<$2 GROUP BY 1,2,3`, [since, until]),
     rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default FROM creator_links'), rows(s.pool, 'SELECT id,slug,name FROM link_templates'), creatorsById(s),
@@ -169,11 +169,12 @@ async function linksPage(s, range, who, read, now = Date.now()) {
   const total = list.reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.signups }), { clicks: 0, signups: 0 });
   return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, chain: await creditChain(s, who, cr.by), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
 }
-// Who gets credit: the last creator link a new partner clicked before buying, read from the sale's own touch.
+// Who gets credit, and the last link of that creator this partner's browser clicked. Another creator's later click is on Review sales, not here.
 async function creditChain(s, who, by) {
   const q = String(who || '').trim().toLowerCase().slice(0, 120);
   const recent = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.touch_method,p.contact_id,k.profile_enc,k.forgotten_at,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,c.payable_at,t.url,t.ts AS touch_ts,p.email_hmac
-    FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN touches t ON t.id=p.last_touch_id
+    FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN touches t ON t.id=CASE WHEN c.creator_id IS NULL THEN p.last_touch_id
+      ELSE (SELECT x.id FROM touches x WHERE x.contact_id=p.contact_id AND x.creator_id=c.creator_id AND x.ts<=p.ts ORDER BY x.ts DESC,x.id DESC LIMIT 1) END
     WHERE p.status='seat' ORDER BY p.ts DESC,p.id DESC LIMIT 60`);
   const named = recent.map(r => ({ ...r, buyer: contactName(s, r.profile_enc, r.forgotten_at) }));
   const mail = q.includes('@') ? s.privacy.email(q) : null;
@@ -270,7 +271,7 @@ async function kitPage(s, read) {
     rows(s.pool, `SELECT substr(utm->>'utm_content',2)::bigint AS id,count(*)::int clicks FROM counted_clicks WHERE utm->>'utm_content' ~ '^k[0-9]{1,18}$' GROUP BY 1`),
     rows(s.pool, 'SELECT item_id::text AS id,creator_id::text AS cid FROM creator_posts GROUP BY 1,2 ORDER BY max(posted_at) DESC'),
     // A sign-up belongs to the creator's latest tagged click on that browser before it, the same rule the creator app uses.
-    rows(s.pool, `SELECT substr(tag,2) AS id,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN counted_clicks k
+    rows(s.pool, `SELECT substr(tag,2) AS id,count(*)::int n FROM (SELECT DISTINCT ON (r.id) r.id,k.utm->>'utm_content' AS tag FROM counted_registrations r JOIN credit_clicks k
       ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]{1,18}$' ORDER BY r.id,k.ts DESC) x GROUP BY 1`),
     creatorsById(s)]);
   const clicks = new Map(eng ? eng.map(r => [String(r.item_id), r.clicks]) : perf.map(r => [String(r.id), r.clicks])), signups = new Map(eng ? eng.map(r => [String(r.item_id), r.signups]) : joined.map(r => [r.id, r.n])), faces = new Map();

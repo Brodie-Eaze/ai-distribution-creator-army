@@ -215,7 +215,7 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
       const v = await visit(`/w/${ref}?utm_source=email`);
       assert.deepEqual(v.hops.slice(0, 2), [`/w/${ref}`, `/c/${ref}`], v.hops.join(' > '));
       assert.match(v.html, /Version A1/); assert.match(v.html, /Ann Creator sent you here/);
-      assert.equal(v.jar.ca_ref, ann.code); assert.match(v.jar.ca_cid || '', /^[\w-]{43}$/);
+      assert.equal(v.jar.ca_ref, ann.code); assert.match(v.jar.ca_cid || '', /^[\w-]{43}\.[\w-]{22}$/, 'the visitor cookie is signed');
       assert.equal(Number((await row('SELECT count(*) n FROM clicks WHERE creator_id=$1', [ann.id])).n), before + 1, `click recorded for ${ref}`);
       const variant = /name="variant_id" value="(\d+)"/.exec(v.html)[1];
       const res = await fetch(`${base}/f/page-a/start/register`, { method: 'POST', redirect: 'manual', headers: { 'user-agent': CHROME, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: Object.entries(v.jar).map(([k, x]) => `${k}=${x}`).join('; ') },
@@ -230,13 +230,14 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
       assert.match(v.html, /Ann Creator sent you here/, `/w/intro-link/${ref}`); assert.equal(v.jar.ca_ref, ann.code);
     }
     // A repeat from the same browser inside the repeat window, with its cookies and then without them, still credits and shows the name.
-    const ua = `${CHROME} repeat`, first = await visit('/w/intro-link/ann-new', { ua });
-    for (const [label, jar] of [['with cookies', { ...first.jar }], ['cookie-less', {}]]) {
+    for (const label of ['with cookies', 'cookie-less']) {
+      const ua = `${CHROME} repeat ${label}`, first = await visit('/w/intro-link/ann-new', { ua }), jar = label === 'cookie-less' ? {} : { ...first.jar };
       const hop = await fetch(`${base}/w/intro-link/ann-new`, { redirect: 'manual', headers: { 'user-agent': ua, Cookie: Object.entries(jar).map(([k, x]) => `${k}=${x}`).join('; ') } });
-      assert.equal(new URL(hop.headers.get('location')).searchParams.get('cid'), first.jar.ca_cid, `${label}: the link carries the earlier visitor id, which has a click row`);
+      const sent = new URL(hop.headers.get('location')).searchParams.get('cid'), earlier = first.jar.ca_cid.slice(0, 43);
+      if (label === 'with cookies') assert.equal(sent, earlier, 'the same browser keeps its visitor id'); else assert.notEqual(sent, earlier, 'R-13: a browser with no cookie is never given another visitor\'s id');
       const v = await visit('/w/intro-link/ann-new', { ua, jar });
       assert.equal((await row('SELECT filter_reason FROM clicks WHERE creator_id=$1 ORDER BY id DESC LIMIT 1', [ann.id])).filter_reason, 'repeat', label);
-      assert.equal(v.jar.ca_cid, first.jar.ca_cid, `${label}: the earlier visitor id`);
+      assert.equal(v.jar.ca_cid === first.jar.ca_cid, label === 'with cookies', label);
       assert.match(v.html, /Ann Creator sent you here/, label);
       const variant = /name="variant_id" value="(\d+)"/.exec(v.html)[1];
       await fetch(`${base}/f/page-a/start/register`, { method: 'POST', redirect: 'manual', headers: { 'user-agent': ua, 'Content-Type': 'application/x-www-form-urlencoded', Cookie: Object.entries(v.jar).map(([k, x]) => `${k}=${x}`).join('; ') },
@@ -251,7 +252,8 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     await funnels.setDefault(pool, null);
     const plain = await visit('/w/ann-new');
     assert.deepEqual(plain.hops, ['/w/ann-new']); assert.equal(plain.res.status, 200);
-    assert.match(plain.html, /Shared by Ann Creator/); assert.match(plain.html, /name="referral_code"[^>]*value="ann-new"/);
+    assert.match(plain.html, /Shared by Ann Creator/); assert.doesNotMatch(plain.html, /name="referral_code"[^>]*value=/, 'R-25, T-A5');
+    assert.match(plain.html, /name="cid" value="[\w-]{43}"/, 'R-18: the direct visit is a recorded click');
     await funnels.setDefault(pool, A.id);
     const stranger = await visit('/w/nobody-here');
     assert.deepEqual(stranger.hops, ['/w/nobody-here', '/f/page-a']); assert.equal(stranger.jar.ca_ref, undefined);

@@ -245,7 +245,7 @@ function salesTable(lines, owner = false) {
     : r.state === 'paid' ? `Paid${r.paid_at ? ' ' + day(r.paid_at) : ''}${r.reference ? `<br><span class="meta">Ref ${escape(r.reference)}</span>` : ''}` : STATE[r.state];
   return `<div class="table-wrap" role="region" aria-label="New partners" tabindex="0"><table><thead><tr>${(owner ? ['Date', 'Cash collected', 'Fees', 'Net', 'Refunded', 'Sale', 'Commission', 'Status'] : ['Date', 'Payment', 'Commission', 'Status']).map(h => `<th scope="col"${h === 'Commission' || ['Cash collected', 'Fees', 'Net', 'Refunded'].includes(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${lines.map(r => r.kind === 'sale'
     ? `<tr><td>${day(r.date)}</td>${owner ? `<td class="num">${escape(money(r.gross, r.currency))}</td><td class="num">${escape(money(r.fee, r.currency))}</td><td class="num">${escape(money(r.net, r.currency))}</td><td class="num">${escape(money(r.refunded, r.currency))}</td>` : ''}<td>${sale(r)}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>${state(r)}</td></tr>`
-    : `<tr class="reversal"><td>${day(r.date)}</td><td colspan="${owner ? 5 : 2}">${r.owed ? 'Refund after payout, owed back' : 'Refund reversal'}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>Reversed</td></tr>`).join('')}</tbody></table></div>`;
+    : `<tr class="reversal"><td>${day(r.date)}</td><td colspan="${owner ? 5 : 2}">${r.kind === 'returned' ? 'Dispute won, commission returned' : r.owed ? 'Refund after payout, owed back' : 'Refund reversal'}</td><td class="num">${escape(money(r.amount, r.currency))}</td><td>${STATE[r.state]}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function feed(data) {
   const text = eventText;

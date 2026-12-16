@@ -6,7 +6,7 @@
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
 const { Store, fail } = require('../backend/lib/store');
 const { cleanApplication, cleanRegistration } = require('../backend/lib/input');
-const { handleStripe } = require('../backend/lib/payments');
+const { handleStripe, reviewCommission } = require('../backend/lib/payments');
 const { SEAT_PRICE_CENTS } = require('../backend/lib/rules');
 const uploads = require('../backend/lib/uploads');
 const workshops = require('../backend/lib/workshops');
@@ -289,6 +289,9 @@ async function sales(ctx) {
       billing_details: { email: r.guest.email }, metadata: { product_id: 'prod_demo_seat' }, balance_transaction: { id: `txn_demo_${seq}`, fee, net: SEAT_PRICE_CENTS - fee, currency: 'aud' } };
     await handleStripe(pool, { id: `evt_demo_${seq}`, type: 'charge.succeeded', data: { object: charge } }, env, privacy, log);
   }
+  // Every sale starts held for review. The demo owner has answered all but the newest.
+  const held = (await pool.query("SELECT id FROM commissions WHERE review_status='held' ORDER BY ts DESC,id DESC")).rows;
+  for (const c of held.slice(1)) await reviewCommission(pool, c.id, 'approve', 'Asked the buyer', 'owner');
 }
 
 // ---------- Payouts ----------

@@ -96,7 +96,7 @@ test('workshop landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPost
     const fields = inputs(html.slice(html.indexOf('<form id="registration"'), html.indexOf('</form>')));
     assert.deepEqual(fields.map(f => f.name), ['creator_code', 'cid', 'workshop_id', 'first_name', 'last_name', 'email', 'phone', 'company', 'referral_code', 'consent']);
     const v = Object.fromEntries(fields.map(f => [f.name, f.value]));
-    assert.equal(v.creator_code, creator.code); assert.match(v.cid, /^[\w-]{43}$/); assert.equal(v.workshop_id, String(session.id)); assert.ok(v.referral_code);
+    assert.equal(v.creator_code, creator.code); assert.match(v.cid, /^[\w-]{43}$/); assert.equal(v.workshop_id, String(session.id)); assert.ok(!v.referral_code, 'R-25, T-A5: the page never types the code for anyone');
     assert.equal(fields.find(f => f.name === 'consent').type, 'checkbox');
     assert.match(html, /<script src="\/system\.js" defer><\/script>/, 'the shared form script submits it');
     // What system.js sends: the form fields, the consent tick as a boolean and the page query as utm.

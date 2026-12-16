@@ -96,8 +96,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
       created: Math.floor(at / 1000), currency: 'aud', receipt_email: email, metadata: { product_id: 'prod_seat' }, balance_transaction: { id: `txn_${id}`, fee, net: gross - fee, currency: 'aud' } } } }, env, p, () => {});
     return row('SELECT p.id AS pid,p.ts AS pts,c.* FROM payments p LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>\'clawback_owed\' WHERE p.stripe_charge_id=$1', [id]);
   };
-  // An email-carrying click for a creator at an exact time (the touch a sale looks for).
-  const touch = (c, email, at) => pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,$2,$3,'ua','{}',$4,$5)", [c.creator.id, cid(), ipOf(), p.email(email), new Date(at)]);
+  const touch = (c, email, at) => require('./signed-up')(pool, p, c.creator.id, email, new Date(at));
   const buyer = () => `buyer-${++n}@example.test`;
 
   await t.test('M1, M7: seat 699,700 less fee 11,925 pays 34,389 at 5%, payable exactly 14 days after the payment', async () => {
@@ -105,7 +104,10 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const k = await charge(e);
     assert.equal(Number(k.creator_id), Number(A.creator.id)); assert.equal(Number(k.amount), 34389); assert.equal(k.rate_bp, 500);
     assert.equal(new Date(k.payable_at).toISOString(), '2026-12-28T00:00:00.000Z');
+    const ch = (await row('SELECT stripe_charge_id AS ch FROM payments WHERE id=$1', [k.pid])).ch, at28 = Date.parse('2026-12-28T00:00:00Z');
     const state = at => payouts.commissionState({ ...k, payment_status: 'seat', payment_ts: k.pts, fee_pending: false }, at);
+    assert.equal(state(at28), 'pending', 'held: the date alone never makes it payable');
+    await require('./approve-sale')(pool, ch); k.review_status = (await row('SELECT review_status FROM commissions WHERE id=$1', [k.id])).review_status;
     assert.equal(state(Date.parse('2026-12-27T23:59:59Z')), 'pending'); assert.equal(state(Date.parse('2026-12-28T00:00:00Z')), 'available');
   });
   await t.test('M2, M3: a 1,000 bp override pays 68,778; an instalment of 200,000 less 3,430 pays 9,829', async () => {
@@ -225,6 +227,39 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await get(`/c/${H.slug}`, { ip: ip3 }); await get(`/c/${A.slug}`, { ip: ip3 });
     assert.equal(await count('SELECT count(*) n FROM counted_clicks WHERE ip_hmac=$1', [p.ip(ip3)]), 2, 'C4');
   });
+  await t.test('R-13: two people on one mobile network and phone model each keep their own click and credit', async () => {
+    const F = await fresh(), G = await fresh(), ip = ipOf(), other = ipOf();
+    const signUp = async (cookie, email) => { const r = await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': ipOf(), Cookie: cookie }, body: JSON.stringify({ first_name: 'Nat', last_name: 'Guest', email, phone: '0400654321', consent: true }) });
+      assert.equal(r.status, 200); return row('SELECT creator_id,attribution_method,cookie_id FROM registrations ORDER BY id DESC LIMIT 1'); };
+    // Y arrives first. X already has a visitor id, from G's link an hour earlier on another network.
+    const x = jar(await get(`/c/${G.slug}`, { ip: other }));
+    const y = jar(await get(`/c/${F.slug}`, { ip }));
+    const x2 = jar(await get(`/c/${F.slug}`, { ip, cookie: x }));
+    assert.deepEqual(await tally(F), { raw: 2, counted: 2 }, 'both people count');
+    assert.equal(String((await signUp(x2, buyer())).creator_id), String(F.creator.id), 'X came through F last, so F is credited');
+    const ry = await signUp(y, buyer()); assert.equal(String(ry.creator_id), String(F.creator.id));
+    // A third person with no visitor id, after Y has signed up, is a new person with an id of their own.
+    const z = jar(await get(`/c/${F.slug}`, { ip }));
+    const rz = await signUp(z, buyer()); assert.equal(String(rz.creator_id), String(F.creator.id)); assert.notEqual(rz.cookie_id, ry.cookie_id);
+    // The same browser refreshing is still one click, even when its network changes.
+    await get(`/c/${F.slug}`, { ip: ipOf(), cookie: z });
+    assert.deepEqual(await tally(F), { raw: 4, counted: 3 });
+    // Made-up visitor ids from one address are not new people, and a sign-up from one still credits.
+    const H = await fresh(), ip2 = ipOf(); let last;
+    for (let i = 0; i < 5; i++) last = jar(await get(`/c/${H.slug}`, { ip: ip2, cookie: `ca_cid=${cid()}` }));
+    assert.deepEqual(await tally(H), { raw: 5, counted: 1 });
+    assert.equal(String((await signUp(last, buyer())).creator_id), String(H.creator.id));
+  });
+  await t.test('a typed code does not credit a creator the owner has not let links credit yet', async () => {
+    const F = await fresh(), typed = async () => { const res = await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-real-ip': ipOf() }, body: JSON.stringify({ first_name: 'Ty', last_name: 'Ped', email: buyer(), phone: '0400654321', consent: true, referral_code: F.slug }) }); assert.equal(res.status, 200, await res.text());
+      return (await row('SELECT creator_id FROM registrations ORDER BY id DESC LIMIT 1')).creator_id; };
+    await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'"); links.forget(pool);
+    try {
+      assert.equal(await typed(), null);
+      await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [F.creator.id]);
+      assert.equal(String(await typed()), String(F.creator.id));
+    } finally { await pool.query("DELETE FROM platform_settings WHERE key='links_require_onboarding'"); links.forget(pool); }
+  });
   await t.test('C5-C9: bots and prefetch are kept and not counted with no cookie; app browsers count; HEAD logs nothing', async () => {
     const F = await fresh(), reasons = async () => all('SELECT filter_reason r FROM clicks WHERE creator_id=$1 ORDER BY id', [F.creator.id]);
     const bot = await get(`/c/${F.slug}`, { ua: 'facebookexternalhit/1.1' });
@@ -242,7 +277,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await links.archiveLink(pool, F.creator.id, (await row('SELECT id FROM creator_links WHERE creator_id=$1 AND NOT is_default', [F.creator.id])).id);
     const arch = await get(`/c/${F.slug}/${camp}`);
     assert.equal((await row('SELECT filter_reason r FROM clicks WHERE creator_id=$1 ORDER BY id DESC', [F.creator.id])).r, 'link_archived', 'C11');
-    assert.equal(arch.headers.get('location'), '/w', 'no slug, so no prefilled referral code');
+    assert.equal(arch.headers.get('location'), '/w', 'no slug, so nothing names the creator');
     void mine;
     const lk = await links.createLink(pool, F.creator.id, { label: 'Promo', source: 'tiktok' }), promo = await row("SELECT id,campaign FROM creator_links WHERE creator_id=$1 AND label='Promo'", [F.creator.id]);
     await consoleLinks.update(pool, 'owner', promo.id, { expires_at: new Date(Date.now() + 3600000).toISOString(), expired_url: 'https://example.com/ended' });
@@ -557,7 +592,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     assert.equal((await page('/admin/commissions')).status, 200);
     if (held) {
       assert.equal((await post(`/admin/commissions/${held.id}/review`, { decision: 'approve', reason: '' })).status, 400);
-      assert.equal((await post(`/admin/commissions/${held.id}/review`, { decision: 'approve', reason: 'Looked fine' })).status, 303);
+      assert.equal((await post(`/admin/commissions/${held.id}/review`, { decision: 'approve', reason: 'Looked fine', seen: (await row("SELECT COALESCE(max(id),0)::text AS id FROM admin_audit WHERE target=$1 AND action LIKE 'sale order %'", [String(held.id)])).id })).status, 303);
       assert.equal((await row('SELECT review_status FROM commissions WHERE id=$1', [held.id])).review_status, 'approved');
     }
     // A read only role can look and never change anything.

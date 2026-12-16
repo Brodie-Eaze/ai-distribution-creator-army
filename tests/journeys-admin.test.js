@@ -196,6 +196,14 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.equal(Number(c.amount), 485, '5% of 9700 net cents'); assert.equal(c.status, 'pending');
     assert.equal((await row('SELECT count(*)::int n FROM commissions WHERE creator_id=$1', [creator.id])).n, 1);
     await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [creator.id]);
+    // Nothing proves the click came before the payment, so the owner is asked first, and it cannot be paid until they answer.
+    assert.equal(c.review_status, 'held'); assert.match(await page('/admin/commissions'), new RegExp(`/admin/commissions/${c.id}/review`));
+    await pool.query("UPDATE payments SET ts=now() - interval '15 days' WHERE id=$1", [c.payment_id]);
+    await payouts.payAll(pool, creator.id, 'REF-HELD'); assert.equal((await row('SELECT status FROM commissions WHERE creator_id=$1', [creator.id])).status, 'pending', 'past the date and still held');
+    await pool.query('UPDATE payments SET ts=$2 WHERE id=$1', [c.payment_id, c.ts]);
+    assert.equal((await post(`/admin/commissions/${c.id}/review`, { decision: 'approve', reason: 'Asked the buyer' })).status, 409, 'an answer that does not say which records it read is refused');
+    const seen = (await page('/admin/commissions')).match(new RegExp(`/admin/commissions/${c.id}/review[\\s\\S]*?name="seen" value="(\\d+)"`))[1];
+    assert.equal((await post(`/admin/commissions/${c.id}/review`, { decision: 'approve', reason: 'Asked the buyer', seen })).status, 303);
     await payouts.payAll(pool, creator.id, 'REF-EARLY');
     assert.equal((await row('SELECT status FROM commissions WHERE creator_id=$1', [creator.id])).status, 'pending', 'still inside the hold');
     assert.match(await page('/admin/payouts?tab=hold'), /Held 14 days/);

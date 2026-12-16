@@ -17,9 +17,9 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
   const get = async (route, s) => (await request(route, undefined, { Cookie: s.cookie })).text();
   const data = require('../apps/creator-portal/backend/portal-data');
   const cr = async c => store.decode((await pool.query('SELECT * FROM creators WHERE id=$1', [c.creator.id])).rows[0]);
-  // A seat sale credited to c: a click carrying the buyer's email, then the Stripe charge.
+  // A seat sale credited to c: the buyer's sign-up, then the Stripe charge.
   const sale = async (c, tag, buyer, created = Date.now()) => {
-    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,$2,'ip','','{}',$3,$4)", [c.creator.id, 'ja-' + tag, p.email(buyer), new Date(created - DAY)]);
+    await require('./signed-up')(pool, p, c.creator.id, buyer, new Date(created - DAY));
     assert.equal((await stripe('evt_ja_' + tag, 'charge.succeeded', { ...charge, id: 'ch_ja_' + tag, created: Math.floor(created / 1000), billing_details: { email: buyer } })).status, 200);
   };
   const minimum = v => pool.query("INSERT INTO platform_settings(key,value) VALUES('payout_minimum_cents',$1) ON CONFLICT (key) DO UPDATE SET value=$1", [v]);

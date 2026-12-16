@@ -70,7 +70,7 @@ async function ownerData(key,s,q) {
     if (q.has('app')) { d.app = idOf(q.get('app')); d.keys = await plugins.keys.list(pool,d.app); }
     if (q.has('webhook')) d.deliveries = await plugins.deliveries.list(pool,idOf(q.get('webhook')));
   }
-  if (key === 'unattributed') d.list = await sales.queue(store);
+  if (key === 'unattributed') { d.page = Math.max(0, Math.min(1e6, Number.parseInt(q.get('page'), 10) || 0)); d.list = await sales.queue(store, d.page); }
   return d;
 }
 
@@ -204,7 +204,7 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
     // A refused token or a GHL outage is the owner's to fix, so say what GHL said instead of a blank error.
     case 'connectors/integrations/sync': try { await ghl.sync(s); } catch (e) { if (e.status) throw e; throw Object.assign(new Error('GHL sync failed'), { status: 502, publicMessage: `GoHighLevel sync stopped: ${e.safe || 'the request failed'}. Check the token in Apps, then run it again.` }); } break;
     case 'unattributed/record': await sales.recordSale(store,b); break;
-    case 'unattributed/credit': await sales.credit(store,id,b); break;
+    case 'unattributed/credit': await sales.credit(store,id,{ ...b, seen: b.seen || 'none' }); break;
     default: fail(404);
   }
   if (key === 'workshops') { await cv.notify(pool,'types'); cv.invalidate(pool,'types'); }
@@ -350,7 +350,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     else redirect(res,`/f/${out.slug}${u.search}`,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
-    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
+    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
   } else if (get && path === '/m/auth') {
     send(res,200,views.page('Sign in to Creator Army','<h1>Sign in to Creator Army</h1><p>Open the app and enter the six-digit code from your email.</p><a href="/login">Open the web hub</a>'));
   } else if (get && path === '/.well-known/apple-app-site-association' && /^[A-Z0-9]{10}$/.test(s.env.APPLE_TEAM_ID || '')) {
@@ -385,7 +385,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
         // A mistake in the form comes back on the same page with the reason, not an error page (GAPS public-funnels).
         if (e.status !== 400 || !e.publicMessage) throw e;
         const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${zoom.localStart(w.starts_at,w.timezone)} ${w.timezone}`}));
-        const again = await funnels.page(s,{...ctx,record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
+        const again = await funnels.page(s,{...ctx,record:false,query:body,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
         if (again.status !== 200) throw e;
         send(res,400,again.html,'text/html; charset=utf-8','',{images:true,frames:true}); return true;
       }
@@ -419,7 +419,7 @@ async function tick(s) {
   await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
   await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   await require('./ops').alertsPass(s).catch(e => s.log?.(`ops.alerts.error ${String(e?.message || e).slice(0, 200)}`));
-  // Workshop and workflow messages go through Postmark / Twilio when connected, else the log adapter (WORKSHOP-FUNNEL R-F51).
+  // Workshop and workflow messages go through Postmark / Twilio when connected; until then they wait in the queue (WORKSHOP-FUNNEL R-F51).
   await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {

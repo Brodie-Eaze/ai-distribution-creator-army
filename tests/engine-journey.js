@@ -131,7 +131,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await post('unattributed/record',{sold_on:'2026-01-03',gross_cents:'10000',fee_cents:'300',note:'Engine transfer'});
     const sale = await row("SELECT id FROM payments WHERE manual ORDER BY id DESC LIMIT 1");
     assert.match(await page('unattributed'),/Engine transfer/);
-    await post('unattributed/'+sale.id+'/credit',{creator_id:c.id,touched_on:'2026-01-03',reason:'Verified transfer'});
+    await post('unattributed/'+sale.id+'/credit',{creator_id:c.id,touched_on:'2026-01-03',reason:'Verified transfer',seen:(await page('unattributed')).match(new RegExp(`unattributed/${sale.id}/credit[\\s\\S]*?name="seen" value="([^"]+)"`))[1]});
     assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1',[sale.id])).amount),485);
   });
   await t.test('workflow builder: page, JSON API, saving through validate, publishing and owner-only access',async () => {
@@ -238,6 +238,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     const { QUIZ } = require('../backend/lib/hub');
     await expect(await api('/onboarding/rules',{answers:Object.fromEntries(QUIZ.map((q,i) => ['q'+i,q[1] ? 'yes' : 'no']))},headers),200,'rules');
     const payout = await row("INSERT INTO payout_requests(creator_id,amount_cents,status,paid_at,reference,paid_by) VALUES($1,485,'paid',now(),'WIRE','owner') RETURNING id",[c.id]);
+    // A paid payout always has the lines it paid: every real path links them in the same transaction.
+    await pool.query("INSERT INTO content_earnings(creator_id,submission_id,campaign_id,amount,status,paid_at,payout_request_id) VALUES($1,$2,$3,485,'paid',now(),$4)",[c.id,sample.post,sample.campaign,payout.id]);
     const dynamic = {'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id};
     const doc = fs.readFileSync(path.join(__dirname,'../apps/mobile/API.md'),'utf8');
     const privateMoney = /%|\b(?:percent(?:age)?|gross|net of|fees?|rates?|net|commission rate|rate of commission)\b/i;

@@ -20,9 +20,9 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     await pool.query(`INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,ts) SELECT $1,'rd-old-'||n,'ip','','{}',now()-interval '20 days' FROM generate_series(1,5) n`, [id]);
     for (const email of ['rd-a@example.test', 'rd-b@example.test']) await pool.query("INSERT INTO registrations(creator_id,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at) VALUES($1,$2,$3,'ip','rd-'||$2,now())", [id, p.email(email), p.encrypt('{}', 'registrations.payload_enc')]);
     assert.match(await get('/hub', ws), /This week your link got 3 clicks, 2 workshop sign-ups and 0 new partners\./);
-    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,ts) VALUES($1,'rd-buyer','ip','','{}',$2,$3)", [id, p.email('rd-buyer@example.test'), new Date(Date.now() - DAY)]);
+    await pool.query("INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,ts) VALUES($1,'rd-buyer','ip','','{}',$2)", [id, new Date(Date.now() - DAY)]); await require('./signed-up')(pool, p, id, 'rd-buyer@example.test', new Date(Date.now() - DAY));
     assert.equal((await stripe('evt_rd_sale', 'charge.succeeded', { ...charge, id: 'ch_rd_sale', created: Math.floor(Date.now() / 1000), billing_details: { email: 'rd-buyer@example.test' } })).status, 200);
-    assert.match(await get('/hub', ws), /This week your link got 4 clicks, 2 workshop sign-ups and 1 new partner\./);
+    assert.match(await get('/hub', ws), /This week your link got 4 clicks, 3 workshop sign-ups and 1 new partner\./);
     assert.match(await get('/hub', os), /This week your link got 0 clicks, 0 workshop sign-ups and 0 new partners\./);
   });
 

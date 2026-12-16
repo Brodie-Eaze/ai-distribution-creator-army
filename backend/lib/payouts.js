@@ -19,6 +19,8 @@ function commissionState(r, now = Date.now()) {
 // refuses when any line changed since the page loaded, even if the total did not (two changes that cancel out).
 const lineKey = ids => crypto.createHash('sha256').update(ids.map(String).sort().join(',')).digest('base64url').slice(0, 22);
 const lineId = (r, content = r.content) => (content ? 'e' : 'c') + r.id;
+// The lines a payout covered, for its audit entry: how a line damaged later is identified (docs/engineering/runbooks/wrong-payout.md).
+const covers = list => 'lines ' + list.map(r => lineId(r)).sort().join(' ');
 const availableOn = r => new Date(r.payable_at || +new Date(r.payment_ts) + HOLD);
 const commissionRows = (db, creatorId) => rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.reversed_at,c.ts,c.paid_at,c.settled_at,c.payout_request_id,c.rate_bp,c.review_status,c.payable_at,c.flags,
   p.id AS payment_id,p.gross,p.fee,p.net,p.refunded_amount,p.currency,p.fee_pending,p.status AS payment_status,p.ts AS payment_ts,r.reference
@@ -44,6 +46,8 @@ function lines(list, now = Date.now(), content = []) {
   for (const r of list) {
     const sale = { commission_id: r.id, payment_id: r.payment_id, date: r.payment_ts, currency: r.currency, gross: Number(r.gross), fee: Number(r.fee), net: Number(r.net),
       refunded: Number(r.refunded_amount), fee_pending: r.fee_pending, rate_bp: r.rate_bp };
+    // Above zero: repaid, then the dispute was won, so it is theirs again.
+    if (r.status === 'clawback_owed' && r.amount > 0) { out.push({ ...sale, kind: 'returned', state: r.settled_at ? 'paid' : r.payout_request_id ? 'requested' : 'available', amount: Number(r.amount), date: r.ts, available_on: null }); continue; }
     if (r.status === 'clawback_owed') { out.push({ ...sale, kind: 'reversal', state: 'reversed', amount: Number(r.amount), date: r.ts, owed: !r.settled_at }); continue; }
     const state = commissionState(r, now);
     const held = state === 'pending' && r.review_status === 'held';
@@ -67,7 +71,7 @@ function totals(list, now = Date.now(), content = []) {
   for (const r of list) {
     if (r.currency !== 'aud') continue;
     // A settled clawback was netted from a payout or recovered, so it reduces what was paid.
-    if (r.status === 'clawback_owed') { if (r.settled_at) t.paid += Number(r.amount); else t.owed -= Number(r.amount); continue; }
+    if (r.status === 'clawback_owed') { if (r.settled_at) t.paid += Number(r.amount); else if (r.amount > 0) t[r.payout_request_id ? 'requested' : 'available'] += Number(r.amount); else t.owed -= Number(r.amount); continue; }
     const s = commissionState(r, now), v = Number(r.amount) - Number(r.reversed_amount);
     if (s !== 'reversed') t[s] += v;
     if (s === 'pending' && r.review_status === 'held') t.review += v;
@@ -106,10 +110,26 @@ const reference = v => text(v, 120, 'Enter the transfer reference.');
 
 // Where the money goes, fixed on the payout record: method, last 3 digits and a hash of the ciphertext.
 const destination = c => [c.payout_method, c.payout_last3, c.payout_details_enc ? crypto.createHash('sha256').update(c.payout_details_enc).digest('hex') : null];
-const lockCreator = (db, id) => first(db, 'SELECT id,payout_details_enc,payout_method,payout_last3 FROM creators WHERE id=$1 FOR UPDATE', [id]);
+// NO KEY: payouts still wait for each other, but this creator's clicks and sign-ups, which refer to the row, do not wait for a payout.
+const lockCreator = (db, id) => first(db, 'SELECT id,payout_details_enc,payout_method,payout_last3 FROM creators WHERE id=$1 FOR NO KEY UPDATE', [id]);
 // Open clawbacks not yet tied to a payout. They are netted against the next payout in the same currency.
 const openClawbacks = (db, creatorId) => rows(db, `SELECT c.id,c.amount AS v,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id
   WHERE c.creator_id=$1 AND c.status='clawback_owed' AND c.settled_at IS NULL AND c.payout_request_id IS NULL FOR UPDATE OF c`, [creatorId]);
+// A paid payout is the owner's record of a transfer they made (the app moves no money), and it still adds up to its settled lines. If a line was damaged since (a bad restore, a hand edit) it could
+// look unpaid, so nothing more is paid to this creator until that is put right. Call it once the creator row is locked.
+// Its audit entry also names the lines, so one swapped for another of the same amount is noticed, and an entry that is garbled or contradicts another is refused.
+// Entries in the older format name none. Those payouts are checked by total only, which a swap passes: tracking-reconcile counts them as payoutsUnverified until
+// someone adds a 'payout lines confirmed' entry that says what outside evidence it rests on (runbook wrong-payout.md). They are not protected against a swap.
+async function paidOnce(db, creatorId) {
+  const list = [...await commissionRows(db, creatorId), ...(await contentRows(db, creatorId)).map(r => ({ ...r, content: true }))];
+  const sent = await rows(db, "SELECT id,amount_cents FROM payout_requests WHERE creator_id=$1 AND status='paid'", [creatorId]), told = {};
+  for (const a of await rows(db, "SELECT action,target,detail FROM admin_audit WHERE (action='pay all recorded' AND target=$1 OR action IN ('payout request marked paid','payout lines confirmed') AND target=ANY($2)) AND detail LIKE CASE action WHEN 'payout lines confirmed' THEN 'evidence %: lines %' ELSE '%lines %' END", [String(creatorId), sent.map(q => String(q.id))]))
+    (told[a.action === 'pay all recorded' ? a.detail.match(/^payout (\d+):/)?.[1] : a.target] ||= []).push(a.detail.slice(a.detail.indexOf('lines ')));
+  const wrong = q => { const of = list.filter(l => String(l.payout_request_id) === String(q.id) && (l.status === 'paid' || l.settled_at));
+    return of.reduce((n, l) => n + Number(l.amount) - Number(l.reversed_amount), 0) !== Number(q.amount_cents) || told[q.id]?.some(x => x !== covers(of)); };
+  if (list.some(l => l.status === 'pending' && l.paid_at) || sent.some(wrong))
+    fail(409, 'An earlier payout needs checking before anything more is paid. Nothing was recorded.');
+}
 // Links rows to a payout only if nobody else has taken them since they were read.
 async function link(db, reqId, ids) {
   const r = await db.query(`UPDATE commissions SET payout_request_id=$1 WHERE id=ANY($2::bigint[]) AND payout_request_id IS NULL
@@ -136,11 +156,21 @@ async function settleContent(db, where, values) {
 const lockContentCampaigns = (db, where, values) => db.query(`SELECT id FROM content_campaigns WHERE id IN (SELECT campaign_id FROM content_earnings WHERE ${where}) ORDER BY id FOR UPDATE`, values);
 const payContent = (db, reqId) => db.query("UPDATE content_earnings SET status='paid',paid_at=now() WHERE payout_request_id=$1 AND status='pending'", [reqId]);
 
+// Money leaves only on records that were read. New ones for these buyers are read first, then each payout checks again under their lock.
+const readRecords = (pool, creatorId) => require('./payments').recheckOrder(pool, undefined, { creatorId });
+async function allRead(db, ids, sales) {
+  const s = await require('./payments').settled(db, ids, sales);
+  if (s.unread || s.held) fail(409, 'We are still checking one of these. Try again in a minute.');
+}
+
 async function requestPayout(pool, creatorId, now = Date.now()) {
+  await readRecords(pool, creatorId);
   return transaction(pool, async db => {
     // The creator row lock serialises this with payAll and saveDetails.
     const c = await lockCreator(db, creatorId);
     if (!c) fail(404);
+    await paidOnce(db, creatorId);
+    const sales = await require('./payments').lockSales(db, "creator_id=$1 AND status='pending'", [creatorId]);
     if (!c.payout_details_enc) fail(409, 'Add your payout details in Settings first.');
     if (await first(db, "SELECT id FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creatorId])) fail(409, 'You already have a payout request open.');
     const ready = (await commissionRows(db, creatorId)).filter(r => r.currency === 'aud' && !r.payout_request_id && commissionState(r, now) === 'available');
@@ -152,34 +182,41 @@ async function requestPayout(pool, creatorId, now = Date.now()) {
     if (short) fail(409, short);
     const req = await first(db, 'INSERT INTO payout_requests(creator_id,amount_cents,payout_method,payout_last3,details_hash) VALUES($1,$2,$3,$4,$5) RETURNING *', [creatorId, amount, ...destination(c)]);
     await link(db, req.id, [...ready, ...owed].map(r => r.id));
+    await allRead(db, ready.map(r => r.id), sales);
     await linkContent(db, req.id, [...cReady, ...cOwed].map(r => r.id));
     return req;
   });
 }
 // Marks the request and every commission it covers paid in one transaction, with the audit row.
 async function markPaid(pool, id, ref) {
-  const value = reference(ref);
+  const value = reference(ref), of = await first(pool, 'SELECT creator_id FROM payout_requests WHERE id=$1', [id]);
+  if (of) await readRecords(pool, of.creator_id);
   await transaction(pool, async db => {
     const req = await first(db, 'SELECT * FROM payout_requests WHERE id=$1 FOR UPDATE', [id]);
     if (!req) fail(404);
     if (req.status !== 'requested') fail(409, 'This request is already closed.');
     const c = await lockCreator(db, req.creator_id);
+    await paidOnce(db, req.creator_id);
+    const sales = await require('./payments').lockSales(db, "payout_request_id=$1 AND status='pending'", [id]);
     await lockContentCampaigns(db, 'payout_request_id=$1', [id]);
     if (destination(c)[2] !== req.details_hash) fail(409, 'The payout details changed after this request. Use Cancel on this request in Payouts so the creator can request again.');
     // A base line is live only while its payment is still a seat sale; a refund or dispute under review blocks the payout.
-    const covered = [...await rows(db, `SELECT c.status,c.amount,c.reversed_amount,c.settled_at,(c.status<>'pending' OR p.status='seat') AS live
+    const covered = [...await rows(db, `SELECT c.id,c.status,c.amount,c.reversed_amount,c.settled_at,(c.status<>'pending' OR p.status='seat') AS live
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.payout_request_id=$1 FOR UPDATE OF c`, [id]),
-      ...await rows(db, `SELECT e.status,e.amount,e.reversed_amount,e.settled_at,(s.status='approved' AND s.flagged_at IS NULL) AS live
+      ...await rows(db, `SELECT e.id,true AS content,e.status,e.amount,e.reversed_amount,e.settled_at,(s.status='approved' AND s.flagged_at IS NULL) AS live
         FROM content_earnings e JOIN content_submissions s ON s.id=e.submission_id WHERE e.payout_request_id=$1 FOR UPDATE OF e`, [id])];
     const sum = covered.reduce((n, c) => n + Number(c.amount) - Number(c.reversed_amount), 0);
     if (!covered.length || covered.some(c => !(c.status === 'pending' && c.live) && !(c.status === 'clawback_owed' && !c.settled_at)) || sum !== Number(req.amount_cents))
       fail(409, 'The amounts changed after this request. Use Cancel on this request in Payouts so the creator can request again.');
+    const read = await require('./payments').settled(db, (await rows(db, "SELECT id FROM commissions WHERE payout_request_id=$1 AND status='pending'", [id])).map(r => r.id), sales);
+    if (read.held) fail(409, 'New click records came in for a sale in this request. Answer it in Review sales first, or cancel this request.');
+    if (read.unread) fail(409, 'We are still checking one of these. Try again in a minute.');
     await db.query("UPDATE commissions SET status='paid',paid_at=now() WHERE payout_request_id=$1 AND status='pending'", [id]);
     await db.query("UPDATE commissions SET settled_at=now() WHERE payout_request_id=$1 AND status='clawback_owed'", [id]);
     await payContent(db, id); await settleContent(db, 'payout_request_id=$1', [id]);
     await db.query("UPDATE payout_requests SET status='paid',paid_at=now(),reference=$2,paid_by='owner' WHERE id=$1", [id, value]);
     await require('../engine/attribution/shadow').afterPayments(db, null, (await rows(db, 'SELECT payment_id FROM commissions WHERE payout_request_id=$1', [id])).map(r => r.payment_id));
-    await db.query("INSERT INTO admin_audit(action,target) VALUES('payout request marked paid',$1)", [String(id)]);
+    await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('payout request marked paid',$1,$2)", [String(id), covers(covered)]);
   });
 }
 async function cancel(pool, id, why) {
@@ -197,9 +234,12 @@ async function cancel(pool, id, why) {
 // expect { amount, currency } is what the owner saw and sent: only that currency is recorded, and a different total is refused.
 async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
   const value = reference(ref);
+  await readRecords(pool, creatorId);
   await transaction(pool, async db => {
     const c = await lockCreator(db, creatorId);
     if (!c) fail(404);
+    await paidOnce(db, creatorId);
+    const sales = await require('./payments').lockSales(db, "creator_id=$1 AND status='pending'", [creatorId]);
     if (await first(db, "SELECT id FROM payout_requests WHERE creator_id=$1 AND status='requested'", [creatorId]))
       fail(409, 'This creator has a payout request open. Mark that request paid instead.');
     await lockContentCampaigns(db, "creator_id=$1 AND payout_request_id IS NULL AND (status='pending' OR (status='clawback_owed' AND settled_at IS NULL))", [creatorId]);
@@ -212,6 +252,7 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
         FROM content_earnings e JOIN content_submissions s ON s.id=e.submission_id
         WHERE e.creator_id=$1 AND e.status='pending' AND e.payout_request_id IS NULL FOR UPDATE OF e`, [creatorId])).filter(r => contentState(r, now) === 'available'),
       ...(await openContentClawbacks(db, creatorId)).map(r => ({ ...r, currency: 'aud', status: 'clawback_owed', content: true }))];
+    await allRead(db, due.filter(r => !r.content && r.status === 'pending').map(r => r.id), sales);
     if (expect) {
       const mine = due.filter(r => r.currency === expect.currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
       if (amount !== Number(expect.amount)) fail(409, `The amount changed to ${(amount / 100).toLocaleString('en-AU', { style: 'currency', currency: String(expect.currency).toUpperCase() })}. Reload Payouts and check before you record.`);
@@ -223,7 +264,7 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
     for (const currency of new Set(due.map(r => r.currency))) {
       if (expect && currency !== expect.currency) continue;
       const mine = due.filter(r => r.currency === currency), amount = mine.reduce((n, r) => n + Number(r.v), 0);
-      if (amount <= 0 || !mine.some(r => r.status === 'pending')) continue;
+      if (amount <= 0) continue;
       if (currency === 'aud' && amount < min) { if (expect) short(amount); skipped = amount; continue; }
       recorded++;
       if (!c.payout_details_enc) fail(409, 'This creator has no payout details on file. Ask them to add them before you record a payout.');
@@ -234,7 +275,7 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
       await db.query("UPDATE commissions SET status='paid',paid_at=now() WHERE payout_request_id=$1 AND status='pending'", [req.id]);
       await db.query("UPDATE commissions SET settled_at=now() WHERE payout_request_id=$1 AND status='clawback_owed'", [req.id]);
       await payContent(db, req.id); await settleContent(db, 'payout_request_id=$1', [req.id]);
-      await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('pay all recorded',$1,$2)", [String(creatorId), `payout ${req.id}: ${amount} cents ${currency}`]);
+      await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('pay all recorded',$1,$2)", [String(creatorId), `payout ${req.id}: ${amount} cents ${currency}, ${covers(mine)}`]);
       await require('../engine/attribution/shadow').afterPayments(db, null, (await rows(db, 'SELECT payment_id FROM commissions WHERE payout_request_id=$1', [req.id])).map(r => r.payment_id));
     }
     if (!recorded && skipped) short(skipped);
@@ -243,7 +284,7 @@ async function payAll(pool, creatorId, ref, now = Date.now(), expect = null) {
 // The owner recovered what a creator owed back outside the app.
 async function settleClawbacks(pool, creatorId) {
   await transaction(pool, async db => {
-    const r = await db.query("UPDATE commissions SET settled_at=now() WHERE creator_id=$1 AND status='clawback_owed' AND settled_at IS NULL AND payout_request_id IS NULL RETURNING payment_id", [creatorId]);
+    const r = await db.query("UPDATE commissions SET settled_at=now() WHERE creator_id=$1 AND status='clawback_owed' AND amount<0 AND settled_at IS NULL AND payout_request_id IS NULL RETURNING payment_id", [creatorId]);
     await require('../engine/attribution/shadow').afterPayments(db, null, r.rows.map(x => x.payment_id));
     const n = await settleContent(db, 'creator_id=$1 AND payout_request_id IS NULL', [creatorId]);
     if (!r.rowCount && !n) fail(409, 'Nothing is owed back.');

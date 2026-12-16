@@ -79,6 +79,7 @@ async function creatorCredits(db, creatorId) {
 const MONEY = `SELECT a.creator_id,a.currency,sum(CASE WHEN a.kind='sale' AND a.state<>'REVERSED' THEN p.net-COALESCE(round(p.net::numeric*LEAST(p.gross,p.refunded_amount+p.disputed_amount)/NULLIF(p.gross,0)),0) ELSE 0 END) cash_net_cents,
     sum(a.current_amount_cents) FILTER (WHERE a.state='PENDING') pending,sum(a.current_amount_cents) FILTER (WHERE a.state='APPROVED') approved,
     sum(a.current_amount_cents) FILTER (WHERE a.state='REVERSED') reversed,sum(a.current_amount_cents) FILTER (WHERE a.kind='adjustment' AND a.cleared_at IS NULL) open_adjustments,
+    -sum(a.current_amount_cents) FILTER (WHERE a.kind='adjustment' AND a.cleared_at IS NULL AND a.current_amount_cents<0) owed_back,
     sum(a.current_amount_cents) FILTER (WHERE a.kind='sale') earned,sum(a.current_amount_cents) FILTER (WHERE a.kind='sale' AND a.cleared_at IS NOT NULL) paid,
     sum(CASE WHEN a.kind='sale' THEN a.intended_amount_cents-a.current_amount_cents ELSE -a.current_amount_cents END) reversed_total,
     count(*) FILTER (WHERE a.kind='sale' AND p.fee_pending)::int fee_pending
@@ -91,7 +92,7 @@ async function adminCreators(db, range, creatorId = null) {
   for (const id of ids) {
     const m = {};
     for (const r of money.filter(r => String(r.creator_id) === id))
-      m[r.currency] = { cash_net_cents: n(r.cash_net_cents), fee_pending: n(r.fee_pending), commission_cents: { pending: n(r.pending), approved: n(r.approved), reversed: n(r.reversed), open_adjustments: n(r.open_adjustments),
+      m[r.currency] = { cash_net_cents: n(r.cash_net_cents), fee_pending: n(r.fee_pending), commission_cents: { pending: n(r.pending), approved: n(r.approved), reversed: n(r.reversed), open_adjustments: n(r.open_adjustments), owed_back: n(r.owed_back),
         earned: n(r.earned), paid: n(r.paid), reversed_total: n(r.reversed_total) } };
     out.push({ creator_id: id, ...await creatorSummary(db, id, range), money: m });
   }

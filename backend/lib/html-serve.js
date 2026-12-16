@@ -166,15 +166,8 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
   const x = await loadStep(db, slug, sSlug);
   if (!x || x.step.format !== 'html') return { status: 404 };
   const { funnel, steps, step } = x;
-  // Visitor: the ca_cid cookie, else the cid that /c appended when it matches a click by the named creator (spec 5.1).
-  let cookieId = CID.test(cookies.ca_cid || '') ? cookies.ca_cid : null, creator = null;
-  if (cookieId) creator = await funnels.visitorCreator(db, system.privacy, { ca_cid: cookieId, ca_ref: cookies.ca_ref || q.get('creator') }, now);
-  else if (CID.test(q.get('cid') || '') && q.get('creator')) {
-    creator = await funnels.visitorCreator(db, system.privacy, { ca_cid: q.get('cid'), ca_ref: q.get('creator') }, now);
-    if (creator) cookieId = q.get('cid');
-  }
-  const setCookie = !CID.test(cookies.ca_cid || '');
-  cookieId ||= newToken();
+  // Visitor: the ca_cid cookie, and the click id /c appended to the address (spec 5.1). The second never becomes this browser's cookie.
+  const { cookieId, own, setCookie, click, creator } = await funnels.visitor(db, system.privacy, cookies, q, now);
   const variants = await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]);
   const live = id => variants.find(v => String(v.id) === String(id) && !v.archived_at && !v.paused_at && v.published_version_id && v.weight > 0);
   // Sticky: the variation of this visitor's latest view on the step, while it is still live; else bucket.
@@ -192,7 +185,7 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
     return v.id;
   });
   const path = pathOf(funnel, steps, step);
-  const formToken = signSession({ role: 'page_view', view: viewId && String(viewId), variant: String(variant.id), step: String(step.id), cid: cookieId, ref: creator?.code || null, p: path }, system.env.HMAC_KEY);
+  const formToken = signSession({ role: 'page_view', view: viewId && String(viewId), variant: String(variant.id), step: String(step.id), cid: cookieId, own: !!own || setCookie, ref: own ? cookies.ca_ref || null : null, click, p: path }, system.env.HMAC_KEY);
   const html = await render(system, { funnel, step, variant, version, files, creator, query: q, nonce, formToken, beaconToken: viewId ? formToken : null, error: err });
   return { status: 200, html, headers: HEADERS(await pages.settings(db)), setCookie, cookieId, viewId: viewId && Number(viewId), variantId: Number(variant.id) };
 }
@@ -258,7 +251,7 @@ async function register(system, { body = {}, ip = '', registerFn, limited = form
   if (!a.consent_text || !validRegistration(a)) return back('details');
   const run = registerFn || ((x, c, i) => (system.store || new Store(db, system.privacy, system.env)).register(x, c, i));
   let r;
-  try { r = await run(a, { ca_cid: s.cid, ca_ref: s.ref || undefined }, ip, { workshopId }); }
+  try { r = await run(a, require('./link-click').withPageClick(s.own ? { ca_cid: s.cid, ca_ref: s.ref || undefined } : {}, s.click?.cid, s.click?.creator), ip, { workshopId }); }
   catch (e) { if (e.status === 409) return back(/full/i.test(e.publicMessage || '') ? 'full' : 'closed'); if (e.status === 400) return back('details'); throw e; }
   const id = r.id;
   await transaction(db, async t => {

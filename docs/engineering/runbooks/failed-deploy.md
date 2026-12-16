@@ -24,7 +24,7 @@ Search for `"level":"error"`. The common causes:
 
 - Build failed (Railpack): usually `package-lock.json` out of step with `package.json`. Run `npm ci` locally; fix; commit.
 - `system: missing or invalid DATA_KEY, ...`: a variable is missing on the service. The app still starts and answers 503 on database routes. Check the variable names in [../security.md](../security.md).
-- `system: DATABASE_URL connect/migration failed ...`: the database is down or a migration failed. A failed migration rolls back its own transaction and the boot loop retries every 30 s. Read [../../database/README.md](../../database/README.md), "Runbook: database is down".
+- `system: DATABASE_URL connect/migration failed ...`: the database is down or a migration failed. A failed migration rolls back its own transaction and the boot loop retries every 30 s. Check `Postgres-GMSw` in the Railway dashboard.
 - Crash loop: Railway restarts up to 10 times (`ON_FAILURE`), then marks it `CRASHED`.
 
 ## 3. Recover

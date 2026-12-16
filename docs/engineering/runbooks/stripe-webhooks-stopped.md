@@ -19,7 +19,7 @@ As of 14 Dec 2026 the live service has no `STRIPE_WEBHOOK_SECRET`, `STRIPE_SECRE
 | --- | --- | --- |
 | 400 | signature check failed: secret missing, or rotated in Stripe and not here | copy the endpoint's signing secret from Stripe into `STRIPE_WEBHOOK_SECRET` on `creator-army` (Railway, Variables). Railway redeploys. |
 | 400 on every event of one type | the event body failed validation (`payments.js chargeData`) | read the app log at that time; fix forward |
-| 503 | database down or app not ready | [../../database/README.md](../../database/README.md), "database is down" |
+| 503 | database down or app not ready | check `Postgres-GMSw` in the Railway dashboard |
 | 500 | recording threw; `ops-stripe-failed` alert | app log `"level":"error"` near the time; fix forward and redeploy |
 | timeout or connection error | app down | `scripts/check-live.sh live`; [failed-deploy.md](failed-deploy.md) |
 | no attempts at all | endpoint disabled or deleted in Stripe, or wrong URL | the URL must be `https://creator-army-production.up.railway.app/hooks/stripe` (or the custom domain), events `charge.succeeded`, `charge.refunded`, `charge.dispute.*` |

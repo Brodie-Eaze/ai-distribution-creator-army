@@ -2,7 +2,7 @@
 
 Full procedure, timings and the drill: [../backups.md](../backups.md). This page is the short version for an incident.
 
-1. Decide: is data wrong or lost (restore needed), or is the database only down (wait, see "Runbook: database is down" in [../../database/README.md](../../database/README.md))?
+1. Decide: is data wrong or lost (restore needed), or is the database only down (wait, it reconnects by itself)?
 2. Stop writes to live: Railway, `creator-army`, remove the public domain or scale to 0. Write down the time.
 3. Pick the newest good backup: a Railway volume backup of `Postgres-GMSw` (none exist until the owner turns the schedule on) or the newest `~/creator-army-backups/Postgres-GMSw-*.dump` with a matching `.sha256`.
 4. Restore into a new database on the same server (backups.md, procedure A) or a new Postgres service if the server is gone (procedure B). Never restore over `Postgres-GMSw`'s existing database.

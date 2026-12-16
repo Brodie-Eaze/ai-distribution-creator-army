@@ -38,8 +38,11 @@ export function requestFromLine(steps: Step[]) {
   return steps.length ? `You can request this from ${dayLabel(steps[0].on)}.` : null;
 }
 
-export function holdLine(steps: Step[]) {
-  return steps.length ? `${plural(steps.length, 'commission', 'commissions')} in their refund window.` : 'Nothing on hold.';
+/** What the money on hold is waiting for. A sale the team is still checking has no date. */
+export function holdLine(steps: Step[], d: Pick<EarningsFull, 'seat_sales' | 'campaign_earnings' | 'pending'>) {
+  if (steps.length) return `${plural(steps.length, 'commission', 'commissions')} in their refund window.`;
+  if ([...d.seat_sales, ...d.campaign_earnings].some((l) => /^on hold/i.test(l.state))) return 'Being checked by the team.';
+  return d.pending.cents > 0 ? 'Waiting on the payment.' : 'Nothing on hold.';
 }
 
 /** Why the payout button is off. The server's text is the fallback. */

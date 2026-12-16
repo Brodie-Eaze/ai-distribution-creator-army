@@ -4,6 +4,7 @@ test('readyLine', () => {
   expect(readyLine('Available')).toBe('Ready now');
   expect(readyLine('Pending until 26 Dec 2026')).toBe('Ready on 26 Dec');
   expect(readyLine('Pending')).toBe('On the way');
+  expect(readyLine('On hold')).toBe('Being checked');
 });
 test('short link hides only the scheme and www, keeping the full tracking path', () => {
   expect(bareLink('https://www.creators.example.com/c/sam?src=post')).toBe('creators.example.com/c/sam?src=post');

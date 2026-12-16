@@ -20,8 +20,13 @@ test('pending steps are the commissions on hold, soonest first', () => {
   const s = pendingSteps(d);
   expect(s).toHaveLength(2);
   expect(s[0].on.getTime()).toBeLessThan(s[1].on.getTime());
-  expect(holdLine(s)).toBe('2 commissions in their refund window.');
-  expect(holdLine([])).toBe('Nothing on hold.');
+  expect(holdLine(s, { ...d, pending: m(68918) })).toBe('2 commissions in their refund window.');
+});
+test('money on hold with no date says why, and never says nothing is on hold', () => {
+  const held = { seat_sales: [{ id: 'h', date: '2026-12-13T12:00:00Z', amount: m(34371), state: 'On hold' }], campaign_earnings: [], pending: m(34371) };
+  expect(holdLine(pendingSteps(held), held)).toBe('Being checked by the team.');
+  expect(holdLine([], { seat_sales: [], campaign_earnings: [], pending: m(100) })).toBe('Waiting on the payment.');
+  expect(holdLine([], { seat_sales: [], campaign_earnings: [], pending: m(0) })).toBe('Nothing on hold.');
 });
 test('payout-ready date text', () => {
   expect(requestFromLine(pendingSteps(d))).toBe('You can request this from Sat 26 Dec.');

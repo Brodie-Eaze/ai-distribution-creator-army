@@ -55,7 +55,7 @@ export function Balance({ tab }: { tab?: boolean }) {
           <Enter>
             <T v="small" muted>{phase === 'requested' ? 'Payout requested' : phase === 'ready' ? 'Ready to request' : 'On hold'}</T>
             <Text style={styles.fig} maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} accessibilityLabel={fmt(figure)}>{figureText.replace(/\.\d+$/, '')}<Text style={styles.cents}>{figureText.match(/\.\d+$/)?.[0] ?? ''}</Text></Text>
-            {phase !== 'ready' && <T v="sub" style={{ color: 'rgba(255,255,255,0.6)' }}>{phase === 'requested' ? 'Bank transfer' : holdLine(hold)}</T>}
+            {phase !== 'ready' && <T v="sub" style={{ color: 'rgba(255,255,255,0.6)' }}>{phase === 'requested' ? 'Bank transfer' : holdLine(hold, d)}</T>}
           </Enter>
 
           {steps.length > 0 && (

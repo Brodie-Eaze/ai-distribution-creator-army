@@ -9,6 +9,7 @@ export const readyLine = (state: string) => {
   if (/^paid/i.test(state)) return 'Paid';
   if (/^payout requested/i.test(state)) return 'Payout requested';
   if (/^available/i.test(state)) return 'Ready now';
+  if (/^on hold/i.test(state)) return 'Being checked';
   const m = state.match(/until\s+(.+)$/i);
   return m ? `Ready on ${m[1].replace(/\s+\d{4}$/, '')}` : 'On the way';
 };

@@ -38,6 +38,7 @@ export default function Script() {
           {!!note && <View accessible accessibilityLabel={`Ad label. ${note}`} style={styles.ad}><T v="small" muted>Ad label</T><T>{keepTogether(note)}</T></View>}
           <ScrollView ref={rail} horizontal decelerationRate="fast" snapToInterval={step} disableIntervalMomentum showsHorizontalScrollIndicator={false} scrollEnabled={list.length > 1}
             style={styles.rail} contentContainerStyle={{ gap: 8, paddingHorizontal: SIDE }} scrollEventThrottle={32}
+            onLayout={() => rail.current?.scrollTo({ x: at * step, animated: false })}
             onScroll={(e) => setAt(shotAt(e.nativeEvent.contentOffset.x, step, list.length))}>
             {list.map((s, i) => (
               <ScrollView key={i} scrollEnabled={locked} directionalLockEnabled alwaysBounceVertical={false} indicatorStyle="white" style={[styles.card, { width: card, opacity: i === at ? 1 : 0.5 }]} contentContainerStyle={{ flexGrow: 1 }}>

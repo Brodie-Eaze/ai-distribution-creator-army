@@ -7,6 +7,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -31,6 +32,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextInputProps,
@@ -303,7 +305,7 @@ export function Screen({
   /** Root of a tab: leaves room under the floating tab bar. */
   tab?: boolean;
 }) {
-  const insets = useSafeAreaInsets(), front = useIsFocused(), header = useHeaderHeight(), [frame, setFrame] = useState(0);
+  const insets = useSafeAreaInsets(), front = useIsFocused(), header = useHeaderHeight(), [frame, setFrame] = useState(0), { fontScale } = useWindowDimensions();
   return (
     <>
       {/* Tab roots draw their own large title: the native one does not collapse under NativeTabs, so it floated over the list. */}
@@ -341,10 +343,11 @@ export function Screen({
             {title}
           </T>
         )}
-        {children}
+        {/* A new text size in iOS Settings does not re-measure text already on screen, which then draws cut off. */}
+        <Fragment key={fontScale}>{children}</Fragment>
       </ScrollView>
       {/* Stays at the bottom of the screen while the page scrolls above it. */}
-      {footer && <View style={{ paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: Math.max(16, insets.bottom), backgroundColor: colors.bg }}>{footer}</View>}
+      {footer && <View key={`f${fontScale}`} style={{ paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: Math.max(16, insets.bottom), backgroundColor: colors.bg }}>{footer}</View>}
       <ClockStrip />
     </>
   );

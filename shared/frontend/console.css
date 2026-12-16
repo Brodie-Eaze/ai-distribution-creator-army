@@ -1048,7 +1048,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));column-gap:32px}
 .cx-t{display:flex;align-items:center;gap:16px;min-height:84px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .18s ease-out}
 .cx-lo{flex:none;object-fit:contain}
-.cx-t:hover{background:linear-gradient(90deg,transparent,#111113 8%,#111113 92%,transparent)}
+.cx-t:hover{background:linear-gradient(90deg,transparent,rgba(255,255,255,.04) 8%,rgba(255,255,255,.04) 92%,transparent)}.cx-t:last-child{border-bottom:0}
 .cx-lg{position:relative;display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--hx);flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:box-shadow .3s ease-out}
 .cx-lg svg{width:24px;height:24px}.cx-lg b{font-size:15px;font-weight:500;color:#fff;letter-spacing:.02em}
 .cx-t.on .cx-lg{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 24px -4px var(--hx)}

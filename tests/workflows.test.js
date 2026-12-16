@@ -230,9 +230,10 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   await t.test('seeds are drafts, rewritten until the owner saves', async () => {
     await wf.seedSystem(pool); await wf.seedSystem(pool);
     const seeded = (await pool.query("SELECT sys,status,version FROM workflows WHERE sys IS NOT NULL ORDER BY sys")).rows;
-    assert.deepEqual(seeded.map(s => s.sys), ['no_show_recovery', 'notify_sale', 'welcome_creator', 'workshop_journey', 'workshop_reminders']);
+    assert.deepEqual(seeded.map(s => s.sys), wf.SEEDS.map(s => s.sys).sort());
     assert.ok(seeded.every(s => s.status === 'draft' && s.version === 0));
     assert.equal(await count('SELECT count(*) AS n FROM workflow_versions'), 0);
+    for (const s of wf.SEEDS) assert.deepEqual(wf.validate(s.def, { confirm: true }), [], `${s.name} can be published as it stands`);
     const w = await row("SELECT * FROM workflows WHERE sys='welcome_creator'");
     await pool.query("UPDATE workflows SET draft=jsonb_set(draft,'{start}','\"x\"') WHERE id=$1", [w.id]);
     await wf.seedSystem(pool);
@@ -243,7 +244,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await wf.seedSystem(pool);
     const after = await row('SELECT draft,sys_taken_over FROM workflows WHERE id=$1', [w.id]);
     assert.equal(after.sys_taken_over, true); assert.equal(after.draft.settings.reenter, false);
-    assert.ok(await count("SELECT count(*) AS n FROM admin_audit WHERE action='workflow seeded'") === 5);
+    assert.ok(await count("SELECT count(*) AS n FROM admin_audit WHERE action='workflow seeded'") === wf.SEEDS.length);
   });
 
   await t.test('enrolment: idempotent under parallel passes, re-entry off holds, history never enrols', async () => {

@@ -1,23 +1,16 @@
-// The workflow builder at /admin/workflows: its page and the JSON API its canvas (frontend/workflows) talks to.
+// The JSON API behind the workflow list and canvas (frontend/workflows). The pages themselves are in console-workflows.js.
 // Owner only: engine-routes.admin runs behind the admin cookie, and server.js checks CSRF on every POST before it gets here.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { first, rows, fail } = require('../../../backend/lib/store');
 const wf = require('../../../backend/lib/workflows');
-const { framed, h1 } = require('./admin-views');
-const { escape: e } = require('../../../backend/lib/portal-views');
 
 const idOf = v => /^\d{1,18}$/.test(String(v ?? '')) ? String(v) : fail(400, 'Choose a valid record.');
 // Static files are cached for a day, so each URL carries a hash of the file: a new build reaches owners at once.
 const asset = ext => { const f = path.join(__dirname, '..', 'frontend', 'workflows', `builder.${ext}`);
   return `/workflows/builder.${ext}?v=${crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 12)}`; };
 const ASSETS = { css: asset('css'), js: asset('js') };
-
-function page(csrf, w) {
-  const root = `<link rel="stylesheet" href="${ASSETS.css}"><div id="wf-root" data-csrf="${e(csrf)}"${w ? ` data-id="${e(w.id)}"` : ''}></div><script type="module" src="${ASSETS.js}"></script>`;
-  return w ? framed(w.name, root, 'workflows', csrf, ['/admin/workflows', 'Workflows']) : framed('Workflows', h1('Workflows') + root, 'workflows', csrf);
-}
 
 async function catalog(s) {
   const { pool } = s, events = new Map();
@@ -93,15 +86,10 @@ async function api(s, rest, body) {
 }
 
 // null hands the request back to the form routes in engine-routes (create, append, publish, pause, resume).
-async function route(s, tail, query, csrf, body) {
-  if (tail === '/api' || tail.startsWith('/api/')) {
-    try { return { json: await api(s, tail.slice(4), body) }; }
-    catch (err) { if (err.status >= 400 && err.status < 500) return { status: err.status, json: { error: err.publicMessage || 'That did not work. Reload and try again.' } }; throw err; }
-  }
-  if (body) return null;
-  if (tail === '' && !query.has('id')) return { html: page(csrf) };
-  const id = tail === '' ? idOf(query.get('id')) : (/^\/(\d{1,18})$/.exec(tail) || fail(404))[1];
-  return { html: page(csrf, await wf.get(s.pool, id)) };
+async function route(s, tail, body) {
+  if (tail !== '/api' && !tail.startsWith('/api/')) return body ? null : fail(404);
+  try { return { json: await api(s, tail.slice(4), body) }; }
+  catch (err) { if (err.status >= 400 && err.status < 500) return { status: err.status, json: { error: err.publicMessage || 'That did not work. Reload and try again.' } }; throw err; }
 }
 
-module.exports = { route, api, catalog, detail };
+module.exports = { route, api, catalog, detail, ASSETS };

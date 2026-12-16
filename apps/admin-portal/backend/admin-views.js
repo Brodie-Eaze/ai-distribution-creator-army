@@ -12,7 +12,7 @@ const attention = new (require('node:async_hooks').AsyncLocalStorage)();
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
   workshops: [['workshops', '/admin/workshops', 'Sessions'], ['workshops/page', '/admin/workshops/page', 'Landing page'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
-  links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution'], ['attribution/parity', '/admin/attribution/parity', 'Attribution parity']],
+  links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution']],
   content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
   payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],
   settings: [['connectors/integrations', '/admin/connectors/integrations', 'Apps'], ['workflows', '/admin/workflows', 'Workflows'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Advanced']]
@@ -22,7 +22,7 @@ const PARENT = { 'campaign-review': 'campaigns' };
 const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
 // Where each place sits in the console rail and its breadcrumb.
 const PLACE = { creators: ['Creators', '/admin/creators'], workshops: ['Workshops', '/admin/workshops'], links: ['Links', '/admin/links'], content: ['Content', '/admin/content'], payouts: ['Payouts', '/admin/payouts'], settings: ['Settings', '/admin/settings'] };
-const RAIL = { tasks: 'tasks', preview: 'preview' };
+const RAIL = { tasks: 'tasks', preview: 'creators' };
 const NO_DATA = { creators: 0, payouts: 0, tasks: 0, workshop: null, feed: [] };
 
 // parent: [href, label] for a detail page, so the breadcrumb leads back to its list.

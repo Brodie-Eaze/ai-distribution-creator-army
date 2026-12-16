@@ -60,6 +60,11 @@ function settingsPage(d, { csrf, flash, google }) {
     <a class="st-r" href="/admin/agreement"><span><b>Creator agreement</b></span><span class="chev">›</span></a>
     <a class="st-r" href="/admin/emails"><span><b>System emails</b></span><span class="chev">›</span></a>
   </div></section>
+  <section class="st-sec" id="links"><div class="st-h"><h2>Links</h2></div><div class="st-b">
+    <a class="st-r" href="/admin/links/control/settings"><span><b>Link settings</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/links/control"><span><b>Change links in bulk</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/link-templates"><span><b>Link templates</b></span><span class="chev">›</span></a>
+  </div></section>
   <div class="st-bar" id="stBar" role="region" aria-label="Unsaved changes" hidden><span>You have unsaved changes</span><button class="kb kb-t kb-s" type="button" data-stx>Discard</button><button class="kb kb-p kb-s" type="button" data-stok>Save changes</button></div>
   <script type="application/json" id="cx-settings">${json({ questions: d.questions, csrf })}</script>
 </div></section>`;

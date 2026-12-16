@@ -262,47 +262,20 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.equal((await (await asOwner('/admin/settings/save', { questions: [] })).json()).questions.length, 0, 'the apply form can be emptied');
   });
 
-  await t.test('team 12: money rules are fixed, and a new workflow starts off, publishes on request and pauses', async () => {
-    const lock = await (await page('/admin/workflows')).text();
-    assert.match(lock, /Money rule, fixed/); assert.match(lock, /disabled title="Money rules are fixed"/);
+  await t.test('team 12: money rules are fixed, and the canvas is the one workflow page', async () => {
+    const list = await (await page('/admin/workflows')).text();
+    assert.match(list, /id="wf-root" data-csrf="[^"]+"><\/div>/); assert.match(list, /href="\/admin\/workflows\/rule-sale"><b>Credit the creator<\/b><span>Always on, fixed/);
+    assert.equal(await (await page('/admin/workflows?view=classic')).text().then(h => h.includes('id="s-workflows"')), true, 'the old address opens the same page');
     const rule = await (await page('/admin/workflows/rule-sale')).text();
-    assert.match(rule, /Money rules are fixed\. The system never moves money\./);
+    assert.match(rule, /Always on, fixed/); assert.doesNotMatch(rule, /builder\.js|<button class="(btn|kb)/, 'a money rule has nothing to edit');
     assert.ok((await asOwner('/admin/workflows/rule-sale/toggle', { on: 'off' })).status >= 400, 'no route turns a money rule off');
-    const made = await (await asOwner('/admin/workflows/new', { template: '2' })).json();
-    assert.equal(made.ok, true);
+    const made = await (await asOwner('/admin/workflows/api', { name: 'Team 12', folder: 'Tests' })).json();
     assert.equal((await one('SELECT status FROM workflows WHERE id=$1', [made.id])).status, 'draft');
-    assert.equal((await page(`/admin/workflows/${made.id}`)).status, 200);
-    assert.equal((await asOwner('/admin/workflows/new', { template: '99' })).status, 400);
-    const on = await (await asOwner(`/admin/workflows/${made.id}/toggle`, { on: 'on' })).json();
-    assert.equal(on.ok, true, JSON.stringify(on));
-    assert.equal((await one('SELECT status FROM workflows WHERE id=$1', [made.id])).status, 'published');
-    assert.equal((await (await asOwner(`/admin/workflows/${made.id}/toggle`, { on: 'off' })).json()).status, 'paused');
-    assert.equal((await (await asOwner(`/admin/workflows/${made.id}/toggle`, { on: 'off' })).json()).status, 'paused', 'a retry is harmless');
-    const tpl = await (await asOwner('/admin/workflows/new', { template: '3' })).json();
-    const sendsOnNoMessage = await (await asOwner(`/admin/workflows/${tpl.id}/toggle`, { on: 'on' })).json();
-    assert.equal(sendsOnNoMessage.ok, false, 'a workflow with an unfinished step cannot go live');
-    const saved = await (await asOwner(`/admin/workflows/${made.id}/save`, { def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'a', steps: { a: { id: 'a', type: 'notify_owner', config: { text: 'Sale for {{first_name}}', email: false }, next: null } } } })).json();
-    assert.deepEqual(saved.errors, []);
-    // console-controls.md 2: a paused workflow with a saved draft shows Publish changes on load, and publishing from paused runs the newest draft.
-    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /"unpublished":true/);
-    const v0 = (await one('SELECT version FROM workflows WHERE id=$1', [made.id])).version;
-    assert.equal((await (await asOwner(`/admin/workflows/${made.id}/toggle`, { on: 'on', publish: 'on', confirm: 'on' })).json()).status, 'published');
-    assert.equal((await one('SELECT version FROM workflows WHERE id=$1', [made.id])).version, v0 + 1, 'Publish changes from paused publishes the draft');
-    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /"unpublished":false/);
-    const bad = await (await asOwner(`/admin/workflows/${made.id}/save`, { def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'a', steps: { a: { id: 'a', type: 'notify_owner', config: { text: 'Hi {{not_a_field}}', email: false }, next: null } } } })).json();
-    assert.ok(bad.errors.length, 'unknown merge fields are flagged');
-    assert.equal((await asStaff(roles.member, `/admin/workflows/${made.id}/toggle`, { on: 'on' })).status, 403, 'staff without Settings access cannot touch workflows');
-    // The builder panel writes the email a step sends: create, edit, refuse bad merge fields and locked system messages.
-    const msg = await (await asOwner('/admin/workflows/message', { channel: 'email', name: 'Builder test', subject: 'Hi {{first_name}}', body: 'See you at {{workshop_start}}.' })).json();
-    assert.equal(msg.ok, true, JSON.stringify(msg));
-    assert.equal((await (await asOwner('/admin/workflows/message', { id: msg.id, channel: 'email', name: 'Builder test', subject: 'Changed', body: 'New body' })).json()).ok, true);
-    assert.deepEqual(await one('SELECT subject,body FROM message_templates WHERE id=$1', [msg.id]), { subject: 'Changed', body: 'New body' });
-    assert.equal((await asOwner('/admin/workflows/message', { channel: 'email', name: 'x', subject: 'Hi', body: '{{not_a_field}}' })).status, 400);
-    assert.equal((await asOwner('/admin/workflows/message', { channel: 'email', name: 'x', subject: '', body: 'No subject' })).status, 400);
-    await pool.query('UPDATE message_templates SET locked=true WHERE id=$1', [msg.id]);
-    assert.equal((await asOwner('/admin/workflows/message', { id: msg.id, channel: 'email', name: 'x', subject: 'Hi', body: 'Overwrite' })).status, 400, 'a locked message is not edited here');
-    assert.equal((await asStaff(roles.member, '/admin/workflows/message', { channel: 'sms', name: 'x', body: 'y' })).status, 403);
-    assert.match(await (await page(`/admin/workflows/${made.id}`)).text(), /href="\/admin\/workflows">Workflows<\/a>/, 'the breadcrumb leads back to the list');
+    const canvas = await (await page(`/admin/workflows/${made.id}`)).text();
+    assert.match(canvas, new RegExp(`id="wf-root"[^>]*data-id="${made.id}"`)); assert.match(canvas, /href="\/admin\/workflows">Workflows<\/a>/, 'the breadcrumb leads back to the list');
+    assert.equal((await page(`/admin/workflows?id=${made.id}`)).status, 200); assert.equal((await page('/admin/workflows/99999999')).status, 404);
+    assert.equal((await asStaff(roles.member, `/admin/workflows/api/${made.id}`, { action: 'publish', confirm: true })).status, 403, 'staff without Settings access cannot touch workflows');
+    assert.equal((await page('/admin/workflows', roles.member.cookie)).status, 403);
   });
 
   await t.test('team 13: every page in the Settings area renders for the owner, with no inline style and no long dashes', async () => {
@@ -311,19 +284,20 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
       const html = await res.text();
       assert.doesNotMatch(html, /style="|[–—]/, route);
     }
-    // The standard: no eyebrows, subtitles or helper lines, notices as one plain line, status as neutral text, monochrome connection marks.
+    // The standard: no eyebrows, subtitles or helper lines, notices as one plain line, status as neutral text, each connection's real logo.
     const banned = {
       '/admin/settings': /<p class="v-said" role="status"><span>(Google sign-in|GoHighLevel sign-ups)|Alerts do not send until/,
       '/admin/team': /Press Enter or paste a list|Paste a list to add many|<b>[^<]*<\/b><small>[^<]*<\/small><\/span><\/label>|class="tm-st [a-z]+"><i>|<i class="pd">|No password to set/,
       '/admin/profile': /From your Google account|so there is no profile to edit/,
       '/admin/team/preview': /Step \d of 3|class="v-k"|This is a preview|accounts can join/,
       '/admin/connectors/integrations': /class="cx-lg"|cx-dot|<b>(HL|PO|A|S|ST|ZO)<\/b>|Connections · |Partner apps, webhooks/,
-      '/admin/workflows': /class="wf-c|<p class="v-k">Workflows/,
+      '/admin/workflows': /Full builder|<p class="v-k">Workflows/,
       '/admin/workflows/rule-hold': /<p class="v-k">Fixed/
     };
     for (const [route, bad] of Object.entries(banned)) assert.doesNotMatch(await (await page(route)).text(), bad, route);
-    assert.match(await (await page('/admin/connectors/integrations')).text(), /<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fafafa"/, 'marks are ink, not brand colour');
-    assert.match(await (await page('/admin/workflows')).text(), /<div class="wf-nt"><b>[^<]+<\/b><small>When /, 'a workflow is a plain row: name, then its sentence');
+    const marks = [...(await (await page('/admin/connectors/integrations')).text()).matchAll(/<img class="cx-lo" src="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(marks.includes('/img/logos/zoom.svg') && marks.includes('/img/logos/postmark.png'));
+    for (const src of new Set(marks)) assert.match((await page(src)).headers.get('content-type') || '', /^image\//, `${src} is served`);
     const teamHtml = await (await page('/admin/team')).text();
     assert.match(teamHtml, /role="switch"|tm-row/); assert.match(teamHtml, /member1@example\.test/);
     assert.equal((await page('/admin/team', roles.member.cookie)).status, 403, 'staff emails are only for people with Settings access');

@@ -13,7 +13,6 @@ const row = (label, control) => `<label class="st-r"><span><b>${e(label)}</b></s
 const inp = (name, value, label, extra = '') => `<input class="st-in" name="${name}" value="${e(value ?? '')}" aria-label="${e(label)}" autocomplete="off"${extra}>`;
 const srow = (label, name, value, options) => row(label, sel(name, value, options, 'st-in', 'v-selw st-selw', label));
 const sec = (title, inner) => `<section class="st-sec"><div class="st-h"><h2>${e(title)}</h2></div><div class="st-b">${inner}</div></section>`;
-const tabs = on => `<nav class="ptabs" aria-label="Links">${[['/admin/links', 'Performance', 'perf'], ['/admin/links/control', 'Control', 'control'], ['/admin/links/control/settings', 'Settings', 'settings']].map(([h, t, k]) => `<a href="${h}"${k === on ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 const state = l => l.status === 'active' ? (l.expires_at && new Date(l.expires_at) < new Date() ? 'expired' : 'active') : l.status;
 // Status is neutral text, never a coloured dot.
 const STATE = { active: 'Active', paused: 'Paused', archived: 'Archived', expired: 'Expired' };
@@ -34,7 +33,7 @@ ${sel('status', q.status, [['', 'Any status'], ['active', 'Active'], ['paused', 
   const bar = `<form class="v-fbar" id="lbar" method="post" action="/admin/links/control/bulk/preview" role="toolbar" aria-label="Selection">${hidden('csrf', csrf)}<input type="hidden" name="links" value=""><span><b id="lbarN"></b></span>
 <button class="kb kb-g" type="button" data-open="lcPause">Pause</button><button class="kb kb-g" type="submit" name="action" value="resume">Resume</button><button class="kb kb-g" type="button" data-open="lcDest">Set destination</button><button class="v-fx" type="button" id="lbarX" aria-label="Clear selection">×</button></form>`;
   const undoBulk = last.bulk ? form(csrf, `/admin/links/control/bulk/${last.bulk}/undo`, `<div class="v-acts">${btn('Undo this change', false)}</div>`) : '';
-  return screen(`${tabs('control')}${head('Links control', '')}${said(msg)}${undoBulk}${filters}${list}${next}${bar}
+  return screen(`${head('Links control', '')}${said(msg)}${undoBulk}${filters}${list}${next}${bar}
 ${sheet('lcPause', 'Pause links', 'pause', '<label class="v-fld">Reason, shown to the creator<input name="reason" maxlength="200" autocomplete="off"></label>')}${sheet('lcDest', 'Set destination', 'destination', '<label class="v-fld">Destination (https)<input name="destination_url" maxlength="480" autocomplete="off"></label>')}`);
 }
 
@@ -42,7 +41,7 @@ function bulkPreviewPage(p, f, b, csrf, back, msg = '') {
   const hidden_ = Object.entries({ action: b.action, reason: b.reason, destination_url: b.destination_url, template: f.template || '', creators: (f.creators || []).join(','), links: (f.links || []).join(',') }).filter(([, v]) => v).map(([k, v]) => hidden(k, v)).join('');
   const what = { pause: 'Pause', resume: 'Resume', destination: 'Set the destination of' }[b.action] || 'Change';
   const apply = p.over || !p.count ? '' : form(csrf, '/admin/links/control/bulk/apply', `${hidden_}${hidden('expected', p.count)}<div class="v-acts">${btn(`${what} ${p.count} ${p.count === 1 ? 'link' : 'links'}`)}<a class="kb kb-t" href="${back}">Back</a></div>`);
-  return screen(`${tabs('control')}${head('Bulk preview', `${p.count} ${p.count === 1 ? 'link' : 'links'}${p.over ? ', too many. Narrow the selection' : ''}.`)}${said(msg)}
+  return screen(`${head('Bulk preview', `${p.count} ${p.count === 1 ? 'link' : 'links'}${p.over ? ', too many. Narrow the selection' : ''}.`)}${said(msg)}
 <div class="v-list"><div class="v-row v-al v-hd"><span>Link</span><span>Status</span></div>${p.sample.map(l => `<div class="v-row v-al"><span>${e(l.campaign)}</span><span>${STATE[l.status] || e(l.status)}</span></div>`).join('')}</div>${apply || `<div class="v-acts"><a class="kb kb-g" href="${back}">Back</a></div>`}`);
 }
 
@@ -50,7 +49,7 @@ function linkPage(x, csrf, msg, env) {
   const l = x.link, local = v => v ? new Date(v).toISOString().slice(0, 16) : '', k = state(l);
   const hist = x.history.map(h => `<div class="v-row v-hy"><span>${e(h.actor)}</span><span class="m">${e(ago ? ago(h.ts) : h.ts)}</span><span class="r">${h.before ? form(csrf, `/admin/links/control/${l.id}/undo`, `${hidden('change', h.id)}<button class="kb kb-g kb-s" type="submit">Undo</button>`, 'inl') : '<span class="m">Created</span>'}</span></div>`).join('');
   const filtered = x.filtered.map(f => `${f.n} ${e(f.reason)}`).join(', ') || 'No filtered clicks in 30 days.';
-  return screen(`${tabs('control')}${head(`${l.slug || ''}/${l.campaign}`, l.display_name, '<a class="kb kb-g" href="/admin/links/control">Back to links</a>')}${said(msg)}
+  return screen(`${head(`${l.slug || ''}/${l.campaign}`, l.display_name)}${said(msg)}
 <p class="v-ghln">${STATE[k]}${l.status_reason ? ': ' + e(l.status_reason) : ''}. ${filtered}</p>
 ${sec('Status', form(csrf, `/admin/links/control/${l.id}/status`, `${srow('Status', 'status', l.status, [['active', 'Active'], ['paused', 'Paused'], ['archived', 'Archived']])}${row('Reason, shown to the creator', inp('reason', l.status_reason, 'Reason'))}${btn('Save status')}`))}
 ${sec('Destination', form(csrf, `/admin/links/control/${l.id}/destination`, `${row('Destination', inp('destination_url', l.destination_url, 'Destination', ' type="url" inputmode="url" placeholder="The workshop page"'))}${row('Expires, UTC', inp('expires_at', local(l.expires_at), 'Expires', ' type="datetime-local"'))}${row('After it expires, send to', inp('expired_url', l.expired_url, 'After it expires, send to', ' type="url" inputmode="url" placeholder="https://"'))}${btn('Save destination')}`))}
@@ -61,7 +60,7 @@ ${sec('History', `<div class="v-list">${hist}</div>`)}`);
 
 function settingsPage(s, csrf, msg, templates) {
   const f = (k, label, extra = '') => row(label, inp(k, s[k], label, extra));
-  return screen(`${tabs('settings')}${head('Links settings', '')}${said(msg)}${form(csrf, '/admin/links/control/settings', `
+  return screen(`${head('Links settings', '')}${said(msg)}${form(csrf, '/admin/links/control/settings', `
 ${sec('Counting', `${f('max_active_links', 'Active links per creator')}${f('repeat_window_minutes', 'Repeat window, minutes')}${f('slug_creator_changes', 'Link name changes a creator may make')}${f('alias_days', 'Days an old name keeps working')}`)}
 ${sec('Credit', `${srow('A typed referral code beats the cookie', 'code_wins', s.code_wins, [['on', 'On'], ['off', 'Off']])}${srow('A creator buying through their own link', 'self_referral', s.self_referral, [['hold', 'Hold for review'], ['block', 'Block']])}${srow('Credit only creators who finished onboarding', 'require_onboarding', s.require_onboarding, [['off', 'Off'], ['on', 'On']])}`)}
 ${sec('Links', `${srow('A paused link goes to', 'paused_behaviour', s.paused_behaviour, [['workshop_page', 'The workshop page']])}${f('link_host', 'Link host', ' placeholder="https://go.example.com"')}${srow('Template every new creator gets', 'default_template_id', s.default_template_id, [['', 'None'], ...templates.map(t => [t.id, t.name])])}${btn('Save settings')}`)}`)}`);

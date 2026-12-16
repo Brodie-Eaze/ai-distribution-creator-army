@@ -33,7 +33,7 @@ const ID = /^\d{1,18}$/;
 // who: the signed in person; it trims the rail and names the Owner menu.
 async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
-  if (q.get('view') === 'classic' || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
+  if (q.get('view') === 'classic' && !p.startsWith('/admin/workflows') || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
   // console-controls.md 3: a task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
   const may = (path, level) => team.can(who.perms, team.areaOf(path.split(/[?#]/)[0]), level), usable = a => a && (a.post ? may(a.post, 'e') : may(a.href, 'v')) ? a : null;
@@ -84,7 +84,7 @@ async function get(s, u, csrf, said, count, who = null) {
   if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page, said); if (lc) return lc; }
   if (p === '/admin/links') {
     const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
-    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, owner: !who || who.role === 'owner', edit: !who || team.can(who.perms, 'links', 'e') }) });
+    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, edit: !who || team.can(who.perms, 'links', 'e') }) });
   }
   if (p === '/admin/payouts') return page(s, csrf, count, { title: 'Payouts', active: 'payouts', crumbs: [['Payouts']], body: M.payoutsPage(await pg.payoutsPage(s), csrf, said, q.get('tab')) });
   if (p === '/admin/tasks') {
@@ -100,7 +100,7 @@ const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
   if (p.startsWith('/admin/workshops/page/')) return require('./workshop-page').post(s, p, b, String(who?.by || 'owner'));
-  if (who) { const t = await teamPost(s, u, b, form, who) || await CW.post(s, u, b); if (t) return t; }
+  if (who) { const t = await teamPost(s, u, b, form, who); if (t) return t; }
   // Phase E: the owner turns one screen's read API flag on or off (DESIGN section 21). Audit-logged in screens.set.
   if (p === '/admin/attribution/read-api') {
     if (who?.role !== 'owner') fail(403, 'Only the owner can switch a screen to the read API.');
@@ -200,7 +200,7 @@ async function connectionsData(s) {
 }
 async function settingsGet(s, u, csrf, said, who, page, count) {
   const p = u.pathname, q = u.searchParams, nav = who || { staffId: null, role: 'owner' };
-  const at = (title, body) => page(s, csrf, count, { title, active: 'settings', crumbs: [['Settings', '/admin/settings'], [title]], body });
+  const at = (title, body) => page(s, csrf, count, { title, active: 'settings', crumbs: title === 'Settings' ? [[title]] : [['Settings', '/admin/settings'], [title]], body });
   if (p === '/admin/settings') return at('Settings', T.settingsPage(await settings.load(s), { csrf, flash: said, google: !!(await googleAuth.credentials(s)) }));
   if (p === '/admin/team') return at('Team', T.teamPage({ staff: await team.list(s), domain: await team.domain(s.pool) }, { csrf, flash: said, who: nav, google: !!(await googleAuth.credentials(s)) }));
   if (p === '/admin/profile') return at('My profile', T.profilePage(nav.staffId ? await team.me(s, nav.staffId) : null, { csrf, flash: said }));
@@ -209,12 +209,13 @@ async function settingsGet(s, u, csrf, said, who, page, count) {
     return { html: T.joinInvite({ program: await team.programName(s.pool), email: 'new.person@' + ((await team.domain(s.pool)) || 'yourcompany.com'), role: 'member', domain: await team.domain(s.pool), google: true, token: '', preview: true }, { css: ASSET.css, js: ASSET.admin }) };
   }
   if (p === '/admin/connectors/integrations' && !q.has('app') && !q.has('webhook')) return at('Connections', require('../../apps/admin-portal/backend/apps-views').connections(await connectionsData(s), csrf, said));
-  if (p === '/admin/workflows' && !q.has('id')) return at('Workflows', await CW.listPage(s, csrf, said));
-  const w = /^\/admin\/workflows\/(\d{1,18}|rule-(?:sale|hold))$/.exec(p);
+  const w = /^\/admin\/workflows(?:\/(\d{1,18}|rule-(?:sale|hold)))?$/.exec(p), wid = w && (w[1] || q.get('id'));
+  if (w && !wid) return at('Workflows', await CW.listPage(s, csrf));
   if (w) {
-    const name = w[1] === 'rule-sale' ? 'A sale is made through a creator link' : w[1] === 'rule-hold' ? 'The hold ends' : (await first(s.pool, 'SELECT name FROM workflows WHERE id=$1', [w[1]]))?.name;
-    if (!name) return null;
-    return page(s, csrf, count, { title: name, active: 'settings', crumbs: [['Settings', '/admin/settings'], ['Workflows', '/admin/workflows'], [name]], body: await CW.builderPage(s, w[1], csrf, said) });
+    const rule = /^rule-(sale|hold)$/.exec(wid)?.[1], row = rule ? null : await first(s.pool, 'SELECT id::text,name FROM workflows WHERE id::text=$1', [wid]);
+    if (!rule && !row) fail(404);
+    return page(s, csrf, count, { title: row?.name || 'Money rule', active: 'settings', crumbs: [['Settings', '/admin/settings'], ['Workflows', '/admin/workflows'], [row?.name || 'Money rule']],
+      body: rule ? await CW.rulePage(s, rule) : CW.canvasPage(row, csrf) });
   }
   return null;
 }

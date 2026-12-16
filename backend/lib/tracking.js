@@ -151,7 +151,8 @@ const contactSource = pageUrl => { const v = http(pageUrl)?.searchParams.get('so
 // is always a 'form' touch. It becomes First Attribution when the contact has none and is always Latest Attribution (tracking.md 3.1 steps 3 to 6).
 // Registration: keeps our click model for creator reports: first is the earliest touch in WINDOW, last the latest visit before the form.
 // pageUrl and utm fall back to the stored registration payload (page_url, utm).
-async function attachRegistration(db, system, { registrationId, contactId, cookieId, pageUrl, referrer, ip, ua, at, utm, mediumId }) {
+// clickId: the click that credited it, part of this registration's path even when the page moved to another browser (whose history stays its own).
+async function attachRegistration(db, system, { registrationId, contactId, cookieId, clickId = null, pageUrl, referrer, ip, ua, at, utm, mediumId }) {
   const now = at ? new Date(at) : new Date(), cid = CID.test(cookieId || '') ? cookieId : null, since = new Date(+now - WINDOW);
   if (cid) await db.query('UPDATE touches SET contact_id=$1 WHERE cookie_id=$2 AND contact_id IS NULL', [contactId, cid]);
   let payload = {};
@@ -163,9 +164,9 @@ async function attachRegistration(db, system, { registrationId, contactId, cooki
   const extra = utm && typeof utm === 'object' ? Object.fromEntries(Object.entries(utm).filter(([k, v]) => PARAMS.includes(k) && typeof v === 'string')) : {};
   const form = await record(db, system, { kind: 'form', cookieId: cid, contactId, url: pageUrl ?? null, referrer, ip, ua, at: now, extra, mediumId });
   const c = await first(db, 'SELECT first_touch_id,last_touch_id FROM contacts WHERE id=$1 FOR UPDATE', [contactId]) || fail(404);
-  const scope = 'contact_id=$1 OR ($2::text IS NOT NULL AND cookie_id=$2)';
-  const regFirst = (await first(db, `SELECT id FROM touches WHERE (${scope}) AND ts BETWEEN $3 AND $4 ORDER BY ts,id LIMIT 1`, [contactId, cid, since, now]))?.id || form?.id || null;
-  const regLast = (await first(db, `SELECT id FROM touches WHERE (${scope}) AND ts<=$3 AND kind<>'form' ORDER BY ts DESC,id DESC LIMIT 1`, [contactId, cid, now]))?.id || form?.id || null;
+  const scope = 'contact_id=$1 OR ($2::text IS NOT NULL AND cookie_id=$2) OR ($3::bigint IS NOT NULL AND click_id=$3)';
+  const regFirst = (await first(db, `SELECT id FROM touches WHERE (${scope}) AND ts BETWEEN $4 AND $5 ORDER BY ts,id LIMIT 1`, [contactId, cid, clickId, since, now]))?.id || form?.id || null;
+  const regLast = (await first(db, `SELECT id FROM touches WHERE (${scope}) AND ts<=$4 AND kind<>'form' ORDER BY ts DESC,id DESC LIMIT 1`, [contactId, cid, clickId, now]))?.id || form?.id || null;
   if (registrationId) await db.query(`UPDATE registrations SET contact_id=COALESCE(contact_id,$1),first_touch_id=COALESCE(first_touch_id,$2),
     last_touch_id=COALESCE(last_touch_id,$3) WHERE id=$4`, [contactId, regFirst, regLast, registrationId]);
   if (form) {

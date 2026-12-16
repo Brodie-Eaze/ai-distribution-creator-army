@@ -37,7 +37,7 @@ function expected(raw, creatorId, w) {
     if (s.cstatus === 'pending') b.pending += amount - back;
     if (s.cstatus === 'paid') b.paid += amount - back;
     b.reversed += back;
-    if (s.cstatus === 'clawback_owed') { b.reversed += -amount; if (!s.settled_at) b.clawback_owed += -amount; continue; }
+    if (s.cstatus === 'clawback_owed') { b.reversed += -amount; if (!s.settled_at && amount < 0) b.clawback_owed += -amount; continue; }
     const g = big(s.gross), n = big(s.net);
     b.net += Number(n - (g ? (n * taken(s) * 2n + g) / (g * 2n) : 0n));
     if (s.fee_pending) b.fee_pending++;
@@ -60,38 +60,69 @@ async function load(db) {
   return {
     clicks: await q('SELECT creator_id::text,cookie_id,ts FROM counted_clicks'),
     regs: await q('SELECT creator_id::text,ts,attended_at FROM registrations WHERE creator_id IS NOT NULL'),
-    sales: await q(`SELECT c.creator_id::text,c.status AS cstatus,c.amount,c.reversed_amount,c.settled_at,c.rate_bp,p.id,p.ts,p.gross,p.net,p.currency,p.refunded_amount,p.disputed_amount,
+    sales: await q(`SELECT c.creator_id::text,c.status AS cstatus,c.amount,c.reversed_amount,c.settled_at,c.paid_at,c.payout_request_id::text AS payout,c.id::text AS line,c.rate_bp,c.flags,c.review_status,p.id,p.ts,p.gross,p.net,p.currency,p.refunded_amount,p.disputed_amount,
       p.status AS pstatus,p.fee_pending,COALESCE(p.email_hmac,'payment:'||p.id) AS person,p.email_hmac,
       EXISTS (SELECT 1 FROM payment_credits pc WHERE pc.payment_id=p.id) AS credited FROM commissions c JOIN payments p ON p.id=c.payment_id`),
     creators: await q('SELECT id::text,email_hmac,status FROM creators'),
-    touches: await q(`SELECT creator_id::text,email_hmac,ts FROM counted_clicks WHERE email_hmac IS NOT NULL
-      UNION ALL SELECT creator_id::text,email_hmac,attributed_at FROM registrations WHERE creator_id IS NOT NULL AND attributed_at IS NOT NULL`)
+    payouts: await q("SELECT id::text,amount_cents FROM payout_requests WHERE status='paid'"),
+    covered: await q("SELECT CASE WHEN action='pay all recorded' THEN substring(detail FROM '^payout ([0-9]+):') ELSE target END AS id,substring(detail FROM 'lines (.*)$') AS lines FROM admin_audit WHERE action IN ('pay all recorded','payout request marked paid','payout lines confirmed') AND detail LIKE CASE action WHEN 'payout lines confirmed' THEN 'evidence %: lines %' ELSE '%lines %' END"),
+    content: await q('SELECT id::text,status AS cstatus,amount,reversed_amount,settled_at,paid_at,payout_request_id::text AS payout FROM content_earnings'),
+    // Sign-ups name the creator of a sale, a click never does (R-41). old: clicks older code wrote an email on, which it did credit sales from.
+    touches: await q(`SELECT creator_id::text,email_hmac,ts,true AS old FROM counted_clicks WHERE email_hmac IS NOT NULL
+      UNION ALL SELECT creator_id::text,email_hmac,attributed_at,false FROM registrations WHERE creator_id IS NOT NULL AND attributed_at IS NOT NULL ORDER BY ts DESC`) // a JS date drops the microseconds, so the order is fixed here and the sort below keeps it
   };
 }
 
 // Commission rows against the rules: amount is the rate on the net, reversal follows refunds and disputes, status follows the reversal,
 // and the creator is the last credited touch inside the window before the sale.
 function checkCommissions(raw, out) {
-  const own = new Map(raw.creators.map(c => [c.id, c.email_hmac]));
+  const own = new Map(raw.creators.map(c => [c.id, c.email_hmac])), linesOf = Map.groupBy(raw.sales, x => x.id), touchesOf = Map.groupBy(raw.touches, t => t.email_hmac);
   let checked = 0;
   for (const s of raw.sales) {
-    if (s.cstatus === 'clawback_owed' || s.cstatus === 'paid' || s.pstatus !== 'seat' || s.fee_pending) continue;
+    if (s.cstatus === 'clawback_owed' || s.fee_pending || s.pstatus !== 'seat' && s.cstatus !== 'paid') continue;
     checked++;
-    const amount = commission(Number(s.net), s.rate_bp), back = refundReversal(amount, Number(s.gross), Number(taken(s)));
+    const voided = s.review_status === 'voided'; // the owner took all of it back, refund or not
+    const amount = commission(Number(s.net), s.rate_bp), back = voided ? amount : refundReversal(amount, Number(s.gross), Number(taken(s)));
     if (Number(s.amount) !== amount) out.push({ where: `payment ${s.id}`, field: 'commission.amount', raw: amount, app: Number(s.amount) });
+    // A paid line is never rewritten: what came back later is in the lines beside it, and together they must equal the refunds and disputes.
+    if (s.cstatus === 'paid') {
+      const beside = linesOf.get(s.id).filter(x => x.cstatus === 'clawback_owed'), sum = beside.reduce((n, x) => n + Number(x.amount), 0);
+      if (Number(s.reversed_amount) - sum !== back) out.push({ where: `payment ${s.id}`, field: 'commission.owed', raw: Number(s.reversed_amount) - back, app: sum });
+      if (beside.some(x => x.creator_id !== s.creator_id)) out.push({ where: `payment ${s.id}`, field: 'commission.creator', raw: s.creator_id, app: 'another creator on a line beside it' });
+      continue;
+    }
     if (Number(s.reversed_amount) !== back) out.push({ where: `payment ${s.id}`, field: 'commission.reversed', raw: back, app: Number(s.reversed_amount) });
-    const full = Number(s.gross) > 0 && taken(s) === big(s.gross);
+    const full = voided || Number(s.gross) > 0 && taken(s) === big(s.gross);
     if ((s.cstatus === 'reversed') !== full) out.push({ where: `payment ${s.id}`, field: 'commission.status', raw: full ? 'reversed' : 'pending', app: s.cstatus });
   }
-  let attributed = 0;
+  let attributed = 0, laterSignUp = 0, creditedFromOldClick = 0;
   for (const s of raw.sales) {
     if (s.cstatus === 'clawback_owed' || s.credited || !s.email_hmac) continue;
     attributed++;
-    const at = +new Date(s.ts), found = raw.touches.filter(t => t.email_hmac === s.email_hmac && +new Date(t.ts) <= at && +new Date(t.ts) >= at - WINDOW && own.get(t.creator_id) !== s.email_hmac)
-      .sort((a, b) => +new Date(b.ts) - +new Date(a.ts))[0];
-    if (!found || found.creator_id !== s.creator_id) out.push({ where: `payment ${s.id}`, field: 'commission.creator', raw: found?.creator_id ?? 'none', app: s.creator_id });
+    const at = +new Date(s.ts), mine = (touchesOf.get(s.email_hmac) || []).filter(t => +new Date(t.ts) <= at && +new Date(t.ts) >= at - WINDOW && own.get(t.creator_id) !== s.email_hmac)
+      .sort((a, b) => +new Date(b.ts) - +new Date(a.ts)), found = mine.find(t => !t.old);
+    if (found?.creator_id === s.creator_id) continue;
+    // Two ways a right credit differs from today's newest sign-up. Both are counted in the notes, never dropped, and anything else is a mismatch:
+    // - a sign-up saved after the sale was judged is now the newest. The sale keeps its creator, held or answered by the owner, and that creator has a sign-up in the window too.
+    // - older code credited the newest of sign-ups and clicks with an email on them. Only that very creator passes, and only where such a click is the reason.
+    if (s.flags?.includes('unclear_order') && mine.some(t => !t.old && t.creator_id === s.creator_id)) laterSignUp++;
+    else if (mine[0]?.old && mine[0].creator_id === s.creator_id) creditedFromOldClick++;
+    else out.push({ where: `payment ${s.id}`, field: 'commission.creator', raw: found?.creator_id ?? 'none', app: s.creator_id });
   }
-  return { checked, attributed };
+  return { checked, attributed, laterSignUp, creditedFromOldClick };
+}
+
+// A paid payout is what was sent. It must equal its own settled lines, and a line that was paid never waits to be paid again.
+function checkPayouts(raw, out) {
+  const all = [...raw.sales.map(s => ({ ...s, key: 'c' + s.line, where: `payment ${s.id}` })), ...raw.content.map(e => ({ ...e, key: 'e' + e.id, where: `content earning ${e.id}` }))], sum = new Map(), now = {};
+  for (const l of all) {
+    if (l.cstatus === 'pending' && l.paid_at) out.push({ where: l.where, field: 'commission.status', raw: 'paid', app: 'pending' });
+    if (l.payout && (l.cstatus === 'paid' || l.settled_at)) { sum.set(l.payout, (sum.get(l.payout) || 0) + Number(l.amount) - Number(l.reversed_amount)); (now[l.payout] ||= []).push(l.key); }
+  }
+  for (const q of raw.payouts) if (Number(q.amount_cents) !== (sum.get(q.id) || 0)) out.push({ where: `payout ${q.id}`, field: 'payout.lines', raw: sum.get(q.id) || 0, app: Number(q.amount_cents) });
+  // The audit log names the lines, so one swapped for another of the same amount shows too.
+  const sent = new Set(raw.payouts.map(q => q.id));
+  for (const c of raw.covered) { if (!sent.has(c.id)) out.push({ where: `payout ${c.id}`, field: 'payout.record', raw: 'paid', app: 'none' }); const is = (now[c.id] || []).sort().join(' '); if (is !== c.lines) out.push({ where: `payout ${c.id}`, field: 'payout.covers', raw: c.lines, app: is || 'none' }); }
 }
 
 // Data-quality counts that do not change what is shown but would inflate it. Informational: they never fail the run.
@@ -114,12 +145,14 @@ async function reconcile(pool, now = new Date()) {
     await db.query('BEGIN READ ONLY');
     await db.query('SET LOCAL default_transaction_read_only = on');
     const raw = await load(db), out = [];
-    const creatorIds = raw.creators.map(c => c.id);
+    const creatorIds = raw.creators.map(c => c.id), own = {}; // each creator's rows once, not a scan of everyone's for each creator and range
+    for (const k of ['clicks', 'regs', 'sales']) own[k] = Map.groupBy(raw[k], x => x.creator_id);
+    const rowsOf = id => Object.fromEntries(Object.entries(own).map(([k, m]) => [k, m.get(id) || []]));
     for (const r of RANGES) {
       const w = r === 'all' ? week(r) : metrics.window(Number(r), now);
       const shown = await groupedMetrics(db, null, w.since, w.until);
       for (const id of creatorIds) {
-        const want = expected(raw, id, w), got = shown[id] || emptyMetrics();
+        const want = expected(rowsOf(id), id, w), got = shown[id] || emptyMetrics();
         diff(want, got, `creator ${id} range ${r} groupedMetrics`, out);
         diff(want, (await portal.report(db, id, new URLSearchParams({ range: r }))).current, `creator ${id} range ${r} portal`, out);
       }
@@ -134,9 +167,13 @@ async function reconcile(pool, now = new Date()) {
         }
     }
     const commissions = checkCommissions(raw, out);
-    const extra = await notes(db);
+    checkPayouts(raw, out);
+    const named = new Set(raw.covered.map(c => c.id));
+    const extra = { ...await notes(db), laterSignUp: commissions.laterSignUp, creditedFromOldClick: commissions.creditedFromOldClick, payoutsUnverified: raw.payouts.filter(q => !named.has(q.id)).length }, unverified = raw.payouts.filter(q => !named.has(q.id)).map(q => q.id);
+    const noPayout = [...raw.sales.map(l => ['payment', l]), ...raw.content.map(l => ['content earning', l])].filter(([, l]) => l.cstatus === 'paid' && !l.payout).map(([k, l]) => `${k} ${l.id}`);
+    extra.paidWithoutPayout = noPayout.length;
     await db.query('ROLLBACK');
-    return { creators: creatorIds.length, ranges: RANGES, commissionsChecked: commissions.checked, attributionsChecked: commissions.attributed, mismatches: out, notes: extra };
+    return { creators: creatorIds.length, ranges: RANGES, commissionsChecked: commissions.checked, attributionsChecked: commissions.attributed, mismatches: out, notes: extra, unverified, noPayout };
   } finally { db.release(); }
 }
 
@@ -148,10 +185,12 @@ async function main() {
     console.log(`creators ${r.creators}, ranges ${r.ranges.join('/')}, commissions checked ${r.commissionsChecked}, attributions checked ${r.attributionsChecked}`);
     console.log(`notes (informational): ${Object.entries(r.notes).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     console.log(`mismatches: ${r.mismatches.length}`);
+    if (r.unverified.length) console.log(`NOT PROTECTED: ${r.unverified.length} paid payout(s) with no line list on record. A swapped line of the same amount would not be noticed. See runbook wrong-payout.md.${detail ? ` Payouts ${r.unverified.join(', ')}` : ''}`);
+    if (r.noPayout.length) console.log(`NOT PROTECTED: ${r.noPayout.length} line(s) marked paid with no payout on record. If that mark were lost, nothing would show they were paid.${detail ? ` ${r.noPayout.join(', ')}` : ''}`);
     if (detail) for (const m of r.mismatches.slice(0, 200)) console.log(`  ${m.where} ${m.field} raw=${m.raw} app=${m.app}`);
     process.exitCode = r.mismatches.length ? 1 : 0;
   } catch (e) { console.error('reconcile failed:', e.code || e.name); process.exitCode = 2; }
   finally { await pool.end(); }
 }
 if (require.main === module) main();
-module.exports = { reconcile, expected };
+module.exports = { reconcile, expected, checkCommissions, checkPayouts };

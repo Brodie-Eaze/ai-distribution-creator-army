@@ -2,6 +2,7 @@
 // Every request is answered with a redirect and recorded; `counted` and `filter_reason` say whether it credits anyone. A visitor is never shown an error.
 const { token, readSession } = require('./security');
 const { str, utm: cleanUtm } = require('./input');
+const { verifyVid } = require('../engine/attribution/ids');
 const tracking = require('./tracking');
 const links = require('./links');
 const views = require('./views');
@@ -65,9 +66,17 @@ async function handle(system, req, res, u, c, ip, { redirect, send, cookie }) {
   redirect(res, to, 302);
   return true;
 }
-// The browser's visitor id, or a new one. fresh goes to store.click as cookieFresh: on a repeat it takes the earlier click's id,
-// so a browser that lost its cookie still lands on the click that credits. /c and /w/<template>/<creator> both use it.
+// The browser's visitor id, or a new one. fresh goes to store.click as cookieFresh. /c and /w/<template>/<creator> both use it.
 const visitor = cookies => { const fresh = !CID.test(cookies.ca_cid || ''); return { fresh, cid: fresh ? token() : cookies.ca_cid }; };
+// Two kinds of visitor id reach a request. ca_cid: the signed cookie, which names this browser. form_cid: an id from a page address or form
+// (also an old unsigned cookie). Anyone who was sent the address holds that one, so it can credit the click's creator but never names a
+// person or a browser. A cookie whose signature is wrong is dropped.
+function visitorCookies(env, c) {
+  const raw = c.ca_cid, vid = verifyVid(env, raw);
+  delete c.ca_cid; delete c.form_cid; delete c.form_ref;
+  return vid ? Object.assign(c, { ca_cid: vid }) : withPageClick(c, raw, c.ca_ref);
+}
+const withPageClick = (c, cid, ref) => CID.test(cid || '') && typeof ref === 'string' && ref ? { ...c, form_cid: cid, form_ref: ref } : c;
 const validSub = v => v && links.SUB_RE.test(v) ? v : null;
 
-module.exports = { handle, filterReason, agreementOk, visitor, PATH };
+module.exports = { handle, visitorCookies, withPageClick, filterReason, agreementOk, visitor, PATH };

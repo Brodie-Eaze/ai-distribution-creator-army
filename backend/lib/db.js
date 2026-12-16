@@ -32,6 +32,12 @@ const LONG = 600000;
 // a session blocked in pg_advisory_lock holds a snapshot, and the holder's CREATE INDEX CONCURRENTLY waits for every snapshot,
 // so two instances booting together deadlocked (40P01) and the second stayed disabled until its next retry.
 const LOCK = 724196318;
+// Only an explicit true is the lock. Anything that is not an answer stops the work instead of being read as one.
+async function tryLock(q, fn, key) {
+  const ok = (await q.query(`SELECT ${fn}($1) AS ok`, [key])).rows?.[0]?.ok;
+  if (typeof ok !== 'boolean') throw Object.assign(new Error('no answer about the boot lock'), { code: 'BOOT_LOCK', database: true });
+  return ok;
+}
 async function migrate(pool, folder = path.join(__dirname, '../../database/migrations'), { log = console.warn, waitLogMs = 60000 } = {}) {
   const files = (await fs.readdir(folder)).filter(f => f.endsWith('.sql')).sort();
   const applied = async q => (await q.query("SELECT to_regclass('schema_migrations') IS NOT NULL AS ok")).rows[0]?.ok
@@ -44,7 +50,7 @@ async function migrate(pool, folder = path.join(__dirname, '../../database/migra
     if (files.every(f => ready.has(f))) return;
     // A wait over a minute is said once, so a deploy stuck behind a lock that is never released shows why it stays at 503.
     const start = Date.now(); let told = false;
-    while ((await client.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK])).rows[0]?.ok === false) {
+    while (!await tryLock(client, 'pg_try_advisory_lock', LOCK)) {
       if (!told && Date.now() - start > waitLogMs) { told = true; log(`migrate: waited over ${Math.round(waitLogMs / 1000)}s for the migration lock, another session holds it (pg_locks, objid ${LOCK})`); }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -69,6 +75,24 @@ async function migrate(pool, folder = path.join(__dirname, '../../database/migra
   // A failed run may still hold the session lock (an unlock queued behind a timed-out statement): destroy the connection, never pool it.
   finally { client.release(failed); }
 }
+// A one-time data step at boot, recorded by name. Running servers come past here every 30 seconds, so a finished step takes no lock, and an unfinished one
+// asks for it again and again instead of blocking on it, for the reason given at LOCK. Each try is its own transaction: one left open between tries
+// keeps a snapshot, the holder's CREATE INDEX CONCURRENTLY waits for that, and the two hang with nothing for Postgres to detect.
+// After waitMs it gives up with an error, the server stays at 503 and its 30 second refresh tries again.
+async function once(pool, name, lock, work, waitMs = 60000) {
+  const done = async q => !!(await q.query('SELECT 1 FROM schema_migrations WHERE name=$1', [name])).rows.length;
+  if (await done(pool)) return;
+  const start = Date.now();
+  while (!await transaction(pool, async db => {
+    if (!await tryLock(db, 'pg_try_advisory_xact_lock', lock)) return false;
+    // The marker commits with the work, so a failure leaves neither, frees the lock, and the next try starts over.
+    if (!await done(db)) { await work(db); await db.query('INSERT INTO schema_migrations(name) VALUES($1)', [name]); }
+    return true;
+  })) {
+    if (Date.now() - start > waitMs) throw Object.assign(new Error(`waited over ${waitMs} ms for the boot lock`), { code: 'BOOT_LOCK', database: true });
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
 // Runs on the migrating client, which holds the lock, one statement at a time outside a transaction.
 async function migrateOutside(client, file, sql) {
   try {
@@ -82,4 +106,4 @@ async function migrateOutside(client, file, sql) {
     await client.query('INSERT INTO schema_migrations(name) VALUES($1) ON CONFLICT DO NOTHING', [file]);
   } finally { await client.query('RESET lock_timeout; RESET statement_timeout').catch(() => {}); }
 }
-module.exports = { transaction, migrate, poolConfig };
+module.exports = { transaction, migrate, poolConfig, once, LOCK };

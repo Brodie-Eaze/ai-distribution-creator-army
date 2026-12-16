@@ -10,7 +10,7 @@ const plain = (s, v) => v && s.privacy.decrypt(v, 'creators.display_name');
 const named = (s, d) => ({ ...d, rows: d.rows.map(r => ({ ...r, display_name: plain(s, r.display_name) })) });
 const namedDetail = (s, d) => ({ ...d, link: { ...d.link, display_name: plain(s, d.link.display_name) } });
 
-const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control';
+const ID = /^[1-9]\d{0,17}$/, BASE = '/admin/links/control', REVIEW_PAGE = 100;
 const templates = pool => rows(pool, "SELECT id,name FROM link_templates WHERE status='active' ORDER BY name LIMIT 200");
 const actorOf = who => String(who?.by || 'owner');
 const ids = v => String(v || '').split(',').map(x => x.trim()).filter(x => ID.test(x));
@@ -24,12 +24,16 @@ async function get(s, u, csrf, page, said = '') {
   if (p === BASE + '/settings') return at('Links settings', V.settingsPage(await links.settings(s.pool, 0), csrf, msg, await templates(s.pool)));
   if (p === BASE + '/preview') return at('Bulk preview', V.bulkPreviewPage(await cl.bulkPreview(s.pool, filterOf(q), q), filterOf(q), q, csrf, BASE, msg));
   if (p === '/admin/commissions') {
-    const held = await rows(s.pool, `SELECT c.id,c.amount,c.flags,c.ts,c.payable_at,cr.display_name,(SELECT slug FROM creator_slugs g WHERE g.creator_id=c.creator_id AND g.retired_at IS NULL) AS slug
-      FROM commissions c JOIN creators cr ON cr.id=c.creator_id WHERE c.review_status='held' AND c.status<>'clawback_owed' ORDER BY c.id DESC LIMIT 200`);
-    const pays = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,k.profile_enc,k.forgotten_at FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id WHERE p.status='needs_review' ORDER BY p.ts DESC,p.id DESC LIMIT 200`);
+    const page0 = Math.max(0, Math.min(1e6, Number.parseInt(q.page, 10) || 0)), skip = page0 * REVIEW_PAGE;
+    // Decided sales with new records first: some are already paid.
+    const all = await rows(s.pool, `SELECT c.id,c.amount,c.flags,c.ts,c.status,c.review_status,c.payable_at,cr.display_name,${payments.EVIDENCE_ID} AS seen,(SELECT a.detail FROM admin_audit a WHERE a.id=${payments.EVIDENCE_ID}) AS evidence,
+      (SELECT slug FROM creator_slugs g WHERE g.creator_id=c.creator_id AND g.retired_at IS NULL) AS slug,count(*) OVER()::int AS total
+      FROM commissions c JOIN creators cr ON cr.id=c.creator_id WHERE c.status<>'clawback_owed' AND (c.review_status='held' OR ${payments.UNANSWERED}) ORDER BY c.review_status='held',c.id DESC LIMIT ${REVIEW_PAGE} OFFSET ${skip}`);
+    const held = all.filter(c => c.review_status === 'held'), late = all.filter(c => c.review_status !== 'held');
+    const pays = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,k.profile_enc,k.forgotten_at,count(*) OVER()::int AS total FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id WHERE p.status='needs_review' ORDER BY p.ts DESC,p.id DESC LIMIT ${REVIEW_PAGE} OFFSET ${skip}`);
     const { contactName } = require('./console-data');
     return page(s, csrf, 0, { title: 'Review sales', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Review sales']], body: V.heldPage(held.map(h => ({ ...h, display_name: s.privacy.decrypt(h.display_name, 'creators.display_name') })), csrf, msg,
-      pays.map(p => ({ ...p, buyer: contactName(s, p.profile_enc, p.forgotten_at) }))) });
+      pays.map(p => ({ ...p, buyer: contactName(s, p.profile_enc, p.forgotten_at) })), late.map(h => ({ ...h, display_name: s.privacy.decrypt(h.display_name, 'creators.display_name') })), { at: page0, more: Math.max(all[0]?.total || 0, pays[0]?.total || 0) > skip + REVIEW_PAGE, held: all[0]?.total || 0 }) });
   }
   const m = /^\/admin\/links\/control\/(\d{1,18})$/.exec(p);
   if (m) return at('Link', V.linkPage(namedDetail(s, await cl.detail(s.pool, m[1])), csrf, msg, s.env));
@@ -39,7 +43,7 @@ async function get(s, u, csrf, page, said = '') {
 async function post(s, u, b, who) {
   const p = u.pathname, pool = s.pool, actor = actorOf(who);
   const review = /^\/admin\/commissions\/(\d{1,18})\/review$/.exec(p);
-  if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor); return { location: '/admin/commissions' }; }
+  if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor, b.seen || 0); return { location: '/admin/commissions' }; }
   const seat = /^\/admin\/commissions\/payments\/(\d{1,18})\/approve$/.exec(p);
   if (seat) { await payments.approvePayment(pool, seat[1]); return { location: '/admin/commissions' }; }
   if (p === '/admin/links/new') {
@@ -54,6 +58,8 @@ async function post(s, u, b, who) {
     return { location: `/admin/creators/${b.creator_id}` };
   }
   if (!p.startsWith(BASE)) return null;
+  // Whether a sale waits for review is a money decision: it needs the right that approving one needs.
+  if (p === BASE + '/settings' && b.unproven_order !== undefined && !who?.perms?.rec && b.unproven_order !== (await links.settings(pool, 0)).unproven_order) fail(403, 'Your role does not allow that.');
   if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return { location: BASE + '/settings' }; }
   if (p === BASE + '/bulk/preview') {
     await cl.bulkPreview(pool, filterOf(b), b);

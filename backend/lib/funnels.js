@@ -237,22 +237,22 @@ function choose(variants, cookieId, stepId) {
 }
 
 // ---------- Visitor and creator ----------
-// Same check store.register uses for credit: the latest click on this cookie inside the window, by the creator named in ca_ref
-// (their code, or the link name a creator link puts on the address).
+// Same check store.register uses for credit: the latest click on this visitor id inside the window, by the creator named with it.
 async function visitorCreator(db, privacy, cookies, now = new Date()) {
   if (!CID.test(cookies?.ca_cid || '') || !cookies?.ca_ref) return null;
-  const k = await first(db, `SELECT k.ts,c.id,c.code,c.display_name,${require('./links').clickLinkSql('k')} AS link_id FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
+  const k = await first(db, `SELECT k.ts,c.id,c.code,c.display_name,${require('./links').clickLinkSql('k')} AS link_id FROM credit_clicks k JOIN creators c ON c.id=k.creator_id
     WHERE k.cookie_id=$1 AND c.status='active' AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - (await require('../engine/attribution/terms').at(db, now)).windowMs), now]);
   if (!k || String((await require('./links').resolveCreator(db, cookies.ca_ref))?.creator.id) !== String(k.id)) return null;
-  return { id: k.id, code: k.code, name: privacy.decrypt(k.display_name, 'creators.display_name'), linkId: k.link_id || null };
+  return { id: k.id, code: k.code, name: privacy.decrypt(k.display_name, 'creators.display_name'), linkId: k.link_id || null, ts: k.ts };
 }
-// Who this visitor is, on every kind of workshop page: the cookies, else the cid and creator the link put on the address. A browser that
-// keeps no cookies has only those, and they count only when they match a counted click. Returns { cookieId, creator }, null when unknown.
-async function visitor(db, privacy, cookies, query, now) {
-  const q = query instanceof URLSearchParams ? query : new URLSearchParams(query || {}), ref = cookies.ca_ref || q.get('creator');
-  if (CID.test(cookies.ca_cid || '')) return { cookieId: cookies.ca_cid, creator: await visitorCreator(db, privacy, { ca_cid: cookies.ca_cid, ca_ref: ref }, now) };
-  const creator = await visitorCreator(db, privacy, { ca_cid: q.get('cid'), ca_ref: q.get('creator') }, now);
-  return { cookieId: creator && q.get('cid'), creator };
+// Who is looking at a page. cookieId files the view; setCookie says it is new. click is the id the address carried (cid and creator, added by
+// /c), which the page's form posts back: an app's browser and the phone's own do not share cookies. The creator shown is the later click's.
+async function visitor(db, privacy, cookies, q, now) {
+  const get = k => String((typeof q?.get === 'function' ? q.get(k) : q?.[k]) || ''), own = CID.test(cookies.ca_cid || '') ? cookies.ca_cid : null;
+  const click = CID.test(get('cid')) && /^[a-z0-9-]{1,100}$/i.test(get('creator')) ? { cid: get('cid'), creator: get('creator') } : cookies.form_cid ? { cid: cookies.form_cid, creator: cookies.form_ref } : null;
+  const found = [await visitorCreator(db, privacy, cookies, now), click && await visitorCreator(db, privacy, { ca_cid: click.cid, ca_ref: click.creator }, now)].filter(Boolean);
+  // An old unsigned cookie stays until the next link click: replacing it here would lose its click on the next visit.
+  return { cookieId: own || cookies.form_cid || token(), own, setCookie: !own && !cookies.form_cid, click, creator: found.sort((a, b) => b.ts - a.ts)[0] || null };
 }
 const ctxFor = (funnel, step, steps, variantId, extra) => {
   const next = steps.find(s => s.position > step.position);
@@ -275,7 +275,7 @@ async function page(system, { slug: fSlug, step: sSlug, query, cookies = {}, rec
   const steps = await rows(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position', [funnel.id]);
   const step = sSlug == null ? steps[0] : steps.find(s => s.slug === sSlug);
   if (!step) return { status: 404 };
-  const setCookie = !CID.test(cookies.ca_cid || ''), known = await visitor(db, system.privacy, cookies, query, now), creator = known.creator, cookieId = known.cookieId || token();
+  const { cookieId, setCookie, click, creator } = await visitor(db, system.privacy, cookies, query, now);
   const variant = choose(await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]), cookieId, step.id);
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
@@ -284,7 +284,7 @@ async function page(system, { slug: fSlug, step: sSlug, query, cookies = {}, rec
       [funnel.id,step.id,variant.id,cookieId,creator?.id || null,creator?.linkId || null,now]);
     if (url) await require('./tracking').record(t,system,{kind:'funnel',cookieId,creatorId:creator?.id,funnelViewId:view.id,mediumId:variant.id,url,referrer,ip,ua,at:now});
   });
-  const html = blocks.render(content, ctxFor(funnel, step, steps, variant.id, { ...extra, visit: setCookie && creator ? { cid: cookieId, creator: creator.code } : null, creatorName: creator?.name || null, settings: await settingsOf(db) }));
+  const html = blocks.render(content, ctxFor(funnel, step, steps, variant.id, { ...extra, click, creatorName: creator?.name || null, settings: await settingsOf(db) }));
   return { status: 200, html, cookieId, setCookie, variantId: Number(variant.id) };
 }
 // Owner preview of a draft (any status), optionally as a creator. Records no view. Behind the admin cookie at the route.
@@ -316,9 +316,7 @@ async function register(system, { slug: fSlug, step: sSlug, body = {}, cookies =
   const a = cleanRegistration(body);
   if (!validRegistration(a)) fail(400, 'Please check your details and try again.');
   const run = registerFn || ((x, c, i) => (system.store || new Store(db, system.privacy, system.env)).register(x, c, i));
-  // No cookies: the form carries the click id, as /api/register's does.
-  const jar = !CID.test(cookies.ca_cid || '') && CID.test(body.cid || '') ? { ...cookies, ca_cid: body.cid, ca_ref: a.creator_code, cid_source: 'form' } : cookies;
-  const { id, creator } = await run(a, jar, ip, { workshopId: workshopId && Number(workshopId) });
+  const { id, creator } = await run(a, require('./link-click').withPageClick(cookies, body.cid, body.creator), ip, { workshopId: workshopId && Number(workshopId) });
   await transaction(db, async t => {
     await t.query('UPDATE registrations SET funnel_variant_id=$2 WHERE id=$1 AND funnel_variant_id IS NULL', [id, variant.id]);
     await audit(t, 'funnel registration', id, `variant ${variant.id}`);

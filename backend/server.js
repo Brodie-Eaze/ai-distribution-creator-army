@@ -38,6 +38,7 @@ const staffRoutes = require('./lib/staff-routes');
 const googleAuth = require('./lib/google-auth');
 const mobileApi = require('./lib/mobile-api');
 const linkClick = require('./lib/link-click');
+const ids = require('./engine/attribution/ids');
 const links = require('./lib/links');
 const workshopDates = require('./lib/workshop-dates');
 const affB = require('./lib/affiliate-b-routes');
@@ -121,7 +122,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
   if (!env.STRIPE_WEBHOOK_SECRET) log('stripe: STRIPE_WEBHOOK_SECRET not set');
-  const cookie = (name, value, seconds) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`;
+  // The visitor id leaves signed (R-10): the same id rides in page addresses, so on its own it proves nothing about the browser.
+  const cookie = (name, value, seconds) => `${name}=${encodeURIComponent(name === 'ca_cid' ? ids.signVid(env, value) : value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`;
   const sessionCookie = (c, res) => {
     const signed = signSession({ role: 'creator', id: c.id, binding: c.dashboard_token_hash }, env.HMAC_KEY);
     res.setHeader('Set-Cookie', cookie('ca_creator', signed, 43200)); return signed;
@@ -256,7 +258,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     res.setHeader('Referrer-Policy', 'no-referrer');
     let u;
     try {
-      u = new URL(req.url, 'http://internal'); const c = cookies(req);
+      u = new URL(req.url, 'http://internal'); const c = linkClick.visitorCookies(env, cookies(req));
       if (u.pathname === '/healthz') { const h = await ops.health(system); res.setHeader('Cache-Control', 'no-store'); return send(res, h.ok ? 200 : 503, JSON.stringify(h), 'application/json'); }
       // The result line from the last console action: shown once on the next console page, then cleared.
       if (c.ca_said && req.method === 'GET' && u.pathname.startsWith('/admin') && !STATIC_EXT.test(u.pathname)) { adminViews.attention.getStore().said = String(c.ca_said).slice(0, 300); res.setHeader('Set-Cookie', 'ca_said=; Path=/admin; Max-Age=0; HttpOnly; SameSite=Lax'); }
@@ -361,7 +363,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           }
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
           // A browser that blocks cookies still carries the click id in the form (spec 7.4 step 2).
-          const jar = !c.ca_cid && /^[\w-]{43}$/.test(b.cid || '') ? { ...c, ca_cid: b.cid, ca_ref: a.creator_code, cid_source: 'form' } : c;
+          const jar = linkClick.withPageClick(c, b.cid, a.creator_code);
           const answers = system.ready ? await require('./lib/workshop-page').answers(pool, b) : {};
           await engines.register(system,a,jar,ip,{workshopId:b.workshop_id,answers});
           return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks(/^\d{1,18}$/.test(String(b.workshop_id ?? '')))) : send(res, 200, '{}', 'application/json');
@@ -502,8 +504,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed (creator-lifecycle.md 2)
             return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1], { page: b.page ?? '', by: who.by })), who));
           }
-          m = /^\/admin\/registrations\/(\d+)\/attribute$/.exec(u.pathname);
-          if (m) { await store.attribute(m[1]); return redirect(res, '/admin/queues'); }
+          m = /^\/admin\/registrations\/(\d+)\/(attribute|dismiss)$/.exec(u.pathname);
+          if (m) { await store[m[2]](m[1], who?.by || 'owner'); return redirect(res, '/admin/queues'); }
           m = /^\/admin\/payments\/(\d+)\/approve$/.exec(u.pathname);
           if (m) { await approvePayment(pool, m[1]); return redirect(res, '/admin/queues'); }
           m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate|erase)$/.exec(u.pathname);
@@ -659,11 +661,20 @@ async function createServer({ pool, env = process.env, log = line => console.err
       let m;
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
       if (m) {
-        const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
+        let named = m[1] ? await store.creator(m[1]) : null, cid = u.searchParams.get('cid');
+        // /w/<creator> opened directly is a creator link too (R-18): the same click, filters and cookies as /c, then this page. With a cid in the
+        // address it came from /c, which has recorded it. A visit that credits nobody shows the page without the creator, as /c does.
+        if (named && !cid && req.method === 'GET') {
+          let to = '/';
+          await linkClick.handle(system, req, res, new URL(`/c/${m[1]}${u.search}`, 'http://internal'), c, ip, { send, cookie, redirect: (_, where) => { to = where; } });
+          if (to === '/') return redirect(res, to, 302);
+          if (to === '/w' || to === '/w/') named = null;
+          cid = new URL(to, 'http://internal').searchParams.get('cid');
+        }
         // The form books the page's session: the one picked on Landing pages, else the next open one (not full, registration open), so the guest becomes its registrant and gets the Zoom link.
         // With no open session the page takes the sign-up without promising a link.
         const full = await require('./lib/landing-pages').builtIn(system);
-        return send(res, 200, views.workshop(named, env, full?.id || null, { ...await require('./lib/workshop-page').forPage(pool), session: full && { ...workshopDates.values(full), title: full.title }, cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
+        return send(res, 200, views.workshop(named, env, full?.id || null, { ...await require('./lib/workshop-page').forPage(pool), session: full && { ...workshopDates.values(full), title: full.title }, cid }));
       }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {

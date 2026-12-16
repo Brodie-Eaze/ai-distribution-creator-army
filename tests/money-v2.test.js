@@ -237,7 +237,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     // A sale under version 1, made now: 5%, held 14 days.
     const buy = async (email, clickDaysAgo) => {
       const h = p.email(email);
-      await pool.query("INSERT INTO clicks(creator_id,ts,ip_hmac,ua,utm,cookie_id,counted,email_hmac) VALUES($1,$2,'ip','ua','{}',$3,true,$4)", [c.id, new Date(Date.now() - clickDaysAgo * DAY), crypto.randomBytes(32).toString('base64url').slice(0, 43), h]);
+      await require('./signed-up')(pool, p, c.id, email, new Date(Date.now() - clickDaysAgo * DAY));
       const pay = await row("INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES($1,$2,10000,300,9700,'aud',now(),'needs_review') RETURNING id", ['ch_terms_' + (++n), h]);
       await require('../backend/lib/payments').approvePayment(pool, pay.id).catch(() => {});
       return row('SELECT c.rate_bp,c.amount,round(extract(epoch FROM c.payable_at-p.ts)/86400)::int AS hold FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.payment_id=$1', [pay.id]);

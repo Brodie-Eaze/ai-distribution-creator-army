@@ -55,10 +55,10 @@ function jobHandler({ fetch = globalThis.fetch } = {}) {
 // The creator's own sign-ups and sales. No amounts: the push only says it happened.
 const CREATOR_PUSH = {
   'registration.created': { topic: 'registration', title: 'New sign-up', body: 'Someone signed up through your link.', deep_link: 'creatorarmy://home' },
-  'sale.created': { topic: 'sale', title: 'You made a sale', body: 'Your commission is on its way.', deep_link: 'creatorarmy://earnings' },
+  'sale.created': { topic: 'sale', title: 'New partner', body: 'Someone joined as a partner through your link.', held: 'Someone joined as a partner. We are checking the details before it counts.', deep_link: 'creatorarmy://earnings' },
 };
 for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) => e.creator_id
-  ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type, ref: e.dedupe_key } }) : null);
+  ? platform.jobs.enqueue(db, { kind: 'push_creator', key: `pe:${e.id}`, runAt: new Date(), data: { creator_id: Number(e.creator_id), type, ref: e.dedupe_key, held: !!e.data?.held } }) : null);
 // Setup reminders are queued by lib/mail.js with their own job key, not by a domain event.
 CREATOR_PUSH['onboarding.reminder'] = { topic: 'setup', title: 'Finish your setup', body: 'A few steps are open before your link works.', deep_link: 'creatorarmy://onboarding' };
 
@@ -78,10 +78,10 @@ function creatorHandler({ fetch = globalThis.fetch } = {}) {
         AND NOT EXISTS (SELECT 1 FROM push_sends s WHERE s.job_key=$3 AND s.device_id=d.id) ORDER BY d.id`, [job.data.creator_id, m.topic, job.key]);
     // A sign-up through a tagged creative link names that creative, so the creator knows which post is working.
     const reg = job.data.type === 'registration.created' && /^reg:(\d+)$/.exec(job.data.ref || '');
-    const post = reg && list.length ? await first(s.pool, `SELECT h.title FROM registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
+    const post = reg && list.length ? await first(s.pool, `SELECT h.title FROM registrations r JOIN credit_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id
       AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' JOIN hub_items h ON h.id=substr(k.utm->>'utm_content',2)::bigint
       WHERE r.id=$1 ORDER BY k.ts DESC LIMIT 1`, [reg[1]]) : null;
-    const body = post ? `Someone signed up from your post "${post.title.slice(0, 80)}".` : m.body;
+    const body = post ? `Someone signed up from your post "${post.title.slice(0, 80)}".` : job.data.held && m.held || m.body;
     const piece = m.deep_link === 'creatorarmy://plan' && list.length ? await first(s.pool, 'SELECT plan_item_id AS id FROM plan_drafts WHERE id=$1', [job.data.ref]) : null;
     await send(s, fetch, job.key, list, { title: m.title, body, data: { deep_link: piece ? `${m.deep_link}/${piece.id}` : m.deep_link } });
   };

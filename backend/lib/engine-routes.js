@@ -68,7 +68,7 @@ async function ownerData(key,s,q) {
     if (q.has('app')) { d.app = idOf(q.get('app')); d.keys = await plugins.keys.list(pool,d.app); }
     if (q.has('webhook')) d.deliveries = await plugins.deliveries.list(pool,idOf(q.get('webhook')));
   }
-  if (key === 'unattributed') d.list = await sales.queue(store);
+  if (key === 'unattributed') { d.page = Math.max(0, Math.min(1e6, Number.parseInt(q.get('page'), 10) || 0)); d.list = await sales.queue(store, d.page); }
   return d;
 }
 
@@ -202,7 +202,7 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
     case 'connectors/integrations/pause': case 'connectors/integrations/unpause': await plugins.endpoints.setPaused(s,id,action === 'pause'); break;
     case 'connectors/integrations/retry': await plugins.deliveries.retry(s,{endpointId:id}); break;
     case 'unattributed/record': await sales.recordSale(store,b); break;
-    case 'unattributed/credit': await sales.credit(store,id,b); break;
+    case 'unattributed/credit': await sales.credit(store,id,{ ...b, seen: b.seen || 'none' }); break;
     default: fail(404);
   }
   if (key === 'workshops') { await cv.notify(pool,'types'); cv.invalidate(pool,'types'); }
@@ -353,7 +353,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const lp = require('./landing-pages'), named = u.searchParams.has('session');
     // The session picked on Landing pages is what every creator's link shows, unless this link names its own.
     const w = !named && await lp.picked(s) || await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]) || (!named && await lp.untyped(s)) || null;
-    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{...await require('./workshop-page').forPage(s.pool),session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
+    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{...await require('./workshop-page').forPage(s.pool),session:{...require('./workshop-dates').values(w),title:w.title},cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
   } else if (get && path === '/m/auth') {
     send(res,200,views.page('Sign in to Creator Army','<h1>Sign in to Creator Army</h1><p>Open the app and enter the six-digit code from your email.</p><a href="/login">Open the web hub</a>'));
   } else if (get && path === '/.well-known/apple-app-site-association' && /^[A-Z0-9]{10}$/.test(s.env.APPLE_TEAM_ID || '')) {
@@ -388,7 +388,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
         // A mistake in the form comes back on the same page with the reason, not an error page (GAPS public-funnels).
         if (e.status !== 400 || !e.publicMessage) throw e;
         const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${require('../engine/funnel').when(w.starts_at,w.timezone)}`}));
-        const again = await funnels.page(s,{...ctx,query:{cid:body.cid || '',creator:body.creator_code || ''},record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
+        const again = await funnels.page(s,{...ctx,query:body,record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
         if (again.status !== 200) throw e;
         send(res,400,again.html,'text/html; charset=utf-8','',{images:true,frames:true}); return true;
       }
@@ -421,7 +421,7 @@ async function tick(s) {
   await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
   await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   await require('./ops').alertsPass(s).catch(e => s.log?.(`ops.alerts.error ${String(e?.message || e).slice(0, 200)}`));
-  // Workshop and workflow messages go through Postmark / Twilio when connected, else the log adapter (WORKSHOP-FUNNEL R-F51).
+  // Workshop and workflow messages go through Postmark / Twilio when connected; until then they wait in the queue (WORKSHOP-FUNNEL R-F51).
   await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {

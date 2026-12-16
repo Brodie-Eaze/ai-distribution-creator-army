@@ -87,9 +87,9 @@ test('landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
       body: JSON.stringify({ ...hid, first_name: 'Kim', last_name: 'Guest', email, phone: '0400654321', consent: true, ...more }) });
     return { status: r.status, body: await r.json().catch(() => ({})) }; };
   const regs = () => n('SELECT count(*) n FROM registrations');
-  // Runs the sequence and the outbox as if it were `at`, and returns what went out.
+  // Runs the sequence as if it were `at`, and returns what went out. The outbox keeps the real time: what it sends was queued just now.
   const tick = async (at = new Date()) => { const from = mail.length; for (let i = 0; i < 4; i++) { await jobs.pass?.(s).catch(() => {}); await wf.pass(s, { now: at }); }
-    await platform.outbox.drain(s, { email: { send: async m => { mail.push(m); return { ref: 'fake' }; } } }, at); return mail.slice(from); };
+    await platform.outbox.drain(s, { email: { send: async m => { mail.push(m); return { ref: 'fake' }; } } }); return mail.slice(from); };
   // Join links go out wrapped in a signed tracked address: /mt/<{ m, u }>.<signature>.
   const joinUrl = m => JSON.parse(Buffer.from(/\/mt\/([\w-]+)\./.exec(m.body)[1], 'base64url')).u;
   const to = (list, who) => list.filter(m => JSON.stringify(m).includes(who));
@@ -159,10 +159,10 @@ test('landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
     for (const u of ['/results', '/links', '/home', '/leaderboard']) { const x = await see({ authorization: 'Bearer ' + bearer, 'x-real-ip': '10.8.0.1' }, '/api/m/v1' + u); assert.equal(x.status, 200, u); assert.doesNotMatch(x.text, /SECRETWORD|hers@/, u); }
     await pool.query("UPDATE custom_fields SET capture=true,query_key='more' WHERE id=$1", [q3.id]); const v = await open(`/c/${slug}`);
     // Stored as a link made from a link template stores it (store.click), the one kind that carries field values.
-    const enc = p.encrypt(JSON.stringify({ more: 'FROMLINK' }), 'clicks.captured_fields'), cid = decodeURIComponent(v.jar.ca_cid);
+    const enc = p.encrypt(JSON.stringify({ more: 'FROMLINK' }), 'clicks.captured_fields'), cid = decodeURIComponent(v.jar.ca_cid).split('.')[0];
     assert.equal((await pool.query('UPDATE clicks SET captured_fields_enc=$2 WHERE cookie_id=$1', [cid, enc])).rowCount, 1);
     assert.equal((await join('both@example.test', { ['q_' + q3.id]: 'TYPED' }, v)).status, 200); assert.equal((await cv.fields.read(pool, p, 'registration', (await row('SELECT id FROM registrations WHERE email_hmac=$1', [p.email('both@example.test')])).id))[q3.key], 'TYPED', 'typed beats the link');
-    const v2 = await open(`/c/${slug}`); await pool.query('UPDATE clicks SET captured_fields_enc=$2 WHERE cookie_id=$1', [decodeURIComponent(v2.jar.ca_cid), enc]); assert.equal((await join('linkonly@example.test', {}, v2)).status, 200);
+    const v2 = await open(`/c/${slug}`); await pool.query('UPDATE clicks SET captured_fields_enc=$2 WHERE cookie_id=$1', [decodeURIComponent(v2.jar.ca_cid).split('.')[0], enc]); assert.equal((await join('linkonly@example.test', {}, v2)).status, 200);
     assert.equal((await cv.fields.read(pool, p, 'registration', (await row('SELECT id FROM registrations WHERE email_hmac=$1', [p.email('linkonly@example.test')])).id))[q3.key], 'FROMLINK', 'left blank, the link value is kept');
     for (const q of [q3, q4]) await did('question/remove', { id: q.id }); assert.deepEqual((await kept())[q3.key], typed, 'removing a question keeps what was said');
     // This step's own guests leave, so the timing checks below count only their own people.
@@ -211,9 +211,9 @@ test('landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
     const t1 = new Date(at - DAY + MIN), got = []; let down = true;
     for (let i = 0; i < 3; i++) await wf.pass(s, { now: t1 });
     await pool.query("INSERT INTO suppressions(channel,to_hmac,reason) VALUES('email',$1,'bounced')", [p.email('late-bounce@example.test')]); // after the message was queued
-    const go = now => platform.outbox.drain(s, { email: { send: async m => { if (down) throw Object.assign(new Error('down'), { retryable: true }); got.push(m); return { ref: 'x' }; } } }, now);
-    await go(t1); assert.equal(got.length, 0); down = false; await go(t1); assert.equal(got.length, 0, 'it waits before trying again');
-    for (let i = 0; i < 3; i++) { await pool.query("UPDATE messages SET send_after=now() WHERE status='queued' AND channel='email'"); await go(t1); }
+    const go = () => platform.outbox.drain(s, { email: { send: async m => { if (down) throw Object.assign(new Error('down'), { retryable: true }); got.push(m); return { ref: 'x' }; } } });
+    await go(); assert.equal(got.length, 0); down = false; await go(); assert.equal(got.length, 0, 'it waits before trying again');
+    for (let i = 0; i < 3; i++) { await pool.query("UPDATE messages SET send_after=now() WHERE status='queued' AND channel='email'"); await go(); }
     assert.equal(to(got, 'retry@example.test').length, 1); assert.equal(to(got, 'bounced@example.test').length, 0); assert.equal(to(got, 'late-bounce@example.test').length, 0, 'checked again as it is sent');
   });
 
@@ -241,7 +241,7 @@ test('landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
     s.fetch = async (url, o) => { const h = new URL(url).host; if (!/postmarkapp|twilio/.test(h)) return wasFetch(url, o); calls.push({ h, o });
       return new Response(JSON.stringify(h.includes('twilio') ? { sid: 'SM1' } : { MessageID: 'pm-' + calls.length }), { status: 200 }); };
     try {
-      assert.equal((await post('emails/on')).status, 409); let html = await console_(); assert.match(html, /Off\. No email service is connected/); assert.match(html, /Not sent\. No text service is connected/); assert.equal((await adapters(s)).email.log, true);
+      assert.equal((await post('emails/on')).status, 409); let html = await console_(); assert.match(html, /Off\. No email service is connected/); assert.match(html, /Not sent\. No text service is connected/); assert.equal((await adapters(s)).email, undefined);
       await platform.integrations.save(s, 'postmark', { server_token: 'fake-token', from_address: 'hello@example.test', from_name: 'Team', transactional_stream: 'outbound', marketing_stream: 'broadcast', webhook_token: 'fake-pass-1234567' });
       assert.equal((await post('emails/on')).status, 409, 'saved but not switched on is not connected');
       await platform.integrations.toggle(s, 'postmark', true); await did('emails/on'); html = await console_(); assert.match(html, /Show-up emails<\/span><span>On/);

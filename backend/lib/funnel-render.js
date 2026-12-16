@@ -140,7 +140,7 @@ const RENDER = {
     return `<form class="${CLASS.form}" id="form" method="post" action="${stepUrl(ctx, ctx.step.slug)}/register">`
       + (ctx.formError ? `<p class="${CLASS.error}" role="alert">${esc(typeof ctx.formError === 'string' ? ctx.formError : 'Please check your details and try again.')}</p>` : '')
       + `<input type="hidden" name="variant_id" value="${Number(ctx.variantId) || ''}">`
-      + (ctx.visit ? `<input type="hidden" name="cid" value="${esc(ctx.visit.cid)}"><input type="hidden" name="creator_code" value="${esc(ctx.visit.creator)}">` : '')
+      + (ctx.click ? `<input type="hidden" name="cid" value="${esc(ctx.click.cid)}"><input type="hidden" name="creator" value="${esc(ctx.click.creator)}">` : '')
       + input('first_name', 'First name', 'text', 'given-name', 80) + input('last_name', 'Last name', 'text', 'family-name', 80)
       + input('email', 'Email', 'email', 'email', 200) + input('phone', 'Phone', 'tel', 'tel', 40)
       + (sessions.length ? `<fieldset class="${CLASS.sessions}"><legend class="${CLASS.label}">Choose a session</legend>${sessions.map(s =>

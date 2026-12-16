@@ -2,8 +2,8 @@
 // send({ to, subject, body, html, idempotencyKey, marketing }) -> { ref } or throws { retryable } | { suppress } | { reason }.
 // unsure: the provider may have taken the message and only its answer was lost. Postmark and Twilio have no idempotency key, so the retry can
 // arrive as a second copy. Nothing here can rule that out; the outbox keeps the doubt on the message.
-// Keys live only in integrations.config_enc, entered in the console. With no provider on, the log adapter records what
-// would be sent and sends nothing.
+// Keys live only in integrations.config_enc, entered in the console. With no provider on, the channel has no sender: its
+// messages wait in the queue (platform.outbox.drain) and are never marked sent.
 const platform = require('../../lib/platform');
 
 const httpFetch = system => system.fetch || fetch;
@@ -11,9 +11,6 @@ const retryable = (reason = 'provider_down', unsure = false) => Object.assign(ne
 const NEVER_LEFT = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'];
 const rejected = (reason, safe) => Object.assign(new Error(reason), { reason, safe });
 const net = async work => { try { return await work(); } catch (e) { if (e?.retryable || e?.reason || e?.suppress) throw e; throw retryable('provider_down', !NEVER_LEFT.includes(e?.cause?.code || e?.code)); } };
-
-// Records the message on its own row (provider_ref 'log', provider_status 'logged'). No address or text leaves the process.
-const logAdapter = channel => ({ log: true, async send() { return { ref: 'log', status: 'logged', channel }; } });
 
 // Postmark: transactional and marketing go on separate message streams (OWNER-DECISIONS M1).
 function postmark(system, c) {
@@ -49,19 +46,19 @@ function twilio(system, c) {
   } };
 }
 
-// Postmark when it is on; else the signed email webhook when that is on (lib/engine-delivery.js); else log. Twilio, else log.
+// Postmark when it is on; else the signed email webhook when that is on (lib/engine-delivery.js). Twilio. A channel with neither is undefined.
 async function adapters(system) {
   const legacy = await require('../../lib/engine-delivery').adapters(system);
   const pm = await platform.integrations.config(system, 'postmark'), sms = await platform.integrations.config(system, 'sms');
   const p = pm.config, t = sms.config;
   return {
-    email: pm.enabled && p.server_token && p.from_address && p.marketing_stream ? postmark(system, p) : legacy.email || logAdapter('email'),
-    sms: sms.enabled && t.account_sid && t.auth_token && (t.messaging_service_sid || t.from_number) ? twilio(system, t) : logAdapter('sms')
+    email: pm.enabled && p.server_token && p.from_address && p.marketing_stream ? postmark(system, p) : legacy.email,
+    sms: sms.enabled && t.account_sid && t.auth_token && (t.messaging_service_sid || t.from_number) ? twilio(system, t) : undefined
   };
 }
 
-// The email sender that really sends (Postmark or the signed webhook), or null when only the log adapter is on.
+// The email sender that really sends (Postmark or the signed webhook), or null when no email provider is on.
 // Every "is email connected" check uses this, so Postmark counts everywhere (review 14 Dec, finding 5).
-const realEmail = async system => { const e = (await adapters(system)).email; return e.log ? null : e; };
+const realEmail = async system => (await adapters(system)).email || null;
 
-module.exports = { adapters, realEmail, postmark, twilio, logAdapter };
+module.exports = { adapters, realEmail, postmark, twilio };

@@ -96,6 +96,7 @@ test('migrations, no-transaction runner, append-only audit and integrity check o
 
   // integrity check: clean database passes, then planted problems are counted
   let r = await check.run(pool);
+  assert.deepEqual(r.results.filter(x => x.status === 'SKIP').map(x => x.name), [], 'on a full schema no check is quietly left out');
   assert.deepEqual(r.results.filter(x => x.status === 'FAIL'), []);
   assert.ok(r.results.length >= 35);
   await pool.query("INSERT INTO applications(email_hmac,payload_enc,ip_hmac) VALUES('e','plaintext pii','i')");

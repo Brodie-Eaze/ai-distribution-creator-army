@@ -192,7 +192,7 @@ async function sendTest(system, ownerEmail, key) {
   return { status: !id ? 'duplicate' : row.status, message: !id ? 'A test of this email was just sent.' : row.status === 'sent' ? `Sent to ${ownerEmail}.` : row.status === 'queued' ? 'Queued. The email connector is not set up yet, so it has not gone out.' : `Not sent: ${row.last_error || row.status}.`, name: t.name };
 }
 // The recent send log, by template: the first part of every idempotency key is the template key.
-const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,CASE WHEN provider_status IN ('logged','unsure','bounced') THEN provider_status ELSE status END AS status,created_at,sent_at,last_error FROM messages
+const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,channel,CASE WHEN provider_status IN ('logged','unsure','bounced') THEN provider_status ELSE status END AS status,created_at,sent_at,last_error FROM messages
   WHERE source IN ('notification','owner','workshop') ORDER BY id DESC LIMIT $1`, [limit]);
 
 module.exports = { context, enqueue, sendCreator, applied, approved, signin, declined, interview, inviteSender, onboarded, agreementUpdated, agreementReady, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };

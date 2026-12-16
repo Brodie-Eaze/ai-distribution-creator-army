@@ -344,15 +344,29 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   const contactWith = async (email, phone, extra = {}) => (await transaction(pool, db => platform.contacts.upsert(db, system, { first_name: 'Mo', email, phone, consent: true, sms_consent: !!phone, ...extra }))).id;
   const queue = (m) => transaction(pool, db => platform.outbox.queue(db, system, { audience: 'contact', source: 'workflow', ...m }));
 
-  await t.test('T-H2 log adapter by default: records, sends nothing', async () => {
+  await t.test('T-H2 no provider: the message waits, is never marked sent, and goes out once when one is connected', async () => {
     await drain();
     const sent = calls.length, c = await contactWith('log@example.test', '+61400999000');
     const id = await queue({ channel: 'sms', contactId: c, to: '+61400999000', body: 'Hi', marketing: false, transactional: true, idempotencyKey: 'log1' });
     await drain();
-    const m = await row('SELECT * FROM messages WHERE id=$1', [id]);
-    assert.equal(m.status, 'sent'); assert.equal(m.provider_ref, 'log'); assert.equal(m.provider_status, 'logged');
+    const at = () => row('SELECT status,sent_at,provider_ref,attempts,last_error FROM messages WHERE id=$1', [id]);
+    let m = await at();
+    assert.equal(m.status, 'queued'); assert.equal(m.sent_at, null); assert.equal(m.attempts, 0);
     assert.equal(calls.length, sent, 'no provider call');
     assert.ok(!logs.some(l => l.includes('+61400999000')));
+    // One that has waited too long is closed, not sent, when a provider arrives; the fresh one goes out once.
+    const old = await queue({ channel: 'sms', contactId: c, to: '+61400999000', body: 'Old', marketing: false, transactional: true, idempotencyKey: 'hold-old', sendAfter: new Date(Date.now() - 4 * 86400000) });
+    const got = [], sms = { async send(x) { got.push(x.body); return { ref: 'SM-hold' }; } };
+    await platform.outbox.drain(system, { sms }); await platform.outbox.drain(system, { sms });
+    m = await at();
+    assert.equal(m.status, 'sent'); assert.equal(m.provider_ref, 'SM-hold'); assert.equal(got.filter(b => b === 'Hi').length, 1);
+    assert.ok(!got.includes('Old'));
+    assert.match((await row('SELECT last_error FROM messages WHERE id=$1', [old])).last_error, /waited more than 3 days/);
+    // An account email (you are approved) is never lost like that: however long email took to connect, it still goes.
+    const welcome = await queue({ channel: 'email', audience: 'applicant', source: 'notification', to: 'new@example.test', subject: 'Hi', body: 'Welcome', marketing: false, transactional: true, idempotencyKey: 'hold-account', sendAfter: new Date(Date.now() - 30 * 86400000) });
+    await drain(); assert.equal((await row('SELECT status FROM messages WHERE id=$1', [welcome])).status, 'queued');
+    await platform.outbox.drain(system, { email: { async send(x) { got.push(x.body); return { ref: 'PM-hold' }; } } });
+    assert.equal((await row('SELECT status FROM messages WHERE id=$1', [welcome])).status, 'sent'); assert.equal(got.filter(b => b === 'Welcome').length, 1);
   });
 
   await t.test('T-H3 Postmark and Twilio: streams split by class, errors classified', async () => {
@@ -364,6 +378,7 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const tx = await queue({ channel: 'email', contactId: c, to: 'pm@example.test', subject: 'Link', body: 'Link', marketing: false, transactional: true, idempotencyKey: 'pm-tx' });
     const mk = await queue({ channel: 'email', contactId: c, to: 'pm@example.test', subject: 'News', body: 'News', marketing: true, idempotencyKey: 'pm-mk' });
     const sm = await queue({ channel: 'sms', contactId: c, to: '+61400999111', body: 'Soon', marketing: false, transactional: true, idempotencyKey: 'tw-tx' });
+    await pool.query("UPDATE messages SET status='cancelled' WHERE status='queued' AND id<>ALL($1)", [[tx, mk, sm]]); // waited for a provider in earlier tests
     const start = calls.length;
     await drain(new Date('2026-12-14T02:00:00Z'));
     const pmCalls = calls.slice(start).filter(x => x.host === 'api.postmarkapp.com').map(x => ({ h: x.opts.headers, b: JSON.parse(x.opts.body) }));

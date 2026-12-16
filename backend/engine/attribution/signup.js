@@ -55,8 +55,8 @@ async function record(ctx, inp) {
 
   // R-21: candidates, each computed on its own.
   const vids = [...new Set([ownVisitor || (inp.vidQuality === 'form' ? inp.vid : null), ...await identity.linked(db, P, t)].filter(Boolean))];
-  let click = await one(db, `SELECT k.id,k.ts,k.creator_id,k.cookie_id FROM clicks k JOIN creators c ON c.id=k.creator_id
-    WHERE k.counted AND c.status='active' AND k.ts BETWEEN $1 AND $2 AND (k.id=$3 OR k.cookie_id=ANY($4::text[])) ORDER BY k.ts DESC,k.id DESC LIMIT 1`,
+  let click = await one(db, `SELECT k.id,k.ts,k.creator_id,k.cookie_id FROM credit_clicks k JOIN creators c ON c.id=k.creator_id
+    WHERE c.status='active' AND k.ts BETWEEN $1 AND $2 AND (k.id=$3 OR k.cookie_id=ANY($4::text[])) ORDER BY k.ts DESC,k.id DESC LIMIT 1`,
   [new Date(+t - terms.days(tv.click_window_days)), t, inp.clickRef || null, vids]);
   // R-12 reuse: a click ref that already credited another person gives only a PAGE candidate (flag shared_click).
   let shared = null;

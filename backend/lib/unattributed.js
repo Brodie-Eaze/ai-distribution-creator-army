@@ -4,7 +4,7 @@ const { transaction } = require('./db');
 const { rows, first, fail } = require('./store');
 const { validEmail } = require('./input');
 const { commission, refundReversal } = require('./rules');
-const { reportSale } = require('./payments');
+const { reportSale, saleEvidence, logEvidence } = require('./payments');
 
 const NOTE = 'payments.manual_note', REASON = 'payment_credits.reason';
 const text = (v, max, message) => { const t = typeof v === 'string' ? v.trim() : ''; if (!t || t.length > max || /[\u0000-\u001f\u007f]/.test(t)) fail(400, message); return t; };
@@ -23,12 +23,17 @@ const centsIn = (v, message) => { const n = typeof v === 'number' ? v : /^\d{1,1
 const reversalInput = p => Math.min(Number(p.gross), Number(p.refunded_amount) + Number(p.disputed_amount || 0));
 
 // Seat payments with no commission line. No buyer identity is selected; the owner's evidence note is decrypted for the owner view only.
-async function queue(store) {
-  const list = await rows(store.pool, `SELECT p.id,p.ts,p.gross,p.fee,p.net,p.currency,p.refunded_amount,p.disputed_amount,p.fee_pending,p.manual,p.recorded_at,p.manual_note_enc
-    FROM payments p WHERE p.status='seat' AND NOT EXISTS (SELECT 1 FROM commissions c WHERE c.payment_id=p.id AND c.status<>'clawback_owed')
-    ORDER BY p.ts DESC,p.id DESC LIMIT 200`);
-  return list.map(({ manual_note_enc, ...r }) => ({ ...r, gross: Number(r.gross), fee: Number(r.fee), net: Number(r.net), refunded_amount: Number(r.refunded_amount),
+// One page at a time, with the count of all of them, so an old sale is never hidden behind newer ones. Each carries the records it would be judged by, read now.
+const PAGE = 100;
+async function queue(store, page = 0) {
+  const list = await rows(store.pool, `SELECT p.id,p.ts,p.gross,p.fee,p.net,p.currency,p.refunded_amount,p.disputed_amount,p.fee_pending,p.manual,p.recorded_at,p.manual_note_enc,p.stripe_charge_id,count(*) OVER()::int AS total
+    FROM payments p WHERE p.status='seat' AND NOT EXISTS (SELECT 1 FROM commissions c WHERE c.payment_id=p.id AND c.status<>'clawback_owed' AND c.review_status<>'voided')
+    ORDER BY p.ts DESC,p.id DESC LIMIT ${PAGE} OFFSET $1`, [page * PAGE]);
+  for (const r of list) { const x = await saleEvidence(store.pool, r); r.records = x.text; r.seen = x.key; }
+  const out = list.map(({ manual_note_enc, stripe_charge_id, total, ...r }) => ({ ...r, gross: Number(r.gross), fee: Number(r.fee), net: Number(r.net), refunded_amount: Number(r.refunded_amount),
     disputed_amount: Number(r.disputed_amount), note: manual_note_enc ? store.privacy.decrypt(manual_note_enc, NOTE) : '' }));
+  out.total = list[0]?.total || 0; out.more = out.total > (page + 1) * PAGE;
+  return out;
 }
 
 // Owner credit: one creator per sale, touch date inside the attribution window before the sale, rate in force at the sale, reason required.
@@ -45,19 +50,33 @@ async function credit(store, paymentId, b = {}) {
     const p = await first(db, 'SELECT * FROM payments WHERE id=$1 FOR UPDATE', [pid]);
     if (p.status !== 'seat') fail(409, 'This payment is waiting on review. Approve it first.');
     if (p.fee_pending) fail(409, 'The Stripe fee for this sale is not confirmed yet. Credit it once it is.');
-    if (await first(db, "SELECT id FROM commissions WHERE payment_id=$1 AND status<>'clawback_owed'", [pid])) fail(409, 'This sale is already credited.');
+    // A commission the owner voided can be given to the right creator. Its line is reused; who had it stays in the change log.
+    const old = await first(db, "SELECT id,creator_id,review_status,review_reason FROM commissions WHERE payment_id=$1 AND status<>'clawback_owed' FOR UPDATE", [pid]);
+    if (old && old.review_status !== 'voided') fail(409, 'This sale is already credited.');
     if (!await first(db, 'SELECT id FROM creators WHERE id=$1', [creatorId])) fail(404, 'That creator does not exist.');
     const touch = touchAt(b.touched_on, p.ts), t = await require('../engine/attribution/terms').at(db, p.ts);
-    if (!(+touch <= +new Date(p.ts) && +touch >= +new Date(p.ts) - t.windowMs)) fail(409, `That date is not within the ${t.windowMs / 86400000} days before the sale.`);
+    const evidence = await saleEvidence(db, p);
+    if (b.seen && b.seen !== evidence.key) fail(409, 'New records came in for this sale. Read them, then assign the creator.');
+    // The window is the program's rule, checked against the sale's time as recorded. That time and the date the owner types come from different clocks,
+    // so a date outside it is refused only until the owner says it is right. That answer is theirs, and is logged as theirs.
+    const outside = !(+touch <= +new Date(p.ts) && +touch >= +new Date(p.ts) - t.windowMs), days = t.windowMs / 86400000;
+    if (+touch > Date.now() + 86400000) fail(400, 'The referral date cannot be in the future.');
+    if (outside && b.outside !== 'on') fail(409, `That date is not within the ${days} days before the sale. If you have checked it, tick Credit outside the window.`);
     const rate = await first(db, `SELECT COALESCE((SELECT h.rate_bp FROM creator_rate_changes h WHERE h.creator_id=$1 AND h.changed_at<=$2
       ORDER BY h.changed_at DESC,h.id DESC LIMIT 1),$3) AS bp`, [creatorId, p.ts, t.bp]);
     const amount = commission(Number(p.net), rate.bp), input = reversalInput(p), reversed = refundReversal(amount, Number(p.gross), input);
     const status = input === Number(p.gross) && Number(p.gross) > 0 ? 'reversed' : 'pending';
-    const c = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,reversed_amount,status,ts,rate_bp,payable_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [pid, creatorId, amount, reversed, status, p.ts, rate.bp, new Date(+new Date(p.ts) + t.holdMs)]);
+    const line = [pid, creatorId, amount, reversed, status, p.ts, rate.bp, new Date(+new Date(p.ts) + t.holdMs)];
+    const c = old ? await first(db, `UPDATE commissions SET creator_id=$2,amount=$3,reversed_amount=$4,status=$5,ts=$6,rate_bp=$7,payable_at=$8,review_status='clear',review_reason=NULL,flags='{}'
+        WHERE payment_id=$1 AND status<>'clawback_owed' RETURNING *`, line)
+      : await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,reversed_amount,status,ts,rate_bp,payable_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, line);
+    if (old) await require('./links').logChange(db, { entity: 'commission_review', id: c.id, ref: `commission ${c.id}`, before: { creator_id: String(old.creator_id), review_status: 'voided', reason: old.review_reason },
+      after: { creator_id: creatorId, review_status: 'clear' }, actor: 'owner' });
     await db.query('INSERT INTO payment_credits(payment_id,creator_id,commission_id,touch_at,reason_enc) VALUES($1,$2,$3,$4,$5)',
       [pid, creatorId, c.id, touch, store.privacy.encrypt(reason, REASON)]);
-    await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('sale credited to creator',$1,$2)", [String(pid), `creator ${creatorId}, commission ${c.id}: ${amount} cents`]);
+    await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('sale credited to creator',$1,$2)", [String(pid), `creator ${creatorId}, commission ${c.id}: ${amount} cents${outside ? `. Outside the ${days} days before the sale, confirmed by the owner` : ''}`]);
+    // What the owner could see, so that anything saved later is known to be new.
+    await logEvidence(db, 'sale order recorded', c.id, creatorId, evidence);
     // Records the manual touch on the sale when no link or email touch came first (reporting only).
     await reportSale(db, { pool: store.pool, privacy: store.privacy, env: store.env || {}, log: () => {} }, pid);
     await require('../engine/attribution/shadow').afterPayment(db, null, pid);

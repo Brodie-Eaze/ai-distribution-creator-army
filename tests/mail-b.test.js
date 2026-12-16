@@ -252,7 +252,7 @@ test('mail and onboarding on a real database', { skip }, async t => {
     assert.ok(mine[0].html.startsWith('<!DOCTYPE html>')); assert.ok(mine[0].body.includes('A$343.89')); assert.doesNotMatch(mine[0].html + mine[0].body, /payable on 28 Dec 2026 once the 14 day hold ends[\s\S]*rate/i);
     assert.equal((await row("SELECT status FROM messages WHERE idempotency_key=$1", [`onb:${c.id}:1`])).status, 'suppressed');
     // Email not connected: a reminder waits, then expires before the next one is due, so connecting never sends a pile. Finishing setup stops it.
-    const off = { email: { log: true, send: async () => { throw new Error('held, never logged'); } } }, w = await creator('u3@example.test'); await age(w.id, 49 * 3600000); await mail.reminders(system); await platform.outbox.drain(system, off);
+    const w = await creator('u3@example.test'); await age(w.id, 49 * 3600000); await mail.reminders(system); await platform.outbox.drain(system, {});
     const held = () => row("SELECT status,last_error FROM messages WHERE idempotency_key=$1", [`onb:${w.id}:1`]); assert.equal((await held()).status, 'queued');
     const late = []; await platform.outbox.drain(system, { email: { send: async m => { late.push(m); return {}; } } }, new Date(Date.now() + 49 * 3600000)); assert.deepEqual(await held(), { status: 'failed', last_error: 'Stale, not sent' }); assert.ok(!late.some(m => m.to === 'u3@example.test'));
     await pool.query("UPDATE messages SET status='queued' WHERE idempotency_key=$1", [`onb:${w.id}:1`]); await mail.onboarded(system, pool, w.id); assert.equal((await held()).status, 'cancelled');

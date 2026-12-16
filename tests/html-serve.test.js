@@ -144,7 +144,7 @@ test('html serving', { skip }, async t => {
     assert.ok((await open({ cookies: { ca_cid: cid, ca_ref: cr.code } })).html.includes('<p id="p">Ann &lt;b&gt; Creator</p>'));
     assert.ok((await open({ cookies: { ca_cid: cid, ca_ref: 'someone-else' } })).html.includes('<p id="p">a friend</p>'), 'an unverified ref shows nothing');
     const viaQuery = await open({ query: { creator: cr.code, cid } });
-    assert.ok(viaQuery.html.includes('Ann &lt;b&gt;')); assert.equal(viaQuery.cookieId, cid);
+    assert.ok(viaQuery.html.includes('Ann &lt;b&gt;')); assert.notEqual(viaQuery.cookieId, cid, 'an id from the address never becomes the cookie'); assert.equal(viaQuery.setCookie, true);
     assert.ok((await open({ query: { creator: cr.code, cid: token() } })).html.includes('a friend'), 'a cid with no click verifies nothing');
   });
 

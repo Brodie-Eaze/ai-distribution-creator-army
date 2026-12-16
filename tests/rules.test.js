@@ -131,7 +131,7 @@ test('pages escape creator content, hide unset scheduling and render real empty 
   // The page no longer names the creator (16 Dec 2026), so the name must not be there at all. What it still prints is escaped.
   assert.doesNotMatch(html, /alert\(1\)/); assert.match(html, /value="pat-abc"/);
   const bad = '"><script>alert(2)</script>', nasty = workshop({ ...c, code: bad }, {}, null, { copy: { hero_title: bad, work_list: bad, form_text: bad, done_text: bad }, questions: [{ id: 1, name: bad, data_type: 'RADIO', options: [bad], required: true }] });
-  assert.ok(nasty.split('&gt;&lt;script&gt;alert(2)').length >= 7, 'the code, four lines of wording, the question and its choice'); assert.doesNotMatch(nasty, /<script>alert/);
+  assert.ok(nasty.split('&gt;&lt;script&gt;alert(2)').length >= 6, 'the code, the headline, the list, the question and its choice'); assert.doesNotMatch(nasty, /<script>alert/);
   assert.match(html, /Brisbane time/); assert.match(html, /Live workshop/);
   assert.doesNotMatch(workshop(null, {}), /<time|Shared by/);
   assert.doesNotMatch(workshop(null, { NEXT_WORKSHOP: 'bad' }), /<time/);

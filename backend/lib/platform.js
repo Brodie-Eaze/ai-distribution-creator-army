@@ -3,12 +3,12 @@
 // `system` everywhere is { pool, privacy, env, log }: privacy from lib/security, env needs HMAC_KEY and PUBLIC_URL.
 // Every queue claims with FOR UPDATE SKIP LOCKED, so any number of servers can run pass() at once.
 const crypto = require('node:crypto');
-const { transaction } = require('./db');
+const { transaction, once, LOCK } = require('./db');
 const { rows, first, fail } = require('./store');
 const { deriveKey, secretEqual } = require('./security');
 
 // Engineering constants from spec 0.2. Business timings and limits are owner settings with no default.
-const TICK_MS = 60000, CLAIM_BATCH = 50, REAPER_MINUTES = 5, BACKOFF_MINUTES = [1, 5, 15, 60, 240], MAX_ATTEMPTS = 6;
+const TICK_MS = 60000, CLAIM_BATCH = 50, REAPER_MINUTES = 5, BACKOFF_MINUTES = [1, 5, 15, 60, 240], MAX_ATTEMPTS = 6, HOLD_MS = 3 * 86400000;
 
 const audit = (db, action, target = '', detail = null) => db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)',
   [String(action).slice(0, 80), String(target).slice(0, 80), detail == null ? null : String(detail).slice(0, 500)]);
@@ -284,9 +284,7 @@ async function forgetContactIn(db, system, id) {
 }
 // Boot backfill (spec 0.1), idempotent, recorded as contacts-v1. Wire it next to upgradePrivacy in runtime when ready.
 async function backfillContacts(system) {
-  await transaction(system.pool, async db => {
-    await db.query('SELECT pg_advisory_xact_lock(724196318)');
-    if ((await db.query("SELECT 1 FROM schema_migrations WHERE name='contacts-v1'")).rows.length) return;
+  await once(system.pool, 'contacts-v1', LOCK, async db => {
     for (const r of await rows(db, 'SELECT id,payload_enc,ts FROM registrations WHERE contact_id IS NULL ORDER BY ts,id')) {
       const a = JSON.parse(system.privacy.decrypt(r.payload_enc, 'registrations.payload_enc'));
       if (!EMAIL.test(String(a.email || '').trim())) continue;
@@ -294,7 +292,6 @@ async function backfillContacts(system) {
       await db.query('UPDATE registrations SET contact_id=$1 WHERE id=$2', [c.id, r.id]);
     }
     await db.query('UPDATE payments p SET contact_id=c.id FROM contacts c WHERE p.email_hmac=c.email_hmac AND p.contact_id IS NULL');
-    await db.query("INSERT INTO schema_migrations(name) VALUES('contacts-v1')");
     await audit(db, 'contacts backfill');
   });
 }
@@ -540,9 +537,9 @@ async function providerDown(system, channel, now) {
 // senders: { email?: { send({to,subject,body,idempotencyKey,marketing}) -> {ref} }, sms?: {...} }. Only channels with a sender are claimed.
 // An adapter throws { retryable: true } for 429, 5xx and network errors, { suppress: 'stop'|'bounced' } for Twilio 21610 or a hard bounce,
 // and { reason: 'invalid_address' } for an address the provider will never accept (R-F50).
-// With no email provider on, the log adapter marks a message sent and nobody gets it. An account email to a creator or applicant must not be lost
-// like that, so it waits in the queue until a provider is on. Workshop, workflow and team messages keep the log: sent late, they would be wrong.
-const WAITS = "channel='email' AND audience IN ('creator','applicant') AND source='notification'";
+// An account email to a creator or applicant must not be lost, so it waits for a provider however long that takes. Every other message is wrong when sent
+// late: after HOLD_MS it is failed instead.
+const waits = m => m.channel === 'email' && ['creator', 'applicant'].includes(m.audience) && m.source === 'notification';
 async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const channels = ['email', 'sms'].filter(c => senders[c]?.send);
   const out = { sent: 0, retried: 0, failed: 0, suppressed: 0, deferred: 0 };
@@ -550,7 +547,7 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const { pool } = system;
   await reap(pool, 'messages', 'sending');
   const claimed = await rows(pool, `UPDATE messages SET status='sending',locked_at=now(),attempts=attempts+1
-    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) AND ($3::bigint IS NULL OR id=$3)${senders.email?.log ? ` AND NOT (${WAITS})` : ''} ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
+    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) AND ($3::bigint IS NULL OR id=$3) ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
     RETURNING *,locked_at::text AS lock`, [channels, CLAIM_BATCH, onlyId]);
   if (!claimed.length) return out;
   const settings = await getSettings(pool);
@@ -564,6 +561,8 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
     if (!await relock(pool, 'messages', 'sending', m)) continue;
     // R-F41: a reminder past its stale time is never sent late.
     if (m.stale_at && +now > +new Date(m.stale_at)) { await settle(m, 'failed', 'Stale, not sent'); continue; }
+    // Messages wait while a channel has no provider. Connecting one sends what is still fresh, never an old backlog.
+    if (!waits(m) && +now - +new Date(m.send_after) > HOLD_MS) { await settle(m, 'failed', 'Not sent: it waited more than 3 days for a provider'); continue; }
     // An account email to a creator (not marketing) still goes to someone who unsubscribed from reminders (spec O9).
     // A funnel transactional message ignores a marketing unsubscribe only (R-F43).
     const supp = await suppressionOf(pool, m.channel, m.to_hmac);

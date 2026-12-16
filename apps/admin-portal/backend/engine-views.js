@@ -167,8 +167,8 @@ function owner(key, d, csrf) {
   }
   if (key === 'unattributed') {
     actions = form('record','Record a sale',field('gross_cents','Sale in cents','','number') + field('fee_cents','Fee in cents','0','number') + field('sold_on','Sale date','','date') + field('note','Evidence note'),false,'primary');
-    body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),aud(r.gross),aud(r.fee),aud(r.net),e(r.note),form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason'))]),
-      ['inbox','Nothing to assign','New sales that no creator link can claim land here, so you can credit the right creator by hand.']));
+    body = sect('Waiting for a creator',table(['Date','Sale','Fee','Net','Evidence',''],d.list.map(r => [date(r.ts),aud(r.gross),aud(r.fee),aud(r.net),`${e(r.note)}<span class="sub">${e(r.records)}</span>`,form(`${r.id}/credit`,'Assign creator',person() + field('touched_on','Referral date','','date') + field('reason','Reason') + chk('outside','Credit outside the window','') + hidden('seen', r.seen))]),
+      ['inbox','Nothing to assign','New sales that no creator link can claim land here, so you can credit the right creator by hand.']) + require('./links-control-views').pager({ at: d.page, more: d.list.more }));
   }
   // A page with one section: the page title already names it, so its heading goes.
   if ((body.match(/<h2 class="v-h2">/g) || []).length === 1) body = body.replace(/^<h2 class="v-h2"><span class="v-t">[^<]*<\/span>(?:<span class="v-hold">([\s\S]*?)<\/span>)?<\/h2>/, (m, a) => a && !actions ? `<div class="v-acts">${a}</div>` : '');

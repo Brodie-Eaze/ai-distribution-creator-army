@@ -160,7 +160,7 @@ async function load(system) {
   return { groups: GROUPS.map(([name, list]) => ({ name, changed: list.filter(f => have.has(f[0]) && have.get(f[0]).value !== f[2]).length,
       fields: list.map(([key, label, text, mark, kind]) => ({ key, label, value: have.get(key)?.value ?? text, long: kind === 'list' || text.length > 60 || text.includes('\n'), mark: !!mark, list: kind === 'list' })) })),
     rev: revOf(have), types: TYPES, questions: form, master: await require('./funnels').master(db), session: sessions[0] || null, dated,
-    texts: !(await require('../engine/messaging/adapters').adapters(system)).sms.log,
+    texts: !!(await require('../engine/messaging/adapters').adapters(system)).sms,
     emails: { on: w?.status === 'published' && (!sessions.length || sessions.every(s => s.journey)), id: w?.id, list: messages(w?.draft) } };
 }
 async function saveCopy(pool, b, actor) {

@@ -125,7 +125,9 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   const step = await first(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position LIMIT 1', [funnel.id]);
   if (!step) return { status: 404 };
   const prior = values?.ca_v ? readSession(values.ca_v, system.env.HMAC_KEY, +now) : null;
-  const setCookie = !CID.test(cookies.ca_cid || ''), known = await require('../../lib/funnels').visitor(db, system.privacy, cookies, query, now), cookieId = known.cookieId || (prior?.role === 'jv' && prior.cid) || token();
+  const known = await require('../../lib/funnels').visitor(db, system.privacy, cookies, query, now), { setCookie, click, creator: verified } = known;
+  // A form sent back with a mistake, by a browser that keeps no cookies, is still the same visitor.
+  const cookieId = setCookie && prior?.role === 'jv' && prior.cid || known.cookieId;
   const variant = require('../../lib/funnels').choose(await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]), cookieId, step.id);
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
@@ -133,12 +135,12 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   // The click ref from /c/ is checked here and again at submit (DESIGN R-12); a bad one is simply dropped.
   const clickId = verifyClickRef(system.env, query.get('k'), +now) || (prior?.role === 'jv' ? prior.k : null);
   const tokenValue = signSession({ role: 'jv', c: String(creator.id), p: String(page.id), t: String(page.workshop_type_id), v: String(variant.published_version_id),
-    k: clickId || null, cid: cookieId }, system.env.HMAC_KEY, +now);
+    k: clickId || null, cid: cookieId, click: click || (prior?.role === 'jv' ? prior.click : null) }, system.env.HMAC_KEY, +now);
   const action = `/j/${hit.slug}/${page.type_slug}/register`;
   if (record) await transaction(db, async t => {
     const view = await first(t, `INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,version_id,ts,link_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [funnel.id, step.id, variant.id, cookieId, creator.id, variant.published_version_id, now, known.creator && String(known.creator.id) === String(creator.id) ? known.creator.linkId : null]);
-    if (url) await require('../../lib/tracking').record(t, system, { kind: 'funnel', cookieId, creatorId: known.creator?.id, funnelViewId: view.id, mediumId: variant.id, url, referrer, ip, ua, at: now });
+      [funnel.id, step.id, variant.id, cookieId, creator.id, variant.published_version_id, now, verified && String(verified.id) === String(creator.id) ? verified.linkId : null]);
+    if (url) await require('../../lib/tracking').record(t, system, { kind: 'funnel', cookieId, creatorId: verified?.id, funnelViewId: view.id, mediumId: variant.id, url, referrer, ip, ua, at: now });
   });
   const settings = {};
   for (const r of await rows(db, "SELECT key,value FROM platform_settings WHERE key IN ('business_name','privacy_url','terms_url','timezone')")) settings[r.key] = r.value;
@@ -202,9 +204,7 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
     await t.query("UPDATE registrations SET funnel_version_id=COALESCE(funnel_version_id,$2) WHERE id=$1", [regId, Number(v.v) || null]);
   };
   const saveReferral = async t => {
-    // No cookies: our signed page token names the visitor the page was shown to; store.credit still needs their click on this creator.
-    const jar = CID.test(cookies.ca_cid || '') ? cookies : { ...cookies, ca_cid: v.cid, ca_ref: hit.slug, cid_source: 'form' };
-    const r = await new Store(t, system.privacy, system.env).register(a, jar, ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
+    const r = await new Store(t, system.privacy, system.env).register(a, require('../../lib/link-click').withPageClick(cookies, v.click?.cid, v.click?.creator), ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
     await consents(t, r.id);
     return { id: r.id, creator_id: r.creator?.id };
   };

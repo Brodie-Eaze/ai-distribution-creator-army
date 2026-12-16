@@ -14,6 +14,10 @@ const first = async (db, sql, values) => (await rows(db, sql, values))[0] || nul
 // An interview email still waiting to go is stopped once the application moves on (booked by hand, approved, declined, or sent again).
 const dropInvite = (db, id) => db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE status='queued' AND id=(SELECT interview_message_id FROM applications WHERE id=$1)", [id]);
 
+// The last click of a visitor id that can credit a sign-up made at cutoff, with its creator.
+// ahead: the click stamped after the cutoff instead, which a click already saved can only be when a clock moved.
+const lastClick = (db, cid, cutoff, windowMs, ahead = false) => first(db, `SELECT k.ts,k.id AS click_id,k.captured_fields_enc,c.id,c.code,c.email_hmac AS own_email FROM credit_clicks k JOIN creators c ON c.id=k.creator_id
+  WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL AND k.ts >= $2::timestamptz-$3*interval '1 millisecond' AND (k.ts > $2::timestamptz)=$4 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cid, cutoff, windowMs, ahead]);
 class Store {
   // env (HMAC_KEY, PUBLIC_URL) lets register write the contact and touches; without it they are skipped (phone lookup needs HMAC_KEY).
   constructor(pool, privacy, env = null) { this.pool = pool; this.privacy = privacy; this.env = env; }
@@ -45,46 +49,74 @@ class Store {
     });
   }
   // Every request is kept; `counted` says whether it credits anyone. extra.filter is a reason decided by the caller (bot, paused link, ...).
-  // Otherwise the same IP and user agent on the same creator inside the repeat window is a repeat of a counted click (spec 7.2 and D14), found
-  // under a lock so simultaneous requests (a prefetch racing the visit) count once. A repeat keeps the earlier visitor id when the browser sent none.
+  // Otherwise a click inside the repeat window is a repeat of a counted click on the same creator (spec 7.2, D14), found under a lock so
+  // simultaneous requests (a prefetch racing the visit) count once. A browser we know is only ever a repeat of itself: people behind one
+  // mobile network share an IP and user agent (R-13). One with no visitor id, or an id no click has used, is compared on those two.
+  // Such a repeat keeps its own visitor id and still credits a sign-up (credit_clicks): nobody is given another visitor's id.
   async click(creator, cid, ip, ua, utm, touch = null, extra = {}) {
     const links = require('./links');
     return transaction(this.pool, async db => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', [`${creator.id}:${ip}:${ua}`]);
-      let reason = extra.filter || null, cookieId = cid;
+      // The same lock a sign-up by this visitor takes: without it the two can miss each other, and the sale never shows the click.
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + cid]);
+      let reason = extra.filter || null, refresh = false;
       if (!reason) {
-        const minutes = (await links.settings(db)).repeat_window_minutes;
-        const prior = await first(db, `SELECT id,ts,cookie_id FROM clicks WHERE creator_id=$1 AND ip_hmac=$2 AND ua=$3 AND counted AND ts>$4 ORDER BY ts DESC,id DESC LIMIT 1`,
-          [creator.id, ip, ua, new Date(Date.now() - minutes * 60000)]);
-        if (prior) { reason = 'repeat'; if (extra.cookieFresh) cookieId = prior.cookie_id; }
+        const since = new Date(Date.now() - (await links.settings(db)).repeat_window_minutes * 60000);
+        refresh = !!await first(db, 'SELECT 1 AS x FROM clicks WHERE cookie_id=$1 AND creator_id=$2 AND counted AND ts>$3 LIMIT 1', [cid, creator.id, since]);
+        const known = !extra.cookieFresh && (refresh || await first(db, 'SELECT 1 AS x FROM clicks WHERE cookie_id=$1 LIMIT 1', [cid]));
+        if (refresh || !known && await first(db, 'SELECT 1 AS x FROM clicks WHERE creator_id=$1 AND ip_hmac=$2 AND ua=$3 AND counted AND ts>$4 LIMIT 1', [creator.id, ip, ua, since])) reason = 'repeat';
       }
-      const click = await first(db, `INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,email_hmac,link_template_id,link_id,sub_id,slug,device,counted,filter_reason)
-        VALUES($1,$2,$3,$4,$5,(SELECT email_hmac FROM registrations WHERE cookie_id=$2 ORDER BY ts DESC,id DESC LIMIT 1),$6,$7,$8,$9,$10,$11,$12) RETURNING id,ts`,
-      [creator.id, cookieId, ip, ua, utm, touch?.linkTemplateId || null, extra.linkId || null, extra.subId || null, extra.slug || null, extra.device || null, !reason, reason]);
-      if (reason) return { ...click, repeat: reason === 'repeat', counted: false, reason, cookie_id: cookieId };
+      // No email on it (R-16): who used that browser this time is not known. A sale finds it through the browser its buyer signed up on (saleTouches).
+      const click = await first(db, `INSERT INTO clicks(creator_id,cookie_id,ip_hmac,ua,utm,link_template_id,link_id,sub_id,slug,device,counted,filter_reason)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,ts`,
+      [creator.id, cid, ip, ua, utm, touch?.linkTemplateId || null, extra.linkId || null, extra.subId || null, extra.slug || null, extra.device || null, !reason, reason]);
+      const out = { ...click, repeat: reason === 'repeat', counted: !reason, reason, cookie_id: cid };
+      if (reason && (reason !== 'repeat' || refresh)) return out;
       if (touch?.query) {
         const defs = await rows(db,'SELECT model,key,query_key,data_type,options FROM custom_fields WHERE capture AND deleted_at IS NULL');
         const values = Object.fromEntries(defs.filter(f => Object.hasOwn(touch.query,f.query_key)).map(f => [f.query_key,touch.query[f.query_key]]));
         if (Object.keys(values).length) await db.query('UPDATE clicks SET captured_fields_enc=$2 WHERE id=$1',[click.id,this.privacy.encrypt(JSON.stringify(values),'clicks.captured_fields')]);
       }
       if (touch) await require('./tracking').record(db, this, { ...touch, kind: 'link', cookieId: cid, clickId: click.id, creatorId: creator.id, ua, at: click.ts, linkId: extra.linkId, subId: extra.subId });
-      return { ...click, repeat: false, counted: true, reason: null, cookie_id: cookieId };
+      return out;
     });
   }
   // Who gets the sign-up (spec 7.4), first match wins: the referral code the person typed, the click id from the form, the cookie, then nobody.
   // A creator's own sign-up through their own link is recorded and flagged (self_referral), or dropped when the owner chose "block" (D6).
-  async credit(db, a, cookies, emailHmac, ip, now) {
+  async credit(db, a, cookies, emailHmac, ip, now, cutoff) {
     const links = require('./links'), set = await links.settings(db);
-    const click = cookies.ca_cid ? await first(db, `SELECT k.ts,k.captured_fields_enc,c.id,c.code,c.email_hmac AS own_email FROM counted_clicks k JOIN creators c ON c.id=k.creator_id
-      WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [cookies.ca_cid, new Date(+now - (await termsAt(db, now)).windowMs), now]) : null;
-    const named = cookies.ca_ref ? (await links.resolveCreator(db, cookies.ca_ref))?.creator : null;
-    const clicked = click && named && String(named.id) === String(click.id) ? click : null;
+    const { windowMs } = await termsAt(db, now);
+    let unsure = null;
+    const visit = async (cid, ref, own) => {
+      // Already saved, yet stamped later than now: a clock moved, so which click came last is not known. It credits nobody, and the owner is asked.
+      const ahead = cid && ref && await lastClick(db, cid, cutoff, windowMs, true);
+      if (ahead) { unsure ||= { ...ahead, cid, ahead: true, named: (await links.resolveCreator(db, ref))?.creator.code || 'nobody' }; return null; }
+      const k = cid && ref && await lastClick(db, cid, cutoff, windowMs);
+      const named = k && (await links.resolveCreator(db, ref))?.creator;
+      if (named && String(named.id) === String(k.id)) return { ...k, cid, own };
+      // Their signed cookie id clicked one creator last and their browser still names another: the second click's answer had not reached it when they
+      // signed up. Which came first for them is not known, so nobody is credited and the owner is asked.
+      if (own && named) unsure ||= { ...k, cid, named: named.code };
+      return null;
+    };
+    // The cookie's click and the page's click (form_cid, link-click.js) are two ways to the same last click: the later one wins.
+    const mine = await visit(cookies.ca_cid, cookies.ca_ref, true), paged = mine?.cid === cookies.form_cid ? null : await visit(cookies.form_cid, cookies.form_ref, false);
+    // One page address, one person (R-12): a copied or forwarded address that already signed someone else up credits nobody by itself. With no
+    // click of their own its creator is suggested and the owner decides in Queues. The lock makes two people sending it at once wait their turn.
+    if (paged) await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + paged.cid]);
+    const used = !!paged && !!await first(db, 'SELECT 1 AS x FROM registrations WHERE cookie_id=$1 AND email_hmac<>$2 LIMIT 1', [paged.cid, emailHmac]);
+    const shared = used && !mine, clicked = used ? mine || paged : mine && paged ? (+paged.ts > +mine.ts ? paged : mine) : mine || paged;
     const typedRef = typeof a.referral_code === 'string' ? await links.resolveCreator(db, a.referral_code.trim()) : null;
     // A paused creator earns nothing, whichever way the sign-up names them (GAPS public-creator-link).
-    const typed = typedRef?.creator.status === 'active' && !typedRef.creator.paused_at ? typedRef.creator : null;
-    const flags = [];
-    let chosen = clicked && { id: clicked.id, own: clicked.own_email }, method = clicked ? (cookies.cid_source === 'form' ? 'click_param' : 'cookie') : null;
-    if (typed && String(typed.id) !== String(chosen?.id)) {
+    // Nor does one who has not finished the agreement and rules while the owner credits only creators who have (the click path's agreement_missing).
+    const ready = async t => set.require_onboarding !== 'on' || !!t.quiz_passed_at && await require('./link-click').agreementOk(db, t.id);
+    const typed = typedRef?.creator.status === 'active' && !typedRef.creator.paused_at && await ready(typedRef.creator) ? typedRef.creator : null;
+    // Settled if the page shows that same creator's click, or a later one.
+    const unclear = unsure && !shared && !(clicked && (String(clicked.id) === String(unsure.id) || +clicked.ts > +unsure.ts)) ? unsure : null;
+    const flags = shared ? ['shared_click'] : unclear ? ['click_unclear'] : [];
+    let chosen = clicked && !shared && !unclear && { id: clicked.id, own: clicked.own_email }, method = chosen ? (clicked.own ? 'cookie' : 'click_param') : null;
+    // The same creator's code beside a used address proves no more than the address did (older pages filled it in).
+    if (typed && String(typed.id) !== String(chosen?.id) && !(shared && String(typed.id) === String(clicked.id))) {
       if (chosen) flags.push('code_cookie_conflict');
       if (!chosen || set.code_wins === 'on') { chosen = { id: typed.id, own: typed.email_hmac }; method = 'code'; }
     }
@@ -95,31 +127,40 @@ class Store {
         [chosen.id, ip, new Date(+now - 30 * 86400000)])) flags.push('same_ip_as_creator');
     }
     const creator = chosen ? this.decode(await first(db, 'SELECT * FROM creators WHERE id=$1', [chosen.id])) : null;
-    const verified = !!(clicked && creator && String(clicked.id) === String(creator.id));
+    const verified = !!(clicked && !shared && !unclear && creator && String(clicked.id) === String(creator.id));
     // Named by the page only (no cookie, nothing typed): the owner decides. Never for the creator's own email.
-    const suggested = !creator ? await first(db, "SELECT id FROM creators WHERE (code=$1 OR id=(SELECT creator_id FROM creator_slugs WHERE slug=$1)) AND status='active' AND email_hmac IS DISTINCT FROM $2", [a.creator_code, emailHmac]) : null;
-    return { click: clicked, verified, creator, suggested, method, flags, code: typed ? String(a.referral_code).trim().toLowerCase().slice(0, 30) : null };
+    const suggested = creator ? null : unclear ? (unclear.own_email === emailHmac ? null : { id: unclear.id }) : shared ? (clicked.own_email === emailHmac ? null : { id: clicked.id }) : await first(db, "SELECT id FROM creators WHERE (code=$1 OR id=(SELECT creator_id FROM creator_slugs WHERE slug=$1)) AND status='active' AND email_hmac IS DISTINCT FROM $2", [a.creator_code, emailHmac]);
+    return { click: clicked, shared, unclear, verified, creator, suggested, method, flags, code: typed ? String(a.referral_code).trim().toLowerCase().slice(0, 30) : null };
   }
   // opts.at: when the person actually signed up. It is the registration's ts, so an owner credit from review (attributed_at=ts)
   // carries the real sign-up date. shortcut: the click window is still measured from now; measure it from opts.at if imports come back.
   async register(a, cookies, ip, opts = {}) {
     return transaction(this.pool, async db => {
-      const now = new Date(), at = opts.at ? new Date(opts.at) : now, emailHmac = this.privacy.email(a.email);
+      const emailHmac = this.privacy.email(a.email);
       // One lock per person, shared with contacts.upsert, so two sign-ups at once never both add a registration.
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [emailHmac]);
+      // Then one per visitor id, shared with click(): a click being saved by this visitor is either read below, or waits and is saved after this sign-up is there to find.
+      for (const cid of [...new Set([cookies.ca_cid, cookies.form_cid].filter(Boolean))].sort()) await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + cid]);
+      // Read after those waits, on the clock that stamps clicks. By this server's own clock, a little behind, a click just made would be in the future and
+      // credit nobody. The click window is measured from cutoff, which is text because a JS date drops the microseconds.
+      const { now, cutoff } = await first(db, 'SELECT t AS now,t::text AS cutoff FROM clock_timestamp() t'), at = opts.at ? new Date(opts.at) : now;
       // One sign-up per person per session: a double submit or the back button returns the first sign-up, and the first keeps the credit.
       // Without a session (the plain workshop page) the same email from the same browser inside REGISTRATION_DEDUPE_MS is the same sign-up.
       const again = opts.workshopId
         ? await first(db, `SELECT r.id,r.creator_id FROM registrations r JOIN workshop_registrants g ON g.registration_id=r.id WHERE g.workshop_id=$1 AND r.email_hmac=$2 ORDER BY r.id LIMIT 1`, [opts.workshopId, emailHmac])
-        : opts.at || !cookies.ca_cid ? null : await first(db, 'SELECT id,creator_id FROM registrations WHERE email_hmac=$1 AND cookie_id=$2 AND ts>$3 ORDER BY ts DESC,id DESC LIMIT 1', [emailHmac, cookies.ca_cid, new Date(+now - REGISTRATION_DEDUPE_MS)]);
+        : opts.at ? null : await first(db, 'SELECT id,creator_id FROM registrations WHERE email_hmac=$1 AND cookie_id=ANY($2::text[]) AND ts>$3 ORDER BY ts DESC,id DESC LIMIT 1', [emailHmac, [cookies.ca_cid, cookies.form_cid].filter(Boolean), new Date(+now - REGISTRATION_DEDUPE_MS)]);
       if (again) return { id: again.id, creator: again.creator_id ? this.decode(await first(db, 'SELECT * FROM creators WHERE id=$1', [again.creator_id])) : null, existing: true };
-      const credit = await this.credit(db, a, cookies, emailHmac, ip, now);
+      const credit = await this.credit(db, a, cookies, emailHmac, ip, now, cutoff);
       const { click, verified, creator, suggested } = credit;
-      const registration = await first(db, `INSERT INTO registrations(creator_id,suggested_creator_id,needs_review,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at,ts,referral_code,attribution_method,flags)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,now()),$10,$11,$12) RETURNING id`, [creator?.id || null, suggested?.id || null, !!suggested,
-        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || null, creator ? (verified ? click.ts : at) : null, opts.at ? at : null,
-        credit.code, creator ? credit.method : null, credit.flags]);
-      if (verified) await db.query('UPDATE clicks SET email_hmac=$1 WHERE cookie_id=$2 AND email_hmac IS NULL', [emailHmac, cookies.ca_cid]);
+      // visitId: the click the sign-up is filed under. personId: the browser this person can be joined to, only ever by its own signed cookie, and not
+      // while its cookies disagree: those clicks stay possible ones, read through cookie_id when this person buys (saleTouches), never marked as theirs.
+      const visitId = credit.unclear?.cid || click?.cid || cookies.ca_cid || cookies.form_cid || null, personId = !credit.unclear && cookies.ca_cid || null;
+      const registration = await first(db, `INSERT INTO registrations(creator_id,suggested_creator_id,needs_review,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at,ts,referral_code,attribution_method,flags,own_visit)
+        VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $1::bigint IS NULL THEN NULL ELSE COALESCE($8::timestamptz,now()) END,COALESCE($9,now()),$10,$11,$12,$13) RETURNING id`, [creator?.id || null, suggested?.id || null, !!suggested,
+        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, visitId, verified ? click.ts : opts.at ? at : null, opts.at ? at : null,
+        credit.code, creator ? credit.method : null, credit.flags, !!personId && visitId === personId]);
+      if (credit.unclear) await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('sign-up clicks disagree',$1,$2)", [String(registration.id), `Their browser named ${credit.unclear.named}. Clicks saved for that browser, newest first: ${
+        (await rows(db, 'SELECT c.code,k.ts FROM credit_clicks k JOIN creators c ON c.id=k.creator_id WHERE k.cookie_id=$1 ORDER BY k.ts DESC,k.id DESC LIMIT 5', [credit.unclear.cid])).map(k => `${k.code} ${require('./payments').clock(k.ts)}`).join(', ')}.${credit.unclear.ahead ? ` The newest is stamped after the sign-up itself (${cutoff}), so a clock moved and their order is not known.` : ''}`]);
       // Spec 0.2 and 3.4: contact, first and last touch, then registration.created, all in this transaction. None of it touches money.
       const platform = require('./platform');
       let contact = null;
@@ -138,27 +179,34 @@ class Store {
         // opts.answers: the owner's own questions on the workshop page, already checked (lib/workshop-page.js).
         // Last, so what a guest typed beats a value that came in on the link.
         if (opts.answers && Object.keys(opts.answers).length) await require('./custom-values').fields.write(db, this.privacy, { contactId: contact.id, registrationId: registration.id }, opts.answers);
-        await require('./tracking').attachRegistration(db, system, { registrationId: registration.id, contactId: contact.id, cookieId: cookies.ca_cid, at });
+        await require('./tracking').attachRegistration(db, system, { registrationId: registration.id, contactId: contact.id, cookieId: personId, clickId: verified ? click.click_id : null, at });
         // A typed or prefilled code is a touch of its own, once per contact, creator and Brisbane day (spec 7.6).
         if (creator && credit.method === 'code' && !(await first(db, `SELECT 1 AS x FROM touches WHERE kind='code' AND contact_id=$1 AND creator_id=$2 AND ts>=$3`, [contact.id, creator.id, require('./metrics').startOfDay(at)])))
-          await require('./tracking').record(db, system, { kind: 'code', cookieId: cookies.ca_cid, contactId: contact.id, creatorId: creator.id, url: `${this.env.PUBLIC_URL}/w/${creator.code}`, ip, at });
+          await require('./tracking').record(db, system, { kind: 'code', cookieId: personId, contactId: contact.id, creatorId: creator.id, url: `${this.env.PUBLIC_URL}/w/${creator.code}`, ip, at });
       }
       const u = a.utm || {};
       await platform.events.emit(db, { type: 'registration.created', dedupeKey: `reg:${registration.id}`, creatorId: creator?.id || null, contactId: contact?.id || null, occurredAt: at,
         data: { registration_id: Number(registration.id), workshop_id: opts.workshopId || null, link_campaign: u.utm_campaign || null, utm_source: u.utm_source || null } });
       // Attribution shadow (phase D): a no-op unless attribution_mode is 'shadow'; it can never fail this registration.
-      await require('../engine/attribution/shadow').afterRegister(db, this.env?.log, { a, cookies, ip, opts, result: { id: registration.id } });
+      await require('../engine/attribution/shadow').afterRegister(db, this.env?.log, { a, cookies: { ...cookies, ca_cid: visitId, cid_source: visitId && visitId !== cookies.ca_cid ? 'form' : undefined }, ip, opts, result: { id: registration.id } });
       return { id: registration.id, creator };
     });
   }
-  async attribute(id) {
-    const r = await first(this.pool, `UPDATE registrations SET creator_id=suggested_creator_id,attributed_at=ts,needs_review=false
-      WHERE id=$1 AND needs_review AND suggested_creator_id IS NOT NULL AND creator_id IS NULL RETURNING id`, [id]);
-    if (!r) fail(409);
+  // The owner's answer on a held sign-up, once, with who answered. No: it stays uncredited and leaves the queue.
+  async answer(id, set, action, actor) {
+    await transaction(this.pool, async db => {
+      const r = await first(db, `UPDATE registrations SET ${set}needs_review=false WHERE id=$1 AND needs_review AND suggested_creator_id IS NOT NULL AND creator_id IS NULL
+        RETURNING suggested_creator_id,flags`, [id]) || fail(409);
+      await db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', [action, String(id), `${actor}: suggested creator ${r.suggested_creator_id}${r.flags.length ? `, ${r.flags.join(', ')}` : ''}`]);
+    });
+  }
+  async dismiss(id, actor = 'owner') { await this.answer(id, '', 'sign-up not credited', actor); }
+  async attribute(id, actor = 'owner') {
+    await this.answer(id, 'creator_id=suggested_creator_id,attributed_at=ts,', 'sign-up credited', actor);
     await require('../engine/attribution/shadow').afterAttribute(this.pool, this.env?.log, id);
   }
   async queues() {
-    const unverified = (await rows(this.pool, `SELECT r.*,c.code FROM registrations r
+    const unverified = (await rows(this.pool, `SELECT r.*,c.code,(SELECT a.detail FROM admin_audit a WHERE a.action='sign-up clicks disagree' AND a.target=r.id::text ORDER BY a.id DESC LIMIT 1) AS clicks FROM registrations r
       JOIN creators c ON c.id=r.suggested_creator_id WHERE r.needs_review ORDER BY r.ts DESC,r.id DESC`))
       .map(r => ({ ...r, data: JSON.parse(this.privacy.decrypt(r.payload_enc, 'registrations.payload_enc')) }));
     const payments = await rows(this.pool, "SELECT * FROM payments WHERE status='needs_review' ORDER BY ts DESC,id DESC");
@@ -392,7 +440,7 @@ async function groupedMetrics(db, creatorId, since, until = null) {
       COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='pending'),0) AS pending,
       COALESCE(sum(c.amount-c.reversed_amount) FILTER (WHERE c.status='paid'),0) AS paid,
       sum(c.reversed_amount) + COALESCE(sum(-c.amount) FILTER (WHERE c.status='clawback_owed'),0) AS reversed,
-      COALESCE(sum(-c.amount) FILTER (WHERE c.status='clawback_owed' AND c.settled_at IS NULL),0) AS clawback_owed
+      COALESCE(sum(-c.amount) FILTER (WHERE c.status='clawback_owed' AND c.amount<0 AND c.settled_at IS NULL),0) AS clawback_owed
     FROM commissions c JOIN payments p ON p.id=c.payment_id
     WHERE ($1::bigint IS NULL OR c.creator_id=$1) AND p.ts >= $2 AND ($3::timestamptz IS NULL OR p.ts<$3) AND (p.status='seat' OR c.status IN ('paid','clawback_owed')) GROUP BY c.creator_id,p.currency`, values)) {
     const m = bucket(r.creator_id, r.currency);

@@ -157,7 +157,7 @@ test('landing pages', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     const v = await open(url), want = k === 'pinned' ? 'she' : page, who = /^(bo|pinned)/.test(k) ? bo : ann; assert.equal(v.status, 200, `${label} ${k}`);
     assert.equal(/<h1>She Distributes/.test(v.html), want === 'she', `${label} ${k} opens the right page`); assert.doesNotMatch(v.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' '), /Shared by|\bAnn\b|\bBo\b/i, `${label} ${k} names nobody`);
     const j = await join(`g${++g}@example.test`, v); assert.equal(j.creator, String(who.id), `${label} ${k} credits its creator`); assert.equal(j.session, k === 'pinned' ? await ws(502) : session, `${label} ${k} books the page's session`); assert.ok(j.link, 'with a personal Zoom link');
-    const click = await row('SELECT creator_id,link_id,link_template_id,utm FROM clicks WHERE cookie_id=$1 ORDER BY id DESC LIMIT 1', [decodeURIComponent(v.jar.ca_cid)]); assert.equal(String(click.creator_id), String(who.id), `${label} ${k} visit`);
+    const click = await row('SELECT creator_id,link_id,link_template_id,utm FROM clicks WHERE cookie_id=$1 ORDER BY id DESC LIMIT 1', [decodeURIComponent(v.jar.ca_cid).split('.')[0]]); assert.equal(String(click.creator_id), String(who.id), `${label} ${k} visit`);
     if (/emplate/.test(k)) { assert.equal(click.utm.utm_source, 'partner'); assert.equal(click.utm.utm_content, who.code, `${label} ${k} carries the creator's code`); assert.ok(click.link_template_id); }
     if (k === 'campaign' || k === 'pinned') assert.equal(click.utm.utm_campaign, (await row('SELECT campaign FROM creator_links WHERE id=$1', [click.link_id])).campaign, `${label} ${k} keeps its own link`); } };
 

@@ -30,7 +30,7 @@ async function settings(store, creatorId, body) {
 const attribution = `WITH reg AS (
   SELECT r.id,r.email_hmac,r.ts,r.attended_at,k.link_id,COALESCE(k.utm->>'utm_source','') AS source
   FROM counted_registrations r LEFT JOIN LATERAL (
-    SELECT c.utm,${clickLinkSql('c')} AS link_id FROM counted_clicks c WHERE c.creator_id=$1 AND c.cookie_id=r.cookie_id AND c.ts<=r.ts ORDER BY c.ts DESC,c.id DESC LIMIT 1
+    SELECT c.utm,${clickLinkSql('c')} AS link_id FROM credit_clicks c WHERE c.creator_id=$1 AND c.cookie_id=r.cookie_id AND c.ts<=r.ts ORDER BY c.ts DESC,c.id DESC LIMIT 1
   ) k ON true
   WHERE r.creator_id=$1
 ), pay AS (
@@ -138,7 +138,7 @@ async function report(pool, creatorId, params, { key = 'portal_results', read } 
     UNION ALL SELECT r.id,r.ts,'registration','',CASE WHEN l.id IS NULL OR l.is_default THEN 'Main link' ELSE l.label END,0,'' FROM reg r LEFT JOIN creator_links l ON l.id=r.link_id
     UNION ALL SELECT id,attended_at,'attended','','',0,'' FROM reg WHERE attended_at IS NOT NULL
     UNION ALL SELECT id,ts,'partner','','',0,'' FROM partners
-    UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency
+    UNION ALL SELECT c.id,c.ts,CASE WHEN c.status='clawback_owed' AND c.amount<0 THEN 'reversal' ELSE 'commission' END,'','',c.amount,p.currency
       FROM commissions c JOIN payments p ON p.id=c.payment_id WHERE c.creator_id=$1 AND (p.status='seat' OR c.status IN ('paid','clawback_owed'))
     UNION ALL SELECT c.id,COALESCE(c.reversed_at,c.ts),'reversal','','',-c.reversed_amount,p.currency FROM commissions c JOIN payments p ON p.id=c.payment_id
       WHERE c.creator_id=$1 AND c.status<>'clawback_owed' AND c.reversed_amount>0

@@ -7,11 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const SELECT = /(FROM|JOIN)\s+(counted_clicks|counted_registrations|commissions|attr_[a-z_]+)\b/g;
+const SELECT = /(FROM|JOIN)\s+(counted_clicks|credit_clicks|counted_registrations|commissions|attr_[a-z_]+)\b/g;
 const ENGINE = /^backend\/engine\/attribution\//; // read.js, explain.js, reconcile.js, shadow.js and the engine's write modules
 const ALLOW = {
-  'backend/lib/payouts.js': [6, 'payouts move to attr_actions in phase H'],
-  'backend/lib/payments.js': [6, 'legacy credit writer, retired when the engine decides (phase G); a sign-up reads the sale window of its own terms version'],
+  'backend/lib/payouts.js': [7, 'payouts move to attr_actions in phase H; the lines of a request whose records must be read before it is marked paid'],
+  'backend/lib/payments.js': [12, 'legacy credit writer, retired when the engine decides (phase G); a sign-up reads the sale window of its own terms version; the sale order recheck lists and locks the rows it may hold; before money is approved or paid it locks the rows and reads whether their records were read'],
   'backend/lib/store.js': [8, 'legacy credit writer and groupedMetrics, retired in phase G; erase owed-money guard and held GHL click check (review 14 Dec), not screens'],
   'backend/lib/unattributed.js': [2, 'legacy credit queue, phase G'],
   'backend/lib/tracking.js': [1, 'legacy credit writer, phase G'],

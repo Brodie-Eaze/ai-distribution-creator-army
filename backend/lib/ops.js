@@ -55,6 +55,8 @@ async function alertsPass(system, now = new Date()) {
   if (over.n) await alert({ key: `ops-money-over-net:${over.last}`, severity: 'page', subject: 'Needs you now: a commission is larger than its sale', text: `${over.n} commission${over.n === 1 ? ' is' : 's are'} larger than the sale it came from. Do not pay them. Run scripts/db-check-railway.sh and see docs/engineering/runbooks/wrong-payout.md.` });
   const fees = await first(db, `SELECT count(*)::int AS n FROM payments WHERE fee_pending AND ts < $1::timestamptz - interval '1 day'`, [now]);
   if (fees.n) await alert({ key: `ops-money-fee-pending:${day}`, text: `${fees.n} sale${fees.n === 1 ? '' : 's'} older than a day still wait for the Stripe fee, so their commission is an estimate. Check the Stripe key and the fee reconciliation log line.` });
+  const late = await first(db, `SELECT count(DISTINCT q.email_hmac)::int AS n FROM sale_checks q WHERE q.created_at < $1::timestamptz - interval '1 hour' AND EXISTS (SELECT 1 FROM payments p WHERE p.email_hmac=q.email_hmac)`, [now]);
+  if (late.n) await alert({ key: `ops-money-sale-recheck:${day}`, text: `${late.n} buyer${late.n === 1 ? '' : 's'} with new click records have waited over an hour for their sales to be looked at again. Until that runs, check Review sales by hand before paying. Look for the sale order recheck log line.` });
   return raised;
 }
 

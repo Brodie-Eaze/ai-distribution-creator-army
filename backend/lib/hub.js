@@ -262,7 +262,7 @@ async function pendingPayouts(store, now = Date.now()) {
     const k = `${r.creator_id}:${r.currency}`;
     if (!groups.has(k)) groups.set(k, { creator_id: r.creator_id, currency: r.currency, payable: 0, waiting: 0, held: 0, review: 0, owed: 0, n: 0, ids: [] });
     const g = groups.get(k), v = Number(r.amount) - Number(r.reversed_amount);
-    if (r.status === 'clawback_owed') { g.payable += v; g.owed -= v; g.ids.push((content ? 'e' : 'c') + r.id); return; }
+    if (r.status === 'clawback_owed') { g.payable += v; if (v > 0) g.n++; else g.owed -= v; g.ids.push((content ? 'e' : 'c') + r.id); return; }
     // Content lines on posts that are not approved, or are flagged, are not counted (unchanged).
     if (content && !(r.sub_status === 'approved' && !r.flagged_at)) return;
     g.n++;

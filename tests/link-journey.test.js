@@ -167,7 +167,9 @@ test('link journey', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
       const k = await row('SELECT * FROM clicks ORDER BY id DESC LIMIT 1');
       assert.equal(String(k.link_id), String(l.id)); assert.equal(k.counted, true);
       assert.deepEqual([k.utm.utm_source, k.utm.utm_content, k.utm.utm_campaign], ['newsletter', 'hero', 'someone-elses-name'], 'what the visitor brought is kept');
-      if (master) { const w = await row('SELECT creator_id,link_id,cookie_id FROM funnel_views ORDER BY id DESC LIMIT 1'); assert.deepEqual([String(w.creator_id), String(w.link_id), w.cookie_id], [String(ann.id), String(l.id), k.cookie_id], 'the page view is the same visitor on the same link'); }
+      if (master) { const w = await row('SELECT creator_id,link_id,cookie_id FROM funnel_views ORDER BY id DESC LIMIT 1'); assert.deepEqual([String(w.creator_id), String(w.link_id)], [String(ann.id), String(l.id)], 'the page view is on the same link');
+        // The address can be forwarded, so without a cookie it credits the click but never says the viewer is the person who clicked.
+        assert.equal(w.cookie_id === k.cookie_id, keep, 'and is the same visitor only when a cookie says so'); }
       const r = await signUp(v, email);
       assert.equal(String(r.creator_id), String(ann.id), 'the sign-up is credited, not left for review'); assert.equal(r.needs_review, false); assert.equal(String(r.link), String(l.id)); assert.equal(r.cookie_id, k.cookie_id);
       assert.ok(await row('SELECT 1 FROM workshop_registrants WHERE registration_id=$1', [r.id]), 'and booked into the session');

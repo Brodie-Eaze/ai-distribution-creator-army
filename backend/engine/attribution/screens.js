@@ -39,7 +39,7 @@ async function set(db, key, value, who) {
 // Creator surfaces get counts only (R-92); admin and partner surfaces get money mapped to the legacy keys.
 const counts = r => ({ clicks: r.clicks || 0, visitors: r.visitors || 0, registrations: r.signups || 0, attended: r.attended || 0, partners: r.partners || 0, money: {} });
 const money = m => Object.fromEntries(Object.entries(m).map(([cur, v]) => { const c = v.commission_cents;
-  return [cur, { net: v.cash_net_cents, earned: c.earned, pending: c.pending, reversed: c.reversed_total, paid: c.paid, clawback_owed: -c.open_adjustments || 0, fee_pending: v.fee_pending }]; }));
+  return [cur, { net: v.cash_net_cents, earned: c.earned, pending: c.pending, reversed: c.reversed_total, paid: c.paid, clawback_owed: c.owed_back || 0, fee_pending: v.fee_pending }]; }));
 async function grouped(db, key, creatorId, since, until, force) {
   if (!await on(db, key, force)) return require('../../lib/store').groupedMetrics(db, creatorId, since, until);
   const range = { since, until: until || FAR }, out = {};

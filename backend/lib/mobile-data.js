@@ -15,7 +15,7 @@ const account = a => ({id:a.id,platform:a.platform,handle:a.handle,verified:a.st
 const linkStats = r => ({label:r.label,...counts(r),earned:Object.entries(r.money).map(([cur,n]) => money(n,cur)),conversion:r.conversion});
 const plural = (n,one,many = one+'s') => `${n} ${n === 1 ? one : many}`;
 const sentence = (m,range) => `${plural(m.clicks,'click')} and ${plural(m.registrations,'sign-up')}${range === 'all' ? ' since you started' : ` in the last ${range} days`}.`;
-const topics = { registration:'Sign-ups on my link',attended:'Workshop attendance',sale:'New partners and commission',payout_sent:'Payouts',post_decision:'Post decisions',application_decided:'Campaign applications',new_campaign:'New campaigns',workshop_reminder:'Workshop reminders',drop:'Weekly drop',creative:'New creatives',announcement:'From the team',security:'Security alerts' };
+const topics = { registration:'Sign-ups on my link',attended:'Workshop attendance',sale:'New partners and commission',payout_sent:'Payouts',post_decision:'Post decisions',application_decided:'Campaign applications',new_campaign:'New campaigns',workshop_reminder:'Workshop reminders',drop:'Weekly drop',creative:'New creatives',plan:'Your content plan',announcement:'From the team',security:'Security alerts' };
 async function prefs(s,c,b) {
   if (b) {
     const clean = Object.fromEntries(Object.entries(b.topics || {}).filter(([k,v]) => k !== 'security' && Object.hasOwn(topics,k) && typeof v === 'boolean'));

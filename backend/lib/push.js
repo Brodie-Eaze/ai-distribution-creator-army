@@ -62,6 +62,11 @@ for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) =
 // Setup reminders are queued by lib/mail.js with their own job key, not by a domain event.
 CREATOR_PUSH['onboarding.reminder'] = { topic: 'setup', title: 'Finish your setup', body: 'A few steps are open before your link works.', deep_link: 'creatorarmy://onboarding' };
 
+// Plan alerts, queued by lib/plans.js. The app has no plan screens yet, so they open Home.
+CREATOR_PUSH['plan.ready'] = { topic: 'plan', title: 'Your plan is ready', body: 'Sign in to the creator portal to see what to make.', deep_link: 'creatorarmy://home' };
+CREATOR_PUSH['draft.approved'] = { topic: 'plan', title: 'Draft approved', body: 'You can post it now. The caption and your link are in the creator portal.', deep_link: 'creatorarmy://home' };
+CREATOR_PUSH['draft.declined'] = { topic: 'plan', title: 'Your draft needs a change', body: 'The reason is in the creator portal. Send a new version when it is ready.', deep_link: 'creatorarmy://home' };
+
 function creatorHandler({ fetch = globalThis.fetch } = {}) {
   return async (job, s) => {
     const m = CREATOR_PUSH[job.data.type];

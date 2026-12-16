@@ -69,6 +69,9 @@ async function saveMedia(env, buf, folder = 'media') {
   try { await fs.writeFile(path.join(d, name), buf, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   return { url: `/${folder}/` + name, kind: ext === 'mp4' || ext === 'mov' ? 'video' : 'image' };
 }
+async function removeFile(env, name, folder) {
+  try { await fs.unlink(path.join(dir(env), folder, name)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+}
 const MEDIA_NAME = /^\/media\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/;
 // Streams with Range support so phones and browsers can play and seek video.
 async function serveMedia(env, req, res, name, ext, folder = 'media') {
@@ -89,4 +92,4 @@ async function serveMedia(env, req, res, name, ext, folder = 'media') {
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
   return true;
 }
-module.exports = { MAX, TYPES, NAME, imageType, multipart, save, read, MEDIA_MAX, MEDIA_NAME, mediaType, saveMedia, serveMedia };
+module.exports = { MAX, TYPES, NAME, imageType, multipart, save, read, MEDIA_MAX, MEDIA_NAME, mediaType, saveMedia, serveMedia, removeFile };

@@ -15,7 +15,7 @@ const path = link => link.replace(/^https?:\/\/[^/]+/, '');
 // Only creators have photos. With none there is no circle at all: never initials, never a placeholder face.
 const av = (photo, cls = '') => url(photo) ? `<span class="v-av ${cls}"${st({ 'background-image': url(photo) })} aria-hidden="true"></span>` : '';
 
-const NAV = [['home', '/hub', 'Home', 'home'], ['content', '/hub/content', 'Content kit', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'],
+const NAV = [['home', '/hub', 'Home', 'home'], ['plan', '/hub/plan', 'Your plan', 'check'], ['content', '/hub/content', 'Content kit', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'],
   ['results', '/hub/results', 'Results', 'link'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Earnings', 'wallet']];
 const SETTINGS = ['settings', '/hub/settings', 'Settings', 'settings'];
 const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/campaigns', 'Campaigns'], ['/hub/leaderboard', 'Leaderboard'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer'], ['/hub/settings', 'Settings']];
@@ -45,7 +45,7 @@ const HREF = { joined: '/hub/payouts', signup: '/hub/results', reversed: '/hub/p
 function shell({ title, active, crumb, parent = null, body, x, opts, extra = '', legacy = false, wrap = true, start = false }) {
   const base = opts.base || '', csrf = opts.csrf || '';
   const week = +Date.now() - 7 * 864e5, fresh = x.kit.filter(k => +new Date(k.created) > week).length, left = x.lessons.of - x.lessons.done;
-  const badge = { content: fresh, training: left > 0 ? left : 0 };
+  const badge = { plan: x.plan.filter(i => ['make', 'declined', 'approved'].includes(i.state)).length, content: fresh, training: left > 0 ? left : 0 };
   const link = ([k, h, t, ic]) => `<a class="ri" href="${base}${h}"${k === active ? ' aria-current="page"' : ''}><span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span><span class="tip">${t}</span>${badge[k] ? `<span class="ri-n">${badge[k]}</span>` : ''}</a>`;
   const ws = x.workshop;
   const strip = ws ? `<a class="rws" href="${base}/hub/workshops"${st({ '--img': 'url(/img/editorial.jpg)' })}><span><b>Next workshop</b><em class="rws-t">${e(day(ws.at))}, ${e(clock(ws.at))}</em></span></a>` : '';

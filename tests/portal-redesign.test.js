@@ -115,7 +115,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
   await t.test('review 14 Dec: level on new partners says level, never a zero or negative gap', () => {
     const pages = require('../apps/creator-portal/backend/portal-pages');
     const list = [{ rank: 1, name: 'Ari', partners: 2, registrations: 1, clicks: 5 }, { rank: 2, name: 'Bo', partners: 2, registrations: 9, clicks: 9, me: true }];
-    const x = { who: { name: 'Bo' }, link: 'https://x.test/c/bo', lessons: { done: 0, of: 0 }, kit: [], bell: [], earnings: { totals: {} } };
+    const x = { who: { name: 'Bo' }, link: 'https://x.test/c/bo', lessons: { done: 0, of: 0 }, kit: [], plan: [], bell: [], earnings: { totals: {} } };
     let html = ''; try { html = pages.leaderboard(list, '30', x, {}); } catch { html = ''; }
     if (html) { assert.match(html, /Level with Ari on new partners/); assert.doesNotMatch(html, /-?\d+ sign-ups? more to pass/); assert.doesNotMatch(html, /Ranked by/); assert.match(html, /class="v-row v-lbr mine"/); assert.doesNotMatch(html, /v-lbr me"/); }
     else assert.fail('leaderboard did not render');

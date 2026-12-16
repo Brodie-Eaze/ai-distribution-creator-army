@@ -21,6 +21,8 @@ const settings = require('./console-settings');
 const googleAuth = require('./google-auth');
 const connectors = require('./connectors');
 const platform = require('./platform');
+const plans = require('./plans');
+const P = require('../../apps/admin-portal/backend/plan-views');
 
 // The rail's counts, next workshop and feed: every console page, and the older admin pages drawn in the same frame, share it.
 const shellData = (s, tasks) => d.shell(s, tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return data; });
@@ -32,8 +34,9 @@ async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
   if (q.get('view') === 'classic' || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
-  // console-controls.md 3: a task's Open link is dropped when the viewer's role cannot open that page, so it never leads to a 403.
-  const reach = list => who ? list.map(t => t.href && !team.can(who.perms, team.areaOf(t.href.split(/[?#]/)[0]), 'v') ? { ...t, href: '' } : t) : list;
+  // console-controls.md 3: a task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
+  const may = (path, level) => team.can(who.perms, team.areaOf(path.split(/[?#]/)[0]), level), usable = a => a && (a.post ? may(a.post, 'e') : may(a.href, 'v')) ? a : null;
+  const reach = list => who ? list.map(t => ({ ...t, href: t.href && may(t.href, 'v') ? t.href : '', act: usable(t.act), alt: usable(t.alt) })) : list;
   const extra = await settingsGet(s, u, csrf, said, who, page, count);
   if (extra) return extra;
   if (p === '/admin') {
@@ -55,7 +58,14 @@ async function get(s, u, csrf, said, count, who = null) {
   m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
   if (m) {
     const prof = await pg.creatorProfile(s, m[1]);
+    prof.plan = P.tab(prof.creator, await plans.forTeam(s.pool, prof.creator.id), (await hub.items(s.pool, 'content')).map(i => ({ id: i.id, title: i.title })), csrf, { edit: !who || team.can(who.perms, 'creators', 'e'), review: !who || team.can(who.perms, 'content', 'v') });
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
+  }
+  if (p === '/admin/drafts') return page(s, csrf, count, { title: 'Drafts', active: 'content', crumbs: [['Content', '/admin/content'], ['Drafts']], body: P.queue(await plans.waiting(s.pool), (await d.creatorsById(s)).by, said) });
+  m = /^\/admin\/drafts\/(\d{1,18})$/.exec(p);
+  if (m) {
+    const x = await plans.draft(s.pool, m[1]), cr = await hub.creatorById(s.store, x.creator_id);
+    return page(s, csrf, count, { title: x.title, active: 'content', crumbs: [['Content', '/admin/content'], ['Drafts', '/admin/drafts'], [x.title]], body: P.review(x, cr, csrf, said, !who || team.can(who.perms, 'content', 'e')) });
   }
   if (p === '/admin/attribution/parity') return page(s, csrf, count, { title: 'Attribution parity', active: 'links', crumbs: [['Links', '/admin/links'], ['Attribution parity']],
     body: require('../../apps/admin-portal/backend/attribution-views').parityPage({ ...await require('../engine/attribution/reconcile').parity(s.pool), screens: await pg.screensParity(s) }, csrf, said) });
@@ -91,6 +101,15 @@ async function post(s, u, b, form, who = null) {
     await require('../engine/attribution/screens').set(pool, key, b.value === 'on' ? 'on' : 'off', who.by || who.staffId || 'owner');
     return { location: `/admin/attribution/parity#read-${encodeURIComponent(key)}` };
   }
+  const pl = /^\/admin\/creators\/(\d{1,18})\/plan\/(?:(add|send)|(\d{1,18})\/(save|remove))$/.exec(p);
+  if (pl) {
+    if (pl[2] === 'send') await plans.send(s, pl[1]);
+    else if (pl[4] === 'remove') await plans.remove(pool, pl[1], pl[3]);
+    else await plans.save(pool, pl[1], pl[3], b);
+    return { location: `/admin/creators/${pl[1]}?tab=plan` };
+  }
+  const rv = /^\/admin\/drafts\/(\d{1,18})\/(approve|decline)$/.exec(p);
+  if (rv) { await plans.review(s, rv[1], rv[2] === 'approve' ? 'approved' : 'declined', b.reason, who?.by || 'owner'); return { location: '/admin/drafts' }; }
   const lr = require('./console-links-routes');
   const lp = await lr.post(s, u, b, who) || await lr.postCreator(s, u, b, who) || await require('./console-workshop-dates').post(s, u, b, who);
   if (lp) return lp;

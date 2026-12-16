@@ -82,7 +82,15 @@ function runtime(pool, env, log) {
     return healthJob;
   };
   const healthTimer = setInterval(state.linkHealth, 6 * 3600000); healthTimer.unref();
-  state.close = async () => { stopped = true; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
+  // Draft videos are kept for 90 days: checked every hour.
+  let draftJob;
+  state.expireDrafts = () => {
+    if (!state.ready || draftJob || stopped) return draftJob;
+    draftJob = require('./plans').expire(state).catch(e => log('drafts: clean up failed ' + errorLabel(e))).finally(() => { draftJob = null; });
+    return draftJob;
+  };
+  const draftTimer = setInterval(state.expireDrafts, 3600000); draftTimer.unref();
+  state.close = async () => { stopped = true; clearInterval(draftTimer); await draftJob; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); };
   return state;
 }
 module.exports = { runtime, errorLabel };

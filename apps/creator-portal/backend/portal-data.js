@@ -57,10 +57,10 @@ async function bell(pool, c, items = []) {
 // Context for the shell on every redesigned page.
 async function context(system, c, items) {
   const { pool, store, env } = system;
-  const [board, lessons, earnings, ws, notes, link] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c, items), linkLib.mainUrl(pool, env, c)]);
+  const [board, lessons, earnings, ws, notes, link, plan] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c, items), linkLib.mainUrl(pool, env, c), require('../../../backend/lib/plans').forCreator(pool, c.id)]);
   const me = board.find(r => r.me);
   const newest = items.reduce((m, i) => +new Date(i.created) > m ? +new Date(i.created) : m, 0);
-  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link,
+  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link, plan,
     kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel, created: i.created })), newest: newest ? new Date(newest).toISOString() : '',
     lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
     workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes };
@@ -90,4 +90,4 @@ async function celebration(pool, c) {
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;
 }
 
-module.exports = { TZ, kit, piece, context, today, celebration, mediaPath, videoPath };
+module.exports = { TZ, withAd, kit, piece, context, today, celebration, mediaPath, videoPath };

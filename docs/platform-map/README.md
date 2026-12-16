@@ -38,6 +38,7 @@ This map lists every surface and section, every control in it, the jobs a person
   - [hub-leaderboard.md](hub-leaderboard.md) . Creator hub: Leaderboard . `/hub/leaderboard`, `/hub/leaderboard?range=30|all`.
   - [hub-payouts.md](hub-payouts.md) . Creator hub: Earnings (payouts) . `/hub/payouts`, `/hub/payouts?show=pending|ready|paid`, `/me/ledger.csv`.
   - [hub-workshops.md](hub-workshops.md) . Creator hub: Workshops . `/hub/workshops`.
+  - [creator-plans.md](creator-plans.md) . Creator plans, both sides: plan, draft, review, post . `/hub/plan`, `/hub/plan/<id>`, `/admin/creators/<id>?tab=plan`, `/admin/drafts`, `/admin/drafts/<id>`, `/drafts/<file>`
   - [hub-campaigns.md](hub-campaigns.md) . Creator hub: Campaigns and my posts . `/hub/campaigns`, `/hub/campaigns?sort=new|reward`, `/hub/campaigns/<id>`, `/hub/campaign-posts`, `/hub/campaign-posts?tab=pending|approved|rejected`, `/hub/campaign-posts/<id>`.
   - [hub-settings.md](hub-settings.md) . Creator hub: Settings (profile, niche, connected accounts, payout details, password) . `/hub/settings`, `/hub/settings#payout`, `/hub/settings#accounts`, `/hub/settings?connect=<p>&result=<r>#accounts`, `/hub/accounts`, `/hub/connect/instagram|tiktok` (and `/callback`).
 - Mobile app (Expo, API /api/m/v1)

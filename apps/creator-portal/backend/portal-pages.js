@@ -94,7 +94,7 @@ ${owed ? `<div class="mo-bar" role="img" aria-label="${e(dollars(t.available))} 
 <p class="mo-lg">${t.available ? `<span><i class="mo-rd"></i>${e(dollars(t.available))} ready</span>` : ''}${t.pending ? `<span><i class="mo-oh"></i>${e(dollars(t.pending))} on hold</span>` : ''}<span>${e(dollars(t.paid))} paid so far</span></p></div>
 <div class="mo-r">${t.available > 0 ? `<a class="kb kb-p" href="${base}/hub/payouts">Request ${e(dollars(t.available))}</a><a class="mo-a" href="${base}/hub/payouts">See earnings</a>` : `<a class="kb kb-g" href="${base}/hub/payouts">See earnings</a><span class="mo-s">${t.next ? 'Next ready on ' + e(day(t.next)) : ''}</span>`}</div></div>`;
   const rest = d.more.length ? `<h2 class="home-h">More from the kit <a href="${base}/hub/content">See all</a></h2><div class="kgrid">${d.more.map(i => tile({ ...i, banner: false }, base)).join('')}</div>` : '';
-  const body = screen('s-home', `${ph('Home')}${balance}${week}${today}${banner}${money}${rest}`);
+  const body = screen('s-home', `${ph('Home')}${balance}${week}${require('./plan-pages').homeStep(x.plan, base)}${today}${banner}${money}${rest}`);
   return shell({ title: 'Home', active: 'home', crumb: 'Home', body, x, opts, extra: opts.readonly ? '' : celebrate(d.celebration, { ...x, base }) });
 }
 

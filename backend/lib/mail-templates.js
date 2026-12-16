@@ -59,6 +59,15 @@ const T = [
     pre: 'A commission amount changed.', blocks: [hi(v), { t: 'facts', rows: [['Was', aud(v.old_cents)], ['Now', aud(v.new_cents)]] },
       p('This happens when a payment is refunded or reversed.'), ...(v.owed_cents ? [p(`This commission was already paid, so ${aud(v.owed_cents)} is owed back. It comes off your next payout.`)] : [])],
     button: btn('See your earnings', v.earnings_url) })),
+  C('creator.plan_ready', 'Plan ready', true, 'creator', 'notification', () => 'Your content plan is ready', v => ({
+    pre: 'See what to make next.', blocks: [hi(v), p(Number(v.plan_count) === 1 ? 'There is a new piece on your content plan.' : `There are ${clean(v.plan_count)} new pieces on your content plan.`),
+      p('Make each one, send us the draft, and we will tell you when it is approved to post.')], button: btn('See your plan', v.plan_url) })),
+  C('creator.draft_approved', 'Draft approved', true, 'creator', 'notification', () => 'Your draft is approved', v => ({
+    pre: 'You can post it now.', blocks: [hi(v), p(`Your draft for "${clean(v.plan_title)}" is approved. You can post it now.`), p('Copy the caption and your link from your plan, then paste the live post link there once it is up.')],
+    button: btn('Get the caption and link', v.plan_url) })),
+  C('creator.draft_declined', 'Draft declined', true, 'creator', 'notification', () => 'Your draft needs a change', v => ({
+    pre: 'Please send a new version.', blocks: [hi(v), p(`Your draft for "${clean(v.plan_title)}" needs a change before you post it.`), p(`From the team: ${clean(v.draft_reason)}`)],
+    button: btn('Send a new version', v.plan_url) })),
   C('creator.paid', 'Payout sent', true, 'creator', 'notification', () => "We've paid you", v => ({
     pre: `${aud(v.amount_cents)} is on its way.`, blocks: [hi(v), { t: 'facts', rows: [['Amount', aud(v.amount_cents)], ['Date', clean(v.paid_date)], ['Reference', clean(v.reference || 'None')], ['Account ending', clean(v.last3 || 'On file')]] },
       p('Thanks for posting for us.')], button: btn('See your earnings', v.earnings_url) })),
@@ -125,6 +134,7 @@ const SAMPLE_ORIGIN = 'https://app.example.com';
 const sample = (origin = SAMPLE_ORIGIN) => ({
   first_name: 'Maya', link: `${origin}/c/maya`, app_url: `${origin}/get-app`, onboarding_url: `${origin}/start/sample-token`, signin_url: `${origin}/start/sample-token?next=hub`, start_url: `${origin}/hub/start`, dashboard_url: `${origin}/hub`,
   content_url: `${origin}/hub/content`, results_url: `${origin}/hub/results`, earnings_url: `${origin}/hub/payouts`, payout_url: `${origin}/hub/start?step=payout`, agreement_url: `${origin}/hub/agreement`, admin_url: `${origin}/admin`,
+  plan_count: 3, plan_title: 'Your first reel', plan_url: `${origin}/hub/plan`, draft_reason: 'Please add #ad at the start of the caption.',
   open_steps: ['Accept the creator agreement', 'Pass the rules check', 'Make or copy your link', 'Add payout and tax details'], review_days: '3', decline_reason: 'We are not taking on new creators in your area yet.',
   cv: { next_session_date: 'Thursday 17 December', next_session_time: '4:00 pm', next_session_timezone: 'PT' },
   who: 'S. from Brisbane', amount_cents: 34389, payable_date: '28 Dec 2026', hold_days: 14, has_payout_details: false, check_days: '3', old_cents: 34389, new_cents: 17194, owed_cents: 17195,

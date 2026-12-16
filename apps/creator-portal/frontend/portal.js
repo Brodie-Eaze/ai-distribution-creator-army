@@ -22,6 +22,21 @@
     addEventListener('keydown', e => { if (e.key === '/' && !typing() && !e.metaKey) { e.preventDefault(); q.focus(); } });
   }
 
+  // Sending a draft: the button shows how much has gone up. Without script the plain form still works.
+  const draft = $('form[data-draft]'); if (draft) draft.addEventListener('submit', e => {
+    e.preventDefault();
+    const b = $('button[type="submit"]', draft), err = $('.dr-err', draft), label = b.textContent, file = draft.elements.media.files[0];
+    const stop = t => { b.disabled = false; b.textContent = label; err.textContent = t; err.hidden = false; };
+    err.hidden = true;
+    if (file.size > 100 * 1024 * 1024) return stop('Files can be up to 100 MB.');
+    const x = new XMLHttpRequest();
+    x.upload.onprogress = p => { if (p.lengthComputable) b.textContent = p.loaded < p.total ? `Sending ${Math.floor(p.loaded / p.total * 100)}%` : 'Saving'; };
+    x.onload = () => { if (x.status === 200) return location.reload(); let t; try { t = JSON.parse(x.responseText).error; } catch { /* not ours */ } stop(t || 'That did not send. Try again.'); };
+    x.onerror = () => stop('The connection dropped. Try again.');
+    b.disabled = true; b.textContent = 'Sending';
+    x.open('POST', draft.action); x.setRequestHeader('Accept', 'application/json'); x.send(new FormData(draft));
+  });
+
   // Celebrate: once per browser for each new commission. The amount counts up and the confetti is built here because inline styles are blocked.
   const cele = $('#cele'); if (cele && store.get('pxCele') !== cele.dataset.id) {
     cele.showModal(); store.set('pxCele', cele.dataset.id);

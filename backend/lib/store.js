@@ -260,9 +260,12 @@ class Store {
       await db.query("UPDATE submissions SET url='erased' WHERE creator_id=$1", [id]);
       await db.query("UPDATE content_submissions SET url='erased',post_key='erased:'||id WHERE creator_id=$1", [id]);
       await db.query("UPDATE content_account_posts p SET url='erased',post_key='erased:'||p.id FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
+      // Their drafts are video of them: the rows go here and the caller deletes the files once this commits.
+      const drafts = (await rows(db, 'DELETE FROM plan_drafts WHERE creator_id=$1 RETURNING file', [id])).map(r => r.file);
+      await db.query("UPDATE plan_items SET title='Erased',brief='Erased',removed_at=COALESCE(removed_at,now()),post_url=CASE WHEN post_url IS NULL THEN NULL ELSE 'erased' END,post_key=CASE WHEN post_key IS NULL THEN NULL ELSE 'erased:'||id END WHERE creator_id=$1", [id]);
       await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
       await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
-      return { already: false, tokens };
+      return { already: false, tokens, drafts };
     });
   }
   async attend(email) {

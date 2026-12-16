@@ -45,4 +45,4 @@ async function rulePage(s, kind) {
 ${r.steps.map(([t, sub]) => `<span class="wf-v long"></span><div class="wf-node"><span class="wf-node-txt"><b>${e(t)}</b><span>${e(sub)}</span></span></div>`).join('')}</div></div></div></div></div></section>`;
 }
 
-module.exports = { listPage, canvasPage, rulePage };
+module.exports = { listPage, canvasPage, rulePage, moneyRules };

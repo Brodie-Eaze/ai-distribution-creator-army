@@ -319,7 +319,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
   await t.test('review 15 Dec, finding 8: Sales, the credit chain and the workflow stats date a commission from its own hold, as Payouts does', async () => {
     const S = { pool, store, privacy: p, env }, cp = require('../backend/lib/console-pages'), wf = require('../apps/admin-portal/backend/console-workflows');
     const c = await make('money-due@example.test'); await setDetails(c);
-    const cleared = (await wf.stats(S)).hold.n;
+    const cleared = (await wf.moneyRules(S)).find(r => r.id === 'hold').n;
     // Sold 8 days ago under a 7 day hold: payable since yesterday.
     const pay = await payment(8);
     await pool.query('INSERT INTO commissions(payment_id,creator_id,amount,ts,rate_bp,payable_at) VALUES($1,$2,485,$3,500,$4)', [pay.id, c.id, pay.ts, new Date(+pay.ts + 7 * DAY)]);
@@ -328,7 +328,7 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     assert.ok((await cp.payoutsPage(S, false)).pay.some(x => x.creatorId === String(c.id)), 'and Payouts agrees it is ready to pay');
     const chain = (await cp.linksPage(S, '30', `buyer${n}@example.test`, false)).chain;
     assert.equal(+chain.available, +pay.ts + 7 * DAY, 'the credit chain names the same day');
-    assert.equal((await wf.stats(S)).hold.n, cleared + 1, 'the hold-ends stat counts it');
+    assert.equal((await wf.moneyRules(S)).find(r => r.id === 'hold').n, cleared + 1, 'the hold-ends stat counts it');
   });
 
   await t.test('review 15 Dec, findings 9 and 11: the 24 hour chart holds no clicks from this hour yesterday; the 90 day range says 90d', async () => {

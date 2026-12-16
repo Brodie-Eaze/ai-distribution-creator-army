@@ -160,6 +160,29 @@ async function schedule(system, id) {
   }
 }
 
+// Takes in a session the owner made in Zoom and opens it for sign-ups. Reads Zoom only: nothing there is changed.
+async function importZoom(system, b) {
+  const kind = str(b.zoom_kind), zid = str(b.zoom_id);
+  if (!['meeting', 'webinar'].includes(kind) || !/^\d{1,20}$/.test(zid)) fail(400, 'Pick a workshop from the list.');
+  let m;
+  try { m = await zoom.session(system, kind, zid); } catch (e) { zoomFail(e, 'share that workshop'); }
+  if (!m.one_off) fail(400, 'That one repeats. Give each workshop its own meeting in Zoom.');
+  if (!(m.starts_at > new Date())) fail(400, 'That workshop has already started.');
+  // Without registration Zoom gives no personal join link, so nobody could be matched to their creator.
+  if (m.approval !== 0) fail(400, 'In Zoom, turn on registration with automatic approval for this workshop. Then try again.');
+  const v = clean({ title: m.title, agenda: m.agenda.slice(0, 2000), zoom_kind: kind, duration_minutes: String(m.duration_minutes) });
+  return transaction(system.pool, async db => {
+    // Guests get one set of emails: Zoom's when the owner left them on there, otherwise ours.
+    const journey = !m.sends_emails && !!await require('./workflows').journeyReady(db);
+    const r = await first(db, `INSERT INTO workshops(title,agenda,zoom_kind,starts_at,timezone,duration_minutes,zoom_sends_emails,journey,status,zoom_id,zoom_uuid,registration_open)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,'scheduled',$9,$10,true) ON CONFLICT (zoom_kind,zoom_id) WHERE zoom_id IS NOT NULL DO NOTHING RETURNING id`,
+      [v.title, v.agenda, kind, m.starts_at, validZone(m.timezone) && m.timezone ? m.timezone : 'Australia/Brisbane', v.duration_minutes, m.sends_emails, journey, zid, m.uuid]);
+    if (!r) fail(409, 'That workshop is already here.');
+    await audit(db, 'workshop imported', String(r.id), `zoom ${kind}`);
+    return Number(r.id);
+  });
+}
+
 async function setOpen(system, id, open) {
   await transaction(system.pool, async db => {
     const w = await lock(db, id);
@@ -515,7 +538,7 @@ async function registrants(system, id, viewer) {
 
 module.exports = {
   REGISTER_BUDGET_MS, REPORT_ERROR_AFTER, JOIN_CTX,
-  save, schedule, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
+  save, schedule, importZoom, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
   list, get, open, registrants, missing, localInstant, replayFor, message,
   jobHandlers: { zoom_register: registerJob, zoom_report: importReport, zoom_cancel_registrant: cancelRegistrantJob }
 };

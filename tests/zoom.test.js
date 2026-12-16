@@ -23,7 +23,7 @@ function fakeZoom() {
   const calls = [], meetings = new Map();
   let nextId = 81234567890, reg = 0;
   const z = {
-    calls, meetings, tokenCalls: 0, failRegister: null, report: [], expiresIn: 3599, deny401: 0,
+    calls, meetings, tokenCalls: 0, failRegister: null, report: [], made: [], noWebinars: false, expiresIn: 3599, deny401: 0,
     fetch: async (url, opts) => {
       const u = new URL(url), method = opts.method, body = opts.body;
       calls.push({ url: String(url), method, headers: opts.headers, body, redirect: opts.redirect });
@@ -38,6 +38,8 @@ function fakeZoom() {
       }
       if (method === 'PATCH' && (m = /^\/(meetings|webinars)\/(\d+)$/.exec(p))) { meetings.set(m[2], { ...meetings.get(m[2]), ...JSON.parse(body) }); return json(204); }
       if (method === 'DELETE' && (m = /^\/(meetings|webinars)\/(\d+)$/.exec(p))) { meetings.delete(m[2]); return json(204); }
+      if (method === 'GET' && (m = /^\/users\/[^/]+\/(meetings|webinars)$/.exec(p))) return z.noWebinars && m[1] === 'webinars' ? json(400, { code: 200 }) : json(200, { [m[1]]: z.made.filter(x => x.kind === m[1]) });
+      if (method === 'GET' && (m = /^\/(meetings|webinars)\/(\d+)$/.exec(p)) && z.made.some(x => String(x.id) === m[2])) return json(200, { ...z.made.find(x => String(x.id) === m[2]), start_url: 'https://zoom.us/s/1?zak=HOSTSECRET' });
       if (method === 'GET' && (m = /^\/(meetings|webinars)\/(\d+)$/.exec(p))) return json(200, { id: +m[2], start_url: 'https://zoom.us/s/' + m[2] + '?zak=HOSTSECRET' });
       if (method === 'POST' && (m = /^\/(meetings|webinars)\/(\d+)\/registrants$/.exec(p))) {
         if (z.failRegister) { const f = z.failRegister; if (!f.sticky) z.failRegister = null; return json(f.status, f.code ? { code: f.code, message: 'x' } : null, f.headers); }
@@ -318,6 +320,31 @@ test('zoom and workshops', { skip: !process.env.TEST_DATABASE_URL && !hasPostgre
     z.report = [{ registrant_id: 'r', user_id: '1', duration: 0 }];
     await platform.jobs.run(system, workshops.jobHandlers);
     assert.equal((await row('SELECT report_error FROM workshops WHERE id=$1', [id])).report_error, 'Zoom report not ready yet');
+  });
+
+  await t.test('import: lists what is in Zoom, takes one in open for sign-ups, changes nothing there, refuses the rest', async () => {
+    const at = h => new Date(Math.floor(Date.now() / 1000) * 1000 + h * 3600e3).toISOString().replace('.000', '');
+    const on = { approval_type: 0, registrants_confirmation_email: true };
+    z.made = [
+      { kind: 'meetings', id: 71, uuid: 'u71', type: 2, topic: 'Made in Zoom', agenda: 'Hi', start_time: at(48), timezone: 'Australia/Sydney', duration: 75, settings: on },
+      { kind: 'meetings', id: 72, type: 8, topic: 'Every week', start_time: at(24), timezone: TZ, duration: 60, settings: on },
+      { kind: 'meetings', id: 73, type: 2, topic: 'No registration', start_time: at(30), timezone: TZ, duration: 60, settings: { approval_type: 2 } },
+      { kind: 'meetings', id: 74, type: 2, topic: 'Started', start_time: at(-1), timezone: TZ, duration: 60, settings: on },
+      { kind: 'meetings', id: 75, type: 2, topic: 'By hand', start_time: at(31), timezone: TZ, duration: 60, settings: { approval_type: 1 } }];
+    z.noWebinars = true;
+    const from = z.calls.length, list = await zoom.upcoming(system);
+    assert.deepEqual(list.map(m => [m.id, m.one_off]), [['72', false], ['73', true], ['75', true], ['71', true]], 'soonest first, started ones left out, no webinar plan is fine');
+    const id = await workshops.importZoom(system, { zoom_kind: 'meeting', zoom_id: '71' }), w = await row('SELECT * FROM workshops WHERE id=$1', [id]);
+    assert.deepEqual([w.title, w.agenda, w.timezone, w.duration_minutes, w.zoom_id, w.zoom_uuid, w.status, w.registration_open, w.zoom_sends_emails, w.journey],
+      ['Made in Zoom', 'Hi', 'Australia/Sydney', 75, '71', 'u71', 'scheduled', true, true, false]);
+    assert.equal(+w.starts_at, +new Date(z.made[0].start_time));
+    assert.ok((await workshops.open(system)).some(o => Number(o.id) === id), 'guests can pick it');
+    await assert.rejects(workshops.importZoom(system, { zoom_kind: 'meeting', zoom_id: '71' }), e => e.status === 409);
+    for (const [zoom_id, why] of [['72', /repeats/], ['73', /registration/], ['74', /already started/], ['75', /automatic approval/], ['../1', /from the list/]])
+      await assert.rejects(workshops.importZoom(system, { zoom_kind: 'meeting', zoom_id }), e => e.status === 400 && why.test(e.publicMessage));
+    assert.equal(await count("SELECT count(*) n FROM workshops WHERE zoom_id IN ('72','73','74','75')"), 0);
+    assert.ok(z.calls.slice(from).every(c => c.method === 'GET' || c.url.includes('/oauth/token')), 'Zoom is only read');
+    assert.doesNotMatch(JSON.stringify(w), /HOSTSECRET/);
   });
 
   await t.test('money: workshop registration leaves attribution and commissions untouched', async () => {

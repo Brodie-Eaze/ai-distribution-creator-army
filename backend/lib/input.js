@@ -43,9 +43,14 @@ function rateLimiter({ max = 5, window = 600000 } = {}) {
   return limited;
 }
 const submissionGuard = (b, ip, limited, now) => b.company ? 200 : limited(ip, now) ? 429 : 0;
+// A sender who drops off raises ECONNRESET, the same code as a lost database. It is their problem only, so it must never take the app offline.
+async function* bodyOf(req) {
+  try { yield* req.iterator({ destroyOnReturn: false }); }
+  catch { throw Object.assign(new Error('Request cut off'), { status: 400 }); }
+}
 async function readBody(req, max = 20000) {
   const chunks = []; let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+  for await (const chunk of bodyOf(req)) {
     size += chunk.length;
     if (size > max) { req.resume(); throw Object.assign(new Error('Request too large'), { status: 413 }); }
     chunks.push(chunk);

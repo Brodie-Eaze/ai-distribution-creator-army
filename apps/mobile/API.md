@@ -92,7 +92,7 @@ Response 202:
 ```json
 { "message": "If that email belongs to a creator, a sign-in link is on its way. It works for 15 minutes." }
 ```
-Server: lowercases and trims, looks up by `email_hmac`, active creators only. Creates a `magic_links` row with `tokenHash(token)`, `tokenHash(code)`, expiry 15 minutes, attempts 0. Relays `{ email, first_name, link: PUBLIC_URL/m/auth?t=<token>, code }` to `GHL_MAGIC_LINK_HOOK`. Older unused links for the creator are expired.
+Server: lowercases and trims, looks up by `email_hmac`, active creators only. Creates a `magic_links` row with `tokenHash(token)`, `tokenHash(code)`, expiry 15 minutes, attempts 0. Relays `{ email, first_name, link: PUBLIC_URL/m/auth?t=<token>, code }` to `MOBILE_AUTH_EMAIL_HOOK`. Older unused links for the creator are expired.
 
 ### POST /auth/exchange
 
@@ -356,10 +356,6 @@ Response 200:
   "limit": 50
 }
 ```
-
-### POST /links
-
-Maps to `portal.createLink`. Request: `{ "label": "Bio link", "source": "instagram" }`. `source` is one of `instagram, tiktok, youtube, facebook, linkedin, x, email, other`. Response 201: the link object. 409 at the 50 link cap with the server message.
 
 ### POST /links/{id}/archive and POST /links/{id}/restore
 
@@ -706,4 +702,4 @@ Server: writes `deletion_requests`, sets the creator inactive, revokes every ses
 - Add `/api/m` to the `system.ready` guard regex so a down database returns 503 JSON.
 - Map `error.status` and `error.publicMessage` from `fail()` to the error body. 500s never echo internals.
 - Tests: one per endpoint group in `creator-portal-build/test` covering auth (expired, revoked, reissued creator), one IDOR check per `{id}` route (another creator's id returns 404), idempotent payout request, and the magic link always returning 202.
-- No secrets in the repo. `GHL_MAGIC_LINK_HOOK`, APNs or Expo credentials and the review demo switch are env vars.
+- No secrets in the repo. `MOBILE_AUTH_EMAIL_HOOK`, APNs or Expo credentials and the review demo switch are env vars.

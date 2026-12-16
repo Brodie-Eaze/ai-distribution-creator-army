@@ -274,7 +274,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       const shown = [visible,...labels].join(' ').replace(p === '/payouts' ? /\d+(?:\.\d+)?% of the cash collected, net of fees/g : /^$/,'');
       assert.doesNotMatch(shown,privateMoney,'/hub'+p);
     }
-    const link = JSON.parse(await expect(await api('/links',{label:'Mobile campaign',source:'instagram'},headers),201,'create link'));
+    await expect(await api('/links',{label:'Mobile campaign',source:'instagram'},headers),404,'creators cannot make links');
+    const link = await require('../backend/lib/links').createLink(pool,c.id,{label:'Mobile campaign',source:'instagram'});
     assert.equal(JSON.parse(await expect(await api('/links/'+link.id+'/archive',{},headers),200,'archive link')).id,link.id);
     await expect(await api('/links/'+link.id+'/restore',{},headers),200,'restore link');
     const other = await row('SELECT id FROM payout_requests WHERE creator_id<>$1 LIMIT 1',[c.id]);

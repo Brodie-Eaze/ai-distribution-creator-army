@@ -314,6 +314,7 @@ h1,h2,h3{text-wrap-style:balance}
 /* workshop sign-up: the same type, hairlines and glow as the rest of the page */
 .node.you{--c:#A7ABB4}
 .when{position:relative;margin-top:26px;color:var(--soft);font-size:15px;font-weight:300;line-height:1.6}
+.when-t{white-space:nowrap;font-size:clamp(11.5px,3.45vw,15px)}
 .when time{color:var(--fg);font-weight:400}
 .live{display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px var(--gold);vertical-align:middle;animation:livep 1.6s ease-in-out infinite}
 @keyframes livep{50%{opacity:.35}}

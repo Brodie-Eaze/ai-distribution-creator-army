@@ -19,7 +19,6 @@ function name(value, message) {
   return text;
 }
 // Link rules (slug, limit, sub-ID, archive) live in links.js so the portal, the app and the console share one set.
-const createLink = (pool, creatorId, body) => require('./links').createLink(pool, creatorId, body);
 const archiveLink = (pool, creatorId, id, restore) => require('./links').archiveLink(pool, creatorId, id, restore);
 async function settings(store, creatorId, body) {
   const display = name(body.display_name, 'Enter a display name with 1 to 60 characters.');
@@ -170,4 +169,4 @@ async function readReport(pool, creatorId, o) {
   return { countsOnly: !o.admin, range, sort: o.sort, dir: o.dir, status: o.status, type: o.type, current, previous, share, links: [main, ...sorted(links, o.sort, o.dir)], platforms: sorted([...bySource.values()], o.sort, o.dir), daily,
     events: [], ledger: o.admin ? await ledger(pool, creatorId, range, o.status) : [] };
 }
-module.exports = { rate, platformNames, platforms, statuses, columns, period, createLink, archiveLink, settings, report, ledger, ledgerTotals, csv };
+module.exports = { rate, platformNames, platforms, statuses, columns, period, archiveLink, settings, report, ledger, ledgerTotals, csv };

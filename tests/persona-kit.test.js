@@ -148,6 +148,24 @@ test('persona kit: build, edit, share, change, erase', { skip: process.env.TEST_
     return async (route, body) => { const x = await fetch(base + '/api/m/v1' + route, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + bearer, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: x.status, text: await x.text() }; };
   };
 
+  await t.test('with no email service the app is told another way, and no code is left waiting', async () => {
+    const C = await phone(await make('nomail'));
+    for (const [purpose, way] of [['payout_details', /on the website/], ['delete_account', /The team can do this/]]) {
+      const r = await C('/auth/step-up', { purpose }), { error } = JSON.parse(r.text); assert.equal(r.status, 503); assert.equal(error.code, 'email_off'); assert.match(error.message, way);
+    }
+    assert.equal(Number((await one('SELECT count(*) n FROM mobile_step_up')).n), 0);
+  });
+
+  await t.test('an alert about a piece the team removed or hid leaves the app inbox and its count', async () => {
+    const c = await make('inbox'), C = await phone(c), see = async () => JSON.parse((await C('/notifications')).text);
+    const id = (await one("INSERT INTO hub_items(kind,title,platform,item_type,body,published,created_at) VALUES('content','Short lived piece','any','caption','Words',true,now()+interval '1 second') RETURNING id")).id;
+    const before = await see(); assert.ok(before.items.some(i => i.title === 'Short lived piece'));
+    for (const off of ['published=false', 'published=true,deleted_at=now()']) {
+      await pool.query(`UPDATE hub_items SET ${off} WHERE id=$1`, [id]); const now = await see();
+      assert.ok(!now.items.some(i => i.title === 'Short lived piece'), off); assert.equal(now.unread, before.unread - 1, off);
+    }
+  });
+
   await t.test('an unshared kit cannot be reached through the portal or the app API, by its creator or another', async () => {
     const c = await make('carla'), d = await make('dario'), cUrl = `/admin/creators/${c.id}/kit`, C = await phone(c), D = await phone(d), secret = 'SECRET-' + crypto.randomBytes(4).toString('hex');
     const piece = (await one(`INSERT INTO hub_items(kind,title,section,platform,item_type,body,published,media_url,media_kind) VALUES('content',$1,'Nightowls','any','image','Words',true,$2,'image') RETURNING id`, [secret + ' piece', `/media/${'b'.repeat(40)}.png`])).id;

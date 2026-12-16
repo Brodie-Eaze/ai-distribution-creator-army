@@ -13,7 +13,7 @@ export default function EarningsEntry() {
   const entry = sale || campaign;
   return <Screen sheet title={campaign ? campaign.campaign : 'Partner commission'} edges={['bottom']}>
     <LoadError error={earnings.error} updatedAt={earnings.updatedAt} onRetry={earnings.reload} />
-    {!d ? <Skeleton hero /> : !entry ? <EmptyState title="This entry is unavailable." /> : <>
+    {!d ? <Skeleton hero /> : !entry ? <EmptyState title="This entry is unavailable." action={<Button label="See your earnings" onPress={() => router.replace('/balance')} />} /> : <>
       <Figure m={entry.amount} />
       <Row icon="dollarsign.circle" title={readyLine(entry.state)} subtitle={shortDate(entry.date)} />
       {campaign && <Button style={{ marginTop: space.lg }} label="View post" onPress={() => router.replace(`/posts/campaign/${campaign.post_id}`)} />}

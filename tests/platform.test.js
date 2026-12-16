@@ -246,9 +246,9 @@ test('platform foundations', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     const past = new Date(Date.now() - 1000);
     for (let i = 0; i < 30; i++) await transaction(pool, db => platform.jobs.enqueue(db, { kind: 'zoom_report', key: `zrep:${i}`, runAt: past, data: { workshop_id: i } }));
     assert.equal(await transaction(pool, db => platform.jobs.enqueue(db, { kind: 'zoom_report', key: 'zrep:0', runAt: past })), null);
-    await transaction(pool, db => platform.jobs.enqueue(db, { kind: 'ghl_sync', key: 'future', runAt: new Date(Date.now() + 3600000) }));
+    await transaction(pool, db => platform.jobs.enqueue(db, { kind: 'zoom_cancel_registrant', key: 'future', runAt: new Date(Date.now() + 3600000) }));
     const ran = [];
-    const handlers = { zoom_report: async j => { await new Promise(r => setTimeout(r, 2)); ran.push(j.key); }, ghl_sync: async j => ran.push(j.key) };
+    const handlers = { zoom_report: async j => { await new Promise(r => setTimeout(r, 2)); ran.push(j.key); }, zoom_cancel_registrant: async j => ran.push(j.key) };
     await Promise.all([platform.jobs.run(system, handlers), platform.jobs.run(system2, handlers)]);
     assert.equal(ran.length, 30); assert.equal(new Set(ran).size, 30);
     await transaction(pool, db => platform.jobs.enqueue(db, { kind: 'zoom_register', key: 'zr:1', runAt: past, data: { registrant_id: 1 } }));

@@ -31,8 +31,7 @@ ${std.pending ? `<p class="st-note">A new version takes effect on ${e(date(std.p
 <div class="st-sum">${agreement.toHtml(sum)}</div>${go(std.ok && std.onCurrent ? 'Read the agreement' : 'Read and accept', `${base}/hub/agreement`)}`;
     }
     case 'rules': return `${head}${done}${go(step.done ? 'Take it again' : 'Take the rules check', `${base}/hub/rules`)}`;
-    case 'links': return `${head}${done}<div class="st-link"><code id="st-link">${e(link)}</code><button class="kb kb-g kb-s" type="button" data-copy="st-link" data-copied-post="${base}/hub/start/copied" data-csrf="${e(csrf)}">Copy</button></div>
-${go('Make links for each platform', `${base}/hub/links`)}`;
+    case 'links': return `${head}${done}<div class="st-link"><code id="st-link">${e(link)}</code><button class="kb kb-g kb-s" type="button" data-copy="st-link" data-copied-post="${base}/hub/start/copied" data-csrf="${e(csrf)}">Copy</button></div>`;
     case 'payout': return `${head}${payoutPanel(s, ctx)}`;
     case 'password': return `${head}${done}${post(`${base}/hub/start/password`, csrf, `${cr.password_hash ? field('current', 'Current password', input('current', { type: 'password', auto: 'current-password', req: 1 })) : ''}${field('password', 'New password', input('password', { type: 'password', auto: 'new-password', req: 1, max: 200 }), 'At least 10 characters.')}${field('confirm', 'Repeat the password', input('confirm', { type: 'password', auto: 'new-password', req: 1, max: 200 }))}${submit(cr.password_hash ? 'Change password' : 'Set password')}`)}`;
     case 'profile': return `${head}${done}${post(`${base}/hub/profile`, csrf, `${field('photo', 'Photo', `<input id="photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp"${cr.photo_url ? '' : ' required'}>`, cr.photo_url ? 'You have a photo. Choose a new one to replace it.' : 'PNG, JPEG or WebP.')}${field('display_name', 'Display name', input('display_name', { value: cr.display_name, max: 60, req: 1 }))}${field('niche', 'What you post about', input('niche', { value: cr.niche || '', max: 60, req: 1 }), 'For example: small business tips.')}${field('bio', 'Short bio', `<textarea id="bio" name="bio" maxlength="280" rows="3">${e(cr.bio || '')}</textarea>`, 'Up to 280 characters. Optional.')}${submit('Save profile')}`, { file: true })}`;
@@ -103,21 +102,21 @@ ${alert}${grid}</div></div>`;
 function agreementPage(system, cr, std, history, csrf, opts, x, params) {
   const base = opts.base || '', err = String(params.get('err') || '').slice(0, 300);
   let body;
-  if (!std.published) body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. You can accept it here when it is.${also(x)}</p></div></div>`;
+  if (!std.published) body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. You can accept it here when it is.${also(x)}</p><div class="st-acts"><a class="kb kb-g" href="${base}/hub/start">Back to setup</a></div></div></div>`;
   else {
     const v = std.current, parts = agreement.parts(v.body), accepted = std.onCurrent;
     const consents = agreement.CONSENTS.map(([k, t]) => `<label class="st-tick"><input type="checkbox" name="${k}" required> ${e(t)}</label>`).join('');
-    body = `<div class="wrap"><div class="st st-ag"><header class="ph"><div><h1>${e(parts.title)}</h1></div><div class="st-acts"><a class="kb kb-g kb-s" href="${base}/hub/agreement/print" target="_blank" rel="noopener">Print or save as PDF</a></div></header>
+    body = `<div class="wrap"><div class="st st-ag"><header class="ph"><div><h1>${e(parts.title)}</h1></div><div class="st-acts"><a class="kb kb-g kb-s" href="/hub/agreement/print">Print or save as PDF</a></div></header>
 <p class="st-meta">Version ${e(v.version)}, in force from ${e(date(v.effective_at))}</p>
 ${err ? `<p class="st-err" role="alert">${e(err)}</p>` : ''}
 ${std.accepted && !accepted ? `<p class="st-note">You accepted an earlier version. ${v.change_summary ? 'What changed: ' + e(v.change_summary) : ''}</p>` : ''}
 <section class="st-sum"><h2>In short</h2>${agreement.toHtml(parts.summary)}</section>
 <section class="st-full"><h2>The full agreement</h2>${agreement.toHtml(parts.clauses)}</section>
-${accepted ? `<section class="st-acc"><p class="st-done">You accepted this version on ${e(date(std.accepted.accepted_at))}.</p></section>`
+${accepted ? `<section class="st-acc"><p class="st-done">You accepted this version on ${e(date(std.accepted.accepted_at))}.</p><div class="st-acts"><a class="kb kb-p" href="${base}/hub/start">Back to setup</a></div></section>`
     : post(`${base}/hub/agreement`, csrf, `<h2>Accept the agreement</h2><input type="hidden" name="version" value="${e(v.version)}">${consents}${field('typed_name', 'Type your full name', input('typed_name', { max: 100, req: 1, auto: 'name' }), 'This is your signature. We record the time and your device with it.')}${submit('Accept the agreement')}`)}
 ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class="st-parts">${history.map(h => `<li><span>Version ${e(h.version)}</span><b>${e(date(h.accepted_at))}</b></li>`).join('')}</ul></section>` : ''}</div></div>`;
   }
-  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
+  return shell({ title: 'Creator agreement', active: '', crumb: 'Agreement', parent: ['Setup', '/hub/start'], body, x, opts, start: true, extra: '<script src="/start.js" defer></script>' });
 }
 
 // Light, print-first page for "Save as PDF". Standalone: no portal shell, no script.
@@ -125,7 +124,7 @@ ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class=
 function printPage(std, version, name) {
   const v = version, parts = agreement.parts(v.body), { HUB_CSS } = require('../../../backend/lib/portal-views');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#09090b"><title>${e(parts.title)} | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=swap"><link rel="stylesheet" href="${HUB_CSS}"></head>
-<body class="terms"><main><div class="tm-top"><p class="tm-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p><button class="tm-btn" type="button" data-print>Print or save as PDF</button></div><h1>${e(parts.title)}</h1><p class="tm-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
+<body class="terms"><main><div class="tm-top"><p class="tm-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p><span>${std ? '<a class="tm-btn" href="/hub/agreement">Back</a> ' : ''}<button class="tm-btn" type="button" data-print>Print or save as PDF</button></span></div><h1>${e(parts.title)}</h1><p class="tm-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
 <section><h2>In short</h2>${agreement.toHtml(parts.summary)}</section><section>${agreement.toHtml(parts.clauses)}</section>
 ${std?.accepted && std.accepted.version === v.version ? `<p class="tm-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;
 }

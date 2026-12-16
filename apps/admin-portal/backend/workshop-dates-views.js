@@ -1,4 +1,4 @@
-// Reschedule preview and the read-only GHL values panel (spec 8.3, 8.5). Console rows and pill buttons, no cards.
+// Reschedule preview (spec 8.3). Console rows and pill buttons, no cards.
 const { e, hidden } = require('./console-shell');
 const { screen, head, form, btn, row, inp, sec } = require('./links-control-views');
 
@@ -18,10 +18,4 @@ function reschedulePage(w, f, preview, csrf, same = false) {
   return screen(`${head('Reschedule', w.title)}${said(same ? 'That is the time it already has. Nothing was sent.' : '')}${sec('New time', picker)}${after}`);
 }
 
-// A copy-values table, modelled on Stripe's API keys list: field, value, Copy and a Pasted tick on one line.
-function ghlPage(w, items, ticked, csrf, moved) {
-  const rows = items.map(x => `<div class="v-row v-gv"><span><b class="fw5">${e(x.key)}</b></span><span><code>${e(x.value)}</code></span><span><button class="kb kb-g kb-s" type="button" data-copy="${e(x.value)}">Copy</button>${form(csrf, `/admin/workshops/${w.id}/ghl-values`, `${hidden('key', x.key)}<label><input type="checkbox" name="ticked" value="on" data-autosubmit${ticked.has(x.key) ? ' checked' : ''}> Pasted</label>`, 'inl')}</span></div>`).join('');
-  return screen(`${head('Values to paste into GHL', w.title)}${said(moved ? 'Moved. Creator links did not change.' : '')}<div class="v-list"><div class="v-row v-gv v-hd"><span>Field</span><span>Value</span><span></span></div>${rows}</div>`);
-}
-
-module.exports = { reschedulePage, ghlPage };
+module.exports = { reschedulePage };

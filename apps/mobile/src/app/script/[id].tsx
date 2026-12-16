@@ -32,7 +32,7 @@ export default function Script() {
     )}>
       <Stack.Screen options={{ title: 'Script' }} />
       <LoadError error={src.error} updatedAt={src.updatedAt} onRetry={src.refresh} />
-      {!src.data ? src.loading && <Skeleton lines={8} /> : !title ? <EmptyState title="This script is no longer here" /> : (
+      {!src.data ? src.loading && <Skeleton lines={8} /> : !title ? <EmptyState title="This script is no longer here" action={<PillButton label="See the content kit" onPress={() => router.replace('/kit')} />} /> : (
         <>
           <T v="title" accessibilityRole="header" style={{ marginTop: 8, marginBottom: 14 }}>{keepTogether(title)}</T>
           {!!note && <View accessible accessibilityLabel={`Ad label. ${note}`} style={styles.ad}><T v="small" muted>Ad label</T><T>{keepTogether(note)}</T></View>}
@@ -44,7 +44,7 @@ export default function Script() {
               <ScrollView key={i} scrollEnabled={locked} directionalLockEnabled alwaysBounceVertical={false} indicatorStyle="white" style={[styles.card, { width: card, opacity: i === at ? 1 : 0.5 }]} contentContainerStyle={{ flexGrow: 1 }}>
                 <Pressable style={styles.shot} onPress={(e) => go(tapTo(e.nativeEvent.pageX, width, at, list.length))}
                   accessibilityRole={list.length > 1 ? 'button' : 'text'} accessibilityLabel={[list.length > 1 && `Shot ${i + 1} of ${list.length}`, s.act && `Do: ${s.act}`, s.say && `Say: ${s.say}`].filter(Boolean).join('. ')}>
-                  {list.length > 1 && <T v="small" style={{ fontWeight: '600' }}>{`Shot ${i + 1} of ${list.length}`}</T>}
+                  {list.length > 1 && <T v="small">{`Shot ${i + 1} of ${list.length}`}</T>}
                   {!!s.act && <View style={styles.part}><T v="small" muted>Do</T><T>{keepTogether(s.act)}</T></View>}
                   {/* Grows to 51pt, the size body text reaches at the largest setting. Past that a long word is wider than the card and breaks. */}
                   {!!s.say && <View style={styles.part}>{list.length > 1 && <T v="small" muted>Say</T>}<T style={styles.say} maxFontSizeMultiplier={3}>{keepTogether(s.say)}</T></View>}
@@ -64,6 +64,6 @@ const styles = StyleSheet.create({
   shot: { flexGrow: 1, padding: 18, gap: 16 },
   part: { gap: 4 },
   ad: { gap: 2, marginBottom: 14 },
-  say: { fontSize: 17, lineHeight: 25 },
+  say: { fontSize: 14, lineHeight: 21 },
   acts: { flexDirection: 'row', gap: 8 },
 });

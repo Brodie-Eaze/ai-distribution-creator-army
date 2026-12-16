@@ -150,13 +150,6 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.equal(+(await row('SELECT attributed_at FROM registrations WHERE id=$1', [r.id])).attributed_at, +at);
   });
 
-  await t.test('money: sync and hook for one person add one registration (lock plus check)', async () => {
-    const email = 'race@example.test';
-    const res = await Promise.all([1, 2, 3, 4].map(() => store.register(person(email), {}, 'ip', { unlessExists: true })));
-    assert.equal(await count('SELECT count(*) AS n FROM registrations WHERE email_hmac=$1', [p.email(email)]), 1);
-    assert.equal(res.filter(r => r.existing).length, 3);
-  });
-
   await t.test('security: contact upsert fills empty fields only; a forged sign up cannot move SMS to another phone', async () => {
     const up = reg => transaction(pool, db => platform.contacts.upsert(db, system, reg));
     const c = await up({ first_name: 'Vic', last_name: 'Tim', email: 'victim@example.test', phone: '0400111111', consent: true });
@@ -299,14 +292,14 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
   });
 
   await t.test('correctness: a reaped row is never settled by its old claim; exhausted rows fail instead of looping', async () => {
-    const j = await platform.jobs.enqueue(pool, { kind: 'ghl_sync', key: 'fix:reclaim', runAt: new Date(Date.now() - 1000) });
+    const j = await platform.jobs.enqueue(pool, { kind: 'zoom_cancel_registrant', key: 'fix:reclaim', runAt: new Date(Date.now() - 1000) });
     // While this server works the job, another server reaps and reclaims it (new lock).
-    await platform.jobs.run(system, { ghl_sync: async job => { await pool.query("UPDATE jobs SET locked_at=now()+interval '1 second' WHERE id=$1", [job.id]); } });
+    await platform.jobs.run(system, { zoom_cancel_registrant: async job => { await pool.query("UPDATE jobs SET locked_at=now()+interval '1 second' WHERE id=$1", [job.id]); } });
     assert.equal((await row('SELECT status FROM jobs WHERE id=$1', [j])).status, 'running', 'left to the server that holds it now');
     await pool.query("UPDATE jobs SET status='done' WHERE id=$1", [j]);
-    const k = Number((await row(`INSERT INTO jobs(kind,key,run_at,status,attempts,locked_at) VALUES('ghl_sync','fix:crashy',now(),'running',$1,now()-interval '10 minutes') RETURNING id`, [platform.MAX_ATTEMPTS])).id);
+    const k = Number((await row(`INSERT INTO jobs(kind,key,run_at,status,attempts,locked_at) VALUES('zoom_cancel_registrant','fix:crashy',now(),'running',$1,now()-interval '10 minutes') RETURNING id`, [platform.MAX_ATTEMPTS])).id);
     let ran = 0;
-    await platform.jobs.run(system, { ghl_sync: async () => { ran++; } });
+    await platform.jobs.run(system, { zoom_cancel_registrant: async () => { ran++; } });
     assert.equal((await row('SELECT status FROM jobs WHERE id=$1', [k])).status, 'failed'); assert.equal(ran, 0);
     assert.ok(await row("SELECT 1 AS x FROM admin_audit WHERE action='job failed' AND target=$1", [String(k)]));
   });

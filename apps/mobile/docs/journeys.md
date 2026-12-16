@@ -1,5 +1,7 @@
 # Creator app journey map
 
+The screenshots named below show earlier versions of the product and are no longer kept here. They are in Git at commit bff4685.
+
 How this was tested: iPhone 17 Pro simulator (iOS 26.5), dev client against `mock/server.js` (port 4093). Screens were reached with real deep links (`xcrun simctl openurl`), magic link sign in, app relaunches, a killed mock (offline), a restarted mock (expired session), and `simctl ui content_size` (Dynamic Type). **Taps, swipes and typing were not driven**: the simulator control tool was not available in this session and no UI automation (idb, Maestro) is installed. Every tap-only step below is marked "code read only". Screenshots are in `docs/journeys/`.
 
 Status key: Pass, Fixed (changed in this pass), Gap (not done or not verifiable here).

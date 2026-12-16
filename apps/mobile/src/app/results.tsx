@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../ui/type';
 import { AreaChart } from '../components/chart';
 import { Enter, useCountUp } from '../components/glow';
 import { ActivityList } from '../components/activity';
@@ -11,17 +12,28 @@ import { colors, EmptyState, Icon, LoadError, Screen, Segmented, Skeleton, T } f
 
 type Range = '7' | '30';
 
-function PlainRow({ title, sub, onPress }: { title: string; sub?: string; onPress?: () => void }) {
-  const body = (
-    <View style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <T style={{ fontWeight: '500' }}>{title}</T>
-        {!!sub && <T v="caption" muted>{sub}</T>}
+type Row = ResultsData['by_link'][number];
+
+// One table per split. The bar is that row's clicks against the biggest row, so the best link or platform stands out.
+function Split({ title, rows }: { title: string; rows: Row[] }) {
+  const list = [...rows].sort((a, b) => b.clicks - a.clicks), top = Math.max(1, ...list.map((r) => r.clicks));
+  return (
+    <View style={styles.panel}>
+      <View style={styles.cols}>
+        <T accessibilityRole="header" style={styles.name}>{title}</T>
+        {['Clicks', 'Sign\u2011ups', 'Partners'].map((c) => <Text key={c} style={styles.head} numberOfLines={1} maxFontSizeMultiplier={1.2} accessibilityElementsHidden>{c}</Text>)}
       </View>
-      {onPress && <Icon name="chevron.right" size={13} color={colors.faint} />}
+      {list.map((r) => (
+        <View key={r.label} style={styles.row} accessible accessibilityLabel={`${r.label}, ${resultsLine(r)}`}>
+          <View style={styles.cols}>
+            <T numberOfLines={1} style={styles.name}>{r.label}</T>
+            {[r.clicks, r.registrations, r.partners].map((n, i) => <Text key={i} style={[styles.num, !n && styles.zero]} maxFontSizeMultiplier={1.2}>{n}</Text>)}
+          </View>
+          <View style={styles.track}><View style={[styles.bar, { width: `${(r.clicks / top) * 100}%` }]} /></View>
+        </View>
+      ))}
     </View>
   );
-  return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>{body}</Pressable> : body;
 }
 
 export default function Results() {
@@ -45,53 +57,63 @@ export default function Results() {
         <EmptyState title="No clicks yet" />
       ) : (
         <>
-          <Enter>
+          <Enter style={[styles.panel, styles.hero]}>
             <Text style={styles.fig} accessibilityLabel={`${d.current.clicks} clicks`} maxFontSizeMultiplier={1.2}>{shown}<Text style={styles.unit}> clicks</Text></Text>
-            <T muted style={{ color: 'rgba(255,255,255,0.6)' }}>{`${plural(d.current.registrations, 'sign-up', 'sign-ups')} · ${plural(d.current.partners, 'new partner', 'new partners')}`}</T>
+            <T muted>{`${plural(d.current.registrations, 'sign-up', 'sign-ups')} · ${plural(d.current.partners, 'new partner', 'new partners')}`}</T>
+            {days.length > 1 && (
+              <View style={styles.chart}>
+                <AreaChart days={days} average={range === '30'} />
+              </View>
+            )}
+            {days.some((x) => x.signups > 0) && (
+              <View style={styles.legend}>
+                <View style={styles.legendDot} />
+                <T muted>Days with a workshop sign-up</T>
+              </View>
+            )}
           </Enter>
-          {days.length > 1 && (
-            <Enter i={1} style={{ marginHorizontal: -20, marginTop: 14 }}>
-              <AreaChart days={days} average={range === '30'} />
-            </Enter>
-          )}
-          {days.some((x) => x.signups > 0) && (
-            <View style={styles.legend}>
-              <View style={styles.legendDot} />
-              <T v="small" muted>Days with a workshop sign-up</T>
-            </View>
-          )}
-          <View style={styles.sect}>
-            <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>By link</T>
-            {d.by_link.map((l) => <PlainRow key={l.label} title={l.label} sub={resultsLine(l)} />)}
-          </View>
-          {d.by_platform.length > 1 && (
-            <View style={styles.sect}>
-              <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>By platform</T>
-              {[...d.by_platform].sort((a, b) => b.clicks - a.clicks).map((p) => <PlainRow key={p.label} title={p.label} sub={resultsLine(p)} />)}
-            </View>
-          )}
+          <Enter i={1}><Split title="By link" rows={d.by_link} /></Enter>
+          {d.by_platform.length > 1 && <Enter i={2}><Split title="By platform" rows={d.by_platform} /></Enter>}
           {d.events.length > 0 && (
-            <View style={styles.sect}>
-              <T v="label" accessibilityRole="header" style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 2 }}>Activity</T>
+            <View style={styles.panel}>
+              <T accessibilityRole="header">Activity</T>
               <ActivityList events={d.events} now={now} />
             </View>
           )}
           {rank?.rank != null && rank.of != null && (
-            <View style={styles.sect}>
-              <PlainRow title="Leaderboard" sub={`You are #${rank.rank} of ${rank.of}`} onPress={() => router.push('/leaderboard')} />
-            </View>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={({ pressed }) => [styles.panel, styles.rank, pressed && { backgroundColor: colors.charcoalUp }]}>
+              <T style={styles.name}>Leaderboard</T>
+              <T muted>{`#${rank.rank} of ${rank.of}`}</T>
+              <Icon name="chevron.right" size={13} color={colors.faint} />
+            </Pressable>
           )}
         </>
+      )}
+      {!!d && (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/links')} style={({ pressed }) => [styles.panel, styles.rank, pressed && { backgroundColor: colors.charcoalUp }]}>
+          <T style={styles.name}>Your link</T>
+          <Icon name="chevron.right" size={13} color={colors.faint} />
+        </Pressable>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  fig: { fontSize: 40, lineHeight: 46, fontWeight: '400', letterSpacing: -1, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 4 },
-  unit: { fontSize: 16, fontWeight: '400', letterSpacing: -0.3, color: 'rgba(255,255,255,0.55)' },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  panel: { marginTop: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
+  hero: { marginTop: 4, overflow: 'hidden' },
+  fig: { fontSize: 40, lineHeight: 46, color: colors.ink, fontVariant: ['tabular-nums'] },
+  unit: { fontSize: 14, color: colors.muted },
+  chart: { marginHorizontal: -16, marginTop: 14 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
   legendDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fff', shadowColor: colors.pink, shadowOpacity: 1, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
-  sect: { marginTop: 28 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8 },
+  cols: { flexDirection: 'row', alignItems: 'center' },
+  name: { flex: 1 },
+  head: { width: 70, textAlign: 'right', fontSize: 14, lineHeight: 20, color: colors.muted },
+  num: { width: 70, textAlign: 'right', fontSize: 14, lineHeight: 20, color: colors.ink, fontVariant: ['tabular-nums'] },
+  zero: { color: colors.faint },
+  row: { paddingTop: 14, gap: 8 },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)' },
+  bar: { height: 4, borderRadius: 2, backgroundColor: colors.pink },
+  rank: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
 });

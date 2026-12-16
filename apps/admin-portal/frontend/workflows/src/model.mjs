@@ -27,10 +27,16 @@ export function lanesOf(s) {
 }
 const nexts = (d, s) => (LANED.has(s.type) ? lanesOf(s).map(l => target(d, l.ptr)) : [s.next]).filter(Boolean);
 export function subtree(d, id, seen = new Set()) { const s = d.steps[id]; if (!s || seen.has(id)) return seen; seen.add(id); nexts(d, s).forEach(n => subtree(d, n, seen)); return seen; }
-function parentPtr(d, id) {
-  if (d.start === id) return { from: null, slot: 'start' };
-  for (const s of Object.values(d.steps)) for (const p of (LANED.has(s.type) ? lanesOf(s).map(l => l.ptr) : [{ from: s.id, slot: 'next' }])) if (target(d, p) === id) return p;
-  return null;
+/** Every place that leads to a step. Paths can join, so there may be more than one. */
+function parentPtrs(d, id) {
+  return [{ from: null, slot: 'start' }, ...Object.values(d.steps).flatMap(s => LANED.has(s.type) ? lanesOf(s).map(l => l.ptr) : [{ from: s.id, slot: 'next' }])].filter(p => target(d, p) === id);
+}
+/** The first step that every path out of a branching step leads to, or null when the paths end apart. */
+// shortcut: a path that can also end early is not a join, so what follows it is still drawn under each path.
+export function joinOf(d, s) {
+  const leads = (id, m, on) => id === m || (!!d.steps[id] && !on.has(id) && !ENDS.has(d.steps[id].type) && (LANED.has(d.steps[id].type) ? lanesOf(d.steps[id]).map(l => target(d, l.ptr)) : [d.steps[id].next]).every(n => leads(n, m, new Set(on).add(id))));
+  const lanes = lanesOf(s).map(l => target(d, l.ptr));
+  return lanes.length > 1 && lanes[0] ? [...subtree(d, lanes[0])].find(m => m !== s.id && lanes.every(l => leads(l, m, new Set([s.id])))) ?? null : null;
 }
 export const newRule = () => ({ field: 'contact.tags', op: 'is', value: '' });
 export function laterSteps(d, s) {
@@ -60,9 +66,9 @@ function attach(d, p, s, tail) {
 export function insert(d0, p, type) { const d = copy(d0), s = make(type); attach(d, p, s, target(d, p)); return { def: d, id: s.id }; }
 /** Takes a step out and joins its neighbours. A branching step takes everything after it. */
 export function remove(d0, id, withRest = false) {
-  const d = copy(d0), s = d.steps[id]; if (!s) return d; const p = parentPtr(d, id);
-  const cut = LANED.has(s.type) || withRest || ENDS.has(s.type), gone = cut ? subtree(d, id) : new Set([id]);
-  if (p) point(d, p, cut ? null : s.next ?? null);
+  const d = copy(d0), s = d.steps[id]; if (!s) return d; const cut = LANED.has(s.type) || withRest || ENDS.has(s.type), after = subtree(d, id);
+  for (const p of parentPtrs(d, id)) point(d, p, cut ? null : s.next ?? null);
+  const kept = subtree(d, d.start), gone = cut ? new Set([...after].filter(x => !kept.has(x))) : new Set([id]); // a step another path still leads to stays
   for (const x of gone) delete d.steps[x];
   // A wait that jumped to a removed step forgets it, so nothing points at a step that does not exist.
   for (const o of Object.values(d.steps)) for (const k of ['target_step', 'reject_step']) if (o.config?.[k] && gone.has(o.config[k])) o.config = { ...o.config, [k]: '' };
@@ -77,8 +83,8 @@ export function duplicateAt(d0, id, p) {
 }
 export function moveTo(d0, id, p) {
   if (subtree(d0, id).has(p.from || '') || (!LANED.has(d0.steps[id].type) && p.from === id)) return null;
-  const d = copy(d0), s = d.steps[id], from = parentPtr(d, id), laned = LANED.has(s.type) || ENDS.has(s.type);
-  if (from) point(d, from, laned ? null : s.next ?? null);
+  const d = copy(d0), s = d.steps[id], laned = LANED.has(s.type) || ENDS.has(s.type);
+  for (const from of parentPtrs(d, id)) point(d, from, laned ? null : s.next ?? null);
   const tail = target(d, p); point(d, p, id);
   if (!laned) s.next = tail; else if (tail) return null;
   return d;

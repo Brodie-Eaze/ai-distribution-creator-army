@@ -211,21 +211,6 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     assert.equal(c.source, 'Poster'); assert.ok(!JSON.stringify(c.attribution_source).includes('Poster'), 'source stays out of attribution');
   });
 
-  await t.test('GHL sync: attributionSource and lastAttributionSource become ghl touches with GHL medium, mediumId and a Trigger Link url', async () => {
-    const c = await transaction(pool, db => platform.contacts.upsert(db, system, { first_name: 'Gee', last_name: 'Hl', email: 'ghl-trk@example.test', phone: '0400999111' }));
-    const res = await transaction(pool, db => tracking.attachGhl(db, system, { contactId: c.id, at: new Date(Date.now() - day),
-      attributionSource: { url: 'Trigger Link', utmSource: 'fb_ad', sessionSource: 'Paid Social', medium: 'survey', mediumId: 'sv1' },
-      lastAttributionSource: { url: `${PUB}/cal?utm_source=g&gclid=G2`, medium: 'calendar', mediumId: 'cal9', sessionSource: 'Paid Search' } }));
-    const [f, l] = [await row('SELECT * FROM touches WHERE id=$1', [res.first]), await row('SELECT * FROM touches WHERE id=$1', [res.last])];
-    assert.equal(f.kind, 'ghl'); assert.equal(f.url, 'Trigger Link'); assert.equal(f.medium, 'survey'); assert.equal(f.medium_id, 'sv1');
-    assert.equal(l.medium, 'calendar'); assert.equal(l.medium_id, 'cal9'); assert.equal(l.session_source, 'Paid Search');
-    const stored = await row('SELECT * FROM contacts WHERE id=$1', [c.id]);
-    assert.deepEqual(stored.attribution_source, tracking.ghl(f)); assert.deepEqual(stored.last_attribution_source, tracking.ghl(l));
-    const tl = await tracking.timeline(system, c.id, { role: 'owner' });
-    assert.equal(tl.first_attribution.medium, 'survey'); assert.equal(tl.latest_attribution.mediumId, 'cal9');
-    assert.equal(await transaction(pool, db => tracking.record(db, system, { kind: 'ghl', contactId: c.id, url: 'mailto:x@y.z' })), null, 'only plain words pass as a literal url');
-  });
-
   await t.test('trigger link filter: a template link click carries link_template_id on the touch and on link.clicked', async () => {
     const type = await row("INSERT INTO workshop_types(slug,name) VALUES('trk-type','Trk') RETURNING id");
     const tpl = await row("INSERT INTO link_templates(slug,name,workshop_type_id,destination) VALUES('trk-tpl','Trk',$1,'app') RETURNING id", [type.id]);

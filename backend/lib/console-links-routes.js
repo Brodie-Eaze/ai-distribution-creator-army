@@ -1,5 +1,6 @@
 // Routes for Links control (spec 9). Wired from console-routes.js; the area check ('links') already ran in team.authorize.
 const { fail, rows } = require('./store');
+const { transaction } = require('./db');
 const cl = require('./console-links');
 const links = require('./links');
 const V = require('../../apps/admin-portal/backend/links-control-views');
@@ -42,8 +43,15 @@ async function post(s, u, b, who) {
   const seat = /^\/admin\/commissions\/payments\/(\d{1,18})\/approve$/.exec(p);
   if (seat) { await payments.approvePayment(pool, seat[1]); return { location: '/admin/commissions' }; }
   if (p === '/admin/links/new') {
-    const l = await links.teamLink(pool, b.creator_id, actor), url = links.urlFor(s.env, await links.settings(pool), await links.liveSlug(pool, l.creator_id), l);
+    const l = await links.teamLink(pool, b.creator_id, actor, b.page), url = links.urlFor(s.env, await links.settings(pool), await links.liveSlug(pool, l.creator_id), l);
     return b.json ? { json: { ok: true, url, label: l.label } } : { location: `/admin/links?creator=${l.creator_id}`, line: `New link: ${url}` };
+  }
+  // The page one creator's link opens, changed from their profile.
+  if (p === '/admin/links/page') {
+    const LP = require('./landing-pages');
+    if (!ID.test(b.creator_id || '')) fail(400, 'Choose a creator.');
+    await transaction(pool, async db => LP.setPage(db, b.creator_id, await LP.choose(db, b.page), actor));
+    return { location: `/admin/creators/${b.creator_id}` };
   }
   if (!p.startsWith(BASE)) return null;
   if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return { location: BASE + '/settings' }; }

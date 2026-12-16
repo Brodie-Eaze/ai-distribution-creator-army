@@ -18,15 +18,14 @@ const links = require('../backend/lib/links');
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-test('every pattern attribute compiles under the v flag and the sub-ID one matches the server rule', () => {
+test('every pattern attribute compiles under the v flag, and the sub-ID rule holds', () => {
   const files = ['backend/lib', 'apps/creator-portal/backend', 'apps/admin-portal/backend'].flatMap(d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => path.join(__dirname, '..', d, f)));
   // Source text is inside JS strings, so \\ there is one backslash in the page.
   const patterns = files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/pattern="([^"]*)"/g)].map(m => [path.basename(f), m[1].replace(/\\\\/g, '\\')]));
-  assert.ok(patterns.length >= 5);
+  assert.ok(patterns.length >= 4);
   for (const [file, p] of patterns) assert.doesNotThrow(() => new RegExp(`^(?:${p})$`, 'v'), `${file}: ${p}`);
-  const sub = new RegExp(`^(?:${patterns.find(([, p]) => p.startsWith('[A-Za-z0-9_'))[1]})$`, 'v');
-  for (const ok of ['reel-1', 'a_b', 'XMAS']) { assert.ok(sub.test(ok), ok); assert.ok(links.SUB_RE.test(ok), ok); }
-  for (const bad of ['a b', 'a/b', 'é']) { assert.ok(!sub.test(bad), bad); assert.ok(!links.SUB_RE.test(bad), bad); }
+  for (const ok of ['reel-1', 'a_b', 'XMAS']) { assert.ok(links.SUB_RE.test(ok), ok); }
+  for (const bad of ['a b', 'a/b', 'é']) { assert.ok(!links.SUB_RE.test(bad), bad); }
 });
 
 test('per-link attribution, template clicks and link names', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {

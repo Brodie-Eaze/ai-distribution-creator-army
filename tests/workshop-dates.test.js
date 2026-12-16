@@ -29,7 +29,7 @@ test('W1: the page text for the fixture session', () => {
   const v = dates.values(FIXTURE, { PUBLIC_URL: 'https://creators.example.com' });
   assert.equal(v.next_session_weekday, 'Thursday');
   assert.equal(v.next_session_date_long, 'Thursday 17 December');
-  assert.equal(v.next_session_times, '4:00 pm PT · 7:00 pm ET · Friday 11:00 am AEDT');
+  assert.equal(v.next_session_times, '4:00 pm PT · 7:00 pm ET · Fri 11:00 am AEDT');
   assert.equal(v.next_session_countdown_iso, '2026-12-18T00:00:00Z');
   assert.equal(v.next_session_ics_url, 'https://creators.example.com/w/event/7.ics');
   assert.match(v.next_session_google_calendar_url, /dates=20261218T000000Z\/20261218T013000Z/);
@@ -41,12 +41,6 @@ test('zone labels: Sydney is AEST in winter, Brisbane never AEDT, Perth AWST', (
   assert.equal(dates.label('Australia/Sydney', winter), 'AEST'); assert.equal(dates.label('Australia/Sydney', summer), 'AEDT');
   assert.equal(dates.label('Australia/Brisbane', summer), 'AEST'); assert.equal(dates.label('Australia/Perth', summer), 'AWST');
   assert.equal(dates.label('America/Los_Angeles', summer), 'PT');
-});
-test('W10: the GHL copy panel for the fixture session', () => {
-  const g = Object.fromEntries(dates.ghl(FIXTURE).map(x => [x.key, x.value]));
-  assert.equal(g.masterclass_event_date__time, '12-17-2026 04:00 PM'); assert.equal(g.masterclass_event_date, 'December 17th');
-  assert.equal(g.masterclass_event_time, '4 PM PT | 7 PM ET'); assert.equal(g.aifs_partner_workshop_date_month, '12'); assert.equal(g.aifs_partner_workshop_date_day, '17');
-  assert.match(g['AddEvent link: start, end, timezone'], /start=2026-12-17 19:00:00, end=2026-12-17 20:30:00, timezone=America\/New_York/);
 });
 test('W8: the calendar file keeps its UID, raises SEQUENCE and never carries a join link', () => {
   const file = dates.ics({ ...FIXTURE, ics_sequence: 1, start: 0, starts_at: '2026-12-19T00:00:00Z' }, { PUBLIC_URL: 'https://creators.example.com' });
@@ -128,7 +122,7 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     await workshops.reminders(system, new Date(+original.starts_at - 59 * 60000));
     assert.equal(await count("SELECT count(*) n FROM messages WHERE idempotency_key LIKE $1 AND status='queued'", [`ws:${id}:rem:%`]), 2);
     const before = patches(), when = local(4 * DAY), preview = await dates.preview(system, id, when);
-    assert.equal(preview.changed, true); assert.equal(preview.registrants, 2); assert.equal(preview.creators, 1, 'only the onboarded creator with a click in 90 days');
+    assert.equal(preview.changed, true); for (const x of [preview.old, preview.new]) assert.match(x, /^\w+day \d+ \w+, \d+:\d\d [ap]m PT/, 'before and after name the day'); assert.equal(preview.registrants, 2); assert.equal(preview.creators, 1, 'only the onboarded creator with a click in 90 days');
     assert.match(preview.zoom_note, /Zoom may send its own update email/);
     const out = await dates.reschedule(system, id, when, 'owner');
     assert.equal(out.changed, true); assert.equal(patches() - before, 1, 'one Zoom PATCH');
@@ -207,15 +201,11 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
   });
 });
 
-test('workshop views: the reschedule page has no section explainers, and the GHL values are a copy table with no explainer line', () => {
+test('workshop views: the reschedule page has no section explainers', () => {
   const V = require('../apps/admin-portal/backend/workshop-dates-views');
   const w = { id: 7, title: 'Free live workshop' }, f = { date: '2030-01-02', time: '19:00', timezone: 'Australia/Brisbane' };
   const preview = { changed: true, old: 'Thu 1 Jan', new: 'Fri 2 Jan', registrants: 3, creators: 2, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
   const page = V.reschedulePage(w, f, preview, 'c');
   assert.doesNotMatch(page, /Pick the new date and time|<div class="st-h"><h2>[^<]*<\/h2><p>|<b>[^<]*<\/b><small>/);
   assert.match(page, /<p class="v-ghln">Zoom may send its own update email/, 'the Zoom note is one plain line');
-  const ghl = V.ghlPage(w, [{ key: 'masterclass_event_date', value: 'December 18th' }], new Set(), 'c', false);
-  assert.doesNotMatch(ghl, /never writes to GHL|class="st-chk"/);
-  assert.match(ghl, /<div class="v-row v-gv v-hd"><span>Field<\/span><span>Value<\/span>/);
-  assert.match(ghl, /data-copy="December 18th">Copy<\/button><form[^>]*class="inl"/, 'Copy and Pasted sit on one line');
 });

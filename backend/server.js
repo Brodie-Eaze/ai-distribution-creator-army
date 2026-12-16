@@ -20,7 +20,6 @@ const { appError } = require('./lib/portal-views');
 const { handleStripe, approvePayment } = require('./lib/payments');
 const results = require('./lib/results');
 const unattributed = require('./lib/unattributed');
-const { relay } = require('./lib/relay');
 const views = require('./lib/views');
 const content = require('./lib/content');
 const contentViews = require('./lib/content-views');
@@ -58,8 +57,10 @@ function cookies(req) {
   return result;
 }
 function send(res, status, body = '', type = 'text/html; charset=utf-8', nonce = '', extra = {}) {
+  // Only a page that shows the landing page picture (or a console preview) may frame this site, and only lessons may frame a video host.
+  const frames = [extra.frames && 'https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com', (extra.consolePreview || String(body).includes('<iframe src="/w/_snapshot"')) && "'self'"].filter(Boolean).join(' ');
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com${extra.emailPreview ? " 'unsafe-inline'" : ''}; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${extra.frames ? ' frame-src https://www.youtube-nocookie.com https://www.loom.com https://player.vimeo.com;' : extra.consolePreview ? " frame-src 'self';" : ''} form-action 'self'; frame-ancestors '${res.creatorPreview || extra.emailPreview ? 'self' : 'none'}'; base-uri 'none'` });
+    'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': `default-src 'none'; script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}; style-src 'self' https://fonts.googleapis.com${extra.emailPreview ? " 'unsafe-inline'" : ''}; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data: blob:${extra.images ? ' https:' : ''}; media-src 'self' blob:;${frames ? ` frame-src ${frames};` : ''} form-action 'self'; frame-ancestors '${res.creatorPreview || extra.emailPreview ? 'self' : 'none'}'; base-uri 'none'` });
   res.end(body);
 }
 // Every private link that is unknown, used or past its time gets the same page, so a link never tells whether its account exists.
@@ -117,7 +118,7 @@ async function staticFile(req, res, u) {
 async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
   const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), staffLimited = rateLimiter({ max: 30 }), draftLimited = rateLimiter({ max: 10, window: 3600000 }), mediaLimited = rateLimiter({ max: 60, window: 3600000 }), fallbackIpKey = token();
   // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
-  const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 }), heldLimited = rateLimiter({ max: 3, window: 600000 });
+  const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
   if (!env.STRIPE_WEBHOOK_SECRET) log('stripe: STRIPE_WEBHOOK_SECRET not set');
   const cookie = (name, value, seconds) => `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${env.PUBLIC_URL?.startsWith('https:') ? '; Secure' : ''}`;
@@ -133,25 +134,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
   const mobile = mobileApi.handler(system, limited);
   const csrf = value => system.privacy.csrf(value);
   const checkCsrf = (body, signed) => { if (!signed || !secretEqual(body.csrf, csrf(signed))) fail(403); };
-  // Workshop funnel F5 (ADR-0014): the owner turns the GHL relays off in settings once the funnel is live.
-  // GHL relays post to GHL. The setting is read on every use; during a database outage the last value read is used,
-  // so relays switched off stay off, and an instance that never read it sends nothing.
-  let ghlLast = false;
-  const ghlOn = async () => {
-    if (system.ready) try { ghlLast = (await system.pool.query("SELECT value FROM platform_settings WHERE key='funnel_ghl_relays'")).rows[0]?.value !== 'off'; } catch { /* outage: keep the last value */ }
-    return ghlLast;
-  };
   // Only real static files skip the one-time result line: /admin/emails/creator.paid is a page, not a file.
   const STATIC_EXT = /\.(css|js|mjs|map|svg|png|jpe?g|webp|gif|ico|csv|json|txt|woff2?|ics|pdf)$/i;
-  const ghlRelay = async (...args) => await ghlOn() ? relay(...args) : 'GHL relays are off';
   const issue = async result => {
-    const payload = { email: result.data.email, first_name: result.data.first_name, link: await links.mainUrl(system.pool, env, result.creator),
-      dashboard_url: `${env.PUBLIC_URL}/hub`, onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
+    const payload = { email: result.data.email, first_name: result.data.first_name, link: await links.mainUrl(system.pool, env, result.creator), page: (await require('./lib/landing-pages').pageOf(system.pool, result.creator.id)).name,
+      onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
-    // sent: it really goes out, through connected email or the GHL hook (creator-lifecycle.md 11).
+    // sent: it really goes out, through connected email (creator-lifecycle.md 11).
     const queued = await mail.approved(system, result).then(id => !!id, () => { log('mail: welcome email not queued'); return false; });
     const emailOn = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
-    const err = await ghlRelay(env, 'GHL_APPROVED_HOOK', payload, 'approve', log); return { ...payload, sent: emailOn || !err, creatorId: result.creator.id };
+    return { ...payload, sent: emailOn, creatorId: result.creator.id };
   };
   // Reissue and the Home nudges. A creator who finished setup has no welcome link any more (store.reissue): they get a one-use sign-in link.
   const reach = async (id, opts) => {
@@ -161,10 +153,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const sent = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
     return { signin_url: `${env.PUBLIC_URL}/start/${s.signin}?next=hub`, link: await links.mainUrl(system.pool, env, r.creator), sent, creatorId: r.creator.id };
   };
-  // WORKSHOP_URL: the GHL workshop page (a copy of the AI Millionaire funnel). Set it and creator links send people there.
-  // Read per request: the owner can change it in the console (workshop-settings copies it into env).
-  const ghlPageOf = () => /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
-  const ghlLink = (code, cid, params) => { const t = new URL(ghlPageOf()); for (const [k, v] of Object.entries({ ...params, creator: code, cid })) if (v) t.searchParams.set(k, v); return t.toString(); };
   const renderHub = async (res, name, cr, token_, params, opts, extra = {}) => {
     const { store, pool } = system, nonce = token();
     const counts = (await pool.query(`SELECT (SELECT count(*)::int FROM submissions WHERE creator_id=$1 AND status='approved') approved,
@@ -339,10 +327,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         // One lookup per request: the owner password cookie or an active staff session.
         const who = /^\/(?:admin\/|join\/profile$)/.test(u.pathname) ? await team.principal(system, c) : null;
-        const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && who && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        const pageUpload = /^\/admin\/(?:html-pages\/\d{1,18}\/(?:file|paste)|workshops\/page\/upload)$/.test(u.pathname) && who && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/(?:media|cover)|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
         if (mediaUpload) clearTimeout(slow);
-        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : u.pathname === '/hub/send' ? 40000 : upload ? uploads.MAX + 20000 : 20000);
+        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : u.pathname === '/hub/send' ? 40000 : upload ? uploads.MAX + 20000 : who && u.pathname === '/admin/workshops/page/values' ? 1048576 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) { if (ops.signatureAlert(env.STRIPE_WEBHOOK_SECRET, req.headers['stripe-signature'])) await ops.stripeProblem(system, 'signature'); fail(400); }
           try { await handleStripe(pool, parseBody(raw), env, p, log); } catch (e) { if (!(e.status < 500)) await ops.stripeProblem(system, 'failed'); throw e; }
@@ -360,60 +348,23 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const missing = await uploads.missing(env, a.portfolio).catch(e => { log(`portfolio: files could not be checked ${errorLabel(e)}`); fail(500); });
             if (missing.length) return send(res, 410, JSON.stringify({ error: 'files', missing }), 'application/json');
             if (system.ready) a.answers = await hub.answers(pool, b.answers);
-            let saved, relayOnly = !system.ready;
-            if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
+            let saved;
+            if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); }
+            // Nothing was saved, so the form says to try again.
+            if (!saved) return send(res, 503, '{}', 'application/json');
             // A repeat email gets the same answer as a new one, so the form cannot tell anyone who has applied or has an account.
-            if (saved?.duplicate) return send(res, 200, '{}', 'application/json');
+            if (saved.duplicate) return send(res, 200, '{}', 'application/json');
             // An alert that fails to queue must never fail the application.
-            if (saved) mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
-            if (saved) team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
-            // Saved applications relay after the reply, so a new email answers as fast as a repeat one (no timing tell).
-            if (saved) {
-              ghlRelay(env, 'GHL_HOOK', a, 'apply', log).then(error => store.relayResult('applications', saved.id, error)).catch(() => system.disable());
-              return send(res, 200, '{}', 'application/json');
-            }
-            const error = await ghlRelay(env, 'GHL_HOOK', a, 'apply', log);
-            if (relayOnly && error) return send(res, ['GHL_HOOK not set', 'GHL relays are off'].includes(error) ? 503 : 502, '{}', 'application/json');
+            mail.applied(system, saved.id, a).catch(() => log('mail: application receipt not queued'));
+            team.notify(system, 'applications', String(saved.id)).catch(() => log('notify: applications alert not queued'));
             return send(res, 200, '{}', 'application/json');
           }
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
           // A browser that blocks cookies still carries the click id in the form (spec 7.4 step 2).
           const jar = !c.ca_cid && /^[\w-]{43}$/.test(b.cid || '') ? { ...c, ca_cid: b.cid, ca_ref: a.creator_code, cid_source: 'form' } : c;
           const answers = system.ready ? await require('./lib/workshop-page').answers(pool, b) : {};
-          const { id, creator } = await engines.register(system,a,jar,ip,{workshopId:b.workshop_id,answers});
-          // A session on the workshop journey sends its own messages: its sign-ups never go to GHL (F4).
-          const journey = system.ready && /^\d{1,18}$/.test(String(b.workshop_id ?? '')) && (await pool.query('SELECT journey FROM workshops WHERE id=$1', [b.workshop_id])).rows[0]?.journey;
-          const error = journey ? 'Workshop funnel: not sent to GHL' : await ghlRelay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
-          await store.relayResult('registrations', id, error);
+          await engines.register(system,a,jar,ip,{workshopId:b.workshop_id,answers});
           return req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? send(res, 200, views.thanks(/^\d{1,18}$/.test(String(b.workshop_id ?? '')))) : send(res, 200, '{}', 'application/json');
-        }
-        if (u.pathname === '/hooks/ghl/registered') {
-          // The workshop page lives in GHL; its workflow posts each sign-up back here so the creator is credited (we only read from GHL here).
-          // A forged post could credit any buyer email. With the X-GHL-Secret header (or ghl_registered_auth=open) it is credited as before;
-          // a wrong header is refused. Without the header (the owner cannot add one in GHL) it is taken only for a fresh counted click
-          // that has not made a sign-up yet, and held for the owner in Queues, never credited (store.register opts.held).
-          // Only refused posts count toward the per-address limit, so a launch burst of good posts from GHL's few IPs is never refused.
-          if (ingestLimited.over(`ghlreg:${ip}`)) fail(429);
-          const refuse = () => { ingestLimited(`ghlreg:${ip}`); fail(401); };
-          const open = system.ready && (await pool.query("SELECT value FROM platform_settings WHERE key='ghl_registered_auth'")).rows[0]?.value === 'open';
-          const header = req.headers['x-ghl-secret'];
-          if (!open && header !== undefined && !secretEqual(header, env.GHL_INBOUND_SECRET)) refuse();
-          const unsigned = !open && header === undefined;
-          let q = {}; try { q = Object.fromEntries(new URL(str(b.page_url, 2000)).searchParams); } catch { /* no page URL sent */ }
-          const a = cleanRegistration({ ...b, consent: b.consent || 'on', creator_code: b.creator || q.creator }); if (!validRegistration(a)) fail(400);
-          const cid = [b.cid, q.cid].find(v => /^[\w-]{43}$/.test(v || '')) || '';
-          // An organic sign-up (no click id) is not an attack sign: take no action and do not count it, so a launch burst of them
-          // from GHL's shared IPs cannot use up the limit that creator-linked posts from the same IPs need (review 15 Dec, 1).
-          if (unsigned && !cid) return send(res, 200, JSON.stringify({ creator: null, held: false }), 'application/json');
-          if (unsigned && heldLimited(`ghlcid:${cid}`)) refuse();
-          const { creator } = await store.register(a, unsigned ? {} : cid ? { ca_cid: cid, ca_ref: a.creator_code } : {}, ip, { source: 'ghl_hook', held: unsigned ? cid : null })
-            .catch(e => { if (unsigned && e.status === 401) refuse(); throw e; });
-          return send(res, 200, JSON.stringify(unsigned ? { creator: null, held: true } : { creator: creator?.code || null }), 'application/json');
-        }
-        if (u.pathname === '/hooks/ghl/attended') {
-          if (!secretEqual(req.headers['x-ghl-secret'], env.GHL_INBOUND_SECRET)) fail(401);
-          if (typeof b.email !== 'string' || !validEmail(b.email.trim())) fail(400);
-          await store.attend(b.email); return send(res, 200, '{}', 'application/json');
         }
         if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, b, form, who, ip, cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
         if (u.pathname === '/admin/login') {
@@ -435,7 +386,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const consolePost = await consoleRoutes.post(system, u, b, form, who);
           if (consolePost) { if (consolePost.line) res.resultLine = consolePost.line; return consolePost.json ? send(res, 200, JSON.stringify(consolePost.json), 'application/json') : redirect(res, consolePost.location); }
           // Workshop link and dates, shown at the top of the Workshops page.
-          if (u.pathname === '/admin/workshops/link') { await workshopSettings.saveUrl(pool, env, b.url); return redirect(res, '/admin/workshops?saved=link'); }
           if (u.pathname === '/admin/workshops/dates') { await workshopSettings.addDate(pool, env, b); return redirect(res, '/admin/workshops?saved=date'); }
           const wd = /^\/admin\/workshops\/dates\/(\d{1,18})\/delete$/.exec(u.pathname);
           if (wd) { await workshopSettings.removeDate(pool, env, wd[1]); return redirect(res, '/admin/workshops'); }
@@ -520,10 +470,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const cr = await hub.creatorById(store, x[1]);
             if (x[2] === 'rate') { await hub.setRate(pool, cr.id, b.rate); return redirect(res, `/admin/creators/${cr.id}?tab=settings`); }
             // Viewing full payout details is a POST so it needs CSRF and lands in the audit log above.
-            adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
+            adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system, null, who), who };
             return send(res, 200, adminViews.payoutDetails(cr, payouts.readDetails(store, cr), csrf(who.cookie)));
           }
-          // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome hook all match.
+          // The team adds a creator directly: the same application and approval path, so links, sign-in and the welcome email all match.
           if (u.pathname === '/admin/creators/add') {
             const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
@@ -531,9 +481,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
             // One creator per email, checked before anything is saved, so a refused invite leaves no stray application (creator-lifecycle.md 4).
             const dup = (await pool.query('SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [system.privacy.email(a.email)])).rows[0];
             if (dup) fail(409, 'This email already belongs to a creator. Open Creators to find them.');
+            await require('./lib/landing-pages').choose(pool, b.page);
             const saved = await store.apply(a, 'admin');
             if (saved.duplicate) fail(409, 'This email already has an open application. Approve it in Applications.');
-            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(saved.id)), who));
+            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(saved.id, { page: b.page ?? '', by: who.by })), who));
           }
           if (u.pathname === '/admin/settings/interview-url') {
             const url = String(b.url || '').trim();
@@ -549,21 +500,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed (creator-lifecycle.md 2)
-            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1])), who));
-          }
-          // Resend all: the same relay as one Resend, one row at a time, capped so a request stays inside the timeout.
-          if (u.pathname === '/admin/queues/resend-all') {
-            for (const r of (await store.queues()).unrelayed.slice(0, 25)) {
-              const error = await ghlRelay(env, r.table === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK', await store.relayPayload(r.table, r.id), 'resend', log);
-              await store.relayResult(r.table, r.id, error);
-            }
-            return redirect(res, '/admin/queues');
-          }
-          m = /^\/admin\/(applications|registrations)\/(\d+)\/resend$/.exec(u.pathname);
-          if (m) {
-            const key = m[1] === 'applications' ? 'GHL_HOOK' : 'GHL_WORKSHOP_HOOK';
-            const error = await ghlRelay(env, key, await store.relayPayload(m[1], m[2]), 'resend', log);
-            await store.relayResult(m[1], m[2], error); return redirect(res, '/admin/queues');
+            return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1], { page: b.page ?? '', by: who.by })), who));
           }
           m = /^\/admin\/registrations\/(\d+)\/attribute$/.exec(u.pathname);
           if (m) { await store.attribute(m[1]); return redirect(res, '/admin/queues'); }
@@ -582,7 +519,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             await store.status(m[1], m[2] === 'deactivate' ? 'inactive' : 'active');
             return redirect(res, `/admin/creators/${m[1]}`);
           }
-          // Home nudge: email each creator in the group a fresh welcome (same relay as Reissue), capped so the request stays fast.
+          // Home nudge: email each creator in the group a fresh welcome (same as Reissue), capped so the request stays fast.
           // Creators list: one row's action (one=action:id) or the ticked rows (action + ids). Reminders are capped like the Home nudge.
           if (u.pathname === '/admin/creators/bulk') {
             const [one, oneId] = String(b.one || '').split(':');
@@ -621,7 +558,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (u.pathname === '/me/signout') { res.setHeader('Set-Cookie', cookie('ca_creator', '', 0)); return redirect(res, '/'); }
           if (u.pathname === '/me/settings') { await portal.settings(store, creator.id, b); return redirect(res, '/hub/settings'); }
           if (u.pathname === '/me/slug') await links.changeSlug(pool, { creatorId: creator.id, slug: b.slug, by: 'creator', actor: 'creator' });
-          else if (u.pathname === '/me/links') await portal.createLink(pool, creator.id, b);
           else {
             const link = /^\/me\/links\/(\d+)\/(archive|restore)$/.exec(u.pathname);
             if (!link) fail(404);
@@ -661,8 +597,6 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (u.pathname.startsWith('/hub/')) {
           const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY));
           if (!creator) fail(404); checkCsrf(b, c.ca_creator);
-          const target = /^\/hub\/links\/(\d{1,18})\/funnel$/.exec(u.pathname);
-          if (target) { if (!creator.quiz_passed_at) fail(403); await engines.funnels.setLinkFunnel(pool,creator.id,target[1],b.funnel_id); return redirect(res,'/hub/workshops'); }
           const app = /^\/hub\/apps\/(\d{1,18})\/(approve|revoke)$/.exec(u.pathname);
           if (app) { await engines.plugins.links.decide(system,creator.id,app[1],app[2] === 'approve' ? 'approved' : 'revoked'); return redirect(res,'/hub/workshops'); }
           const onb = await affB.creatorPost(system, u, b, creator, { ip, ua: String(req.headers['user-agent'] || ''), form, limited });
@@ -672,7 +606,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (u.pathname === '/hub/settings') { await hub.settings(store, creator, b); return redirect(res, '/hub/settings?saved=1'); }
           if (u.pathname === '/hub/payout-details') {
             if (limited(`payout-details:${creator.id}`)) fail(429);
-            await payouts.saveDetails(store, creator, b); return redirect(res, '/hub/settings?saved=payout');
+            await payouts.saveDetails(store, creator, b); return redirect(res, b.back === 'earnings' ? '/hub/payouts' : '/hub/settings?saved=payout');
           }
           if (u.pathname === '/hub/payouts/request') { await payouts.requestPayout(pool, creator.id); team.notify(system, 'payouts', creator.id + ':' + new Date().toISOString().slice(0, 13)).catch(() => log('notify: payouts alert not queued')); return redirect(res, '/hub/payouts'); }
           const lm = /^\/hub\/lessons\/(\d{1,18})\/(complete|undo)$/.exec(u.pathname);
@@ -724,12 +658,11 @@ async function createServer({ pool, env = process.env, log = line => console.err
       if (await linkClick.handle(system, req, res, u, c, ip, { redirect, send, cookie })) return;
       let m;
       m = /^\/w(?:\/([a-z0-9-]*))?\/?$/.exec(u.pathname);
-      if (m && ghlPageOf() && await ghlOn()) return redirect(res, ghlLink(m[1] || '', '', {}), 302);
       if (m) {
         const named = m[1] ? await store.creator(m[1]) : null, ref = named || (c.ca_ref ? await store.creator(c.ca_ref) : null);
-        // The form books the next open session (not full, registration open), so the guest becomes its registrant and gets the Zoom link.
+        // The form books the page's session: the one picked on Landing pages, else the next open one (not full, registration open), so the guest becomes its registrant and gets the Zoom link.
         // With no open session the page takes the sign-up without promising a link.
-        const [w] = await require('./lib/workshops').open(system), full = w && await pool.query('SELECT * FROM workshops WHERE id=$1', [w.id]).then(r => r.rows[0]);
+        const full = await require('./lib/landing-pages').builtIn(system);
         return send(res, 200, views.workshop(named, env, full?.id || null, { ...await require('./lib/workshop-page').forPage(pool), session: full && { ...workshopDates.values(full), title: full.title }, cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
       }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
@@ -746,7 +679,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (home) return send(res, 200, home.html);
         // The change log, from the Owner menu. Anything else asking for the old Home lands on the console Home.
         if (!u.searchParams.get('log')) return redirect(res, '/admin', 302);
-        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
+        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system, null, who), who };
         const all = await store.creators();
         // Change log record names: handles and display names only, behind the admin session.
         const names = { campaigns: Object.fromEntries((await pool.query('SELECT id,title FROM content_campaigns')).rows.map(r => [String(r.id), r.title])),
@@ -773,9 +706,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (abGet?.raw !== undefined) return send(res, 200, abGet.raw, 'text/html; charset=utf-8', '', { emailPreview: true });
         if (abGet) return send(res, 200, (await consoleRoutes.framed(system, t, adminViews.attention.getStore().count, who, { title: abGet.title, active: 'settings', crumbs: abGet.crumbs, body: abGet.body })).html, 'text/html; charset=utf-8', '', { consolePreview: true });
         const redesigned = await consoleRoutes.get(system, u, t, adminViews.attention.getStore().said, adminViews.attention.getStore().count, who);
-        if (redesigned) return redesigned.location ? redirect(res, redesigned.location, 302) : send(res, 200, redesigned.html);
+        if (redesigned?.framed) { res.creatorPreview = true; return send(res, 200, redesigned.framed); }
+        if (redesigned) return redesigned.location ? redirect(res, redesigned.location, 302) : send(res, 200, redesigned.html, 'text/html; charset=utf-8', '', { consolePreview: redesigned.frames });
         // Every page below draws in the console frame: its rail needs the same data the console pages get.
-        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system), who };
+        adminViews.attention.getStore().frame = { data: await consoleRoutes.shellData(system, null, who), who };
         const engine = await engines.admin(system,u,t);
         if (engine) return engine.json ? send(res,engine.status || 200,JSON.stringify(engine.json),'application/json') : send(res,200,engine.html);
         // Command palette data: names and handles only, read-only, behind the admin session.
@@ -986,6 +920,7 @@ async function main() {
   const server = await createServer({ log });
   server.listen(process.env.PORT || 3000, () => log('creator army ready'));
   // Demo instance only: fill an empty database with sample data once the schema is ready. A failure is logged and the app keeps serving.
+  server.system.initial.then(() => require('./lib/landing-pages').seed(server.system)).catch(e => console.error('landing page seed failed', e?.message));
   if (demo.on()) server.system.initial.then(() => require('../scripts/demo-seed').seed(server.system)).catch(e => console.error('demo-seed failed', e?.message));
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());
 }

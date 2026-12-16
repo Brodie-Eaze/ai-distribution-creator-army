@@ -17,8 +17,8 @@ export default function TurnOnNotifications() {
   const { api } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  // Home goes under Links so the last setup step has a way back.
-  const done = () => { router.replace('/home'); router.push('/links'); };
+  // Setup ends where it was started. Straight after sign-in there is no such page, so it ends on Home.
+  const done = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   const turnOn = async () => {
     setBusy(true);
@@ -35,7 +35,7 @@ export default function TurnOnNotifications() {
       <View>
         {WHAT.map(([t, b], i) => (
           <View key={t} style={[styles.row, i > 0 && styles.sep]}>
-            <T style={{ fontSize: 17, fontWeight: '600' }}>{t}</T>
+            <T style={{ fontSize: 14 }}>{t}</T>
             <T muted style={{ marginTop: 2 }}>{b}</T>
           </View>
         ))}

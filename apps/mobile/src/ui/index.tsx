@@ -1,3 +1,4 @@
+import { keepTogether } from '../lib/format';
 import NativeSegments, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -30,8 +31,6 @@ import {
   Share,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   useWindowDimensions,
   View,
   type StyleProp,
@@ -39,6 +38,7 @@ import {
   type TextProps,
   type ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from './type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Money } from '../lib/types';
 import { colors, SIDE, space, variants, type Variant } from './theme';
@@ -223,7 +223,7 @@ export function Row({
         </T>
         {!!subtitle && (
           <T v="small" muted>
-            {subtitle}
+            {keepTogether(subtitle)}
           </T>
         )}
         {children}
@@ -291,6 +291,7 @@ export function Screen({
   edges,
   transparent,
   tab,
+  covered,
 }: {
   title?: string;
   children: ReactNode;
@@ -304,6 +305,8 @@ export function Screen({
   transparent?: boolean;
   /** Root of a tab: leaves room under the floating tab bar. */
   tab?: boolean;
+  /** A sheet drawn by this page is open: hold still, the keyboard is not for this page. */
+  covered?: boolean;
 }) {
   const insets = useSafeAreaInsets(), front = useIsFocused(), header = useHeaderHeight(), [frame, setFrame] = useState(0), { fontScale } = useWindowDimensions();
   return (
@@ -314,7 +317,7 @@ export function Screen({
         style={{ flex: 1, backgroundColor: transparent ? 'transparent' : colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
         // Only the page in front. One behind a sheet would shift under the clock while the sheet's keyboard is up.
-        automaticallyAdjustKeyboardInsets={front}
+        automaticallyAdjustKeyboardInsets={front && !covered}
         scrollEnabled={!locked}
         onLayout={footer ? (e) => setFrame(e.nativeEvent.layout.height) : undefined}
         keyboardDismissMode="interactive"
@@ -334,7 +337,7 @@ export function Screen({
         }
       >
         {tab && title && !sheet && (
-          <T accessibilityRole="header" style={{ fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4, marginTop: 8, marginBottom: 12 }}>
+          <T accessibilityRole="header" style={{ fontSize: 22, lineHeight: 28, marginTop: 8, marginBottom: 12 }}>
             {title}
           </T>
         )}
@@ -511,7 +514,7 @@ export function Chips<K extends string>({
         return (
           <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptic.select(); onChange(o.key); }}
             style={({ pressed }) => ({ minHeight: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.secondary, opacity: pressed ? 0.7 : 1 })}>
-            <T v="small" style={{ fontWeight: '600', color: on ? colors.bg : colors.ink }}>{o.label}</T>
+            <T v="small" style={{ color: on ? colors.bg : colors.ink }}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -571,12 +574,14 @@ export function Check({
   );
 }
 export function SwitchRow({
+  icon,
   label,
   value,
   onChange,
   disabled,
   note,
 }: {
+  icon?: IconName;
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
@@ -585,10 +590,12 @@ export function SwitchRow({
 }) {
   return (
     <Row
+      icon={icon}
       title={label}
       subtitle={note}
       right={
         <Switch
+          style={Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 26 && { transform: [{ translateY: 4 }] }} // iOS 26 draws it above the middle of its box
           accessibilityLabel={label}
           value={value}
           disabled={disabled}
@@ -664,7 +671,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           style={{ position: 'absolute', bottom: inset.bottom + 96, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.popover, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, paddingHorizontal: 16, height: 40, borderRadius: 20 }}
         >
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ok ? colors.pink : colors.danger }} />
-          <T v="sub" style={{ fontWeight: '600' }}>{message}</T>
+          <T v="sub">{message}</T>
         </Animated.View>
       )}
     </ToastCtx.Provider>
@@ -742,18 +749,18 @@ export function ContentMenu({
 
 export function Markdown({ text }: { text: string }) {
   return (
-    <View style={{ gap: 10, padding: 12 }}>
+    <View style={{ gap: 12 }}>
       {text.split(/\n{2,}/).map((block, i) => {
         const heading = /^#+\s/.test(block);
         return (
-          <T key={i} v={heading ? 'h2' : 'body'}>
-            {block
+          <T key={i} v={heading ? 'h2' : 'body'} style={heading ? { marginTop: i ? 12 : 0 } : { color: 'rgba(255,255,255,0.72)' }}>
+            {keepTogether(block)
               .replace(/^#+\s*/, '')
-              .replace(/^[-*] /gm, '• ')
+              .replace(/\n[-*] /g, '\n\n').replace(/^[-*] /, '')
               .split(/(\*\*[^*]+\*\*)/)
               .map((part, j) =>
                 part.startsWith('**') ? (
-                  <Text key={j} style={{ fontWeight: '600' }}>
+                  <Text key={j}>
                     {part.slice(2, -2)}
                   </Text>
                 ) : (

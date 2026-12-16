@@ -244,7 +244,6 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
       [{ channel: 'email', action: 'granted', wording_version: 'email-v1' }], 'SMS box left unticked: no SMS consent');
     assert.equal((await row('SELECT sms_consent_at FROM contacts WHERE id=$1', [kimContact])).sms_consent_at, null);
     const reg = await row('SELECT * FROM registrations WHERE id=$1', [g.registration_id]);
-    assert.equal(reg.relay_error, 'Workshop funnel: not sent to GHL');
     assert.ok(reg.funnel_version_id);
     const led = await row("SELECT data FROM attribution_ledger WHERE type='signup.received' ORDER BY id DESC LIMIT 1").catch(() => null);
     if (led) { assert.equal(led.data.source, 'funnel'); assert.equal(Number(led.data.template_version), Number(reg.funnel_version_id)); }
@@ -497,7 +496,6 @@ test('workshop funnel', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     assert.equal((await realFetch(`${base}/j/${slug}/intro/register`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ company: 'bot', email: 'bot@example.test' }).toString() })).status, 200, 'honeypot answers 200 and saves nothing');
     assert.equal(await n("SELECT count(*) AS n FROM consent_records WHERE source LIKE '/j/%'") > 0, true);
-    await platform.settings.save(pool, { funnel_ghl_relays: 'off' });
     res = await realFetch(`${base}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ first_name: 'Old', last_name: 'Path', email: 'old@example.test', phone: '0400123123', consent: true }) });
     assert.equal(res.status, 200);

@@ -32,7 +32,7 @@ test('chip words come from the piece', () => {
 });
 test('a cover says its full title, what it is and whether it was posted', () => {
   expect(kitLabel(k('Why I stopped waiting for a promotion'))).toBe('Why I stopped waiting for a promotion. Reel \u00b7 Instagram');
-  expect(kitLabel(k('A', { posted_count: 2, platform: 'any' }))).toBe('A. Reel. Posted');
+  expect(kitLabel(k('A', { posted_count: 2, platform: 'any' }))).toBe('A. Reel. You posted it');
 });
 test('next up offers unposted pieces first, in whole rows, without banners or the pick', () => {
   const ids = (n: number, o: Partial<KitItem> = {}) => Array.from({ length: n }, (_, i) => k(String(i + 1), o));

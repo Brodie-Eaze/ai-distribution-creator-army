@@ -1,5 +1,7 @@
+import * as WebBrowser from 'expo-web-browser';
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { config } from '../lib/config';
 import { useAction } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import { Button, colors, Field, Sheet, space, T } from '../ui';
@@ -30,6 +32,10 @@ export function StepUpSheet({
   const [sent, setSent] = useState<string | null>(null);
   const [code, setCode] = useState('');
 
+  // With no email service a code can never arrive, so the button becomes the way that works.
+  const off = send.error?.code === 'email_off';
+  const instead = () => void (purpose === 'payout_details' ? WebBrowser.openBrowserAsync(new URL('/hub/payouts', config.apiBaseUrl).href).then(close) : Linking.openURL('mailto:' + config.supportEmail));
+
   const close = () => {
     setSent(null);
     setCode('');
@@ -59,7 +65,7 @@ export function StepUpSheet({
       {!sent ? (
         <>
           {!!send.error && <T color={colors.danger} style={{ marginTop: space.md }}>{send.error.message}</T>}
-          <Button style={{ marginTop: space.lg }} variant="primary" label="Email me a code" disabled={!ready} busy={send.busy} onPress={request} />
+          <Button style={{ marginTop: space.lg }} variant="primary" label={!off ? 'Email me a code' : purpose === 'payout_details' ? 'Open the website' : 'Email the team'} disabled={!ready} busy={send.busy} onPress={off ? instead : request} />
         </>
       ) : (
         <View>

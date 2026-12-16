@@ -1,7 +1,8 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '../../../ui/type';
 import { Enter, Press } from '../../../components/glow';
 import { AreaChart } from '../../../components/chart';
 import { Avatar, CountdownRow, SectionHead } from '../../../components/home';
@@ -50,6 +51,7 @@ export default function Home() {
   );
 
   const [copiedCaption, copyCaption] = useCopyFlash(true);
+  const [copiedLink, copyLink] = useCopyFlash(true);
   const [postedFor, setPostedFor] = useState<string | null>(null);
   const posted = (!!pick && postedFor === pick.id) || (!!pick && pick.posted_count > 0 && !!h?.posting?.posted_today);
 
@@ -92,7 +94,7 @@ export default function Home() {
             <T accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={styles.hello}>{greeting(first)}</T>
           </View>
           <IconButton name="bell" label={unread ? 'Inbox, ' + unread + ' unread' : 'Inbox'} dot={unread > 0} onPress={() => router.push('/notifications')} />
-          <Press accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => { haptic.light(); router.navigate('/me'); }} hitSlop={6}>
+          <Press accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => { haptic.light(); router.push('/profile'); }} hitSlop={6}>
             <Avatar uri={m?.photo_url} size={36} />
           </Press>
         </View>
@@ -103,12 +105,19 @@ export default function Home() {
               <Enter i={1}>
                 <Press accessibilityRole="button" onPress={() => { haptic.light(); router.push(STEP_ROUTE[next.key]); }} style={styles.step}>
                   <View style={{ flex: 1 }}>
-                    <T v="caption" color={colors.pink} style={{ fontWeight: '700' }}>Next step</T>
-                    <T style={{ fontWeight: '600' }}>{next.title}</T>
+                    <T v="caption" color={colors.pink}>Next step</T>
+                    <T>{next.title}</T>
                   </View>
                   <Icon name="chevron.right" size={13} color={colors.faint} />
                 </Press>
               </Enter>
+            )}
+
+            {!!m?.main_link && (
+              <View style={styles.link}>
+                <T numberOfLines={1} style={{ flex: 1 }}>{m.main_link.replace(/^https?:\/\/[^/]+/, '')}</T>
+                <PillButton variant="glass" label="Copy my link" doneLabel="Copied" done={copiedLink} onPress={() => void copyLink(m.main_link!)} />
+              </View>
             )}
 
             {pick && (
@@ -134,7 +143,7 @@ export default function Home() {
             {(todo.length > 0 || !!mine.data?.kit) && (
               <Enter i={2} style={styles.mine}>
                 {todo.length > 0 && (
-                  <Press accessibilityRole="button" accessibilityLabel={`${plural(todo.length, 'post needs you', 'posts need you')}`} onPress={() => { haptic.light(); if (todo.length === 1) router.push(`/plan/${todo[0].id}`); else router.navigate('/upload'); }} style={styles.mineRow}>
+                  <Press accessibilityRole="button" accessibilityLabel={`${plural(todo.length, 'post needs you', 'posts need you')}`} onPress={() => { haptic.light(); if (todo.length === 1) router.push(`/plan/${todo[0].id}`); else router.push('/plan'); }} style={styles.mineRow}>
                     <T style={styles.mineText}>{plural(todo.length, 'post needs you', 'posts need you')}</T>
                     <Icon name="chevron.right" size={13} color={colors.faint} />
                   </Press>
@@ -190,7 +199,7 @@ export default function Home() {
 
             {more.length > 0 && (
               <Enter i={6}>
-                <SectionHead title="More from the kit" action="See all" onAction={() => router.navigate('/post')} />
+                <SectionHead title="More from the kit" action="See all" onAction={() => router.push('/kit')} />
                 <KitGrid items={more} width={width} onOpen={(id) => { haptic.light(); router.push('/kit/' + id); }} />
               </Enter>
             )}
@@ -205,18 +214,19 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 },
-  hello: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4, color: colors.ink },
+  hello: { fontSize: 22, lineHeight: 28, color: colors.ink },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10, paddingLeft: 14, paddingRight: 8, paddingVertical: 8, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.07)' },
   step: { flexDirection: 'row', alignItems: 'center', minHeight: 56, marginBottom: 10, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.pinkSoft },
   pick: { aspectRatio: 0.8, borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', width: '100%', backgroundColor: colors.card },
   pickBottom: { position: 'absolute', left: 14, right: 14, bottom: 14, gap: 2 },
-  pickTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  pickTitle: { fontSize: 14, lineHeight: 20, color: colors.ink },
   actions: { flexDirection: 'row', gap: 8, marginTop: 10 },
   mine: { marginTop: 10, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
   mineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
   mineLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
-  mineText: { flex: 1, fontSize: 15, lineHeight: 20 },
+  mineText: { flex: 1, fontSize: 14, lineHeight: 20 },
   week: { marginTop: 32 },
   weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   figRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  fig: { fontSize: 34, lineHeight: 40, fontWeight: '400', letterSpacing: -0.8, color: colors.ink, fontVariant: ['tabular-nums'] },
+  fig: { fontSize: 34, lineHeight: 40, color: colors.ink, fontVariant: ['tabular-nums'] },
 });

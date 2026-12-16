@@ -177,6 +177,38 @@ async function adminOwed(db, now = new Date()) {
     FROM attr_actions a JOIN payments p ON p.id=a.payment_id`, [now]);
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, n(v)]));
 }
+// Analytics: the recorded clicks, sign-ups and sales in a range, each with the creator and the link it came through. Rows, not totals, so one
+// set of events feeds every split. It reads what decides credit today (counted clicks, registrations, commissions); phase G swaps the source here.
+// 't' + template, 'l' + creator link ('l' alone is a creator with no link row: their main address), as on the Links page.
+const clickRow = k => `CASE WHEN ${k}.link_id IS NULL AND ${k}.link_template_id IS NOT NULL THEN 't'||${k}.link_template_id ELSE 'l'||COALESCE((${require('../../lib/links').clickLinkSql(k)})::text,'') END`;
+const src = k => `COALESCE(NULLIF(lower(${k}.utm->>'utm_source'),''),'')`;
+// The click a registration came through: the creator's latest counted click on that browser at or before it (regLinkSql's rule, without its main link fallback).
+const regClick = r => `SELECT ${clickRow('k')} AS row,${src('k')} AS source FROM counted_clicks k WHERE k.creator_id=${r}.creator_id AND k.cookie_id=${r}.cookie_id AND k.ts<=${r}.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1`;
+async function adminEvents(db, { since, until }, now = new Date()) {
+  const at = [since, until];
+  const [clicks, visitors, signups, sales, filtered, sessions] = await Promise.all([
+    rows(db, `SELECT k.creator_id,${clickRow('k')} AS row,${src('k')} AS source,${DAY_OF('k.ts')} AS day,count(*)::int n FROM counted_clicks k WHERE k.ts>=$1 AND k.ts<$2 GROUP BY 1,2,3,4`, at),
+    rows(db, `SELECT creator_id,row,source,count(DISTINCT cookie_id)::int n FROM (SELECT k.creator_id,k.cookie_id,${clickRow('k')} AS row,${src('k')} AS source FROM counted_clicks k WHERE k.ts>=$1 AND k.ts<$2) x
+      GROUP BY GROUPING SETS ((creator_id,row),(creator_id),(creator_id,source),(source),())`, at),
+    rows(db, `SELECT r.id,r.creator_id,r.email_hmac,r.ts,r.attended_at,k.row,k.source,g.missed,g.ahead FROM counted_registrations r LEFT JOIN LATERAL (${regClick('r')}) k ON true
+      LEFT JOIN LATERAL (SELECT bool_or(g.outcome='no_show') AS missed,bool_or(g.outcome IS NULL AND w.starts_at>$3) AS ahead FROM workshop_registrants g JOIN workshops w ON w.id=g.workshop_id WHERE g.registration_id=r.id) g ON true
+      WHERE (r.ts>=$1 AND r.ts<$2) OR (r.attended_at>=$1 AND r.attended_at<$2)`, [...at, now]),
+    // A sale's creator is the one on its commission. Its link is the touch that earned it (payments.legacySyncCommission): that creator's latest
+    // click by the buyer, or registration and the click behind it. A sale the team credited by hand has no link.
+    rows(db, `WITH sale AS (SELECT p.*,c.creator_id,p.gross>p.refunded_amount+p.disputed_amount AS standing FROM payments p LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' WHERE p.status='seat'),
+      ranked AS (SELECT *,standing AND row_number() OVER (PARTITION BY creator_id,standing,COALESCE(email_hmac,'payment:'||id) ORDER BY ts,id)=1 AS newbuyer FROM sale)
+      SELECT p.id,p.creator_id,p.ts,p.currency,p.gross,LEAST(p.gross,p.refunded_amount+p.disputed_amount) AS back,p.standing,p.newbuyer,t.row,t.source,h.id IS NOT NULL AS byhand
+      FROM ranked p LEFT JOIN payment_credits h ON h.payment_id=p.id LEFT JOIN LATERAL (
+        SELECT x.row,x.source FROM (
+          SELECT k.ts AS touched,k.id,${clickRow('k')} AS row,${src('k')} AS source FROM counted_clicks k WHERE k.email_hmac=p.email_hmac AND k.creator_id=p.creator_id AND k.ts<=p.ts
+          UNION ALL SELECT r.attributed_at,r.id,k.row,k.source FROM registrations r LEFT JOIN LATERAL (${regClick('r')}) k ON true WHERE r.email_hmac=p.email_hmac AND r.creator_id=p.creator_id AND r.attributed_at<=p.ts
+        ) x ORDER BY x.touched DESC,x.id DESC LIMIT 1) t ON h.id IS NULL
+      WHERE p.ts>=$1 AND p.ts<$2`, at),
+    rows(db, 'SELECT creator_id,count(*)::int n FROM clicks WHERE NOT counted AND ts>=$1 AND ts<$2 GROUP BY 1', at),
+    rows(db, `SELECT w.id,w.title,w.starts_at,r.creator_id,count(*)::int AS registrations,count(*) FILTER (WHERE g.outcome='attended')::int AS came,count(*) FILTER (WHERE g.outcome='no_show')::int AS missed
+      FROM workshop_registrants g JOIN workshops w ON w.id=g.workshop_id JOIN counted_registrations r ON r.id=g.registration_id WHERE w.starts_at>=$1 AND w.starts_at<$2 GROUP BY 1,2,3,4 ORDER BY w.starts_at DESC`, [since, new Date(+until + 60 * 864e5)])]);
+  return { clicks, visitors, signups, sales, filtered, sessions };
+}
 module.exports = { creatorSummary, creatorWorkshops, creatorLinks, creatorCreatives, creatorCredits, creatorDaily, creatorBoard, adminCreators, adminSession, adminSessions, adminActivity, adminOwed,
-  adminDaily, adminCreatives, adminSessionSignups, adminSessionCounts, adminSales, adminUnplaced, adminMoney,
+  adminDaily, adminCreatives, adminSessionSignups, adminSessionCounts, adminSales, adminUnplaced, adminMoney, adminEvents,
   explain: (...a) => require('./explain').explain(...a) };

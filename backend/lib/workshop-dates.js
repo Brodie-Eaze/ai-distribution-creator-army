@@ -1,5 +1,5 @@
 // Workshop dates (spec 8): the workshops row is the one source of the date. Everything shown, mailed or downloaded is computed from it here,
-// so a reschedule changes every creator's page, the calendar files and the computed values in one commit. Nothing here writes to GHL.
+// so a reschedule changes every creator's page, the calendar files and the computed values in one commit.
 const { first, rows, fail } = require('./store');
 const platform = require('./platform');
 
@@ -15,12 +15,11 @@ const long = (at, tz) => `${part(at, tz, { weekday: 'long' })} ${part(at, tz, { 
 const zonesOf = w => (w.display_zones?.length ? w.display_zones : DEFAULT_ZONES);
 const utc = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const endOf = w => new Date(+new Date(w.starts_at) + (w.duration_minutes || 60) * 60000);
-const ordinal = n => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1) && n % 10] || 'th'}`;
 
-// "4:00 pm PT · 7:00 pm ET · Friday 11:00 am AEDT": the weekday appears only where the date differs from the first zone's.
+// "4:00 pm PT · 7:00 pm ET · Fri 11:00 am AEDT", short so it stays on one line of a phone: the weekday appears only where the date differs from the first zone's.
 function times(w) {
   const at = new Date(w.starts_at), zones = zonesOf(w), first0 = dayKey(at, zones[0]);
-  return zones.map(z => `${dayKey(at, z) === first0 ? '' : part(at, z, { weekday: 'long' }) + ' '}${clock(at, z)} ${label(z, at)}`).join(' · ');
+  return zones.map(z => `${dayKey(at, z) === first0 ? '' : part(at, z, { weekday: 'short' }) + ' '}${clock(at, z)} ${label(z, at)}`).join(' · ');
 }
 // Keys added to custom-values computed set (8.2). The date is read in the first display zone, which is the zone the session is named in.
 function values(w, env = {}) {
@@ -47,21 +46,6 @@ function ics(w, env = {}) {
     `UID:workshop-${w.id}@${host}`, `SEQUENCE:${w.ics_sequence || 0}`, `DTSTAMP:${utc(w.updated_at || new Date())}`, `DTSTART:${utc(w.starts_at)}`, `DTEND:${utc(endOf(w))}`,
     `SUMMARY:${esc(w.title)}`, `DESCRIPTION:${esc(`Free live workshop on Zoom. Your link is in your confirmation email. ${times(w)}`)}`, 'STATUS:' + (w.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'),
     'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
-}
-
-// ---------- GHL copy panel (8.5): read only, text for the owner to paste. Never sent anywhere. ----------
-function ghl(w) {
-  const at = new Date(w.starts_at), z0 = zonesOf(w)[0], zs = zonesOf(w).slice(0, 2), end = endOf(w);
-  const p = o => part(at, z0, o), hour = (z, d) => part(d, z, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(':00 ', ' ');
-  const ny = 'America/New_York', stamp = d => { const q = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: ny, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return `${q.year}-${q.month}-${q.day} ${q.hour}:${q.minute}:${q.second}`; };
-  return [
-    ['masterclass_event_date__time', `${p({ month: '2-digit' })}-${p({ day: '2-digit' })}-${p({ year: 'numeric' })} ${part(at, z0, { hour: '2-digit', minute: '2-digit', hour12: true })}`],
-    ['masterclass_event_date', `${p({ month: 'long' })} ${ordinal(+p({ day: 'numeric' }))}`],
-    ['masterclass_event_time', zs.map(z => `${hour(z, at)} ${label(z, at)}`).join(' | ')],
-    ['aifs_partner_workshop_date_month', String(+p({ month: 'numeric' }))],
-    ['aifs_partner_workshop_date_day', String(+p({ day: 'numeric' }))],
-    ['AddEvent link: start, end, timezone', `start=${stamp(at)}, end=${stamp(end)}, timezone=${ny}`]
-  ].map(([key, value]) => ({ key, value }));
 }
 
 // ---------- Reschedule (8.3) ----------
@@ -117,9 +101,10 @@ async function preview(system, id, b) {
   if (!zoneOk(b.timezone || w.timezone)) fail(400, 'Timezone is not valid.');
   const workshops = require('./workshops'), at = workshops.localInstant(b.date, b.time, b.timezone || w.timezone);
   const next = { ...w, starts_at: at, timezone: b.timezone || w.timezone };
+  const said = x => `${long(new Date(x.starts_at), zonesOf(x)[0])}, ${times(x)}`;
   const people = Number((await first(system.pool, "SELECT count(*) AS n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('pending','registered')", [id])).n);
   const creators = Number((await first(system.pool, "SELECT count(DISTINCT c.id) AS n FROM creators c JOIN counted_clicks k ON k.creator_id=c.id WHERE c.status='active' AND c.agreement_accepted_at IS NOT NULL AND c.paused_at IS NULL AND k.ts>now()-interval '90 days'")).n);
-  return { changed: +at !== +new Date(w.starts_at), old: times(w), new: times(next), registrants: people, creators, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
+  return { changed: +at !== +new Date(w.starts_at), old: said(w), new: said(next), registrants: people, creators, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
 }
 // The console form sends tell_form, so an unticked box (which browsers leave out) means do not tell. Other callers tell unless they say 'off'.
 const tell = (b, k) => b.tell_form ? b[k] === 'on' : b[k] !== 'off';
@@ -134,4 +119,4 @@ async function reschedule(system, id, b, actor = 'owner') {
   return { changed: true };
 }
 
-module.exports = { LABELS, DEFAULT_ZONES, label, times, values, ics, ghl, moved, preview, reschedule, NOTICE };
+module.exports = { LABELS, DEFAULT_ZONES, label, times, values, ics, moved, preview, reschedule, NOTICE };

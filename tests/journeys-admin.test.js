@@ -95,12 +95,16 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.match(list, /id="s-applications"/); assert.match(list, /Ivy Journey/);
     assert.match(await page('/admin/applications?show=all'), /Ivy Journey/);
     const detail = await page(`/admin/applications/${id}`);
-    assert.match(detail, /id="s-application"/); assert.match(detail, /Add your booking link/);
+    assert.match(detail, /id="s-application"/); assert.equal(detail.split('>Add booking link<').length, 2, 'asked for once');
+    const acts = h => [.../<div class="v-ap-next">.*?<div class="v-acts">(.*?)<\/div>/s.exec(h)[1].matchAll(/<(?:button|a) class="kb (kb-\w)[^>]*>([^<]*)</g)].map(m => [m[2], m[1]]);
+    assert.deepEqual(acts(detail), [['Approve Ivy', 'kb-p'], ['Decline', 'kb-g']], 'no booking link yet, so no invite button');
     assert.equal((await get('/admin/applications/999999', cookie)).status, 404);
     assert.equal((await get('/admin/applications?tab=questions', cookie)).headers.get('location'), '/admin/settings#apply');
     assert.equal((await post('/admin/settings/interview-url', { url: 'http://insecure.test' })).status, 400, 'https only');
     assert.equal((await post('/admin/settings/interview-url', { url: 'https://cal.example.com/me', back: `/admin/applications/${id}` })).status, 303);
-    assert.match(await page(`/admin/applications/${id}`), /mailto:ivy@example\.com/);
+    const ready = await page(`/admin/applications/${id}`);
+    assert.match(ready, /mailto:ivy@example\.com/); assert.doesNotMatch(ready, /sh-link/, 'once saved it is changed in Settings');
+    assert.equal(acts(ready).filter(([, look]) => look === 'kb-p').length, 1, 'one white button');
     for (const [status, label] of [['link_sent', 'Mark booked'], ['booked', 'Mark interviewed'], ['done', 'Approve Ivy']]) {
       assert.equal((await post(`/admin/applications/${id}/interview`, { status })).status, 303);
       assert.match(await page(`/admin/applications/${id}`), new RegExp(label));

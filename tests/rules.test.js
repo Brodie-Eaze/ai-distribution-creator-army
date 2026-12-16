@@ -27,7 +27,7 @@ test('tokens have 32 random bytes and only their digest is used for lookup', () 
   assert.equal(new Map([[tokenHash(a), 7]]).get(tokenHash(a)), 7);
   assert.equal(new Map([[tokenHash(a), 7]]).get(tokenHash(b)), undefined);
 });
-test('GHL secrets compare safely and missing secrets never authorize', () => {
+test('secrets compare safely and missing secrets never authorize', () => {
   assert.equal(secretEqual('right', 'right'), true);
   for (const a of ['wrong', '', undefined, ['right']]) assert.equal(secretEqual(a, 'right'), false);
   assert.equal(secretEqual('', ''), false);
@@ -149,10 +149,10 @@ test('external relays forward the supplied payload and fail softly without perso
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`, payload = { first_name: 'Example', email: 'example@example.test' };
-  for (const route of ['/success', '/failure', '/network-error']) await assert.doesNotReject(relay({ GHL_HOOK: base + route }, 'GHL_HOOK', payload, 'apply', line => logs.push(line)));
-  await relay({}, 'GHL_HOOK', payload, 'apply', line => logs.push(line));
+  for (const route of ['/success', '/failure', '/network-error']) await assert.doesNotReject(relay({ MOBILE_AUTH_EMAIL_HOOK: base + route }, 'MOBILE_AUTH_EMAIL_HOOK', payload, 'apply', line => logs.push(line)));
+  await relay({}, 'MOBILE_AUTH_EMAIL_HOOK', payload, 'apply', line => logs.push(line));
   assert.equal(received.length, 3); assert.deepEqual(received[0], payload);
-  assert.deepEqual(logs, ['apply: relay HTTP 503', 'apply: relay failed', 'apply: GHL_HOOK not set']);
+  assert.deepEqual(logs, ['apply: relay HTTP 503', 'apply: relay failed', 'apply: MOBILE_AUTH_EMAIL_HOOK not set']);
 });
 
 test('Stripe product reads paginate line items and prefer them over PaymentIntent metadata', async t => {

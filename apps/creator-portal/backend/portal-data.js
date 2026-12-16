@@ -35,7 +35,7 @@ async function kit(system, c, stats) {
   return list.map(i => piece(i, main, links, stats));
 }
 
-// The bell: the latest five things that happened, in plain words. No guest names, ever.
+// The bell: the latest eight things that happened, in plain words. For a draft or a note, amt is its id, so the line can open it. No guest names, ever.
 // A referral that joined shows only while some of its commission stands; a refund or void shows as its own reversed line.
 // The kit line counts the same pieces the kit page and the app show (items), never hooks or another niche's pieces.
 async function bell(pool, c, items = []) {
@@ -49,13 +49,16 @@ async function bell(pool, c, items = []) {
     UNION ALL SELECT paid_at,'paid',amount_cents,'',NULL,NULL FROM payout_requests WHERE creator_id=$1 AND status='paid' AND paid_at IS NOT NULL AND currency='aud'
     UNION ALL SELECT COALESCE(cancelled_at,requested_at),'cancelled',amount_cents,COALESCE(cancel_reason,''),NULL,NULL FROM payout_requests WHERE creator_id=$1 AND status='cancelled' AND currency='aud'
     UNION ALL SELECT payout_details_changed_at,'details',0,'',NULL,NULL FROM creators WHERE id=$1
-    UNION ALL SELECT created_at,'note',0,title,NULL,NULL FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
+    UNION ALL SELECT d.reviewed_at,d.status,i.id,i.title,NULL,NULL FROM plan_drafts d JOIN plan_items i ON i.id=d.plan_item_id WHERE d.creator_id=$1 AND d.status IN ('approved','changes','declined') AND i.removed_at IS NULL
+      AND i.posted_at IS NULL AND NOT EXISTS (SELECT 1 FROM plan_drafts n WHERE n.plan_item_id=i.id AND n.version>d.version)
+    UNION ALL SELECT created_at,'note',id,title,NULL,NULL FROM hub_items WHERE kind='announcement' AND published AND deleted_at IS NULL
     UNION ALL SELECT p.posted_at,'posted',0,i.title,NULL,NULL FROM creator_posts p JOIN hub_items i ON i.id=p.item_id WHERE p.creator_id=$1
-  ) n WHERE ts IS NOT NULL AND ts>now()-interval '60 days' ORDER BY ts DESC LIMIT 5`, [c.id]);
+  ) n WHERE ts IS NOT NULL AND ts>now()-interval '60 days' ORDER BY ts DESC LIMIT 8`, [c.id]);
+  const notes = list.filter(n => n.k === 'note'), text = notes.length ? await rows(pool, 'SELECT id,body FROM hub_items WHERE id=ANY($1::bigint[])', [notes.map(n => n.amt)]) : [];
   const fresh = items.filter(i => +new Date(i.created) > Date.now() - 7 * 864e5);
   if (fresh.length) list.push({ ts: new Date(Math.max(...fresh.map(i => +new Date(i.created)))), k: 'kit', amt: fresh.length, t: '' });
-  return list.sort((a, b) => +new Date(b.ts) - +new Date(a.ts)).slice(0, 5)
-    .map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t, until: n.k === 'joined' ? payouts.availableOn({ payable_at: n.pa, payment_ts: n.pt }) : null }));
+  return list.sort((a, b) => +new Date(b.ts) - +new Date(a.ts)).slice(0, 8)
+    .map(n => ({ ts: n.ts, kind: n.k, amount: Number(n.amt), title: n.t, body: n.k === 'note' ? text.find(t => String(t.id) === String(n.amt))?.body : undefined, until: n.k === 'joined' ? payouts.availableOn({ payable_at: n.pa, payment_ts: n.pt }) : null }));
 }
 
 // Context for the shell on every redesigned page.

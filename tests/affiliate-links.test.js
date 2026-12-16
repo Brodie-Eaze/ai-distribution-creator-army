@@ -419,7 +419,8 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await pool.query("UPDATE creators SET quiz_passed_at=now() WHERE id=$1", [F.creator.id]);
     const api = await mobile((await row('SELECT * FROM creators WHERE id=$1', [F.creator.id])));
     const made = await api('/links', { method: 'POST', body: { label: 'App post', source: 'tiktok', sub_id: 'post-1' } });
-    assert.equal(made.status, 201);
+    assert.equal(made.status, 404, 'the app cannot make a link'); assert.equal(await count('SELECT count(*) n FROM creator_links WHERE creator_id=$1', [F.creator.id]), 1);
+    await links.createLink(pool, F.creator.id, { label: 'App post', source: 'tiktok', sub_id: 'post-1' });
     const listed = await (await api('/links')).json();
     assert.equal(listed.slug, F.slug); assert.equal(listed.limit, 20); assert.equal(listed.can_change_slug, true);
     assert.equal(listed.main.url, `http://localhost/c/${F.slug}`); assert.equal(listed.main.qr_url, `http://localhost/c/${F.slug}/qr.svg`);
@@ -435,13 +436,13 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     const qr = await get(`/c/mobile-pick/qr.svg`); assert.equal(qr.status, 200); assert.match(qr.headers.get('content-type'), /image\/svg/);
     assert.equal(await count('SELECT count(*) n FROM clicks WHERE creator_id=$1 AND ts>now()-interval \'1 minute\'', [F.creator.id]), 1, 'only the redirect was logged, not the QR image');
   });
-  await t.test('portal Links page: link name URL, link name, QR, sub-ID field, no banned words', async () => {
+  await t.test('portal Links page: link name URL, link name, QR, no way to make more, no banned words', async () => {
     const F = await makeCreator('Portal'); await pool.query('UPDATE creators SET quiz_passed_at=now() WHERE id=$1', [F.creator.id]);
     const { dashboard } = await store.reissue(F.creator.id, { signOut: true }), jarCookie = await creatorSession(pool, env, dashboard);
     const res = await fetch(`${base}/hub/links`, { headers: { Cookie: jarCookie } }), html = await res.text();
     assert.equal(res.status, 200);
     assert.ok(html.includes(`/c/${F.slug}`)); assert.ok(html.includes(`/c/${F.slug}/qr.svg`)); assert.match(html, new RegExp(`Your link name[\\s\\S]*value="${F.slug}"`)); assert.ok(html.includes(`/c/${F.slug}">Copy my link`), 'the top bar copies the link with the link name');
-    assert.match(html, /<input id="link-sub" name="sub_id"/);
+    assert.doesNotMatch(html, /action="\/me\/links"|name="funnel_id"/, 'one link, set up by the team: nothing to make or point elsewhere');
     const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/g, ' ');
     assert.doesNotMatch(text, /6,997|\bseat\b/i); assert.doesNotMatch(text, /[–—]/);
   });

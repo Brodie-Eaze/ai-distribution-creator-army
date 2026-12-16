@@ -61,3 +61,18 @@ test('builder jump and approval pointers stay in sync when copying and deleting 
   assert.equal(removed.steps.jump.config.target_step,'');
   assert.equal(removed.steps.approve.config.reject_step,'');
 });
+
+test('builder paths that lead to the same step join, so it is drawn once, and edits keep every path that reaches it', async () => {
+  const m = await import(path.join(SRC, 'model.mjs')), step = (id, type, rest) => [id, { id, type, config: {}, ...rest }];
+  const d = { trigger: { type: 'registered', filters: {} }, settings: {}, start: 'wait', steps: Object.fromEntries([
+    step('wait', 'wait_event', { next: 'a', timeoutNext: 'b' }), step('a', 'add_tag', { next: 'c' }), step('b', 'add_tag', { next: 'c' }),
+    step('c', 'add_tag', { next: 'fork' }), step('fork', 'wait_event', { next: 'z', timeoutNext: null }), step('z', 'add_tag', { next: null })]) };
+  assert.equal(m.joinOf(d, d.steps.wait), 'c', 'the first shared step, not a later one');
+  assert.equal(m.joinOf(d, d.steps.fork), null, 'one path ends, so nothing joins');
+  const loop = structuredClone(d); loop.steps.c.next = 'wait'; assert.equal(m.joinOf(loop, loop.steps.wait), 'c', 'a loop does not hang');
+  const gap = structuredClone(d); gap.steps.b.next = null; assert.equal(m.joinOf(gap, gap.steps.wait), null);
+  const real = x => { for (const s of Object.values(x.steps)) for (const n of [s.next, s.timeoutNext]) assert.ok(!n || x.steps[n], `${s.id} leads to a step that is gone`); };
+  const out = m.remove(d, 'c'); real(out); assert.equal(out.steps.a.next, 'fork'); assert.equal(out.steps.b.next, 'fork');
+  const rest = m.remove(d, 'a', true); real(rest); assert.ok(rest.steps.c && rest.steps.z, 'the other path still has its steps'); assert.equal(rest.steps.wait.next, null);
+  const moved = m.moveTo(d, 'c', { from: 'wait', slot: 'timeoutNext' }); real(moved); assert.equal(moved.steps.a.next, 'fork'); assert.equal(moved.steps.b.next, 'fork'); assert.equal(moved.steps.wait.timeoutNext, 'c'); assert.equal(moved.steps.c.next, 'b');
+});

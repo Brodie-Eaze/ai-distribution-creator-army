@@ -17,7 +17,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => [String(h), `${(h % 12) || 12
 const ZONES = ['Australia/Brisbane', 'Australia/Sydney', 'Australia/Melbourne', 'Australia/Adelaide', 'Australia/Perth', 'Pacific/Auckland', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'UTC'];
 const platformFields = v => select('timezone', 'Timezone', [['', 'Not set'], ...ZONES.map(z => [z, z.replace('_', ' ')])], v.timezone)
   + field('owner_notify_email', 'Send owner alerts to', v.owner_notify_email, 'email') + field('business_name', 'Business name', v.business_name)
-  + select('registration_host', 'Workshop sign-up page', [['', 'Not set'], ['app', 'Creator Army page'], ['ghl', 'GoHighLevel page']], v.registration_host)
+  + select('registration_host', 'Workshop sign-up page', [['', 'Not set'], ['app', 'Creator Army page']], v.registration_host)
   + select('creator_sees_registrant_names', 'Creators see who signed up', [['', 'Not set'], ['no', 'No, counts only'], ['yes', 'Yes, first names']], v.creator_sees_registrant_names)
   + field('privacy_url', 'Privacy policy link', v.privacy_url, 'url') + field('terms_url', 'Terms link', v.terms_url, 'url')
   + select('quiet_start_hour', 'No messages after', [['', 'Not set'], ...HOURS], v.quiet_start_hour) + select('quiet_end_hour', 'No messages before', [['', 'Not set'], ...HOURS], v.quiet_end_hour);
@@ -92,19 +92,18 @@ function owner(key, d, csrf) {
     body += sect('Message templates','',form('template','Add message template',named() + select('channel','Channel',options(['email','sms'])) + field('subject','Email subject') + area('body','Message'),false,'outline'));
     // Nothing set up yet: one first step, not three empty lists.
     if (!d.types.length && !d.sessions.length) { actions = ''; body = blank(['target','Set up your first workshop','Start with a workshop type, like a weekly intro. Then add dates, and every partner link points to the next one.',form('type','Add workshop type',tf(),false,'primary')]); }
-    // Workshop link and dates first: the two things the owner changes every week. Everything below is the Zoom engine.
-    const ws = d.settings || {url:'',dates:[]}, bris = v => new Date(v).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
-    // The weekly edits sit first: the link as a settings row, the dates as a list. Each opens its own sheet; the result line says what was saved.
-    const linkForm = sheet('Edit', 'Workshop link', post(`${path}/link`, csrf, fld('Where creator links send people', `<input type="url" name="url" placeholder="https://" value="${e(ws.url || ws.fallback || '')}">`) + submit('Save link')));
+    // Dates first: the thing the owner changes every week. Everything below is the Zoom engine.
+    const ws = d.settings || {dates:[]}, bris = v => new Date(v).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
     const dateForm = sheet('Add date', 'Add a workshop date', post(`${path}/dates`, csrf, fld('Date', '<input type="date" name="date" required>') + fld('Time (Brisbane)', '<input type="time" name="time" required>') + fld('Title', '<input name="title" maxlength="120" placeholder="Free live workshop">') + submit('Add date')), 'primary');
     const dates = ws.dates.length ? tbl('<th>When (Brisbane)</th><th>Title</th><th></th>', ws.dates.map(r => `<tr><td>${e(bris(r.starts_at))}</td><td>${e(r.title || 'Free live workshop')}</td><td class="r">${act(`${path}/dates/${r.id}/delete`, 'Remove', csrf)}</td></tr>`).join('')) : none('No dates yet.');
     let inZoom = '';
     if (d.zoomError) inZoom = none(e(`${d.zoomError}.`),link('/admin/connectors/integrations','Open Zoom settings'));
-    if (d.zoomList) { const here = new Set(d.sessions.map(w => `${w.zoom_kind}:${w.zoom_id}`)), typed = d.types.some(t => t.status === 'active');
+    if (d.zoomList) { const here = new Map(d.sessions.map(w => [`${w.zoom_kind}:${w.zoom_id}`,w])), typed = d.types.some(t => t.status === 'active');
       const use = m => { const id = hidden('zoom_kind',m.kind) + hidden('zoom_id',m.id); return typed ? form('zoom-import','Use this',id + type()) : `<form class="inl" action="${path}/zoom-import" method="post">${hidden('csrf',csrf)}${id}<button class="kb kb-p kb-s" type="submit">Use this</button></form>`; };
-      const added = m => here.has(`${m.kind}:${m.id}`), right = m => m.one_off && !added(m) ? `<span class="v-hold">${use(m)}</span>` : '';
-      inZoom = h2('Upcoming in Zoom') + (d.zoomList.length ? `<div class="st-b">${d.zoomList.map(m => `<div class="st-r"><span><b>${e(m.title)}</b><small>${e(bris(m.starts_at))}${added(m) ? '. Added' : m.one_off ? '' : '. Repeats, so make it a single meeting in Zoom.'}</small></span>${right(m)}</div>`).join('')}</div>` : none('No upcoming workshops in Zoom.')); }
-    body = `<div class="st-b"><div class="st-r"><span><b>Workshop link</b><small>${e(ws.url || ws.fallback || 'Not set')}</small></span><span class="v-hold">${linkForm}</span></div></div>${inZoom}${h2('Upcoming dates', dateForm)}${dates}` + body;
+      const added = m => here.has(`${m.kind}:${m.id}`), moved = m => { const w = here.get(`${m.kind}:${m.id}`); return w?.status === 'scheduled' && Math.abs(new Date(w.starts_at) - new Date(m.starts_at)) >= 60000 ? w : null; },
+        right = m => moved(m) ? `<span class="v-hold">${button(`${moved(m).id}/zoom-time`,'Use the new time','Move this session and tell everyone registered')}</span>` : m.one_off && !added(m) ? `<span class="v-hold">${use(m)}</span>` : '';
+      inZoom = h2('Upcoming in Zoom') + (d.zoomList.length ? `<div class="st-b">${d.zoomList.map(m => `<div class="st-r"><span><b>${e(m.title)}</b><small>${e(bris(m.starts_at))}${moved(m) ? '. Moved in Zoom' : added(m) ? '. Added' : m.one_off ? '' : '. Repeats, so make it a single meeting in Zoom.'}</small></span>${right(m)}</div>`).join('')}</div>` : none('No upcoming workshops in Zoom.')); }
+    body = `${inZoom}${h2('Upcoming dates', dateForm)}${dates}` + body;
     if (d.w) {
       const w = d.w;
       body += form(w.id+'/replay','Set replay',field('replay_url','Replay URL',w.replay_url,'url') + field('replay_expires_date','Expiry date','','date') + field('replay_expires_time','Expiry time','','time')) +
@@ -159,7 +158,7 @@ function owner(key, d, csrf) {
   if (key === 'connectors/integrations') {
     const dev = form('settings','Platform settings',platformFields(d.settings) +
       `<p class="muted">Slack webhook: ${d.settings.slack_webhook_url === 'set' ? 'set' : 'not set'}</p>` + field('slack_webhook_url','Slack webhook URL, blank keeps the current one','','password') + chk('clear_slack', 'Clear Slack webhook', '')) + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));
-    body = `<div class="v-lcf">${dev}</div>` + form('sync-date','First GHL import date',field('date','Date',d.sync.start_on,'date')) + button('sync','Run read-only GHL sync') +
+    body = `<div class="v-lcf">${dev}</div>` +
       heading('Partner apps') + table(['Name','Status','Keys','Actions'],d.apps.map(a => [link(path+'?app='+a.id,a.name),pill(a.status),a.active_keys,form(`${a.id}/key`,'Issue key',field('label','Label') + plugins.SCOPES.map(k => chk(k, k, '')).join('')) + button(`${a.id}/${a.status === 'suspended' ? 'activate' : 'suspend'}`,a.status === 'suspended' ? 'Activate' : 'Suspend')])) + heading('Webhooks') + table(['Name','Endpoint','Status','Actions'],d.endpoints.map(v => [link(path+'?webhook='+v.id,v.name),e(v.url),pill(v.status),button(`${v.id}/rotate`,'Rotate secret','Replace this signing secret') + button(`${v.id}/remove`,'Delete','Delete this endpoint') + button(`${v.id}/retry`,'Retry failed deliveries') + button(`${v.id}/${v.status === 'paused' ? 'unpause' : 'pause'}`,v.status === 'paused' ? 'Resume' : 'Pause')]));
     if (d.keys) body += heading('App keys') + table(['Label','Scopes','Status','Actions'],d.keys.map(k => [e(k.label),e(k.scopes.join(', ')),k.revoked_at ? 'Revoked' : 'Active',k.revoked_at ? '' : form(`${d.app}/revoke-key`,'Revoke key',hidden('key',k.id)) + form(`${d.app}/rotate-key`,'Rotate key',hidden('key',k.id))]));
     if (d.deliveries) body += heading('Recent deliveries') + table(['Created','Status','Attempts'],d.deliveries.map(v => [date(v.created_at),pill(v.status),v.attempts]));
@@ -175,15 +174,7 @@ function owner(key, d, csrf) {
   if ((body.match(/<h2 class="v-h2">/g) || []).length === 1) body = body.replace(/^<h2 class="v-h2"><span class="v-t">[^<]*<\/span>(?:<span class="v-hold">([\s\S]*?)<\/span>)?<\/h2>/, (m, a) => a && !actions ? `<div class="v-acts">${a}</div>` : '');
   return framed(title, h1(title, actions) + body, key, csrf);
 }
-function workshopHub(d, csrf, nonce, opts) {
-  const links = ltable(['Workshop','Next session','Your link'],d.links.map((l,i) => [e(l.template),e(l.next_session_date),copyLink(l.url,`workshop-link-${i}`,l.template)]),'No workshop links yet');
-  const apps = ltable(['Partner app','Status','Action'],d.apps.map(a => [e(a.name),hubPill(a.status),opts.readonly ? '' : (a.status === 'requested' ? hubAct(`/hub/apps/${a.id}/approve`,'Approve',csrf) : '') + hubAct(`/hub/apps/${a.id}/revoke`,'Revoke',csrf)]),'No partner apps');
-  const upcoming = ltable(['Session','Starts'],d.sessions.map(w => [e(w.title),date(w.starts_at)+' Brisbane time']),'No open sessions');
-  // Only when there is a funnel to choose: with none, the form offers just the default it already has.
-  const campaigns = d.campaigns.length && d.targets.length && !opts.readonly ? lheading('Campaign link destinations') + ltable(['Link','Destination'],d.campaigns.map(l => [e(l.label),`<form class="inline" method="post" action="/hub/links/${l.id}/funnel">${hidden('csrf',csrf)}<label class="field">Funnel<select name="funnel_id">${optionTags([['','Default destination'],...d.targets.map(f => [f.id,f.name])],l.funnel_id)}</select></label><button class="btn">Save</button></form>`])) : '';
-  return page('Workshops','<header class="ph"><div><h1>Workshops</h1></div></header>' + upcoming + (d.links.length ? lheading('Your workshop links') + links : '') + campaigns + (d.apps.length ? lheading('Connected apps') + apps : ''),'workshops',nonce,opts);
-}
 function deletionQueue(pending) {
   return pending.length ? heading('Account deletion requests') + table(['Creator','Requested'],pending.map(r=>[link('/admin/creators/'+r.id,r.code),date(r.requested_at)])) : '';
 }
-module.exports = { sections, owner, workshopHub, deletionQueue };
+module.exports = { sections, owner, deletionQueue };

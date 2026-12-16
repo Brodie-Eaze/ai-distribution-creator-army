@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, StyleSheet, View } from 'react-native';
+import { Text } from '../ui/type';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { movingAvg, smoothPath, snapIndex, toPoints } from '../lib/chart';
@@ -92,7 +93,7 @@ const styles = StyleSheet.create({
   cross: { position: 'absolute', width: 1, backgroundColor: 'rgba(255,255,255,0.4)' },
   dot: { position: 'absolute', width: 9, height: 9, borderRadius: 4.5, backgroundColor: '#fff', shadowColor: '#fff', shadowOpacity: 0.8, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   tip: { position: 'absolute', top: 0, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: 'rgba(40,40,44,0.92)' },
-  tipText: { fontSize: 12, fontWeight: '500', color: colors.ink },
+  tipText: { fontSize: 14, color: colors.ink },
   axis: { position: 'absolute', left: 16, right: 16, bottom: 0, flexDirection: 'row', justifyContent: 'space-between' },
-  axisText: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
+  axisText: { fontSize: 14, color: 'rgba(255,255,255,0.4)' },
 });

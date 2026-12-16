@@ -123,7 +123,7 @@ async function save(system, id, b = {}) {
     // reschedule() asks for Zoom only when the time really moved under the lock, so a double submit makes one PATCH.
     // Switching only who sends the messages matters to Zoom when Zoom was sending its own.
     const quiet = cols.every(k => k === 'journey') && !w.zoom_sends_emails;
-    if (w.status === 'scheduled' && !quiet && !(b._notify && !moved)) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
+    if (w.status === 'scheduled' && !quiet && !(b._notify && !moved) && !b._fromZoom) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
     if (moved) {
       // GHL Appointment Status 'rescheduled': one event per live booking, so workflows re-enrol on the new time.
       await emitPerRegistrant(db, id, 'workshop.rescheduled', `wsr:${id}:${+new Date(next.starts_at)}`);
@@ -181,6 +181,16 @@ async function importZoom(system, b) {
     await audit(db, 'workshop imported', String(r.id), `zoom ${kind}`);
     return Number(r.id);
   });
+}
+
+// The owner moved the session in Zoom: take its new time here. Everyone registered hears, the same as a move made here.
+async function takeZoomTime(system, id) {
+  const w = await first(system.pool, "SELECT * FROM workshops WHERE id=$1 AND status='scheduled' AND zoom_id IS NOT NULL", [id]) || fail(404);
+  let m;
+  try { m = await zoom.session(system, w.zoom_kind, w.zoom_id); } catch (e) { zoomFail(e, 'share that workshop'); }
+  if (!(m.starts_at > new Date())) fail(400, 'That workshop has already started.');
+  const timezone = validZone(m.timezone) && m.timezone ? m.timezone : w.timezone, [date, time] = zoom.localStart(m.starts_at, timezone).split('T');
+  return save(system, id, { date, time: time.slice(0, 5), timezone, confirm: 'on', _fromZoom: true });
 }
 
 async function setOpen(system, id, open) {
@@ -538,7 +548,7 @@ async function registrants(system, id, viewer) {
 
 module.exports = {
   REGISTER_BUDGET_MS, REPORT_ERROR_AFTER, JOIN_CTX,
-  save, schedule, importZoom, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
+  save, schedule, importZoom, takeZoomTime, setOpen, cancel, setReplay, saveReminder, deleteReminder, register, cancelRegistration, retryRegistrant, reminders, importAttendance,
   list, get, open, registrants, missing, localInstant, replayFor, message,
   jobHandlers: { zoom_register: registerJob, zoom_report: importReport, zoom_cancel_registrant: cancelRegistrantJob }
 };

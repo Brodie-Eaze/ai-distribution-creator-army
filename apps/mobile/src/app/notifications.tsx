@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { routeFromUrl } from '../lib/deeplinks';
+import { routeFromUrl, stacked } from '../lib/deeplinks';
 import { useApi } from '../lib/hooks';
 import { setBadge } from '../lib/notifications';
 import { useSession } from '../lib/session';
@@ -51,7 +51,7 @@ export default function InboxScreen() {
 
   const open = (n: Notification) => {
     if (!n.read_at) markRead({ ids: [n.id] });
-    const route = /^(sale|sale_made|payout_sent)$/.test(n.key) ? '/earnings' : routeFromUrl(n.deep_link);
+    const route = stacked(/^(sale|sale_made|payout_sent)$/.test(n.key) ? '/earnings' : routeFromUrl(n.deep_link));
     if (route) router.push(route as never);
   };
 
@@ -135,7 +135,7 @@ export default function InboxScreen() {
                 first={index === 0}
                 icon={ICON_FOR(n.key)}
                 dot={unread}
-                right={<T v="small" muted style={{ fontSize: 15 }}>{ago(n.created_at)}</T>}
+                right={<T v="small" muted style={{ fontSize: 14 }}>{ago(n.created_at)}</T>}
                 title={n.title}
                 subtitle={n.body}
                 label={`${unread ? 'Unread. ' : ''}${n.title}. ${n.body}`}

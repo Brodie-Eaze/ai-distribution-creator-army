@@ -31,7 +31,7 @@ Read from the public App Store listings and the earner teardown, read only.
 
 ### 1.1 Get the app
 
-The approval email (sent by GHL from `GHL_APPROVED_HOOK`) gains one line and an App Store badge: "Get the app to share your link and see sign-ups as they happen." The existing private dashboard link and the web hub keep working. The app is an extra door, never the only one.
+The approval email gains one line and an App Store badge: "Get the app to share your link and see sign-ups as they happen." The existing private dashboard link and the web hub keep working. The app is an extra door, never the only one.
 
 ### 1.2 Sign in by magic link
 
@@ -342,7 +342,7 @@ Rules:
 
 1. Mobile API router under `/api/m/v1` (see `API.md`), bearer auth, no cookies, no CSRF, same `fail()` errors mapped to JSON.
 2. New tables: `mobile_sessions` (token hash, creator id, device label, created, last seen, revoked), `magic_links` (token hash, code hash, creator id, expires, used, attempts), `devices` (push token encrypted, platform, creator id, session id), `notifications` (creator id, key, title, body, deep link, data, created, read_at), `notification_prefs`, `deletion_requests`.
-3. Magic link email: a new relay hook (`GHL_MAGIC_LINK_HOOK`) so GHL sends it, like the approval email. The server never sends mail itself today.
+3. Magic link email: sent through the connected email service, like the approval email.
 4. Notification producer: one `notify(pool, creatorId, key, data)` call added at each trigger in section 3, writing the inbox row and queueing the push. The current bell query in `hub.notifications` becomes a read of this table.
 5. `/.well-known/apple-app-site-association` and the `/m/*` universal link fallback pages (open the web hub if the app is not installed).
 6. Review demo account switch, off by default.

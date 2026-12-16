@@ -8,7 +8,7 @@ const pages = require('./portal-pages');
 const { shell } = require('./portal-shell');
 
 const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement', 'plan', 'kit'];
-// Home, Content kit (and one piece), Training, Leaderboard, Results, Tracking links and Earnings. opts.csrf is the session token for the forms.
+// Home, Content kit (and one piece), Training, Leaderboard, Results, Your link and Earnings. opts.csrf is the session token for the forms.
 async function render(system, name, cr, params, opts, extra = {}) {
   const { pool, store } = system, csrf = opts.csrf;
   const items = await data.kit(system, cr, await hub.postStats(pool, cr.id)), x = await data.context(system, cr, items);
@@ -21,7 +21,7 @@ async function render(system, name, cr, params, opts, extra = {}) {
   }
   if (name === 'home') {
     const d = await data.today(pool, cr, items);
-    // The chart on Home is the Results report for 7 or 30 days. Announcements live in the bell, not on the page.
+    // The chart on Home is the Results report for 7 or 30 days. Announcements open from the bell, not on the page.
     const report = await portal.report(pool, cr.id, new URLSearchParams({ range: params.get('range') === '7' ? '7' : '30' }));
     // On the read API (read_api_portal_home) Home shows counts only, so the money block stays on Earnings (T-K5).
     const countsOnly = await require('../../../backend/engine/attribution/screens').on(pool, 'portal_home');

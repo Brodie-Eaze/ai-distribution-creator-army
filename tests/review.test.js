@@ -43,7 +43,7 @@ test('AES-GCM authenticates the table and column as associated data', () => {
   assert.throws(() => p.decrypt(enc, 'registrations.payload_enc'));
   assert.throws(() => p.encrypt('private'));
 });
-test('missing or invalid configuration preserves the landing page; apply never relays to GHL without the relay setting read as on', async t => {
+test('missing or invalid configuration preserves the landing page; apply says to try again and posts nothing anywhere', async t => {
   let hookStatus = 200; const payloads = [];
   const hook = http.createServer(async (req, res) => { const chunks = []; for await (const c of req) chunks.push(c); payloads.push(JSON.parse(Buffer.concat(chunks))); res.writeHead(hookStatus).end(); });
   const hookBase = await listen(t, hook);
@@ -56,7 +56,7 @@ test('missing or invalid configuration preserves the landing page; apply never r
       for (const path of ['/c', '/w/', '/admin', '/start/x', '/me/x', '/api/register', '/hooks/stripe']) assert.equal((await fetch(base + path, { redirect: 'manual' })).status, 503, `${key}: ${path}`);
       assert.equal((await fetch(base + '/c/example', { redirect: 'manual' })).headers.get('location'), '/');
       const apply = () => fetch(base + '/api/apply', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://alternate.up.railway.app' }, body: JSON.stringify(applicant) });
-      // The relay setting cannot be read without the database, so nothing goes to GHL and the form says to try again.
+      // Nothing can be saved without the database, so the form says to try again. A GHL address left on the server is ignored.
       assert.equal((await apply()).status, 503);
       env.GHL_HOOK = ''; assert.equal((await apply()).status, 503);
       assert.ok(logs.some(line => line.includes(key)), logs.join('\n'));

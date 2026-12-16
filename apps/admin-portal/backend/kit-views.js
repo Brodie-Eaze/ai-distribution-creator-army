@@ -10,7 +10,7 @@ const thumb = i => [i.media_kind === 'image' ? i.media_url : '', i.image_url].fi
 const pic = i => `<span class="ky-th"${thumb(i) ? st({ '--img': `url(${thumb(i)})` }) : ''} aria-hidden="true"></span>`;
 const sub = i => [i.item_type ? i.item_type[0].toUpperCase() + i.item_type.slice(1) : '', i.platform && i.platform !== 'any' ? PNAME[i.platform] || i.platform : ''].filter(Boolean).join(' · ');
 
-// ref: { pieces, audiences, application }. can: { edit, application }.
+// ref: { pieces, audiences, application }. can: { edit, application, asCreator }.
 function tab(c, { kit, items }, ref, csrf, can) {
   const base = `/admin/creators/${c.id}/kit`, a = ref.application?.data || {}, edit = can.edit && c.status === 'active', by = new Map(ref.pieces.map(p => [String(p.id), p]));
   const sheet = (id, title, path, inner, btn = 'Save') => `<dialog class="v-sheet" id="${id}" aria-label="${title}"><form class="v-sh" method="post" action="${base}/${path}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">${title}</p>${hidden('csrf', csrf)}${inner}<div class="v-acts"><button class="kb kb-p" type="submit">${btn}</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
@@ -37,7 +37,7 @@ ${edit ? `<div class="v-conf" data-confirm="kit-${i.id}" hidden><span>Remove ${e
   const adds = Object.keys(ONE).map(k => sheet(`sh-kit-add-${k}`, `Add ${ONE[k]}`, 'add', fields(k), 'Add')).join('');
   const share = waiting ? post(`${base}/share`, csrf, kit.shared_at ? `Share ${waiting} new` : 'Share kit', 'kb-p', 'Sharing') : '';
   return { n: items.length, shared: !!kit.shared_at, html: `<div class="ky"><div class="ky-h"><div><h2>${e(kit.persona)}</h2>${kit.intro ? `<p>${e(kit.intro)}</p>` : ''}</div>
-<div class="v-acts">${edit ? `${share}<button class="kb kb-g" type="button" data-open="sh-kit">Edit persona</button>${post(`${base}/suggest`, csrf, 'Suggest more', 'kb-g', 'Looking')}` : ''}${kit.shared_at ? `<a class="kb kb-g" href="/admin/creators/${c.id}/view/hub/kit">See it as they do</a>` : ''}</div></div>${about}
+<div class="v-acts">${edit ? `${share}<button class="kb kb-g" type="button" data-open="sh-kit">Edit persona</button>${post(`${base}/suggest`, csrf, 'Suggest more', 'kb-g', 'Looking')}` : ''}${kit.shared_at && can.asCreator ? `<a class="kb kb-g" href="/admin/creators/${c.id}/view/hub/kit">See it as they do</a>` : ''}</div></div>${about}
 ${['idea', 'piece', 'message', 'guideline'].map(section).join('')}${edit ? persona + chooser + adds : ''}</div>` };
 }
 module.exports = { tab };

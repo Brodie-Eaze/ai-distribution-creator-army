@@ -343,18 +343,12 @@ const sql = q => require('node:child_process').execFileSync('psql', ['-h', proce
     await go(c, '/hub/training');
     const lesson = await c.$$eval('form[action$="/complete"]', f => f.map(x => x.getAttribute('action'))[0]);
     if (lesson) { await post(c, lesson); await check(c, J, 'training-lesson-done', { creator: true }); await post(c, lesson.replace('complete', 'undo')); await check(c, J, 'training-lesson-undo', { creator: true }); }
-    // Links: create, archive, restore
+    // Links: archive and restore an extra link, when they have one
     await go(c, '/hub/links');
     await check(c, J, 'links', { creator: true });
-    await c.fill('#link-label', 'QA TikTok bio'); await c.selectOption('#link-source', 'tiktok');
-    await Promise.all([c.waitForNavigation(), c.click('form[action="/me/links"] button[type=submit]')]);
-    await check(c, J, 'links-created', { creator: true, must: ['QA TikTok bio'] });
-    await post(c, '/me/links', { label: '', source: 'tiktok' }, 0, true).catch(() => {});
-    await check(c, J, 'links-empty-label', { expect: 400 });
-    await go(c, '/hub/links');
     const arch = await c.$$eval('form[action$="/archive"]', f => f.map(x => x.getAttribute('action')).pop());
-    await post(c, arch); await check(c, J, 'links-archived', { creator: true, must: ['Archived'] });
-    await post(c, arch.replace('archive', 'restore')); await check(c, J, 'links-restored', { creator: true });
+    if (arch) { await post(c, arch); await check(c, J, 'links-archived', { creator: true, must: ['Archived'] });
+      await post(c, arch.replace('archive', 'restore')); await check(c, J, 'links-restored', { creator: true }); }
     for (const r of ['7', '30', '90', 'all']) { await go(c, '/hub/results?range=' + r); await check(c, J, 'results-' + r, { creator: true }); }
     await go(c, '/hub/results?range=30&sort=clicks&dir=asc#platforms'); await check(c, J, 'results-sorted', { creator: true });
     // Payouts
@@ -406,7 +400,7 @@ const sql = q => require('node:child_process').execFileSync('psql', ['-h', proce
   // 6. Every admin page
   await step('j6-admin-pages', async () => {
     const J = 'j6-admin';
-    const pages = ['/admin', '/admin?range=7', '/admin?log=all', '/admin/creators', '/admin/applications', '/admin/workshops', '/admin/funnels', '/admin/html-pages', '/admin/link-templates', '/admin/custom-values', '/admin/attribution',
+    const pages = ['/admin', '/admin?range=7', '/admin?log=all', '/admin/creators', '/admin/applications', '/admin/workshops', '/admin/workshops/page', '/admin/funnels', '/admin/html-pages', '/admin/link-templates', '/admin/custom-values', '/admin/attribution',
       '/admin/content', '/admin/training', '/admin/announcements', '/admin/campaigns', '/admin/campaign-review', '/admin/payouts', '/admin/payouts?tab=pending', '/admin/payouts?tab=history', '/admin/unattributed', '/admin/tasks',
       '/admin/preview', '/admin/connectors/integrations', '/admin/workflows', '/admin/accounts', '/admin/campaign-settings', '/admin/queues'];
     for (const u of pages) { await go(a, u); await check(a, J, u.slice(1).replace(/[/?=&]/g, '-'), { admin: true }); }

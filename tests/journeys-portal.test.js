@@ -140,7 +140,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
 
   await t.test('journey portal: a brand-new creator sees plain empty states, not blanks or errors', async () => {
     assert.match(await get('/hub', os), /This week your link got 0 clicks, 0 workshop sign-ups and 0 new partners\./);
-    const earn = await get('/hub/payouts', fs); assert.match(earn, /Nothing pending\./); assert.match(earn, />Add payout details<\/a>/);
+    const earn = await get('/hub/payouts', fs); assert.match(earn, /Nothing pending\./); assert.match(earn, /data-open="detsheet">Add payout details<\/button>/);
     assert.doesNotMatch(earn, /How commission works|Nothing pending right now|Paid payouts show here/, 'Stripe Express: no explainer block, empty states are one short line'); assert.doesNotMatch(earn.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' '), /\d\s?%/, 'the commission rate never shows');
     assert.match(await get('/hub/results', fs), /<h1>Results<\/h1>/);
     const none = await request('/hub/payouts/request', { csrf: fs.key }, { Cookie: fs.cookie });

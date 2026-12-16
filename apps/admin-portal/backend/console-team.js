@@ -45,11 +45,6 @@ function settingsPage(d, { csrf, flash, google }) {
     <label class="st-r"><span><b>Email me when a payout is requested</b></span>${sw('notify_payouts', d.notify.payouts, 'Email me when a payout is requested')}</label>
     <label class="st-r"><span><b>Email me when a connection fails</b></span>${sw('notify_connections', d.notify.connections, 'Email me when a connection fails')}</label>
   </div></section>
-  <section class="st-sec" id="ghl"><div class="st-h"><h2>GoHighLevel</h2></div><div class="st-b">
-    <p class="v-ghln">${d.ghl.hookAuth === 'require' ? 'GoHighLevel sign-ups sent without the X-GHL-Secret header are held in Queues until you credit them. A wrong header is refused.' : 'GoHighLevel sign-ups sent without the X-GHL-Secret header are credited straight away.'}</p>
-    ${row('Sign-up hook check', `<select class="st-in" name="ghl_registered_auth" aria-label="Sign-up hook check"><option value="require"${d.ghl.hookAuth === 'require' ? ' selected' : ''}>Hold sign-ups without the header for review</option><option value="open"${d.ghl.hookAuth === 'open' ? ' selected' : ''}>Credit sign-ups without the header</option></select>`)}
-    <label class="st-r"><span><b>Send applications, approvals and sign-ups to GoHighLevel</b></span>${sw('ghl_relays', d.ghl.relays, 'Send applications, approvals and sign-ups to GoHighLevel')}</label>
-  </div></section>
   </form>
   <dialog id="cmSheet" class="v-sheet" aria-labelledby="cmT"><form class="v-sh" method="post" action="/admin/settings/commission"><input type="hidden" name="csrf" value="${e(csrf)}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">Commission</p><h2 id="cmT">New commission terms</h2>
     <label class="v-fld">Rate, percent of net<input name="rate" inputmode="decimal" maxlength="5" required value="${e(c.percent)}"></label><label class="v-fld">Credit window, days<input name="window_days" inputmode="numeric" maxlength="3" required value="${e(c.windowDays)}"></label>
@@ -64,6 +59,12 @@ function settingsPage(d, { csrf, flash, google }) {
     <a class="st-r" href="/admin/links/control/settings"><span><b>Link settings</b></span><span class="chev">›</span></a>
     <a class="st-r" href="/admin/links/control"><span><b>Change links in bulk</b></span><span class="chev">›</span></a>
     <a class="st-r" href="/admin/link-templates"><span><b>Link templates</b></span><span class="chev">›</span></a>
+  </div></section>
+  <section class="st-sec" id="checks"><div class="st-h"><h2>Campaigns and checks</h2></div><div class="st-b">
+    <a class="st-r" href="/admin/campaign-settings"><span><b>Campaign settings</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/accounts"><span><b>Social accounts</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/queues"><span><b>Sync issues</b></span><span class="chev">›</span></a>
+    <a class="st-r" href="/admin/attribution/parity"><span><b>Attribution checks</b></span><span class="chev">›</span></a>
   </div></section>
   <div class="st-bar" id="stBar" role="region" aria-label="Unsaved changes" hidden><span>You have unsaved changes</span><button class="kb kb-t kb-s" type="button" data-stx>Discard</button><button class="kb kb-p kb-s" type="button" data-stok>Save changes</button></div>
   <script type="application/json" id="cx-settings">${json({ questions: d.questions, csrf })}</script>

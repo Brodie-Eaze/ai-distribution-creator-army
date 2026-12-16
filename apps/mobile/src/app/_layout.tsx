@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { useFonts } from 'expo-font';
 import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -27,13 +28,15 @@ const close = { headerLeft: () => <Press accessibilityRole="button" onPress={() 
 
 function Gate() {
   const { signedIn, updateRequired, api } = useSession();
+  // A font that will not load never holds the app back: it opens in the phone's own.
+  const [loaded, failed] = useFonts({ Geist: require('../../assets/fonts/Geist-Regular.ttf') }), ready = signedIn !== undefined && (loaded || !!failed);
   useNotificationRouting(signedIn === true);
 
   useEffect(() => {
-    if (signedIn !== undefined) SplashScreen.hideAsync().catch(() => {});
+    if (ready) SplashScreen.hideAsync().catch(() => {});
     // Refresh the push token on launch only if permission was already given. Never prompts here.
     if (signedIn) registerDevice(api, false).catch(() => {});
-  }, [signedIn, api]);
+  }, [ready, signedIn, api]);
 
   // Keep the icon badge in step with the inbox whenever the app comes to the front.
   useEffect(() => {
@@ -44,7 +47,7 @@ function Gate() {
     return () => sub.remove();
   }, [signedIn, api]);
 
-  if (signedIn === undefined) return null;
+  if (!ready) return null;
   if (updateRequired)
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 16 }}>
@@ -61,6 +64,10 @@ function Gate() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
+        <Stack.Screen name="kit/index" options={{ title: 'Content' }} />
+        <Stack.Screen name="profile" options={{ title: 'Me' }} />
+        <Stack.Screen name="balance" options={{ title: 'Earnings' }} />
+        <Stack.Screen name="plan/index" options={{ title: 'Your posts' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
         <Stack.Screen name="script/[id]" options={{ title: 'Script' }} />
         <Stack.Screen name="for-you" options={{ title: 'For you' }} />
@@ -74,16 +81,16 @@ function Gate() {
         <Stack.Screen name="payouts/[id]" options={sheet} />
         <Stack.Screen name="earnings-entry" options={sheet} />
         <Stack.Screen name="payout-request" options={{ ...sheet, sheetAllowedDetents: [0.72, 1], contentStyle: { backgroundColor: '#1c1c1e' } }} />
-        <Stack.Screen name="links" options={{ title: 'Links' }} />
+        <Stack.Screen name="links" options={{ title: 'Your link' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
         <Stack.Screen name="offer" options={{ title: 'Know the offer' }} />
         <Stack.Screen name="workshop" options={{ title: 'Workshop' }} />
-        <Stack.Screen name="disclosure" options={{ title: 'Posting rules', presentation: 'modal' }} />
+        <Stack.Screen name="disclosure" options={{ title: 'Disclosure' }} />
         <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
-        <Stack.Screen name="onboarding/agreement" options={{ title: 'Agreement' }} />
-        <Stack.Screen name="onboarding/rules" options={{ title: 'Rules check' }} />
+        <Stack.Screen name="onboarding/agreement" options={{ title: 'Creator agreement' }} />
+        <Stack.Screen name="onboarding/rules" options={{ title: 'Rules' }} />
         <Stack.Screen name="onboarding/notifications" options={{ title: 'Notifications' }} />
-        <Stack.Screen name="me/accounts" options={{ title: 'Accounts' }} />
+        <Stack.Screen name="me/accounts" options={{ title: 'Social accounts' }} />
         <Stack.Screen name="me/payout" options={{ title: 'Payout details' }} />
         <Stack.Screen name="me/notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="me/delete" options={{ title: 'Delete account' }} />

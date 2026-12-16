@@ -57,13 +57,13 @@ function parse(text) {
 }
 
 const present = v => v !== undefined && v !== null && v !== '';
-// Resolution order (4): computed, the type's owner value, global, then the caller's fallback.
+// Resolution order (4): the page's own session, computed, the type's owner value, global, then the caller's fallback.
 function lookup(ctx, tag) {
   if (tag.ns === 'partner') return tag.key === 'code' ? ctx.partner?.code : undefined;
   if (tag.ns === 'contact' || tag.ns === 'registration') return own(ctx[tag.ns], tag.key);
   const t = own(ctx.types, tag.type || ctx.typeSlug);
   if (tag.type && !t) return undefined;
-  for (const layer of [t?.computed, t?.owner, ctx.global]) if (present(own(layer, tag.key))) return layer[tag.key];
+  for (const layer of [tag.type ? null : ctx.session, t?.computed, t?.owner, ctx.global]) if (present(own(layer, tag.key))) return layer[tag.key];
   return undefined;
 }
 
@@ -191,7 +191,7 @@ function listen(pool, { retryMs = 2000 } = {}) {
 }
 
 // ---------- Save time reference check (1.6) ----------
-async function checkRefs(db, text, { allow = ['custom_values'], workshopTypeId = null } = {}) {
+async function checkRefs(db, text, { allow = ['custom_values'], workshopTypeId = null, session = false } = {}) {
   const tags = parse(text);
   if (!tags.length) return;
   const ctx = await build(db, { workshopTypeId });
@@ -205,7 +205,7 @@ async function checkRefs(db, text, { allow = ['custom_values'], workshopTypeId =
     else if (t.ns !== 'custom_values') known = fields.has(`${t.ns}.${t.key}`) || (t.ns === 'contact' && CONTACT_BUILTINS.includes(t.key));
     else {
       const type = own(ctx.types, t.type || ctx.typeSlug);
-      known = (t.type ? !!type : true) && (Object.hasOwn(ctx.global || {}, t.key) || (type && (Object.hasOwn(type.owner, t.key) || COMPUTED.includes(t.key))));
+      known = (t.type ? !!type : true) && (Object.hasOwn(ctx.global || {}, t.key) || (session && !t.type && COMPUTED.includes(t.key)) || (type && (Object.hasOwn(type.owner, t.key) || COMPUTED.includes(t.key))));
     }
     if (!known) fail(400, `Unknown merge field ${name}. Create it first.`);
   }

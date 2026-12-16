@@ -541,7 +541,7 @@ on('GET', '/home', ({ c }) => {
 const AGREEMENT = { version: 'a1b2c3', text: '# Creator agreement\n\nThis is how you work with AI Distribution as a creator.\n\n- You promote a free live workshop with your own tracking link.\n- You are paid commission under this agreement when someone you referred joins as a partner.\n- You disclose every paid post.\n- You must be 18 or older.', disclosure: '## Disclosure rules\n\nPut **#ad** or **Paid partnership** where people see it before they read on.\n\n- First line of a caption, or said out loud in the first seconds of a video.\n- Never hidden in a pile of hashtags.' };
 // The real API shape (backend/lib/mobile-data.js agreement and backend/lib/agreement.js accept), so the app is tested against it.
 const CONSENTS = [['read', 'I have read the whole agreement, including the summary at the top.'], ['age', 'I am 18 or over.'], ['disclosure', "I will start every post that carries my link or code with #ad or the platform's paid partnership label."], ['claims', 'I will not make income claims, show earnings, or promise results for anyone.']];
-const agreementBody = (c) => ({ published: true, version: AGREEMENT.version, text_markdown: AGREEMENT.text, summary_markdown: '', accepted: c.agreement_version === AGREEMENT.version, accepted_at: c.agreement_accepted_at || null, accepted_version: c.agreement_version || null, consents: CONSENTS.map(([key, label]) => ({ key, label })), disclosure_markdown: AGREEMENT.disclosure });
+const agreementBody = (c) => ({ published: true, version: AGREEMENT.version, text_markdown: AGREEMENT.text, summary_markdown: AGREEMENT.text, accepted: c.agreement_version === AGREEMENT.version, accepted_at: c.agreement_accepted_at || null, accepted_version: c.agreement_version || null, consents: CONSENTS.map(([key, label]) => ({ key, label })), disclosure_markdown: AGREEMENT.disclosure });
 on('GET', '/auth/agreement', () => [200, { text_markdown: AGREEMENT.text }], { open: true });
 
 on('GET', '/onboarding/agreement', ({ c }) => [200, agreementBody(c)]);
@@ -574,16 +574,6 @@ on('GET', '/links', ({ c }) => {
   linksGate(c);
   const main = { url: `${PUBLIC}/c/${c.code}`, label: 'Main link', clicks: c.links.length ? 31 : 0, registrations: c.links.length ? 2 : 0 };
   return [200, { main, items: c.links, active: c.links.filter((l) => !l.archived_at).length, limit: 50 }];
-});
-on('POST', '/links', ({ c, body }) => {
-  linksGate(c);
-  const label = String(body.label || '').trim();
-  if (!label || label.length > 60) fail(400, 'invalid_request', 'Use 1 to 60 characters for the label.', 'label');
-  if (!['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 'email', 'other'].includes(body.source)) fail(400, 'invalid_request', 'Pick a platform.', 'source');
-  if (c.links.filter((l) => !l.archived_at).length >= 50) fail(409, 'conflict', 'You can have 50 active links. Archive a link before adding or restoring another.');
-  const l = link(c, label, body.source);
-  c.links.push(l);
-  return [201, l];
 });
 on('POST', '/links/:id/archive', ({ c, p }) => {
   const l = findOr404(c.links.find((x) => x.id === p.id));

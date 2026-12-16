@@ -78,6 +78,8 @@ describe('api client', () => {
     expect(e).toMatchObject({ code: 'rate_limited', retryAfter: 12, message: MESSAGES.rateLimited });
     e = await caught(setup(res(503, '<html>')).api.get('/home'));
     expect(e).toMatchObject({ code: 'unavailable', message: MESSAGES.unavailable });
+    e = await caught(setup(res(503, { error: { code: 'email_off', message: 'Use the website.' } })).api.get('/home'));
+    expect(e).toMatchObject({ code: 'email_off', message: 'Use the website.' });
     e = await caught(setup(res(500, { error: { code: 'server_error', message: 'stack trace at db.js:12' } })).api.get('/home'));
     expect(e.message).toBe(MESSAGES.server);
   });

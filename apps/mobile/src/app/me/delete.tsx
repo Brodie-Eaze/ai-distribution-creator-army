@@ -18,7 +18,7 @@ export default function DeleteAccount() {
   const d = info.data;
 
   return (
-    <Screen edges={[]}>
+    <Screen edges={[]} covered={open}>
       <LoadError error={info.error} updatedAt={info.updatedAt} onRetry={info.reload} />
       {!d ? (
         <Skeleton lines={5} />
@@ -32,8 +32,8 @@ export default function DeleteAccount() {
           ))}
           {d.available.cents > 0 && (
             <Section>
-              <T>You have {d.available.display} available to pay out.</T>
-              <Button style={{ marginTop: space.sm, alignSelf: 'flex-start' }} label="Request payout first" onPress={() => router.push('/earnings')} />
+              <T style={{ marginTop: space.md }}>You have {d.available.display} available to pay out.</T>
+              <Button style={{ marginTop: space.sm, alignSelf: 'flex-start' }} label="Request payout first" onPress={() => router.push('/payout-request')} />
             </Section>
           )}
           {d.blocked_reason ? (

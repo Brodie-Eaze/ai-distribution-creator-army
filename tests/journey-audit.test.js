@@ -124,6 +124,7 @@ module.exports = async function journeyAuditTests(t, { pool, env, server, reques
     assert.equal(x.link, main, 'portal top bar');
     assert.equal((await require('../backend/lib/mobile-data').me(system, me)).main_link, main, 'app');
     assert.equal((await require('../backend/lib/mobile-data').me(system, me)).code, slug, 'app code');
+    assert.equal((await require('../backend/lib/mobile-data').me(system, { ...me, photo_url: '/media/p.jpg' })).photo_url, new URL('/media/p.jpg', env.PUBLIC_URL).href, 'the app gets a full photo address');
     const settings = await get('/hub/settings', s);
     assert.match(settings, new RegExp(`Creator code</b><small>${slug}</small>`)); assert.ok(!settings.includes(me.code), 'the older code is never shown');
     assert.ok([302, 303].includes((await request(`/c/${me.code}`)).status), 'the older code still resolves');

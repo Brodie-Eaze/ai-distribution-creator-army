@@ -5,13 +5,13 @@ const { escape: e, hidden } = require('../../../backend/lib/portal-views');
 const { st } = require('./console-shell');
 
 // Each service's own logo in its own colours. Email and manual counts belong to no one vendor, so they carry our mark.
-const FILE = { zoom: 'zoom.svg', claude: 'claude.svg', sms: 'sms.svg', postmark: 'postmark.png', google: 'google.svg', stripe: 'stripe.svg', youtube: 'youtube.svg', tiktok: 'tiktok.svg', instagram: 'instagram.svg', apify: 'apify.svg', ghl: 'ghl.png' };
+const FILE = { zoom: 'zoom.svg', claude: 'claude.svg', sms: 'sms.svg', postmark: 'postmark.png', google: 'google.svg', stripe: 'stripe.svg', youtube: 'youtube.svg', tiktok: 'tiktok.svg', instagram: 'instagram.svg', apify: 'apify.svg' };
 const logo = (id, size = 28) => `<img class="cx-lo" src="${FILE[id] ? `/img/logos/${FILE[id]}` : '/brand/mark-sm.svg'}" width="${size}" height="${size}" alt="">`;
-const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com', apify: 'https://console.apify.com/settings/integrations',
+const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', apify: 'https://console.apify.com/settings/integrations',
   youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download', stripe: 'https://dashboard.stripe.com/apikeys',
   google: 'https://console.cloud.google.com/apis/credentials', postmark: 'https://account.postmarkapp.com/servers', tiktok: 'https://developers.tiktok.com' };
-const TAG = { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', postmark: 'Workshop email', google: 'Sign in for your team', stripe: 'Read only', ghl: 'Optional copy', claude: 'Run it from Claude' };
-const GROUP_OF = { zoom: 'Workshops and messages', email: 'Workshops and messages', sms: 'Workshops and messages', postmark: 'Workshops and messages', google: 'Workshops and messages', ghl: 'Optional' };
+const TAG = { zoom: 'Live workshops', email: 'Email to creators', sms: 'Texts via Twilio', postmark: 'Workshop email', google: 'Sign in for your team', stripe: 'Read only', claude: 'Run it from Claude' };
+const GROUP_OF = { zoom: 'Workshops and messages', email: 'Workshops and messages', sms: 'Workshops and messages', postmark: 'Workshops and messages', google: 'Workshops and messages' };
 const EVENT = { 'integration save': 'Keys saved', 'integration enable': 'Turned on', 'integration disable': 'Turned off', 'integration ok': 'Checked the connection', 'integration error': 'The check failed',
   'integration disconnect': 'Disconnected, keys removed', 'connector save': 'Keys saved', 'connector enable': 'Turned on', 'connector disable': 'Turned off', 'connector disconnect': 'Disconnected, keys removed' };
 const when = d => new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(d)).replace(/,/g, '');
@@ -35,12 +35,12 @@ const toggle = (base, on, csrf) => `<form class="inl" method="post" action="${ba
 const get = (id, name) => GET[id] ? `<a class="cx-get" href="${GET[id]}" target="_blank" rel="noopener noreferrer">Get your ${e(name)} keys ↗</a>` : '';
 
 // A saved-keys connection: required fields first, the rest under More settings, then turn on or off, recent events and Disconnect.
-function keyed(c, d, csrf, { base, fields, extra = '', canDisconnect = true, name }) {
+function keyed(c, d, csrf, { base, fields, extra = '', name }) {
   const req = fields.filter(f => f.required), more = fields.filter(f => !f.required), configured = !(c.missing || []).length, on = c.state === 'on' || c.state === 'error';
   return sheet(c, `${get(c.id, name || c.name)}${extra}<form class="cx-f" method="post" action="${base}/save">${hidden('csrf', csrf)}${req.map(f => field(c.id, f) + clearBox(f)).join('')}
 ${more.length ? `<details class="cx-more"><summary>More settings</summary>${more.map(f => field(c.id, f) + clearBox(f)).join('')}</details>` : ''}${c.save || ''}
 <div class="v-acts"><button class="kb kb-p" type="submit">Save</button></div></form>
-${configured ? `<div class="v-acts">${toggle(base, on, csrf)}</div>` : ''}${c.error ? `<p class="cx-note">${e(c.error)}</p>` : ''}${events(d.events?.[c.id])}${configured && canDisconnect ? disconnect(`${base}/disconnect`, name || c.name, csrf) : ''}`);
+${configured ? `<div class="v-acts">${toggle(base, on, csrf)}</div>` : ''}${c.error ? `<p class="cx-note">${e(c.error)}</p>` : ''}${events(d.events?.[c.id])}${configured ? disconnect(`${base}/disconnect`, name || c.name, csrf) : ''}`);
 }
 
 // shown: a token just created, displayed once inside the console (console-controls.md 7).
@@ -57,12 +57,12 @@ function connections(d, csrf, said = '', shown = null) {
 <div class="v-acts"><button class="kb kb-p" type="submit">Create token</button></div></form>
 <p class="cx-note">${mcp.length ? `${mcp.length} active ${mcp.length === 1 ? 'token' : 'tokens'}. A token is shown once, when you create it.` : 'No tokens yet. A token is shown once, when you create it.'}</p>${get('claude', 'Claude')}`));
 
-  // Workshops and messages, and Optional: the self-serve integrations
+  // Workshops and messages: the self-serve integrations
   for (const i of d.integrations || []) {
     const name = i.label.replace(/ \(Twilio\)/, ''), logoId = i.id, group = GROUP_OF[i.id] || 'Workshops and messages';
     const c = { id: i.id, name, tag: TAG[i.id] || '', group, state: stateOf(i), logo: logoId, missing: i.missing, error: i.status === 'error' && i.last_error ? i.last_error : '' };
     const extra = i.id === 'google' ? `<p class="cx-note">${d.googleEnv ? 'Sign-in is using the keys set on the server, which take priority over these.' : 'Add this redirect URI to your Google OAuth client:'}</p>${d.googleEnv ? '' : `<div class="cx-url"><code>${e(d.googleRedirect || '')}</code><button class="kb kb-g kb-s" type="button" data-copy="${e(d.googleRedirect || '')}">Copy</button></div>`}` : '';
-    add(c, keyed(c, d, csrf, { base: `${P}/${i.id}`, fields: i.fields, extra, canDisconnect: i.id !== 'ghl', name }));
+    add(c, keyed(c, d, csrf, { base: `${P}/${i.id}`, fields: i.fields, extra, name }));
   }
 
   // Payments: Stripe is set with server settings, so the sheet reports and explains. It never takes a key here.
@@ -79,7 +79,7 @@ function connections(d, csrf, said = '', shown = null) {
     add(c, c.soon ? '' : keyed(c, d, csrf, { base: `/admin/connectors/${c0.id}`, fields: c0.fields, name }));
   }
 
-  const order = ['AI', 'Workshops and messages', 'Payments', 'View counts', 'Optional'];
+  const order = ['AI', 'Workshops and messages', 'Payments', 'View counts'];
   const groups = order.map(g => { const list = tiles.filter(t => t.group === g); return list.length ? `<section class="cx-sec"><h2>${e(g)}</h2><div class="cx-grid st-b"${st({ 'grid-template-columns': 'minmax(0,1fr)' })}>${list.map(tile).join('')}</div></section>` : ''; }).join('');
   return `<section class="screen" id="s-connections"><div class="wrap">${require('./console-team').tabs('connections')}
 <div class="ph"><div><h1>Connections</h1></div></div>

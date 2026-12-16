@@ -50,6 +50,11 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
   await t.test('Mark as posted logs once for the creator and flips to Posted today', async () => {
     const home = await get('/hub', ws), item = /name="item" value="(\d+)"/.exec(home)[1];
     assert.match(home, /Mark as posted/); assert.doesNotMatch(home, /Posted today/);
+    // One control each: the link is copied from the top bar, and a piece for any platform asks where it went from the button itself.
+    const main = h => /<main[^>]*>([\s\S]*?)<\/main>/.exec(h)[1], any = await hub.saveItem(pool, 'content', { title: 'Any place', body: 'Any body', platform: 'any', published: 'on' }), page = main(await get('/hub/content/' + any, ws));
+    for (const h of [main(home).replace(/<div class="hm-ln">[\s\S]*?<\/div>/, ''), page]) assert.doesNotMatch(h, />(Copy my link|Upload your version)</);
+    assert.doesNotMatch(page, /<select/); assert.deepEqual([...page.matchAll(/type="submit" name="platform" value="(\w+)"/g)].map(m => m[1]), ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x']);
+    await pool.query('UPDATE hub_items SET deleted_at=now() WHERE id=$1', [any]);
     assert.equal((await request('/hub/posts', { item, platform: 'instagram', back: 'home' }, { Cookie: ws.cookie })).status, 403, 'CSRF is required');
     const res = await request('/hub/posts', { csrf: ws.key, item, platform: 'instagram', back: 'home' }, { Cookie: ws.cookie });
     assert.equal(res.status, 303); assert.equal(res.headers.get('location'), '/hub');
@@ -62,9 +67,9 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.equal(evil.headers.get('location'), '/hub/content');
   });
 
-  await t.test('the bell lists the latest five updates in plain words with no one else\'s names', async () => {
+  await t.test('the bell lists the latest eight updates in plain words with no one else\'s names', async () => {
     const html = await get('/hub', ws), bell = /<div class="tpop" id="bellPop"[^>]*>[\s\S]*?<button class="owner"/.exec(html)?.[0] || '';
-    assert.match(bell, /Updates/); assert.ok((bell.match(/class="v-fe"/g) || []).length <= 5);
+    assert.match(bell, /Updates/); assert.ok((bell.match(/class="v-fe"/g) || []).length <= 8);
     assert.doesNotMatch(bell, /redesign-|@example|redesign-buyer/);
     assert.match(html, /Partner · #\d+ of \d+/);
   });
@@ -82,7 +87,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     assert.match(html, /<body class="cx cxp"/); assert.match(html, /console\.css/); assert.match(html, /creator\.css/); assert.doesNotMatch(html, /portal\.css"/);
     assert.match(html, /<nav class="rail" aria-label="Pages"><a class="ri" href="\/hub" aria-current="page">/); assert.match(html, /id="bellBtn"/); assert.match(html, /id="ownBtn"/);
     assert.match(html, /<div class="v-chart" id="lChart" data-series=/); assert.match(html, /class="mh"/);
-    assert.doesNotMatch(html, /From the team/); assert.doesNotMatch(html, /\bstyle="/);
+    assert.doesNotMatch(/<main[^>]*>([\s\S]*?)<\/main>/.exec(html)[1], /From the team/); assert.doesNotMatch(html, /\bstyle="/);
   });
 
   await t.test('a video kit piece shows its reel on the tile and on its page', async () => {
@@ -127,7 +132,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     // The whole page, word for word, as a person reads it: a helper line, box title or icon anyone adds shows up here.
     const main = h => /<main[^>]*>([\s\S]*?)<\/main>/.exec(h)[1], read = h => main(h).replace(/<(script|dialog)[\s\S]*?<\/\1>/g, '').split(/<[^>]+>/).map(t => t.replace(/&#39;/g, "'").trim()).filter(Boolean);
     const copied = h => /data-copy="([^"]*)">Copy caption</.exec(main(h))[1], link = id => 'http://localhost/c/pat-creator-9?utm_content=k' + id, bare = h => assert.doesNotMatch(main(h), /<svg|<i[ >]|\p{Extended_Pictographic}/u, 'no icons on the page');
-    assert.deepEqual(read(detail), ['Standard detail', 'Format', 'Caption', 'Platform', 'Instagram', 'Posted', 'Not yet', 'Caption', '#ad Detail body', 'Your link', 'localhost/c/pat-creator-9', 'Finish setup to send a draft', 'Copy caption', 'Mark as posted']);
+    assert.deepEqual(read(detail), ['Standard detail', 'Format', 'Caption', 'Platform', 'Instagram', 'Posted', 'Not yet', 'Caption', '#ad Detail body', 'Your link', 'localhost/c/pat-creator-9', 'Copy caption', 'Mark as posted']);
     bare(detail); assert.equal(copied(detail), '#ad Detail body\n\n' + link(item), 'the button copies the words, the disclosure and the link');
     // A longer piece is broken into the parts the team named, in order, and what is copied is still the whole caption.
     const words = 'Hook: Stop scrolling\n\nShow the first step\n\nShow the second\n\nAsk: Join me live', long = await hub.saveItem(pool, 'content', { title: 'Parts', body: words, platform: 'instagram', published: 'on' }), broken = await get('/hub/content/' + long, ws);
@@ -138,7 +143,7 @@ module.exports = async function portalRedesignTests(t, { pool, env, request, coo
     const pic = await hub.saveItem(pool, 'content', { title: 'Pic', body: 'Pic body', platform: 'instagram', published: 'on' }, { url: '/media/' + 'b'.repeat(40) + '.jpg', kind: 'image' }), shown = await get('/hub/content/' + pic, ws);
     assert.doesNotMatch(shown, /cd-t"/); assert.match(main(shown), /<img[^>]+src="\/media\/b{40}\.jpg/); assert.match(main(shown), /<a class="kb kb-g" href="[^"]+" download>Download image</); assert.ok(read(shown).includes('#ad Pic body'));
     assert.match(detail, /<div class="cd cd-b cd-t">/, 'words only: one column'); assert.doesNotMatch(detail, /<span class="kfr"/, "a caption with no media shows no empty frame");
-    assert.doesNotMatch(detail, /class="kpanel"|class="lnk"|characters with your link|class="kp-x"/, 'Higgsfield detail: no boxed panel, raw URL, character helper or close cross');
+    assert.doesNotMatch(main(detail), /class="kpanel"|class="lnk"|characters with your link|class="kp-x"/, 'Higgsfield detail: no boxed panel, raw URL, character helper or close cross');
     assert.doesNotMatch(await get('/hub', ws), /Read and sign the creator agreement before you post|Nothing ready yet\./);
     const lb = await get('/hub/leaderboard', ws);
     assert.match(lb, /class="v-legal">Creators disclose every paid post. No results are promised or implied./, 'the disclosure line stays'); assert.match(lb, /class="v-av v-sil"/, 'a creator without a photo gets the silhouette');

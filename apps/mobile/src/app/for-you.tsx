@@ -88,10 +88,10 @@ export default function ForYou() {
 }
 
 const styles = StyleSheet.create({
-  intro: { marginTop: 8, fontSize: 16, lineHeight: 22, fontWeight: '400' },
+  intro: { marginTop: 8, fontSize: 14, lineHeight: 20 },
   row: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.14)' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 60, paddingVertical: 14 },
   line: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card },
-  title: { fontSize: 16, lineHeight: 22, fontWeight: '500', letterSpacing: -0.2 },
+  title: { fontSize: 14, lineHeight: 20 },
   body: { color: 'rgba(255,255,255,0.78)', lineHeight: 22 },
 });

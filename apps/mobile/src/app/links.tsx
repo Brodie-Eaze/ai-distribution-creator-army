@@ -1,22 +1,17 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { PLATFORMS, platformLabel } from '../components/kit';
 import { useAction, useApi } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import type { Link, Links } from '../lib/types';
 import { PillButton } from '../components/pill';
 import { plural, shortLink } from '../lib/format';
-import { Button, choose, Chips, colors, EmptyState, Field, IconButton, LoadError, Screen, Section, Sheet, Skeleton, space, T, useCopy, useToast } from '../ui';
+import { Button, choose, colors, EmptyState, IconButton, LoadError, Screen, Section, Skeleton, space, T, useCopy, useToast } from '../ui';
 
 export default function LinksScreen() {
   const { api } = useSession();
   const toast = useToast();
   const links = useApi<Links>('/links?range=30');
   const act = useAction();
-  const [open, setOpen] = useState(false);
-  const [label, setLabel] = useState('');
-  const [source, setSource] = useState<string | null>(null);
   const d = links.data;
   const copy = useCopy();
 
@@ -31,7 +26,6 @@ export default function LinksScreen() {
       </Screen>
     );
 
-  const atCap = !!d && d.active >= d.limit;
   const toggle = async (l: Link) => {
     const r = await act.run(() => api.post<Link>(`/links/${l.id}/${l.archived_at ? 'restore' : 'archive'}`));
     if (r) {
@@ -39,17 +33,6 @@ export default function LinksScreen() {
       links.reload();
     } else toast(act.error?.message ?? 'Could not change the link');
   };
-  const create = async () => {
-    const r = await act.run(() => api.post<Link>('/links', { label: label.trim(), source }));
-    if (r) {
-      setOpen(false);
-      setLabel('');
-      setSource(null);
-      toast('Link made');
-      links.reload();
-    }
-  };
-
   const stats = (c: { clicks: number; registrations: number }) => `${plural(c.clicks, 'click', 'clicks')} · ${plural(c.registrations, 'sign-up', 'sign-ups')}`;
   const linkRow = (l: Link) => (
     <View key={l.id} style={styles.row}>
@@ -80,27 +63,10 @@ export default function LinksScreen() {
             <PillButton style={{ marginTop: space.lg }} label="Copy link" onPress={() => copy(d.main.url)} />
           </View>
 
-          <Section title="Tracking links" action={<Button small variant="ghost" label="New link" disabled={atCap} onPress={() => setOpen(true)} />}>
-            {atCap && <T v="small" muted>You can have {d.limit} active links. Archive a link before adding or restoring another.</T>}
-            {d.items.filter((l) => !l.archived_at).length === 0 && <T muted style={{ paddingVertical: 14 }}>No tracking links yet.</T>}
-            {d.items.filter((l) => !l.archived_at).map(linkRow)}
-          </Section>
+          {d.items.some((l) => !l.archived_at) && <Section title="Other links">{d.items.filter((l) => !l.archived_at).map(linkRow)}</Section>}
 
           {d.items.some((l) => l.archived_at) && <Section title="Archived">{d.items.filter((l) => l.archived_at).map(linkRow)}</Section>}
 
-          <Sheet visible={open} title="New link" onClose={() => setOpen(false)}>
-            <Chips
-              label="Platform"
-              options={PLATFORMS.map((p) => ({ key: p, label: platformLabel(p) }))}
-              value={source}
-              onChange={(p) => {
-                setSource(p);
-                if (!label) setLabel(platformLabel(p));
-              }}
-            />
-            <Field label="Label" value={label} onChangeText={(v) => setLabel(v.slice(0, 60))} placeholder="Bio link" error={act.error?.message} />
-            <Button style={{ marginTop: space.lg }} variant="primary" label="Make link" disabled={!source || !label.trim()} busy={act.busy} onPress={create} />
-          </Sheet>
         </>
       )}
     </Screen>
@@ -109,6 +75,6 @@ export default function LinksScreen() {
 
 const styles = StyleSheet.create({
   main: { paddingTop: space.sm, paddingBottom: space.xxl },
-  mainUrl: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, marginTop: 4, marginBottom: 4 },
+  mainUrl: { fontSize: 14, lineHeight: 20, marginTop: 4, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 64, paddingVertical: 10 },
 });

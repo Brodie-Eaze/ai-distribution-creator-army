@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../../ui/type';
 import { Enter, Press, useCountUp } from '../../../components/glow';
 import { PillButton } from '../../../components/pill';
 import { VTimeline } from '../../../components/timeline';
@@ -13,7 +14,7 @@ const segments = ['Pending', 'Ready', 'Paid'] as const;
 type Segment = (typeof segments)[number];
 const segmentOf = (state: string): Segment => (/^paid/i.test(state) ? 'Paid' : /^(available|ready)/i.test(state) ? 'Ready' : 'Pending');
 
-export default function Earnings() {
+export function Balance({ tab }: { tab?: boolean }) {
   const { segment: requested } = useLocalSearchParams<{ segment?: Segment }>();
   const e = useApi<EarningsFull>('/earnings?range=30');
   const me = useApi<Me>('/me');
@@ -47,7 +48,7 @@ export default function Earnings() {
   const pick = home.data?.post_of_day;
 
   return (
-    <Screen tab title="Earnings" transparent onRefresh={refresh} refreshing={e.refreshing}>
+    <Screen tab={tab} title="Earnings" transparent={tab} onRefresh={refresh} refreshing={e.refreshing}>
       <LoadError error={e.error ?? me.error} updatedAt={e.updatedAt} onRetry={refresh} />
       {d && figure ? (
         <>
@@ -87,7 +88,7 @@ export default function Earnings() {
                 <Press key={l.key} accessibilityRole="button" onPress={() => router.push(l.href)} style={styles.row}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <T style={{ fontWeight: '500' }}>{l.title}</T>
+                      <T>{l.title}</T>
                       {l.key === first && <View style={styles.tag}><Text style={styles.tagText}>Your first</Text></View>}
                     </View>
                     <T v="caption" muted>{dayLabel(l.date)} {'·'} {segment === 'Pending' && l.on ? `Ready ${dayLabel(l.on)}` : readyLine(l.state)}</T>
@@ -99,7 +100,7 @@ export default function Earnings() {
           ) : segment === 'Paid' && !d.history.length ? (
             <View style={styles.empty}>
               <T v="h2">No payouts yet</T>
-              <PillButton variant="glass" label="Post today's pick" onPress={() => router.push(pick ? '/kit/' + pick.id : '/post')} style={{ marginTop: 18, alignSelf: 'center' }} />
+              <PillButton variant="glass" label="Post today's pick" onPress={() => router.push(pick ? '/kit/' + pick.id : '/kit')} style={{ marginTop: 18, alignSelf: 'center' }} />
             </View>
           ) : segment !== 'Paid' ? (
             <T v="small" muted center style={{ marginVertical: 26 }}>Nothing {segment.toLowerCase()} right now.</T>
@@ -111,7 +112,7 @@ export default function Earnings() {
               {d.history.map((p) => (
                 <Press key={p.id} accessibilityRole="button" onPress={() => router.push('/payouts/' + p.id)} style={styles.row}>
                   <View style={{ flex: 1 }}>
-                    <T style={{ fontWeight: '500' }}>{p.reference ?? 'Payout request'}</T>
+                    <T>{p.reference ?? 'Payout request'}</T>
                     <T v="caption" muted>{dayLabel(p.requested_at)} {'·'} {p.status}</T>
                   </View>
                   <T style={{ color: 'rgba(255,255,255,0.8)' }}>{fmt(p.amount)}</T>
@@ -123,7 +124,7 @@ export default function Earnings() {
           {segment !== 'Paid' && d.open_request && (
             <Press accessibilityRole="button" onPress={() => router.push('/payouts/' + d.open_request!.id)} style={[styles.row, { marginTop: 20 }]}>
               <View style={{ flex: 1 }}>
-                <T style={{ fontWeight: '500' }}>Payout in progress</T>
+                <T>Payout in progress</T>
                 <T v="caption" muted>Requested {dayLabel(d.open_request.requested_at)}</T>
               </View>
               <T style={{ color: 'rgba(255,255,255,0.8)' }}>{fmt(d.open_request.amount)}</T>
@@ -132,7 +133,7 @@ export default function Earnings() {
 
           <Press accessibilityRole="button" onPress={() => router.push('/results')} style={[styles.row, { marginTop: 20 }]}>
             <View style={{ flex: 1 }}>
-              <T style={{ fontWeight: '500' }}>Results</T>
+              <T>Results</T>
               {!!res.data && <T v="caption" muted>{plural(res.data.current.clicks, 'click', 'clicks')} in 30 days</T>}
             </View>
             <Icon name="chevron.right" size={13} color={colors.faint} />
@@ -146,10 +147,14 @@ export default function Earnings() {
 }
 
 const styles = StyleSheet.create({
-  fig: { fontSize: 40, lineHeight: 46, fontWeight: '400', letterSpacing: -1, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 2 },
-  cents: { fontSize: 22, fontWeight: '400', letterSpacing: -0.4, color: 'rgba(255,255,255,0.55)' },
+  fig: { fontSize: 40, lineHeight: 46, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 2 },
+  cents: { fontSize: 22, color: 'rgba(255,255,255,0.55)' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8 },
   tag: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8, backgroundColor: 'rgba(255,61,119,0.16)' },
-  tagText: { fontSize: 11, fontWeight: '600', color: colors.ink },
+  tagText: { fontSize: 14, color: colors.ink },
   empty: { alignItems: 'center', paddingTop: 30, paddingHorizontal: 20 },
 });
+
+export default function Earnings() {
+  return <Balance tab />;
+}

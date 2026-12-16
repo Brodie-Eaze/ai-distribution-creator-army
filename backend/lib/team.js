@@ -47,13 +47,15 @@ const AREA_OF = [
   // Moving pinned links to the workshop page rewrites creator links: Links, not Workshops.
   [/^\/admin\/funnels\/\d{1,18}\/unpin$/, 'links'],
   [/^\/admin\/(?:workshops|funnels|html-pages|custom-values)(?:\/|$)/, 'workshops'],
-  [/^\/admin\/(?:links|link-templates|attribution)(?:\/|$)/, 'links'],
+  [/^\/admin\/(?:links|analytics|link-templates|attribution)(?:\/|$)/, 'links'],
   [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots|drafts)(?:\/|$)/, 'content'],
   [/^\/admin\/(?:payouts|sales|unattributed|payments|commissions)(?:[/.]|$)/, 'payouts'],
   [/^\/admin\/tasks(?:\/|$)/, 'tasks']
 ];
 // Routes that record money as paid also need the Record payouts switch. The app never moves money; this only marks what the owner sent.
 const REC = /^\/admin\/(?:payouts\/\d{1,18}\/(?:paid|cancel)|creators\/\d{1,18}\/(?:pay|clawbacks)|payments\/\d{1,18}\/approve|commissions\/(?:\d{1,18}\/review|payments\/\d{1,18}\/approve))$/;
+// These pages are in another area but exist to show a creator's money or bank details: they also need View on Payouts.
+const MONEY = /^\/admin\/(?:preview|attribution\/parity|creators\/\d{1,18}\/(?:payout-details|view\/.*))$/;
 // Anyone signed in may sign out and manage their own profile.
 const SELF = /^\/admin\/(?:logout|profile|team\/profile)$/;
 const areaOf = path => (AREA_OF.find(([re]) => re.test(path)) || [0, 'settings'])[1];
@@ -61,8 +63,11 @@ const areaOf = path => (AREA_OF.find(([re]) => re.test(path)) || [0, 'settings']
 function authorize(who, method, path) {
   if (SELF.test(path)) return;
   const perms = who.perms, level = ['GET', 'HEAD'].includes(method) ? 'v' : 'e';
-  if (!can(perms, areaOf(path), level) || (level === 'e' && REC.test(path) && !perms.rec)) fail(403, 'Your role does not allow that.');
+  if (!can(perms, areaOf(path), level) || (level === 'e' && REC.test(path) && !perms.rec) || (MONEY.test(path) && !can(perms, 'payouts', 'v'))) fail(403, 'Your role does not allow that.');
 }
+
+// May this person open that page?
+const sees = (who, path) => { try { authorize(who, 'GET', path); return true; } catch { return false; } };
 
 // ---- Sessions
 // Break-glass owner (the ADMIN_PASSWORD cookie) first, then a staff session. A staff session dies the moment the row is not active.
@@ -261,5 +266,5 @@ async function notify(s, kind, ref) {
   });
 }
 
-module.exports = { AREAS, ROLES, ZONES, NOTIFY, INVITE_DAYS, MAX_INVITES, preset, normalize, roleOf, permsOf, within, can, areaOf, authorize, principal, sessionCookie, view, list, get, domain, setDomain, invite, reinvite,
+module.exports = { AREAS, ROLES, ZONES, NOTIFY, INVITE_DAYS, MAX_INVITES, preset, normalize, roleOf, permsOf, within, can, areaOf, authorize, sees, principal, sessionCookie, view, list, get, domain, setDomain, invite, reinvite,
   setAccess, setActive, lookup, accept, findByEmail, signedIn, saveProfile, me, notify, emailOf, profileOf, audit, hashOf, programName };

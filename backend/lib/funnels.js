@@ -338,15 +338,6 @@ function readJoin(env, value, cookies = {}, now = Date.now()) {
 
 // ---------- Per-creator tracked links (spec 2.7) ----------
 const linkTargets = pool => rows(pool, "SELECT id,name,slug FROM funnels WHERE status='published' AND creators_can_link ORDER BY name,id");
-// A creator may only point their own link at a published, linkable funnel. Blank clears it.
-async function setLinkFunnel(pool, creatorId, linkId, funnelId) {
-  await transaction(pool, async db => {
-    const link = await first(db, 'SELECT id FROM creator_links WHERE id=$1 AND creator_id=$2 FOR UPDATE', [ID(linkId) || fail(404), ID(creatorId) || fail(404)]) || fail(404);
-    const f = funnelId ? await first(db, "SELECT id FROM funnels WHERE id=$1 AND status='published' AND creators_can_link", [ID(funnelId) || fail(400)]) || fail(400, 'Pick a funnel from the list.') : null;
-    await db.query('UPDATE creator_links SET funnel_id=$2 WHERE id=$1', [link.id, f?.id || null]);
-    await audit(db, 'creator link funnel set', link.id, f?.id || 'default');
-  });
-}
 // ---------- The workshop page (the default funnel) ----------
 // The one page every creator link shows unless the link is pinned elsewhere. Read per request, so a publish, a rollback or a
 // switch reaches every link on the next click. type_slug and format say whether creator pages (/j) can render it.
@@ -414,11 +405,12 @@ const history = pool => rows(pool, `SELECT a.ts,a.action,a.target,substring(a.de
   LEFT JOIN funnel_steps s ON a.action='page published' AND s.id::text=a.target LEFT JOIN funnels hf ON hf.id=s.funnel_id
   WHERE a.action=ANY($1) ORDER BY a.ts DESC,a.id DESC LIMIT 20`, [HISTORY]);
 
-// Where /c/:code sends a visitor after logging the click: the link's funnel, else the workshop page, else null (today's behaviour).
+// Where /c/:code sends a visitor after logging the click: the link's own page, else the page the team picked for
+// this creator (their main link), else the workshop page, else null.
 async function destination(pool, creatorId, campaign) {
   const r = await first(pool, `SELECT COALESCE(
       (SELECT f.slug FROM creator_links l JOIN funnels f ON f.id=l.funnel_id AND f.status='published' AND f.creators_can_link
-        WHERE l.creator_id=$1 AND l.campaign=$2 AND l.archived_at IS NULL),
+        WHERE l.creator_id=$1 AND l.archived_at IS NULL AND (l.campaign=$2 OR l.is_default) ORDER BY l.campaign=$2 DESC LIMIT 1),
       (SELECT slug FROM funnels WHERE is_default AND status='published')) AS slug`, [creatorId, campaign || '']);
   return r?.slug ? `/f/${r.slug}` : null;
 }
@@ -463,7 +455,7 @@ module.exports = {
   publish, versions, restore,
   bucket, choose, visitor, visitorCreator, page, preview,
   register, readJoin,
-  linkTargets, setLinkFunnel, destination,
+  linkTargets, destination,
   master, pinned, unpin, liveKey, rollbackPlan, rollback, history,
   stats
 };

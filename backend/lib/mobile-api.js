@@ -25,7 +25,7 @@ async function get(s,c,p,q) {
     case '/content/kit': return data.kit(s,c,q);
     case '/content/mine': return data.mine(s,c);
     case '/plan': return data.plan(s,c);
-    case '/content/drop': return {items:(await hub.items(pool,'drop')).map(({id,section,title,body}) => ({id,section:section || 'Anyone',title,script:body,steps:['Copy the script','Say it in your own words. Keep every claim as written.','Post it with #ad and your tracking link']}))};
+    case '/content/drop': return {items:(await hub.items(pool,'drop')).map(({id,section,title,body}) => ({id,section:section || 'Anyone',title,script:body,steps:['Copy the script','Say it in your own words. Keep every claim as written.','Post it with #ad and your link']}))};
     case '/content/hooks': {
       const hooks = (await hub.items(pool,'content')).filter(i => i.item_type === 'hook');
       return {groups:Object.entries(Object.groupBy(hooks,i => i.section || 'Anyone')).map(([section,list]) => ({section,items:list.map(i => ({id:i.id,text:i.title}))}))};
@@ -104,11 +104,6 @@ async function write(s,c,p,method,b,ip,file,limited) {
     }
     case 'PATCH /me/tax': await require('./onboarding').saveTax(s,c,b); return [200,await data.onboarding(s,c)];
     case 'POST /onboarding/rules': return [200,await hub.gradeQuiz(pool,c.id,b.answers || {})];
-    case 'POST /links': {
-      if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');
-      const r = await portal.createLink(pool,c.id,b);
-      return [201,(await data.links(s,c,q)).items.find(l => l.id === r.id)];
-    }
     case 'POST /campaigns/terms':
       if (b.confirm !== true) fail(400,'Confirm that you accept the terms.');
       await content.acceptTerms(pool,c,b.version); return [204];

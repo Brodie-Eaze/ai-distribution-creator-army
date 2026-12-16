@@ -22,23 +22,32 @@
   // Only the menu, search and the top bar change section. The place travels with the click, and lives in this history entry for Back and Reload.
   const rail = $$('.side .ri'), crumb = $('.crumb'), own = rail.find(a => a.hasAttribute('aria-current'));
   const here = location.pathname + location.search, samePath = (a, b) => a.split('?')[0] === b.split('?')[0];
-  let place = own && crumb ? { at: own.pathname, trail: $$('a,b', crumb).map(x => [x.textContent, x.tagName === 'A' ? x.getAttribute('href') : here]) } : null;
+  let place = own && crumb ? { at: own.pathname, trail: $$('a:not(.cb),b', crumb).map(x => [x.textContent, x.tagName === 'A' ? x.getAttribute('href') : here]) } : null;
   if (place) {
     let go = null; try { go = JSON.parse(sessionStorage.getItem('cxGo')); sessionStorage.removeItem('cxGo'); } catch { /* private mode: the page keeps its own section */ }
     if (!go || Date.now() - go.ts > 30000) go = performance.getEntriesByType('navigation')[0]?.type === 'navigate' ? null : history.state?.cxGo;
     const home = go && rail.find(a => a.pathname === go.at);
+    const draw = () => {
+      const all = place.trail, up = all.at(-2), el = (tag, text, href) => { const x = document.createElement(tag); x.textContent = text; if (href) x.href = href; return x; };
+      const cb = up && el('a', '‹ Back', up[1]); if (cb) { cb.className = 'cb'; cb.setAttribute('aria-label', 'Back to ' + up[0]); }
+      crumb.replaceChildren(...(cb ? [cb] : []), ...all.flatMap(([l, h], k) => k === all.length - 1 ? [el('b', l)] : [el('a', l, h), el('i', '/')]));
+      history.replaceState({ ...history.state, cxGo: { at: go.at, trail: go.trail } }, '');
+    };
     if (home && go.at !== place.at) {
       const title = place.trail.at(-1)[0], i = go.trail.findIndex(([l, h]) => h === here || (l === title && samePath(h, here)));
       place = { at: go.at, trail: [...(i < 0 ? go.trail : go.trail.slice(0, i)), [title, here]] };
       own.removeAttribute('aria-current'); home.setAttribute('aria-current', 'page');
-      crumb.replaceChildren(...place.trail.flatMap(([l, h], k, all) => { const last = k === all.length - 1, x = document.createElement(last ? 'b' : 'a'), s = document.createElement('i'); x.textContent = l; s.textContent = '/'; if (last) return [x]; x.href = h; return [x, s]; }));
-      history.replaceState({ ...history.state, cxGo: { at: go.at, trail: go.trail } }, '');
+      draw();
+    } else if (home) {
+      // Same section: the levels above keep the tab or filter they were left on.
+      let kept = false; place.trail.slice(0, -1).forEach(t => { const was = go.trail.find(g => samePath(g[1], t[1])); if (was && was[1] !== t[1]) { t[1] = was[1]; kept = true; } }); if (kept) draw();
     }
   }
   // from: what was pressed. A tab swaps the last level, a breadcrumb goes back up to its own, anything else in the page goes one deeper.
   const carry = from => {
+    try { sessionStorage.removeItem('cxGo'); } catch { /* private mode */ } // a click that never arrived must not place this one
     if (!place || from.closest('.side,#pal') || (from.closest('.top') && !from.closest('.crumb'))) return;
-    const up = from.closest('.crumb') ? $$('a', crumb).indexOf(from) : from.closest('nav') ? place.trail.length - 1 : place.trail.length;
+    const up = from.matches('.cb') ? place.trail.length - 2 : from.closest('.crumb') ? $$('a:not(.cb)', crumb).indexOf(from) : from.closest('nav') ? place.trail.length - 1 : place.trail.length;
     try { sessionStorage.setItem('cxGo', JSON.stringify({ at: place.at, trail: place.trail.slice(0, up), ts: Date.now() })); } catch { /* private mode */ }
   };
   const say = text => { const el = $('.v-said'); if (!el) return; el.textContent = text; el.hidden = false; };
@@ -55,7 +64,7 @@
   // given the address when it arrives. The line under the title always shows the link, with Copy if the browser refused.
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-newlink]'), b = e.submitter; if (!f) return; e.preventDefault(); if (f.dataset.going) return; f.dataset.going = '1'; b.setAttribute('aria-busy', 'true');
-    const made = post('/admin/links/new', { creator_id: b.value, json: '1' }), text = made.then(r => new Blob([r.url], { type: 'text/plain' }));
+    const made = post('/admin/links/new', { creator_id: b.value, page: f.elements.page?.value || '', json: '1' }), text = made.then(r => new Blob([r.url], { type: 'text/plain' }));
     let copied = false; text.catch(() => {});
     try { if (window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]); copied = true; } } catch { /* shown with Copy below */ }
     try { const r = await made; say(''); $('.v-said').innerHTML = `<span>${copied ? 'New link copied.' : 'New link made.'}</span> <code>${esc(r.url)}</code> <button class="kb kb-g kb-s" type="button" data-copy="${esc(r.url)}">${copied ? 'Copy again' : 'Copy link'}</button>`; }
@@ -83,7 +92,7 @@
   palIn?.addEventListener('input', () => { sel = 0; drawPal(); });
   pal?.addEventListener('keydown', e => { const n = $$('.pi', palList).length; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % (n || 1); drawPal(); } else if (e.key === 'Enter') { const a = $$('.pi', palList)[sel]; if (a?.dataset.copy) { e.preventDefault(); a.click(); } else if (a) location.href = a.getAttribute('href'); } });
   pal?.addEventListener('click', e => { if (e.target === pal) pal.close(); });
-  addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); } if (e.key === 'Escape') closePops(); });
+  addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); } if (e.key === 'Escape') { closePops(); const d = e.target.closest?.('details.dd[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } } });
 
   // Countdowns.
   const tick = () => $$('.v-cd[data-at]').forEach(el => { const ms = new Date(el.dataset.at) - Date.now(), v = ms > 0 ? [Math.floor(ms / 864e5), Math.floor(ms / 36e5) % 24, Math.floor(ms / 6e4) % 60, Math.floor(ms / 1e3) % 60] : null, b = $$('b', el); if (v) b.forEach((x, i) => { x.textContent = String(v[i]).padStart(2, '0'); }); else if (b[0]) b[0].textContent = 'Live'; });
@@ -92,6 +101,7 @@
   // Generic: copy, dialogs, toggles, tabs, inline confirms.
   document.addEventListener('click', async e => {
     // data-copy holds the text, or on the older creator pages the id of the input that holds it.
+    const ins = e.target.closest('[data-ins]'), box = ins?.closest('.lp-w')?.querySelector('textarea'); if (box) { box.setRangeText(ins.dataset.ins, box.selectionStart, box.selectionEnd, 'end'); box.focus(); return; }
     const cp = e.target.closest('[data-copy]'); if (cp) { e.preventDefault(); const src = document.getElementById(cp.dataset.copy), v = src ? (src.value ?? src.textContent).trim() : cp.dataset.copy.startsWith('/') ? location.origin + cp.dataset.copy : cp.dataset.copy; try { await navigator.clipboard.writeText(v); if (!cp.closest('.v-said')) say('Copied.'); if (cp.closest('#pal')) setTimeout(() => pal.close(), 600); const el = cp.querySelector('[data-said]') || cp; if (el.textContent !== 'Copied') { const t = el.textContent; el.textContent = 'Copied'; cp.classList.add('said'); setTimeout(() => { el.textContent = t; cp.classList.remove('said'); }, 1500); } } catch { say('Copy is blocked here. Select the text and copy it.'); } return; }
     const op = e.target.closest('[data-open]'); if (op && !op.closest('.kt,.khero')) { const d = document.getElementById(op.dataset.open); if (d?.showModal) { d.showModal(); return; } }
     if (e.target.closest('[data-close]')) { e.target.closest('dialog')?.close(); return; }
@@ -120,7 +130,7 @@
     $('#lbarX').addEventListener('click', () => { boxes().forEach(b => { b.checked = false; }); sync(); });
   }
   $$('.v-lcf select').forEach(s => s.addEventListener('change', () => s.form.requestSubmit()));
-  document.addEventListener('change', e => { if (e.target.matches('[data-autosubmit]')) e.target.form.requestSubmit(); });
+  document.addEventListener('change', e => { if (e.target.matches('[data-autosubmit]')) e.target.form.requestSubmit(); const n = e.target.type === 'file' && e.target.closest('label')?.querySelector('[data-file]'); if (n && e.target.files[0]) n.textContent = e.target.files[0].name; });
   if ($('#lcQ')) addEventListener('keydown', e => { if (e.key === '/' && !typing() && !e.metaKey) { e.preventDefault(); $('#lcQ').focus(); } });
 
   // Creators: pipeline filter, search, list or gallery, selection bar.
@@ -185,16 +195,19 @@
     let was = 0; new ResizeObserver(() => { if (stl.clientWidth !== was) { was = stl.clientWidth; lay(); } }).observe(stl); document.fonts?.ready.then(lay);
   }
 
+  // A search box over rows already on the page.
+  document.addEventListener('input', e => { const f = e.target.dataset?.find; if (f) for (const x of e.target.closest('form').querySelectorAll('.' + f)) x.hidden = !x.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()); });
+
   // Links keyboard ranges and chart hover. Profile chart hover.
   addEventListener('keydown', e => { const m = { d: '1', w: '7', t: '30', a: 'all' }[e.key]; if (m && $('#s-links') && !typing() && !e.metaKey) { const u = new URL(location); u.searchParams.set('range', m); location.href = u; } if (e.key === 'f' && $('#s-links') && !typing()) { e.preventDefault(); $('#s-links details.dd summary').click(); } });
   const hover = (box, line) => {
     if (!box) return; const data = JSON.parse(box.dataset.series), l = data.l || data.k, v = data.v || data.c, xh = $('.xh,.v-xh', box), tip = $('.tp,.v-tip', box), pt = $('.pt,.v-pd', box), max = Math.max(...v, 1);
     box.addEventListener('pointermove', e => { const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(v.length - 1, Math.round((e.clientX - r.left) / r.width * (v.length - 1))));
       xh.style.left = pt.style.left = tip.style.left = (i / (v.length - 1) * 100) + '%'; xh.hidden = pt.hidden = tip.hidden = false; xh.style.opacity = pt.style.opacity = tip.style.opacity = 1;
-      tip.textContent = `${l[i]}: ${v[i]} ${v[i] === 1 ? 'click' : 'clicks'}${data.s ? `, ${data.s[i]} sign-ups` : ''}`; const svg = $('svg', box), H = svg.viewBox.baseVal.height; pt.style.top = (H - 1 - (H - 11) * v[i] / (max * (line || 1.3))) / H * svg.getBoundingClientRect().height + 'px'; });
+      tip.textContent = `${l[i]}: ${v[i].toLocaleString('en-AU')} ${(data.u || ['click', 'clicks'])[v[i] === 1 ? 0 : 1]}${data.s ? `, ${data.s[i]} sign-ups` : ''}`; const svg = $('svg', box), H = svg.viewBox.baseVal.height; pt.style.top = (H - 1 - (H - 11) * v[i] / (max * (line || 1.3))) / H * svg.getBoundingClientRect().height + 'px'; });
     box.addEventListener('pointerleave', () => { xh.style.opacity = pt.style.opacity = tip.style.opacity = 0; });
   };
-  hover($('#profChart'), 1.3); hover($('#lChart'), 1.6);
+  hover($('#profChart'), 1.3); hover($('#lChart'), 1.6); hover($('#aChart'), 1.6);
 
   // Payouts: select, then record each as paid with the transfer reference. The app never moves money.
   const pr = $('#pRows'); if (pr) {

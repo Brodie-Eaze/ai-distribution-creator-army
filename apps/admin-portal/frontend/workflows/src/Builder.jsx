@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ClipboardPaste, Copy, Maximize, Minus, Move, Plus, Redo2, Trash2, Undo2, X, Zap } from 'lucide-react';
-import { ENDS, LANED, duplicateAt, insert, lanesOf, moveTo, remove, target } from './model.mjs';
+import { ENDS, LANED, duplicateAt, insert, joinOf, lanesOf, moveTo, remove, target } from './model.mjs';
 import { GROUP, iconFor, summary } from './parts.jsx';
 import { SettingsTab, StepForm, TriggerForm } from './forms.jsx';
 import { api, ago, cn, Dialog, Sheet, toast, useData, when } from './ui.jsx';
@@ -70,7 +70,7 @@ function Canvas({ workflowId, def, cat, can, counts, errors, commit }) {
   const [zoom, setZoom] = useState(1), [picking, setPicking] = useState(null), [open, setOpen] = useState(null), [trigger, setTrigger] = useState(false), [clip, setClip] = useState(null);
   const area = useRef(null), drag = useRef(null);
   const fit = useCallback(() => { const a = area.current, inner = a.firstElementChild; setZoom(z => Math.max(.3, +Math.min(1, (a.clientWidth - 24) / (inner.scrollWidth / z), (a.clientHeight - 24) / (inner.scrollHeight / z)).toFixed(2))); a.scrollTo(0, 0); }, []);
-  useEffect(() => { if (area.current.clientWidth < 640) fit(); }, [fit]); // a phone opens on the whole flow
+  useEffect(() => { const a = area.current; if (a.clientWidth < 640) fit(); else setZoom(Math.max(.75, Math.floor(100 * Math.min(1, a.clientWidth / a.scrollWidth) - (a.scrollWidth > a.clientWidth)) / 100)); }, [fit]); // a phone opens on the whole flow, a computer on its full width while the words stay readable
   useEffect(() => { const a = area.current; if (a) a.scrollLeft = (a.scrollWidth - a.clientWidth) / 2; }, [zoom]); // the flow grows both ways, so start on its middle
   const label = useCallback(sid => { const s = def.steps[sid]; return s ? s.name || cat.steps[s.type]?.label || 'Step' : 'Step'; }, [def, cat]);
   const add = ptr => {
@@ -79,22 +79,26 @@ function Canvas({ workflowId, def, cat, can, counts, errors, commit }) {
     if (!d) return toast('A branching or ending step can only go at the end of a path'); commit(d); setClip(null);
   };
   const Plus2 = ({ ptr }) => can ? <div className="wf-col"><span className="wf-v" /><button aria-label={clip ? 'Put it here' : 'Add a step'} onClick={() => add(ptr)} className={cn('wf-plus', clip && 'paste')}>{clip ? <ClipboardPaste size={12} /> : <Plus size={14} />}</button><span className="wf-v" /></div> : <span className="wf-v long" />;
-  const Chain = ({ id, ptr, seen }) => {
+  // `joins` are the steps further down that this path runs into. They are drawn once, under the point where the paths meet.
+  const Chain = ({ id, ptr, seen, joins }) => {
     const s = id ? def.steps[id] : null; if (id && seen.has(id)) return null;
     const on = new Set(seen); if (id) on.add(id);
-    return <div className="wf-col"><Plus2 ptr={ptr} />{!s ? <span aria-hidden="true" className="wf-dot" /> : <><Node s={s} /><After s={s} seen={on} /></>}</div>;
+    const plus = ptr ? <Plus2 ptr={ptr} /> : <span className="wf-v long" />;
+    if (id && joins.has(id)) return plus;
+    return <div className="wf-col">{plus}{!s ? <span aria-hidden="true" className="wf-dot" /> : <><Node s={s} /><After s={s} seen={on} joins={joins} /></>}</div>;
   };
-  const After = ({ s, seen }) => {
+  const After = ({ s, seen, joins }) => {
     if (ENDS.has(s.type)) return null;
-    if (LANED.has(s.type)) return <Lanes lanes={lanesOf(s)} seen={seen} />;
-    return <Chain id={s.next ?? null} ptr={{ from: s.id, slot: 'next' }} seen={seen} />;
+    if (LANED.has(s.type)) { const join = joinOf(def, s); return <><Lanes lanes={lanesOf(s)} seen={seen} joins={join ? new Set(joins).add(join) : joins} join={join} />{join && <Chain id={join} ptr={null} seen={seen} joins={joins} />}</>; }
+    return <Chain id={s.next ?? null} ptr={{ from: s.id, slot: 'next' }} seen={seen} joins={joins} />;
   };
-  const Lanes = ({ lanes, seen }) => <><span className="wf-v" /><div className="wf-lanes">{lanes.map((l, i) => (
+  const Lanes = ({ lanes, seen, joins, join }) => <><span className="wf-v" /><div className={cn('wf-lanes', join && 'joined')}>{lanes.map((l, i) => (
     <div key={i} className="wf-lane">
       {lanes.length > 1 && <span className={cn('wf-h', i === 0 ? 'first' : i === lanes.length - 1 ? 'last' : '')} />}
       <span className="wf-v top" />
       <span className="wf-lane-label">{l.label}</span>
-      <Chain id={target(def, l.ptr)} ptr={l.ptr} seen={seen} />
+      <Chain id={target(def, l.ptr)} ptr={l.ptr} seen={seen} joins={joins} />
+      {join && <><span className="wf-v fill" /><span className={cn('wf-h foot', i === 0 ? 'first' : i === lanes.length - 1 ? 'last' : '')} /></>}
     </div>))}</div></>;
   const Node = ({ s }) => {
     const T = cat.steps[s.type], Icon = iconFor(s.type), line = summary(s, cat, label), c = counts[s.id], bad = errors.filter(e => e.step === s.id);
@@ -130,7 +134,7 @@ function Canvas({ workflowId, def, cat, can, counts, errors, commit }) {
           <div className={cn('wf-trigger', !T && bad.length && 'bad')}><p className="wf-trigger-head"><Zap size={16} className="wf-grad-ic" />When this happens</p>
             <button onClick={() => setTrigger(true)} className="wf-trigger-pick">{T ? T.label : can ? 'Add a trigger' : 'Not set'}{T && Object.keys(def.trigger.filters || {}).length ? <span>{Object.keys(def.trigger.filters).length} filter{Object.keys(def.trigger.filters).length === 1 ? '' : 's'}</span> : null}</button>
           </div>
-          <Chain id={def.start} ptr={{ from: null, slot: 'start' }} seen={new Set()} />
+          <Chain id={def.start} ptr={{ from: null, slot: 'start' }} seen={new Set()} joins={new Set()} />
         </div>
       </div>
       <Sheet open={!!picking} close={() => setPicking(null)} title="Add a step"><Picker cat={cat} pick={t => { const r = insert(def, picking, t); commit(r.def); setPicking(null); setOpen(r.id); }} /></Sheet>

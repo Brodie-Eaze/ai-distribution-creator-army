@@ -55,7 +55,7 @@ function next(a, csrf, url, can) {
 
 function detailPage(a, csrf, flash, url, can = { edit: true, settings: true, mail: false }) {
   const d = a.data, name = nameOf(a), n = next(a, csrf, url, can), ext = webLink;
-  const sheet = (id, title, inner, action, btn) => `<dialog class="v-sheet" id="${id}" aria-label="${title}"><form class="v-sh" method="post" action="${action}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">${title}</p>${hidden('csrf', csrf)}${inner}<div class="v-acts"><button class="kb kb-p" type="submit">${btn}</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
+  const sheet = (id, title, inner, action, btn) => `<dialog class="v-sheet${id === 'sh-approve' ? ' v-wide' : ''}" id="${id}" aria-label="${title}"><form class="v-sh" method="post" action="${action}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2>${title}</h2>${hidden('csrf', csrf)}${inner}<div class="v-acts"><button class="kb kb-p" type="submit">${btn}</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   const tile = f => /\.(mp4|mov)$/.test(f)
     ? `<a class="v-pf" href="/admin/portfolio/${f}" target="_blank" rel="noopener"><video src="/admin/portfolio/${f}#t=0.1" muted playsinline preload="metadata" aria-label="Portfolio video"></video></a>`
     : `<a class="v-pf" href="/admin/portfolio/${f}" target="_blank" rel="noopener"><img src="/admin/portfolio/${f}" alt="Portfolio image" loading="lazy"></a>`;

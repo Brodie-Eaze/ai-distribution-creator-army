@@ -777,7 +777,7 @@ input[type=file]{padding:6px;cursor:pointer}input[type=file]::file-selector-butt
 .alogo svg{width:22px;height:22px}.alogo b{color:#fff;font:400 14px/1 var(--ff);letter-spacing:-.006em}
 .mhead h2 .alogo{width:28px;height:28px;border-radius:8px}.mhead h2 .alogo svg{width:16px;height:16px}.mhead h2:has(.alogo){display:flex;align-items:center;gap:10px}
 .devtools{margin-top:40px;border-top:1px solid var(--border);padding-top:16px}.devtools>summary{cursor:pointer;color:var(--muted-foreground);list-style:none}.devtools>summary::-webkit-details-marker{display:none}.devtools>summary::after{content:" ›"}.devtools[open]>summary{margin-bottom:16px}
-.l-zoom{background:#0B5CFF}.l-claude{background:#D97757}.l-youtube{background:#FF0000}.l-tiktok{background:#000000}.l-instagram{background:#FF0069}.l-ghl{background:#1f6feb}.l-sms{background:#f22f46}.l-email,.l-manual,.l-x{background:#3f3f46}.l-apify{background:#246dff}.l-claude{background:#d97757}
+.l-zoom{background:#0B5CFF}.l-claude{background:#D97757}.l-youtube{background:#FF0000}.l-tiktok{background:#000000}.l-instagram{background:#FF0069}.l-sms{background:#f22f46}.l-email,.l-manual,.l-x{background:#3f3f46}.l-apify{background:#246dff}.l-claude{background:#d97757}
 .sb-wrap{flex:1 1 auto;width:100%;min-width:0}
 
 /* Owner preview uses the same creator surfaces inside independent frames. */

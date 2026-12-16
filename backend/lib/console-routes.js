@@ -52,9 +52,9 @@ async function get(s, u, csrf, said, count, who = null) {
   if (m) {
     const a = (await s.store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404);
     const iv = (await rows(s.pool, "SELECT value FROM platform_settings WHERE key='interview_url'"))[0];
-    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '', { pages: await require('./landing-pages').creatorPages(s.pool), mail: !!await require('./mail').inviteSender(s), edit: !who || team.can(who.perms, 'applications', 'e'), settings: !who || team.can(who.perms, 'settings', 'e') }) });
+    return { ...await page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '', { pages: await require('./landing-pages').pickPages(s), mail: !!await require('./mail').inviteSender(s), edit: !who || team.can(who.perms, 'applications', 'e'), settings: !who || team.can(who.perms, 'settings', 'e') }) }), frames: true };
   }
-  if (p === '/admin/creators') return page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage({ ...await pg.creatorsPage(s, undefined, money), pages: await require('./landing-pages').creatorPages(s.pool) }, csrf, said, q.get('v')) });
+  if (p === '/admin/creators') return { ...await page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage({ ...await pg.creatorsPage(s, undefined, money), pages: await require('./landing-pages').pickPages(s) }, csrf, said, q.get('v')) }), frames: true };
   m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
   if (m) {
     const prof = await pg.creatorProfile(s, m[1], undefined, money);
@@ -62,7 +62,7 @@ async function get(s, u, csrf, said, count, who = null) {
     prof.kit = require('../../apps/admin-portal/backend/kit-views').tab(prof.creator, await kits.forTeam(s.pool, prof.creator.id), { pieces, audiences: await hub.audiences(s.pool), application: prof.application }, csrf, { edit, application: !who || team.can(who.perms, 'applications', 'v'), asCreator: money });
     prof.canLink = !who || team.can(who.perms, 'links', 'e');
     prof.plan = P.tab(prof.creator, await plans.forTeam(s.pool, prof.creator.id), (await hub.items(s.pool, 'content')).map(i => ({ id: i.id, title: i.title })), csrf, { edit: !who || team.can(who.perms, 'creators', 'e'), review: !who || team.can(who.perms, 'content', 'v'), mail: await plans.planMail(s.pool, prof.creator.id) });
-    return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
+    return { ...await page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) }), frames: true };
   }
   if (p === '/admin/drafts') { const view = Object.hasOwn(plans.VIEWS, q.get('v') || '') ? q.get('v') : 'pending'; return page(s, csrf, count, { title: 'Drafts', active: 'content', crumbs: [['Content', '/admin/content'], ['Drafts']], body: P.queue(await plans.byStatus(s.pool, view), (await d.creatorsById(s)).by, said, view, { csrf, edit: !who || team.can(who.perms, 'content', 'e'), page: Number(q.get('p')) || 1 }) }); }
   m = /^\/admin\/drafts\/(\d{1,18})$/.exec(p);
@@ -81,7 +81,7 @@ async function get(s, u, csrf, said, count, who = null) {
   const linksFor = async id => !who || team.can(who.perms, 'links', 'v') ? { links: await require('./landing-pages').linkChoices(s, id), editLinks: !who || team.can(who.perms, 'links', 'e') } : {};
   if (p === LP) return { ...await page(s, csrf, count, { title: 'Landing pages', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages']],
     body: lpView.list({ ...await require('./landing-pages').load(s), ...await linksFor('') }, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) }), frames: true };
-  if (p === LP + '/preview') return { framed: await require('./landing-pages').builtInPreview(s) };
+  if (p === LP + '/preview' || p === '/admin/creators/page') return { framed: await require('./landing-pages').builtInPreview(s) };
   m = /^\/admin\/workshops\/page\/(\d{1,18})$/.exec(p);
   if (m) { const x = { ...await require('./landing-pages').values(s, m[1]), ...await linksFor(m[1]) }; return { ...await page(s, csrf, count, { title: x.name, active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages', LP], [x.name]], body: lpView.values(x, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) }), frames: true }; }
   if (p === LP + '/edit') return page(s, csrf, count, { title: 'Edit page', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages', LP], ['Edit page']],

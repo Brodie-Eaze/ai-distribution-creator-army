@@ -694,13 +694,17 @@ body:has(dialog[open]) .v-fbar{opacity:0;pointer-events:none}
 .v-mk::after{content:"";width:1px;height:12px;background:rgba(255,255,255,.3);margin-top:2px}
 .v-soonl{margin-top:14px;font-size:14px;color:var(--mute);white-space:nowrap}
 /* Every form opens in the middle of the screen. Nothing slides in from the side. */
-dialog.v-sheet{position:fixed;inset:0 0 0 auto;margin:0;width:480px;max-width:100vw;height:100vh;max-height:100vh;background:#0b0b0d;border-left:1px solid var(--line2);box-shadow:-30px 0 80px rgba(0,0,0,.6)}
-dialog.v-sheet[open]{animation:vsheet .24s cubic-bezier(.2,.8,.2,1)}
-@keyframes vsheet{from{transform:translateX(100%)}to{transform:none}}
-dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
-.v-sh{position:relative;height:100%;overflow:auto;padding:44px 36px 36px}
+dialog.v-sheet{position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain;background:#17171a;border:1px solid var(--line2);border-radius:20px;box-shadow:0 30px 90px rgba(0,0,0,.65);opacity:0;transform:translateY(14px) scale(.97);transition:opacity .2s ease-out,transform .3s cubic-bezier(.2,.8,.2,1),overlay .2s allow-discrete,display .2s allow-discrete}
+dialog.v-sheet.v-wide{width:min(620px,calc(100vw - 32px))}
+dialog.v-sheet[open]{opacity:1;transform:none}
+dialog.v-sheet::backdrop{background:rgba(0,0,0,.66);opacity:0;transition:opacity .2s ease-out,overlay .2s allow-discrete,display .2s allow-discrete}
+dialog.v-sheet[open]::backdrop{opacity:1}
+@starting-style{dialog.v-sheet[open]{opacity:0;transform:translateY(14px) scale(.97)}dialog.v-sheet[open]::backdrop{opacity:0}}
+.v-sh{position:relative;padding:28px}
+.v-sh>:is(h2,.v-k){padding-right:48px}
+@media (max-width:560px){.v-sh{padding:22px 20px}.v-sh .kp-x{right:14px;top:16px}}
 .v-sh .kp-x{right:20px;top:20px}
-.v-shav{margin:28px 0 18px}.v-shav .v-av{box-shadow:0 0 0 3px #0b0b0d}
+.v-shav{margin:28px 0 18px}.v-shav .v-av{box-shadow:0 0 0 3px #17171a}
 .v-sh h2{font-size:22px;line-height:30px;font-weight:400}
 .v-shtot{font-size:32px;line-height:38px;font-weight:400;letter-spacing:-.006em;margin-top:4px;font-variant-numeric:tabular-nums}
 .v-shsub{color:var(--mute);margin-top:4px}
@@ -710,7 +714,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .v-fld input:focus{border-color:rgba(255,255,255,.5)}
 .v-shchk{margin-top:24px;font-size:14px}
 @media (max-width:1200px){.v-gal{grid-template-columns:repeat(3,minmax(0,1fr))}.v-pipe{overflow-x:auto}}
-@media (prefers-reduced-motion:reduce){.v-tile,.v-fbar,.v-mk,dialog.v-sheet[open]{animation:none!important;transition:none!important}.v-tile:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){.v-tile,.v-fbar,.v-mk,dialog.v-sheet,dialog.v-sheet::backdrop{animation:none!important;transition:none!important}.v-tile:hover{transform:none}}
 
 /* Pass 2b: Workshops, Links, Tasks, Home. */
 .v-av.xxl{width:112px;height:112px}
@@ -738,7 +742,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .v-shk{margin:28px 0 8px}
 .v-shtot span{font-size:20px;color:var(--mute);letter-spacing:-.006em;margin-left:4px}
 .v-shfoot{margin-top:16px;font-size:14px;color:var(--faint)}
-.v-sh .v-acts{display:flex;gap:8px;margin-top:28px}
+.v-sh .v-acts{display:flex;gap:8px;margin-top:28px}:is(.v-sh,.v-sh>form)>.v-acts{flex-direction:row-reverse}
 .v-qr{margin-top:20px;display:flex;align-items:center;gap:20px;animation:vin .2s ease-out}.v-qr svg{border-radius:12px;flex:none}.v-qr p{font-size:14px;color:var(--mute)}
 .v-cine{position:relative;display:grid;grid-template-columns:1fr 1fr 1.2fr;align-items:start;margin-top:40px}
 .v-cine::before{content:"";position:absolute;left:15%;right:22%;top:80px;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.45),rgba(255,255,255,.08))}
@@ -1309,8 +1313,8 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .kseg input:checked:focus-visible+span{box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.35)}
 /* Invite sheet: paired fields and the platform pills */
 .v-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.v-fld .v-plat{display:flex;flex-wrap:wrap;margin-top:8px;border-radius:18px}
-@media (max-width:560px){.v-two{grid-template-columns:1fr}}
+.v-fld .v-plat{display:grid;grid-template-columns:repeat(6,auto);margin-top:8px}.v-plat span{padding:0 8px;text-align:center}
+@media (max-width:560px){.v-two{grid-template-columns:1fr;gap:0}.v-fld .v-plat{grid-template-columns:repeat(3,1fr)}}
 .v-fld .v-plat input{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0}
 .v-fld .v-plat label{display:block;margin:0;color:inherit}
 
@@ -1723,13 +1727,6 @@ main p,main .sub{text-wrap:pretty}
 .lp-drop i{display:grid;place-items:center;width:44px;height:44px;margin-bottom:8px;border-radius:50%;background:rgba(255,255,255,.1);font-style:normal;font-size:22px}.lp-drop span{max-width:100%;overflow-wrap:anywhere}.lp-drop small{font-size:14px;color:rgba(255,255,255,.55)}
 #s-wpage a.kp-x{text-align:center}
 @media (max-width:1100px){#s-wpage .kpanel{grid-template-columns:1fr;gap:24px;padding:24px 20px;min-height:0}.lp-art{width:100%;max-width:340px;justify-self:center}#s-wpage .kp-ti{padding-right:40px}#s-wpage .lp-dlg .lp-art{max-width:none;aspect-ratio:16/10}}
-/* Landing pages only: its panels open in the middle, like Content. Every other panel keeps opening from the side. */
-#s-wpage dialog.v-sheet{inset:0;margin:auto;width:min(560px,calc(100vw - 32px));max-width:none;height:fit-content;max-height:calc(100dvh - 48px);overflow:auto;overscroll-behavior:contain;background:#151517;border:1px solid var(--line2);border-radius:18px;box-shadow:0 24px 80px rgba(0,0,0,.6)}
-#s-wpage dialog.v-sheet[open]{animation:lpopen .18s ease-out}
-@keyframes lpopen{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
-#s-wpage dialog.v-sheet::backdrop{background:rgba(0,0,0,.7)}
-#s-wpage .v-sh{height:auto;overflow:visible;padding:36px}
-@media (prefers-reduced-motion:reduce){#s-wpage dialog.v-sheet[open]{animation:none}}
 #s-wpage dialog.lp-dlg{width:min(1040px,calc(100vw - 32px))}
 /* The page's own words. The four buttons put the session's day, date, time or title where the cursor is. */
 .lp-ws{margin-top:18px}.lp-w{padding:0 0 20px}.lp-wh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;margin-bottom:6px}.lp-wh .kf2-l{margin:0}
@@ -1769,8 +1766,11 @@ main p,main .sub{text-wrap:pretty}
 @media (min-width:1024px){.crumb{overflow:hidden}}
 /* On a phone the bar scrolls away and its Back row stays. */
 @media (max-width:1023px){.top:has(.cb){position:sticky;top:-44px;z-index:20}}
-/* The page a creator's one link opens: one row per live page (approve, invite, profile) */
+/* The page a creator's one link opens: a picture of each live page (approve, invite, profile) */
 .v-pick{margin:18px 0 0;padding:0;border:0;min-width:0}.v-pick legend{padding:0;font-size:14px;color:var(--mute)}
-.v-pick label{display:flex;align-items:center;gap:12px;min-height:48px;margin-top:8px;padding:0 14px;border-radius:12px;background:#141417;box-shadow:inset 0 0 0 1px var(--line2);font-size:14px;cursor:pointer}
-.v-pick label:hover{background:#1a1a1e}.v-pick label:has(input:checked){box-shadow:inset 0 0 0 1px #ff3d77}.v-pick label:has(input:focus-visible){outline:2px solid #fff;outline-offset:2px}
-.v-pick input{flex:none;width:16px;height:16px;margin:0;accent-color:#ff3d77}
+.v-pick>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}
+.v-pick label{display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-rows:auto 1fr;align-items:center;gap:0 10px;border-radius:14px;overflow:hidden;background:#212125;box-shadow:inset 0 0 0 1px var(--line2);font-size:14px;cursor:pointer;transition:background .15s ease-out}
+.v-pick label:hover{background:#29292e}.v-pick label:has(input:checked){box-shadow:0 0 0 2px #ff3d77}.v-pick label:has(input:focus-visible){outline:2px solid #fff;outline-offset:4px}
+.v-pkim{grid-column:1/-1;position:relative;aspect-ratio:16/10;overflow:hidden;background:#111113}.v-pkim iframe{position:absolute;top:0;left:0;width:calc(500% + 16px);height:500%;border:0;transform:scale(.2);transform-origin:0 0;pointer-events:none;color-scheme:normal}
+.v-pick input{width:16px;height:16px;margin:13px 0 13px 12px;accent-color:#ff3d77}.v-pick input+span{padding:12px 8px 12px 12px;line-height:20px}
+@media (max-width:560px){.v-pick input+span{font-size:13px;line-height:18px}}

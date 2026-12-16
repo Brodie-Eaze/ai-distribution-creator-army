@@ -5,8 +5,10 @@ import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
+import { Panel, Points } from '../../components/learn';
+import { shortDate } from '../../lib/format';
 import { OnboardShell, RuleCards } from '../../components/onboarding';
-import { Badge, Button, LoadError, Row, Screen, Section, Skeleton } from '../../ui';
+import { Badge, Button, LoadError, Row, Screen, Section, Skeleton, T } from '../../ui';
 
 type Rules = { passed_at: string | null; rules: { title: string; why: string }[]; quiz: { i: number; q: string }[]; pass_mark: number; total: number };
 type Graded = { passed: boolean; score: number; total: number; results: { q: string; answer: string; right: boolean; why: string }[] };
@@ -24,7 +26,13 @@ export default function RulesCheck() {
 
   // Passed already: an ordinary page to read, with Back in its usual place.
   if (d.passed_at && !graded)
-    return <Screen edges={[]}><Section>{d.rules.map((x, i) => <Row key={x.title} first={!i} title={x.title} subtitle={x.why} />)}</Section></Screen>;
+    return (
+      <Screen edges={['bottom']} onRefresh={r.refresh} refreshing={r.refreshing}>
+        <T v="large" accessibilityRole="header">{`${d.rules.length} rules for every post`}</T>
+        <T muted style={{ marginTop: 4, marginBottom: 18 }}>{`You passed the check on ${shortDate(d.passed_at)}`}</T>
+        <Panel><Points numbered items={d.rules.map((x) => ({ title: x.title, body: x.why }))} /></Panel>
+      </Screen>
+    );
 
   const answer = async (i: number, a: 'yes' | 'no') => {
     Haptics.selectionAsync().catch(() => {});

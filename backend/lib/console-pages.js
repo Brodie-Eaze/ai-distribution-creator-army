@@ -72,7 +72,7 @@ async function creatorProfile(s, id, read, money = true) {
   const rates = { standard: (await require('../engine/attribution/terms').at(s.pool)).bp, changes: await rows(s.pool, 'SELECT rate_bp,changed_at FROM creator_rate_changes WHERE creator_id=$1 ORDER BY changed_at DESC,id DESC LIMIT 20', [c.id]) };
   return { money, creator: money ? c : { ...c, payout_details_enc: null, payout_last3: null }, deletion, rates, report: money ? rep : { current: { ...rep.current, money: {} }, links: rep.links.map(l => ({ ...l, money: {} })) }, earn: money ? earn : NO_EARN, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), application: app || null, onboarding: await require('./onboarding').state(s, c.id),
     series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: money ? acts : acts.map(a => ({ ...a, amount: null })),
-    code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c), page: await require('./landing-pages').pageOf(s.pool, c.id), pages: await require('./landing-pages').creatorPages(s.pool) };
+    code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c), page: await require('./landing-pages').pageOf(s.pool, c.id), pages: await require('./landing-pages').pickPages(s) };
 }
 
 // ---- Workshops: the guest list comes from sign-ups; sessions come from Zoom when there are any.

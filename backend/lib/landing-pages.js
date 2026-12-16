@@ -100,6 +100,11 @@ async function values(system, id) {
 const linkable = async db => (await funnels.linkTargets(db)).filter((m => f => String(f.id) !== String(m?.id))(await funnels.master(db)));
 // The pages a creator's one link can open, for the team to choose from. 'default' is the page every plain link opens.
 const creatorPages = async db => [{ id: 'default', name: (await funnels.master(db))?.name || BUILT_IN }, ...(await linkable(db)).map(f => ({ id: String(f.id), name: f.name }))];
+// The same list with a picture of each page. The built-in one is drawn under Creators, so someone without Workshops still sees it.
+const pickPages = async system => {
+  const art = new Map((await load(system)).pages.map(p => [p.isDefault ? 'default' : p.id, p.id ? p.thumb : '/admin/creators/page']));
+  return (await creatorPages(system.pool)).map(p => ({ ...p, thumb: art.get(p.id) || '' }));
+};
 // The team's choice, checked. With one live page there is nothing to choose.
 async function choose(db, id) {
   const list = await creatorPages(db);
@@ -288,4 +293,4 @@ async function post(system, action, b, file, actor, mayLinks = true) {
   }
   return null;
 }
-module.exports = { BASE, BUILT_IN, LIMITS, UPLOAD_MAX, CONSENT, sessionFor, builtIn, picked, untyped, forFunnel, withSignUp, linkable, creatorPages, choose, pageOf, setPage, linkChoices, builtInPreview, snapshot, snapshotHeaders, values, load, seed, post };
+module.exports = { BASE, BUILT_IN, LIMITS, UPLOAD_MAX, CONSENT, sessionFor, builtIn, picked, untyped, forFunnel, withSignUp, linkable, creatorPages, pickPages, choose, pageOf, setPage, linkChoices, builtInPreview, snapshot, snapshotHeaders, values, load, seed, post };

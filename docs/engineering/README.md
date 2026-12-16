@@ -17,7 +17,7 @@ Status as of 14 Dec 2026. "Done" means built and checked, with the evidence link
 | 9 | Onboarding: run, test, deploy | Done. Followed from a clean clone | [evidence/onboarding-clean-clone-2026-12-14.txt](evidence/onboarding-clean-clone-2026-12-14.txt) | [onboarding.md](onboarding.md) |
 | 10 | SLOs | Partly. Eight promises with their measurement; the report query runs. No live baseline: live has no Stripe sales and no uptime monitor | `scripts/slo-report.sql` | [slos.md](slos.md) |
 
-Runbooks: [failed deploy](runbooks/failed-deploy.md), [Stripe webhooks stopped](runbooks/stripe-webhooks-stopped.md), [wrong payout](runbooks/wrong-payout.md), [GHL down](runbooks/ghl-down.md), [Zoom down](runbooks/zoom-down.md), [email or SMS provider down](runbooks/messaging-provider-down.md), [database restore](runbooks/database-restore.md), [rollback](runbooks/rollback.md). Database detail: [docs/database/README.md](../database/README.md).
+Runbooks: [failed deploy](runbooks/failed-deploy.md), [Stripe webhooks stopped](runbooks/stripe-webhooks-stopped.md), [wrong payout](runbooks/wrong-payout.md), [Zoom down](runbooks/zoom-down.md), [email or SMS provider down](runbooks/messaging-provider-down.md), [database restore](runbooks/database-restore.md), [rollback](runbooks/rollback.md). Database detail: [docs/database/README.md](../database/README.md).
 
 Code that can only go after the attribution cutover, and classic console pages still kept: [debt.md](debt.md).
 

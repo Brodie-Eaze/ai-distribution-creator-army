@@ -1,9 +1,11 @@
 import * as WebBrowser from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { LessonBody, Steps } from '../../components/learn';
+import { PillButton } from '../../components/pill';
+import { keepTogether } from '../../lib/format';
 import { useAction, useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
-import { Button, EmptyState, LoadError, Markdown, Screen, Skeleton, space, T, useToast } from '../../ui';
+import { Button, EmptyState, LoadError, Screen, Skeleton, space, T, useToast } from '../../ui';
 import type { Lessons } from '../../lib/types';
 
 export default function Lesson() {
@@ -28,19 +30,19 @@ export default function Lesson() {
   };
 
   return (
-    <Screen title={l.title} onRefresh={lessons.refresh} refreshing={lessons.refreshing}>
-      <T v="small" muted>{l.section}</T>
-      {l.video && (
-        <View style={{ marginTop: space.lg, alignSelf: 'flex-start' }}>
-          <Button label="Watch the video" onPress={() => WebBrowser.openBrowserAsync(l.video!.embed_url)} />
-        </View>
-      )}
-      <View style={{ marginTop: space.lg }}>
-        <Markdown text={l.body_markdown} />
-      </View>
+    <Screen
+      title="Training"
+      onRefresh={lessons.refresh}
+      refreshing={lessons.refreshing}
+      footer={<PillButton label={!l.done ? 'Mark as done' : next ? 'Next lesson' : 'Back to training'} disabled={act.busy} onPress={!l.done ? toggle : next ? () => router.replace(`/lessons/${next.id}`) : toList} />}
+    >
+      <Steps done={all.map((x) => x.done)} at={at} />
+      <T muted style={{ marginTop: 16 }}>{`${l.section} · Lesson ${at + 1} of ${all.length}`}</T>
+      <T v="large" accessibilityRole="header" style={{ marginTop: 4, marginBottom: 18 }}>{keepTogether(l.title)}</T>
+      {l.video && <PillButton variant="glass" style={{ marginBottom: 12 }} label="Watch the video" onPress={() => void WebBrowser.openBrowserAsync(l.video!.embed_url)} />}
+      <LessonBody text={l.body_markdown} />
       {!!act.error && <T style={{ marginTop: space.md }}>{act.error.message}</T>}
-      <Button style={{ marginTop: space.xl }} variant="primary" label={!l.done ? 'Mark as done' : next ? 'Next lesson' : 'Back to training'} busy={act.busy} onPress={!l.done ? toggle : next ? () => router.replace(`/lessons/${next.id}`) : toList} />
-      {l.done && <Button style={{ marginTop: space.sm }} variant="ghost" label="Mark as not done" disabled={act.busy} onPress={toggle} />}
+      {l.done && <Button style={{ marginTop: space.md }} variant="ghost" label="Mark as not done" disabled={act.busy} onPress={toggle} />}
     </Screen>
   );
 }

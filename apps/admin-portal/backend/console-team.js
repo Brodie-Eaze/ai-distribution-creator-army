@@ -19,7 +19,7 @@ function settingsPage(d, { csrf, flash, google }) {
   const body = `<section class="screen" id="s-settings"><div class="wrap">${tabs('settings')}
   <div class="ph"><div><h1>Settings</h1></div></div>
   <p class="v-said" id="stSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
-  ${google ? '' : '<p class="v-ghln">Google sign-in is not set up yet, so no one can join your team. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
+  ${google ? '' : '<p class="v-hintn">Google sign-in is not set up yet, so no one can join your team. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
   <form id="stF" novalidate data-save="/admin/settings/save">
   <section class="st-sec"><div class="st-h"><h2>Business</h2></div><div class="st-b">
     ${row('Business name', input('business_name', d.business_name, 'Business name', ' maxlength="200"'))}
@@ -96,7 +96,7 @@ function teamPage(d, { csrf, flash, who, google }) {
   <div class="ph"><div><h1>Team</h1></div>
     <div class="acts"><button class="kb kb-p" type="button" data-tminv>Invite people</button></div></div>
   <p class="v-said" id="tmSaid" role="status"${flash ? '' : ' hidden'}>${flash ? `<span>${e(flash)}</span>` : ''}</p>
-  ${google ? '' : '<p class="v-ghln">Google sign-in is not set up yet, so invited people cannot join. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
+  ${google ? '' : '<p class="v-hintn">Google sign-in is not set up yet, so invited people cannot join. <a class="lnk" href="/admin/connectors/integrations">Connect Google sign-in</a></p>'}
   <p class="tm-domL">People sign in with Google on <b id="tmDomV">${e(d.domain || 'no domain yet')}</b><span aria-hidden="true">·</span><button class="tm-lk" type="button" data-domed>${d.domain ? 'Change' : 'Set it'}</button><span id="tmDomE" hidden><input id="tmDom" value="${e(d.domain)}" spellcheck="false" aria-label="Work domain" placeholder="yourcompany.com"><button class="kb kb-p kb-s" type="button" data-domok>Save</button><button class="kb kb-t kb-s" type="button" data-domx>Cancel</button></span></p>
   <div class="tm-tools"><input id="tmQ" type="search" placeholder="Search team" aria-label="Search team" autocomplete="off"><div class="tm-fc" id="tmN" role="group" aria-label="Filter by status">${[['active', 'active'], ['invited', 'invited'], ['deactivated', 'deactivated']].map(([k, l]) => `<button type="button" data-tf="${k}" aria-pressed="false">${count(k)} ${l}</button>`).join('')}</div></div>
   <div class="tm-head" aria-hidden="true"><span>Person</span><span>Role</span><span>Status</span><span>Last active</span><span></span></div>

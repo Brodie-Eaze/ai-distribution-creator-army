@@ -64,7 +64,7 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   const pat = await approve('Pat');
 
   await t.test('26 and 27 a template works for every partner at once; order is utm, template, override, then creator and cid', async () => {
-    const tpl = await lt.save(pool, { name: 'Partner workshop', slug: 'pw', workshop_type_id: typeA.id, destination: 'url', destination_url: 'https://ghl.test/workshop?x=1',
+    const tpl = await lt.save(pool, { name: 'Partner workshop', slug: 'pw', workshop_type_id: typeA.id, destination: 'url', destination_url: 'https://outside.test/workshop?x=1',
       params: [{ key: 'utm_source', value: 'partner' }, { key: 'utm_campaign', value: '{{custom_values.campaign}}' }, { key: 'when', value: '{{custom_values.when}}' },
         { key: 'ref', value: '{{partner.code}}' }, { key: 'blank', value: '{{custom_values.title | ""}}x' }] });
     assert.equal(tpl.affected_links, 1);
@@ -72,7 +72,7 @@ test('link templates', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     for (const c of [pat, sam]) {
       const r = await go(tpl, c, { incoming: { utm_source: 'tiktok', utm_content: 'reel', evil: 'x', creator: 'someone-else' }, clickId: 77 });
       const q = qs(r.url);
-      assert.equal(new URL(r.url).origin + new URL(r.url).pathname, 'https://ghl.test/workshop');
+      assert.equal(new URL(r.url).origin + new URL(r.url).pathname, 'https://outside.test/workshop');
       assert.deepEqual({ x: q.x, utm_source: q.utm_source, utm_content: q.utm_content, utm_campaign: q.utm_campaign, when: q.when, ref: q.ref, creator: q.creator, cid: q.cid },
         { x: '1', utm_source: 'partner', utm_content: 'reel', utm_campaign: 'dec-week-2', when: 'Tuesday 7pm', ref: c.code, creator: await name(c), cid: '77' });
       assert.equal(q.evil, undefined);

@@ -16,8 +16,8 @@ async function fromZoom(ctx, { workshopId, contactId, outcome, at, importRun, ke
   if (!s) return unmatched(ctx, { key, contactId, at, workshopId });
   return apply(ctx, s, { outcome, at, key });
 }
-// R-36: GHL hook, email only. The person's latest sign-up whose session has started by the time the hook arrived.
-async function fromGhl(ctx, { contactId, at, key }) {
+// R-36: attendance known only by email. The person's latest sign-up whose session had started by then.
+async function fromEmail(ctx, { contactId, at, key }) {
   const s = await one(ctx.db, `SELECT s.* FROM attr_signups s JOIN workshops w ON w.id=CASE WHEN s.session_key LIKE 'w:%' THEN substring(s.session_key FROM 3)::bigint END
     WHERE s.contact_id=$1 AND s.session_key LIKE 'w:%' AND COALESCE(w.started_at,w.starts_at)<=$2 ORDER BY COALESCE(w.started_at,w.starts_at) DESC,s.id DESC LIMIT 1`, [contactId, at]);
   if (!s) return unmatched(ctx, { key, contactId, at });
@@ -29,4 +29,4 @@ async function unmatched(ctx, { key, contactId, at, workshopId }) {
   if (id) await ctx.db.query("INSERT INTO attr_unmatched(kind,reason,ledger_id) VALUES('attendance','NO_SESSION',$1)", [id]);
   return { signupId: null, unmatched: true };
 }
-module.exports = { fromZoom, fromGhl };
+module.exports = { fromZoom, fromEmail };

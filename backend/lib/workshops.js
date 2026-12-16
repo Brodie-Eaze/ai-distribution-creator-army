@@ -57,7 +57,7 @@ function clean(b, current = {}) {
   if ('attended_min_minutes' in b) v.attended_min_minutes = intOrNull(b.attended_min_minutes, 'Attended threshold in minutes', 0, 1440);
   if ('zoom_sends_emails' in b) { const s = str(b.zoom_sends_emails); if (!['', 'yes', 'no'].includes(s)) fail(400, 'Zoom sends its own emails must be yes or no.'); v.zoom_sends_emails = s ? s === 'yes' : null; }
   if ('confirmation_template_id' in b) v.confirmation_template_id = intOrNull(b.confirmation_template_id, 'Confirmation template', 1, 99999);
-  // Workshop funnel F4: the session's messages come from the Workshop journey workflow, and GHL and Zoom send nothing.
+  // The session's messages come from the Workshop journey workflow, and Zoom sends nothing.
   if ('journey' in b) { const s = str(b.journey); if (!['yes', 'no'].includes(s)) fail(400, 'Journey must be yes or no.'); v.journey = s === 'yes'; }
   return v;
 }
@@ -66,7 +66,7 @@ const missing = w => Object.entries(REQUIRED).filter(([k]) => w[k] == null).map(
 const COLS = ['title', 'agenda', 'zoom_kind', 'starts_at', 'timezone', 'display_zones', 'duration_minutes', 'capacity', 'attended_min_minutes', 'zoom_sends_emails', 'confirmation_template_id', 'journey'];
 const zoomFail = (e, what) => { if (e?.status) throw e; fail(502, `Zoom did not ${what} (${e?.safe || 'request failed'}).`); };
 const template = (db, id) => id ? first(db, 'SELECT * FROM message_templates WHERE id=$1 AND deleted_at IS NULL', [id]) : null;
-// A journey session sends nothing itself (no Zoom emails, template confirmation, reminders or GHL relay), so switching
+// A journey session sends nothing itself (no Zoom emails, template confirmation, or reminders), so switching
 // it on needs a published workflow with settings.journey, or guests would get no message from anyone.
 const needJourney = async (db, v) => { if (v.journey && !await require('./workflows').journeyReady(db)) fail(409, 'Publish the Workshop journey workflow first.'); };
 
@@ -125,7 +125,7 @@ async function save(system, id, b = {}) {
     const quiet = cols.every(k => k === 'journey') && !w.zoom_sends_emails;
     if (w.status === 'scheduled' && !quiet && !(b._notify && !moved) && !b._fromZoom) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
     if (moved) {
-      // GHL Appointment Status 'rescheduled': one event per live booking, so workflows re-enrol on the new time.
+      // Rescheduled: one event per live booking, so workflows re-enrol on the new time.
       await emitPerRegistrant(db, id, 'workshop.rescheduled', `wsr:${id}:${+new Date(next.starts_at)}`);
       await cancelQueued(db, id, 'rem:');
       await wakeWorkshopWaits(db, id);
@@ -271,7 +271,7 @@ async function message(db, system, w, g, templateId, key, joinUrl) {
   return platform.outbox.queue(db, system, { channel: t.channel, audience: 'contact', contactId: Number(g.contact_id), to, subject: t.subject, body: t.body,
     values: { first_name: p.first_name, workshop_title: w.title, workshop_start: startText(w), join_url: join, replay_url: replayFor(w) },
     workshopTypeId: w.workshop_type_id ?? null, // {{custom_values.*}} resolve with this session's workshop type
-    // Confirmation, reminders and the new-time notice are transactional (OWNER-DECISIONS M3): a marketing unsubscribe does not stop them.
+    // Confirmation, reminders and the new-time notice are transactional: a marketing unsubscribe does not stop them.
     marketing: false, transactional: true, source: 'workshop', idempotencyKey: key });
 }
 

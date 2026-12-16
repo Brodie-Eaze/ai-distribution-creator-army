@@ -142,7 +142,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
     const payload = { email: result.data.email, first_name: result.data.first_name, link: await links.mainUrl(system.pool, env, result.creator), page: (await require('./lib/landing-pages').pageOf(system.pool, result.creator.id)).name,
       onboarding_url: `${env.PUBLIC_URL}/start/${result.onboarding}` };
     // The branded welcome email goes through the outbox, once per onboarding link. A failure to queue never blocks the approval.
-    // sent: it really goes out, through connected email (creator-lifecycle.md 11).
+    // sent: it really goes out, through connected email.
     const queued = await mail.approved(system, result).then(id => !!id, () => { log('mail: welcome email not queued'); return false; });
     const emailOn = queued && !!(await require('./engine/messaging/adapters').realEmail(system).catch(() => null));
     return { ...payload, sent: emailOn, creatorId: result.creator.id };
@@ -480,7 +480,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
             const a = cleanApplication({ ...b, platforms: [{ name: b.platform, link: b.link, audience: '' }] });
             if (!(a.first_name && a.last_name && validEmail(a.email) && a.phone && a.platforms.length)) fail(400, 'Fill in name, email, phone and a profile link starting with https://');
             a.source = 'Added by the team';
-            // One creator per email, checked before anything is saved, so a refused invite leaves no stray application (creator-lifecycle.md 4).
+            // One creator per email, checked before anything is saved, so a refused invite leaves no stray application.
             const dup = (await pool.query('SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [system.privacy.email(a.email)])).rows[0];
             if (dup) fail(409, 'This email already belongs to a creator. Open Creators to find them.');
             await require('./lib/landing-pages').choose(pool, b.page);
@@ -501,7 +501,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (inv) { res.resultLine = await mail.interview(system, inv[1], b); return redirect(res, `/admin/applications/${inv[1]}`); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
-            if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed (creator-lifecycle.md 2)
+            if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed
             return send(res, 200, await consoleRoutes.issued(system, csrf(who.cookie), await issue(await store.approve(m[1], { page: b.page ?? '', by: who.by })), who));
           }
           m = /^\/admin\/registrations\/(\d+)\/(attribute|dismiss)$/.exec(u.pathname);
@@ -575,7 +575,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (!creator) return send(res, 401, hubViews.login(csrf(c.ca_clogin), 'That email and password do not match.'));
           sessionCookie(creator, res); return redirect(res, '/hub');
         }
-        // Self-serve way back in (creator-lifecycle.md 20): a new setup link by email. Same reply either way, so it does not reveal who is a creator.
+        // Self-serve way back in: a new setup link by email. Same reply either way, so it does not reveal who is a creator.
         if (u.pathname === '/login/link') {
           if (readSession(c.ca_clogin, env.HMAC_KEY)?.role !== 'clogin') fail(403); checkCsrf(b, c.ca_clogin);
           const email = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 200) : '';
@@ -751,7 +751,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (await attrScreens.on(pool, 'creators')) { const lm = (await attrScreens.grouped(pool, 'creators', cr.id, new Date(0), null, true))[cr.id]; earn.life = { ...earn.life, registrations: lm.registrations, partners: lm.partners }; }
           return send(res, 200, adminViews.creator({ ...cr, code: await links.publicSlug(pool, cr) }, hub.readNote(store, cr), await portal.report(pool, cr.id, new URLSearchParams('range=30')), t, env, await hub.postStats(pool, cr.id), earn, u.searchParams));
         }
-        // Setup and the agreement are the creator's own forms; the owner sees the same steps on the profile (creator-lifecycle.md 17).
+        // Setup and the agreement are the creator's own forms; the owner sees the same steps on the profile.
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub\/(?:start|agreement)$/.exec(u.pathname);
         if (a) return redirect(res, `/admin/creators/${a[1]}`);
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|plan|kit)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
@@ -853,7 +853,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
       let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|start|agreement|plan|kit)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
-      // The app's Terms link: the published creator agreement, read only, for anyone (GAPS app-me).
+      // The app's Terms link: the published creator agreement, read only, for anyone.
       if (u.pathname === '/terms' && ['GET', 'HEAD'].includes(req.method)) {
         const std = await agreement.standing(pool, 0);
         const sv = require('../apps/creator-portal/backend/start-views');

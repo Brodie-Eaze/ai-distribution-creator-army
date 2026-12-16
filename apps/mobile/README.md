@@ -1,6 +1,6 @@
 # AI Distribution creator app
 
-The iOS app for Creator Army members. The four native tabs connect to the mobile API in `API.md`. Expo SDK 58, TypeScript, Expo Router.
+The iOS app for Creator Army members. The five native tabs connect to the mobile API in `API.md`. Expo SDK 58, TypeScript, Expo Router.
 
 ## Run it today
 
@@ -29,7 +29,7 @@ npx expo export --platform ios
 
 ## Layout
 
-- `src/app` routes. Four native tabs (Home, Post, Earnings, Me), with native stacks and sheets for detail and onboarding.
+- `src/app` routes. Five native tabs (Home, Content, Upload, Earnings, Me), with native stacks and sheets for detail and onboarding.
 - `src/lib` API client, SecureStore token, deep link allow list, push registration, session.
 - `src/ui` the small component set: system type, SF Symbols, grouped rows, buttons, sheets, native segments, fields and loading states.
 - `src/components` pieces shared across screens: creator links, kit actions, posting reminders, Google sign-in and the step-up code sheet.
@@ -47,16 +47,16 @@ npx expo export --platform ios
 
 These are placeholders in `app.json` and `eas.json` and need Brodie:
 
-1. Confirm the bundle id `com.aidistribution.creators`. DESIGN.md used `com.aidistribution.creatorarmy`.
+1. Confirm the bundle id `com.aidistribution.creators`.
 2. Replace `creators.example.com` with the real `PUBLIC_URL` host (API base, associated domains, privacy and terms URLs) and set `supportEmail`.
 3. Run `npx eas-cli init` so `extra.eas.projectId` exists. Expo push tokens need it.
 4. Set `ascAppId` in `eas.json` and the App Store id in `src/app/_layout.tsx` (update prompt).
 5. Upload the APNs key and App Store Connect key to EAS. They never go in the repo.
-6. Build the server side from DESIGN.md 5.2: the `/api/m/v1` router, `apple-app-site-association`, the magic link relay and the review demo account.
+6. Publish a privacy policy. The store needs a real address for it.
 
 ## Not built yet
 
-- Share extension (DESIGN 1.7). Needs a native target through a config plugin. Until then the Submit screen takes a pasted or typed URL.
-- Face ID to open (optional in DESIGN).
+- Share extension. Needs a native target through a config plugin. Until then the Submit screen takes a pasted or typed URL.
+- Face ID to open.
 - Encrypted on-disk response cache and offline submit drafts. The cache is in memory only.
 - The commission chart is daily bars, not a running total line.

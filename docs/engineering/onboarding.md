@@ -1,6 +1,6 @@
 # Engineer onboarding: run, test, deploy
 
-Followed from a clean clone on 14 Dec 2026 (macOS, Node 22, PostgreSQL 17 from Homebrew): clone and install 50 s, server up with sample data, full test suite 53 s with 606 of 608 passing and 2 skipped. Log: [evidence/onboarding-clean-clone-2026-12-14.txt](evidence/onboarding-clean-clone-2026-12-14.txt).
+These steps were followed from a clean clone on 14 Dec 2026 ([log](evidence/onboarding-clean-clone-2026-12-14.txt)).
 
 ## 0. Prerequisites
 
@@ -15,7 +15,6 @@ Set a UTF-8 locale in the shell (Postgres refuses to start without one on macOS)
 ```
 git clone https://github.com/Brodie-Eaze/ai-distribution-creator-army.git
 cd ai-distribution-creator-army
-git checkout wire-engines
 npm ci
 ```
 
@@ -45,7 +44,7 @@ DEMO_MODE=1
 EOF
 ```
 
-`DEMO_MODE=1` fills the empty database with sample creators and strips every key that could call GHL, Stripe, Zoom, email or SMS. Keep the same `DATA_KEY` and `HMAC_KEY` between runs, or the data already written cannot be read.
+`DEMO_MODE=1` fills the empty database with sample creators and strips every key that could call Stripe, Zoom, email or SMS. Keep the same `DATA_KEY` and `HMAC_KEY` between runs, or the data already written cannot be read.
 
 Start the server:
 
@@ -56,13 +55,13 @@ npm start
 
 Check it: `curl localhost:3000/healthz` answers `{"ok":true,...}`. Open `http://localhost:3000/admin` and sign in with `local-only-password`. The landing page is `/`, the creator portal `/hub`, the app web build `/app/`.
 
-## 3. Test (1 minute)
+## 3. Test (3 to 5 minutes)
 
 ```
 LC_ALL=en_US.UTF-8 npm test
 ```
 
-Each test file starts its own Postgres cluster with `initdb` (or uses `TEST_DATABASE_URL` when set) and drops it after. Expect 608 tests, 606 pass, 2 skipped: the console journey crawl needs `TEST_DATABASE_URL`, and one Zoom test needs the real Zoom sandbox. To match CI exactly, point `TEST_DATABASE_URL` at a TCP Postgres, for example `TEST_DATABASE_URL=postgres://$USER@localhost:5433/creator_army npm test`. More in [ci.md](ci.md).
+Each test file starts its own Postgres cluster with `initdb` (or uses `TEST_DATABASE_URL` when set) and drops it after. Expect every test to pass with 2 skipped: the console journey crawl needs `TEST_DATABASE_URL`, and one Zoom test needs the real Zoom sandbox. To match CI exactly, point `TEST_DATABASE_URL` at a TCP Postgres, for example `TEST_DATABASE_URL=postgres://$USER@localhost:5433/creator_army npm test`. More in [ci.md](ci.md).
 
 Mobile: `cd apps/mobile && npm ci && npx tsc --noEmit && npx jest`.
 

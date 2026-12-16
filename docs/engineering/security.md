@@ -17,21 +17,19 @@ Inventory by name only. No value appears in this repository or in this page.
 
 ## Secrets inventory
 
-Railway variables on `creator-army` (live), names read 14 Dec 2026: `ADMIN_PASSWORD`, `DATABASE_URL`, `DATA_KEY`, `HMAC_KEY`, `GHL_HOOK`, `GHL_APPROVED_HOOK`, `GHL_INBOUND_SECRET`, `PUBLIC_URL`, `UPLOADS_DIR`, `WORKSHOP_URL`, plus Railway's own `RAILWAY_*`.
+Railway variables on `creator-army` (live), names read 14 Dec 2026: `ADMIN_PASSWORD`, `DATABASE_URL`, `DATA_KEY`, `HMAC_KEY`, `PUBLIC_URL`, `UPLOADS_DIR`, `WORKSHOP_URL` (nothing reads it now), plus Railway's own `RAILWAY_*`.
 On `creator-army-demo`: `ADMIN_PASSWORD`, `DATABASE_URL`, `DATA_KEY`, `HMAC_KEY`, `DEMO_CREATOR_PASSWORD`, `DEMO_MODE`, `NEXT_WORKSHOP`, `PUBLIC_URL`, `UPLOADS_DIR`.
 
-Not set on live although the code reads them: `STRIPE_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_SEAT_PRODUCT_IDS`, `GHL_WORKSHOP_HOOK`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EXPO_ACCESS_TOKEN`, `MOBILE_AUTH_EMAIL_HOOK`. The Stripe three mean live records no sales (see [runbooks/stripe-webhooks-stopped.md](runbooks/stripe-webhooks-stopped.md)).
+Not set on live although the code reads them: `STRIPE_WEBHOOK_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_SEAT_PRODUCT_IDS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `EXPO_ACCESS_TOKEN`, `MOBILE_AUTH_EMAIL_HOOK`. The Stripe three mean live records no sales (see [runbooks/stripe-webhooks-stopped.md](runbooks/stripe-webhooks-stopped.md)).
 
-Stored encrypted in the database (`integrations.config_enc`, AES-256-GCM under `DATA_KEY`), entered in Settings, Apps: Zoom (client secret, webhook secret token), Postmark (server token, webhook password), Twilio (auth token), email webhook (signing secret), GoHighLevel (private integration token), Google sign-in (client secret). Also encrypted: outgoing webhook secrets, Slack URLs, social OAuth tokens, device tokens.
+Stored encrypted in the database (`integrations.config_enc`, AES-256-GCM under `DATA_KEY`), entered in Settings, Apps: Zoom (client secret, webhook secret token), Postmark (server token, webhook password), Twilio (auth token), email webhook (signing secret), Google sign-in (client secret). Also encrypted: outgoing webhook secrets, Slack URLs, social OAuth tokens, device tokens.
 
 | Secret | Rotate | Effect and care |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | set a new value on the service; Railway redeploys | every owner session ends at once (sessions are bound to it) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe, Webhooks, endpoint, Roll secret (Stripe can keep the old one valid for a while); set the new value | events signed with the old secret fail with 400 after the switch; resend them |
 | `STRIPE_SECRET_KEY` | create a restricted key with read access to charges and balance transactions only; set it; revoke the old one | the app only reads Stripe (`stripe.js` uses GET) |
-| `GHL_INBOUND_SECRET` | new random value; update the `X-GHL-Secret` header in the GHL workflows | posts with the old header are refused (401) |
-| `GHL_HOOK`, `GHL_APPROVED_HOOK`, `GHL_WORKSHOP_HOOK` | new inbound webhook trigger in GHL; set the new URL | the URL is the credential |
-| Integration keys (Zoom, Postmark, Twilio, GHL token, Google) | roll in the provider; paste in Settings, Apps | takes effect on the next call; no redeploy |
+| Integration keys (Zoom, Postmark, Twilio, Google) | roll in the provider; paste in Settings, Apps | takes effect on the next call; no redeploy |
 | MCP and ingest tokens | revoke and reissue in the console | the old token stops at once |
 | `DATABASE_URL` password | not exercised. Change the role password inside the Postgres container (`ALTER USER`) and the Postgres service's password variable together, then redeploy the app. Practise on demo first | a mismatch takes the app offline (503) until fixed |
 | `DATA_KEY` | cannot be rotated today. Every `*_enc` column and the integration keys are encrypted with it and there is no key version or re-encrypt job | a leaked `DATA_KEY` plus a database copy exposes the encrypted PII. Building rotation (key id prefix, re-encrypt in batches) is an engineering item |
@@ -78,8 +76,6 @@ No high or critical findings, so nothing was changed. The moderates are build an
 | | large body | 1 MB limit on this route | none |
 | Commission calculation | wrong rate or double commission | integer cents and basis points; one commission per sale (unique partial index); commission never above net (`db-check`, and the new page alert); refunds reverse in proportion | none found |
 | | self-referral | creator's own purchase is flagged `self_referral` and held, or blocked, by owner setting | none found |
-| `POST /hooks/ghl/registered` | forged sign-up to credit a creator | `X-GHL-Secret` header compared in constant time; unsigned posts are taken only for a fresh counted click and held for owner review, never credited; per-IP and per-click limits | GHL cannot always send the header (noted in code); held queue needs owner attention |
-| `POST /hooks/ghl/attended` | forged attendance | secret header required | none found |
 | `/hooks/zoom`, `/hooks/sms/*`, `/hooks/email/events` | forged provider events | Zoom signature and timestamp; Twilio `X-Twilio-Signature`; Postmark webhook password, all constant-time | none found |
 | Payout details | redirecting a creator's money | change needs the creator's password when set, refused while a request is open, audited; a payout request stores a hash of the details and Mark paid refuses if they changed | owner sees details in the console; owner account compromise is the main risk |
 | Mark paid / Pay all | double payment or wrong total | row locks; amount and the exact line set the owner saw must match; one open request per creator; paid needs a reference | records only; the bank transfer is manual |

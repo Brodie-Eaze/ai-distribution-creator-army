@@ -1,5 +1,5 @@
 // Fraud and quality signals (R-80 to R-82). Hold, never drop: a signal adds a flag (and a hold on the sale when its rule is in
-// 'hold'), never deletes a row or skips a ledger entry. Thresholds stay NULL until the owner sets them (OWNER-DECISIONS C7).
+// 'hold'), never deletes a row or skips a ledger entry. Thresholds stay NULL until the owner sets them.
 const rules = async db => Object.fromEntries((await db.query('SELECT rule,mode,threshold FROM attr_fraud_rules')).rows.map(r => [r.rule, r]));
 const on = (set, rule) => set[rule] && set[rule].mode !== 'off';
 

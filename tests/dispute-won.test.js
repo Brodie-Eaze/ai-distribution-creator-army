@@ -1,4 +1,4 @@
-// A dispute takes the commission back, and gives it back when it is won, also after the creator has repaid it (DESIGN R-57).
+// A dispute takes the commission back, and gives it back when it is won, also after the creator has repaid it.
 // Real webhook handler, review and payout functions on a throwaway schema. Synthetic data, no provider.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

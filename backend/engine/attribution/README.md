@@ -1,7 +1,8 @@
 # Attribution engine
 
 Decides which creator gets credit for a sign-up and a sale, and records every decision in an append-only ledger.
-The design is `docs/attribution/DESIGN.md`. Rule ids (R-nn) below point there.
+What decides money today is [docs/tracking/README.md](../../../docs/tracking/README.md).
+Rule ids (R-nn here, R-Fnn in the workshop funnel) come from the first design, kept in Git: `git show 91317ed9:docs/attribution/DESIGN.md`.
 
 `platform_settings.attribution_mode` decides who runs:
 
@@ -14,13 +15,13 @@ The design is `docs/attribution/DESIGN.md`. Rule ids (R-nn) below point there.
 ## Pipeline
 
 ```
- click /c/<slug>          sign-up (app, funnel, /p, GHL hook, GHL sync)        Zoom report / GHL attended
+ click /c/<slug>          sign-up (app, funnel, /p)                            Zoom report
         |                              |                                               |
    clicks row             store.register (legacy write, person lock)          workshops.importReport, store.attend
    cookie_id = vid                     |                                               |
         |                   shadow.afterRegister                              shadow.afterReport / afterAttend
         |                              |                                               |
-        +------------------> signup.record  (R-20..R-32)                      attendance.fromZoom / fromGhl (R-35, R-36)
+        +------------------> signup.record  (R-20..R-32)                      attendance.fromZoom / fromEmail (R-35, R-36)
                              1 identity.link     visitor -> person (cookie only)       |
                              2 session.assign    w:<id> | d:<id> | none                v
                              3 dedupe            one sign-up per person and session   attr_signups.outcome
@@ -57,7 +58,7 @@ The design is `docs/attribution/DESIGN.md`. Rule ids (R-nn) below point there.
 | `session.js` | session assignment, fixed at sign-up (R-33, R-34) |
 | `signup.js` | the credit rule; owner confirm of a provisional lead (R-20..R-32, R-27) |
 | `fraud.js` | flags and holds from `attr_fraud_rules`; thresholds stay empty until the owner sets them |
-| `attendance.js` | Zoom outcomes and the GHL attended hook (R-35, R-36) |
+| `attendance.js` | Zoom outcomes, and attendance known only by email (R-35, R-36) |
 | `action.js` | rate, amounts, refund formula, state at an instant (R-50, R-52, R-54) |
 | `sale.js` | match order, lead at the sale, holds, would-be action (R-40..R-44, R-51) |
 | `compat.js` | legacy commissions mirrored as `LEGACY` actions |

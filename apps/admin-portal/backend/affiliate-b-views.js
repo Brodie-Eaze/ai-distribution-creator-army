@@ -24,7 +24,7 @@ ${templates.filter(t => t.key.startsWith(prefix + '.')).map(t => `<a class="v-ro
 function emailPage({ t, out, csrf, said: flash, businessSet, demo }) {
   return `<section class="screen" id="s-em"><div class="wrap"><div class="ph"><div><h1>${e(t.name)}</h1></div>
 <form method="post" action="/admin/emails/${e(t.key)}/test">${hidden('csrf', csrf)}<button class="kb kb-p" type="submit"${demo ? ' disabled' : ''}>Send test to me</button></form></div>${said(flash)}
-${businessSet ? '' : '<p class="v-ghln">The footer has no business name, ABN or address yet. Add them under <a class="lnk" href="/admin/agreement">Creator agreement</a>.</p>'}
+${businessSet ? '' : '<p class="v-hintn">The footer has no business name, ABN or address yet. Add them under <a class="lnk" href="/admin/agreement">Creator agreement</a>.</p>'}
 <section class="st-sec"><div class="st-h"><h2>Subject</h2></div><div class="st-b"><p>${e(out.subject)}</p></div></section>
 <section class="st-sec"><div class="st-h"><h2>Preview</h2></div><div class="st-b"><iframe title="Email preview" src="/admin/emails/${e(t.key)}/preview.html" sandbox="" class="em-fr"></iframe></div></section>
 <section class="st-sec"><div class="st-h"><h2>Plain text</h2></div><div class="st-b"><pre class="em-tx">${e(out.text)}</pre></div></section></div></section>`;
@@ -34,7 +34,7 @@ function agreementPage({ settings: s, draft, filled, versions, terms, missing, c
   const form = (action, inner) => `<form method="post" action="${action}">${hidden('csrf', csrf)}${inner}</form>`;
   const dollars = (terms.payout_minimum_cents / 100).toFixed(2);
   return `<section class="screen" id="s-ag"><div class="wrap"><div class="ph"><div><h1>Creator agreement</h1></div></div>${said(flash)}
-<p class="v-ghln" role="note">Draft. Needs a lawyer's review before it is published. Only you see this note.</p>
+<p class="v-hintn" role="note">Draft. Needs a lawyer's review before it is published. Only you see this note.</p>
 <section class="st-sec"><div class="st-h"><h2>Business details</h2></div><div class="st-b">${form('/admin/agreement/business', `
 ${row('Legal entity name', inp('legal_entity_name', s.legal_entity_name, 'Legal entity name', ' maxlength="200"'))}
 ${row('ABN', inp('business_abn', s.business_abn, 'ABN', ' inputmode="numeric" maxlength="14" placeholder="11 digits"'))}

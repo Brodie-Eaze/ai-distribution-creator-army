@@ -50,7 +50,7 @@ function linkPage(x, csrf, msg, env) {
   const hist = x.history.map(h => `<div class="v-row v-hy"><span>${e(h.actor)}</span><span class="m">${e(ago ? ago(h.ts) : h.ts)}</span><span class="r">${h.before ? form(csrf, `/admin/links/control/${l.id}/undo`, `${hidden('change', h.id)}<button class="kb kb-g kb-s" type="submit">Undo</button>`, 'inl') : '<span class="m">Created</span>'}</span></div>`).join('');
   const filtered = x.filtered.map(f => `${f.n} ${e(f.reason)}`).join(', ') || 'No filtered clicks in 30 days.';
   return screen(`${head(`${l.slug || ''}/${l.campaign}`, l.display_name)}${said(msg)}
-<p class="v-ghln">${STATE[k]}${l.status_reason ? ': ' + e(l.status_reason) : ''}. ${filtered}</p>
+<p class="v-hintn">${STATE[k]}${l.status_reason ? ': ' + e(l.status_reason) : ''}. ${filtered}</p>
 ${sec('Status', form(csrf, `/admin/links/control/${l.id}/status`, `${srow('Status', 'status', l.status, [['active', 'Active'], ['paused', 'Paused'], ['archived', 'Archived']])}${row('Reason, shown to the creator', inp('reason', l.status_reason, 'Reason'))}${btn('Save status')}`))}
 ${sec('Destination', form(csrf, `/admin/links/control/${l.id}/destination`, `${row('Destination', inp('destination_url', l.destination_url, 'Destination', ' type="url" inputmode="url" placeholder="The workshop page"'))}${row('Expires, UTC', inp('expires_at', local(l.expires_at), 'Expires', ' type="datetime-local"'))}${row('After it expires, send to', inp('expired_url', l.expired_url, 'After it expires, send to', ' type="url" inputmode="url" placeholder="https://"'))}${btn('Save destination')}`))}
 ${l.is_default ? '' : sec('Campaign name', form(csrf, `/admin/links/control/${l.id}/rotate`, btn('Rotate campaign name', false)))}

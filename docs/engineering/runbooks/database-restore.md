@@ -11,7 +11,6 @@ Full procedure, timings and the drill: [../backups.md](../backups.md). This page
 7. Re-apply what happened after the backup:
    - Stripe: resend events from the backup time in the Stripe dashboard (Developers, Events). Replays are safe: `stripe_events.id` and `payments.stripe_charge_id` are unique.
    - Payouts recorded in the gap: re-record them from your bank statement with the same references.
-   - GHL sign-ups in the gap: Queues, Resend all is for outbound relays; inbound sign-ups after the backup are lost unless GHL re-posts them.
 8. Keep the old database a week. Write down what happened in `docs/engineering/evidence/`.
 
 Keys: the restore needs the same `DATA_KEY` and `HMAC_KEY` the data was written with.

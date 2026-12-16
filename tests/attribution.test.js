@@ -1,4 +1,4 @@
-// Attribution engine phases B to D (docs/attribution/TEST-PLAN.md): schema constraints, ledger append-only and idempotency,
+// Attribution engine phases B to D: schema constraints, ledger append-only and idempotency,
 // the credit rule, sessions, shadow mode never touching legacy, diff tagging for known problems, backfill resumability,
 // reconcile and Brisbane day edges. Own database, same setup as money-v2.test.js.
 const { test } = require('node:test');
@@ -162,7 +162,7 @@ test('attribution engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgre
     assert.deepEqual(await A.session.assign(pool, t0, w2.id), { key: `w:${w2.id}`, rule: 'registered', workshopId: String(w2.id) });
     const P = await contactFor('sess@example.test'), e = p.email('sess@example.test');
     const one = await engine(ctx => A.signup.record(ctx, { key: 'test:d1', contactId: P, emailHmac: e, t: new Date(+t0 - DAY), source: 'app' }));
-    const two = await engine(ctx => A.signup.record(ctx, { key: 'test:d2', contactId: P, emailHmac: e, t: new Date(+t0 - 1000), source: 'ghl_hook' }));
+    const two = await engine(ctx => A.signup.record(ctx, { key: 'test:d2', contactId: P, emailHmac: e, t: new Date(+t0 - 1000), source: 'funnel' }));
     assert.equal(two.duplicate, true); assert.equal(String(two.signupId), String(one.signupId));
   });
 
@@ -235,16 +235,16 @@ test('attribution engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgre
     assert.equal(d.known_problem, 1); assert.equal(d.engine.creator_id, String(a.id)); assert.equal(d.legacy.creator_id, String(b.id));
   });
 
-  await t.test('shadow diff: an app sign-up then a GHL post for the same person is tagged problem 10', async () => {
+  await t.test('shadow diff: an app sign-up then a second sign-up from elsewhere by the same person is tagged problem 10', async () => {
     const a = await make(), cid = cookie(); await click(a, cid, new Date(Date.now() - 1000));
     await reg(106, { ca_cid: cid, ca_ref: a.code });
-    const second = await store.register({ ...person(106), creator_code: a.code }, {}, 'ip-hmac', { source: 'ghl_hook' });
+    const second = await store.register({ ...person(106), creator_code: a.code }, {}, 'ip-hmac', { source: 'funnel' });
     assert.ok(!second.existing);
     const d = await row("SELECT * FROM attr_shadow_diffs WHERE entity='registration' AND entity_ref=$1 AND diff_kind='duplicate'", [String(second.id)]);
     assert.equal(d.known_problem, 10);
   });
 
-  await t.test('shadow diff: GHL attendance on the latest registration instead of the started session is tagged problem 9', async () => {
+  await t.test('shadow diff: attendance by email on the latest registration instead of the started session is tagged problem 9', async () => {
     const started = await workshop(new Date(Date.now() - 3600000), 'scheduled', { started_at: new Date(Date.now() - 3600000) }), later = await workshop(new Date(Date.now() + 7 * DAY));
     const r1 = await reg(107, {}, { workshopId: started.id }), r2 = await reg(107, {}, { workshopId: later.id });
     assert.notEqual(String(r1.id), String(r2.id));

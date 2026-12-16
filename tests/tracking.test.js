@@ -20,10 +20,10 @@ const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 const PUB = 'https://app.example.test';
 const ss = t => tracking.sessionSource(t);
 
-test('session source follows GHL order with our creator link rule first', () => {
+test('session source follows our order with our creator link rule first', () => {
   assert.equal(ss({ kind: 'link', utm_source: 'instagram' }), 'Social Media');
   assert.equal(ss({ kind: 'link', utm_source: 'email' }), 'Others');
-  assert.equal(ss({ kind: 'link', utm_source: 'other' }), 'Others', 'other falls through to GHL rules');
+  assert.equal(ss({ kind: 'link', utm_source: 'other' }), 'Others', 'other falls through to the general rules');
   assert.equal(ss({ kind: 'link', utm_source: 'other', referrer: 'https://blog.example.org/' }), 'Referrals');
   assert.equal(ss({ kind: 'funnel', utm_source: 'instagram' }), 'Others', 'creator rule applies to link touches only');
   assert.equal(ss({ kind: 'funnel', utm_source: 'my_adwords' }), 'Paid Search');
@@ -40,13 +40,11 @@ test('session source follows GHL order with our creator link rule first', () => 
   // Precedence
   assert.equal(ss({ kind: 'funnel', gclid: 'x', referrer: 'https://facebook.com/' }), 'Paid Search');
   assert.equal(ss({ kind: 'funnel', utm_source: 'fb_ad', referrer: 'https://facebook.com/' }), 'Paid Social');
-  assert.equal(ss({ kind: 'funnel', utm_source: 'FB_AD' }), 'Others', 'case sensitive like GHL');
-  assert.equal(ss({ kind: 'ghl', session_source: 'Third-Party', gclid: 'x' }), 'Third-Party');
-  assert.equal(ss({ kind: 'ghl', session_source: 'bogus', gclid: 'x' }), 'Paid Search');
+  assert.equal(ss({ kind: 'funnel', utm_source: 'FB_AD' }), 'Others', 'case sensitive');
   assert.equal(ss({ kind: 'manual' }), 'CRM UI');
 });
 
-test('sanitising, visitor cookie and GHL keys', () => {
+test('sanitising, visitor cookie and attribution keys', () => {
   const c = tracking.cleanUrl('https://x.test/w/a?email=a@b.c&token=zz&utm_source=x&utm_keyword=k#frag');
   assert.equal(c.url, 'https://x.test/w/a?utm_source=x&utm_keyword=k');
   assert.deepEqual(c.params, { utm_source: 'x', utm_keyword: 'k' });
@@ -59,16 +57,16 @@ test('sanitising, visitor cookie and GHL keys', () => {
   assert.deepEqual(tracking.visitor(good), { id: good, fresh: false });
   const keys = ['url', 'campaign', 'utmSource', 'utmMedium', 'utmContent', 'utmKeyword', 'utmMatchType', 'utmCampaign', 'referrer', 'campaignId', 'adGroupId', 'adId',
     'fbclid', 'gclid', 'msclikid', 'dclid', 'sessionSource', 'medium', 'mediumId', 'clickId'];
-  const g = tracking.ghl({ url: 'u', utm_term: 'k', msclkid: 'm', ip_hmac: 'h', ua: 'agent', session_source: 'Others' });
+  const g = tracking.attributionSource({ url: 'u', utm_term: 'k', msclkid: 'm', ip_hmac: 'h', ua: 'agent', session_source: 'Others' });
   assert.deepEqual(Object.keys(g), keys);
   assert.equal(g.utmKeyword, 'k'); assert.equal(g.msclikid, 'm');
   assert.ok(!('ip' in g) && !('userAgent' in g) && !JSON.stringify(g).includes('agent'));
-  // GHL merge fields expose clickId and utmCampaign; our two key lists agree.
-  assert.deepEqual(new Set(tracking.GHL_KEYS.filter(k => k !== 'clickId' && k !== 'utmCampaign').concat(['clickId', 'utmCampaign'])), new Set(keys));
-  for (const k of tracking.GHL_KEYS) assert.ok(platform.contacts.GHL_KEYS.includes(k), k);
-  const paid = tracking.ghl({ url: 'u', utm_campaign: 'spring', gclid: 'G1', fbclid: 'F1' });
+  // Our two key lists agree.
+  assert.deepEqual(new Set(tracking.SOURCE_KEYS.filter(k => k !== 'clickId' && k !== 'utmCampaign').concat(['clickId', 'utmCampaign'])), new Set(keys));
+  for (const k of tracking.SOURCE_KEYS) assert.ok(platform.contacts.SOURCE_KEYS.includes(k), k);
+  const paid = tracking.attributionSource({ url: 'u', utm_campaign: 'spring', gclid: 'G1', fbclid: 'F1' });
   assert.equal(paid.utmCampaign, 'spring'); assert.equal(paid.campaign, 'spring'); assert.equal(paid.clickId, 'G1');
-  assert.equal(tracking.ghl({ kind: 'manual', url: null }).url, 'CRM UI', 'GHL needs a url on every attribution');
+  assert.equal(tracking.attributionSource({ kind: 'manual', url: null }).url, 'CRM UI', 'every attribution has a url');
 });
 
 test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
@@ -156,7 +154,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
   });
 
   let buyer;
-  await t.test('GHL first attribution is the converting visit, set once; latest moves on every submit; registrations keep the click model', async () => {
+  await t.test('first attribution is the converting visit, set once; latest moves on every submit; registrations keep the click model', async () => {
     const cookie = cid(), t0 = new Date(Date.now() - 10 * day);
     const first = await click(creator, cookie, { utm_source: 'instagram', utm_campaign: 'bio' }, t0);
     const r1 = await register('buyer@example.test', cookie, creator.code, new Date(Date.now() - 9 * day),
@@ -166,7 +164,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     assert.equal(r1.registrationFirst, Number(first.id)); assert.equal(r1.registrationLast, Number(first.id));
     const c1 = await row('SELECT * FROM contacts WHERE id=$1', [r1.contactId]);
     assert.equal(Number(c1.first_touch_id), r1.first);
-    assert.deepEqual(c1.attribution_source, tracking.ghl(f1));
+    assert.deepEqual(c1.attribution_source, tracking.attributionSource(f1));
     assert.equal(c1.attribution_source.sessionSource, 'Social Media'); assert.equal(c1.attribution_source.medium, 'form');
     assert.equal(c1.attribution_source.url, `${PUB}/w/${creator.code}?utm_source=instagram&utm_campaign=bio`);
     assert.equal(Number((await row('SELECT contact_id FROM touches WHERE id=$1', [first.id])).contact_id), r1.contactId);
@@ -184,7 +182,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     buyer = r1.contactId;
   });
 
-  await t.test('GHL: an older creator click is not First Attribution; a Direct Traffic submit still moves Latest', async () => {
+  await t.test('an older creator click is not First Attribution; a Direct Traffic submit still moves Latest', async () => {
     const cookie = cid();
     await click(creator, cookie, { utm_source: 'instagram', utm_campaign: 'bio' }, new Date(Date.now() - 30 * day));
     const r = await register('adbuyer@example.test', cookie, '', new Date(), `${PUB}/w/?gclid=abc&utm_source=google&utm_keyword=kw&utm_term=term`);
@@ -198,7 +196,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     assert.equal(c2.last_attribution_source.sessionSource, 'Direct Traffic'); assert.equal(Number(c2.last_touch_id), again.last);
   });
 
-  await t.test('GHL: the registration path stores the full session object, page url from the payload, and ?source= as Contact Source', async () => {
+  await t.test('the registration path stores the full session object, page url from the payload, and ?source= as Contact Source', async () => {
     const tracked = new Store(pool, p, env);
     const a = { ...cleanRegistration({ first_name: 'Hook', last_name: 'Lead', email: 'hook@example.test', phone: '0400222444', consent: true, utm: { utm_source: 'ig' } }),
       page_url: `${PUB}/w/?utm_source=ig&utm_campaign=hookcamp&source=Poster&email=hook@example.test` };
@@ -206,7 +204,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     const c = await row('SELECT * FROM contacts WHERE email_hmac=$1', [p.email('hook@example.test')]);
     const f = await row('SELECT * FROM touches WHERE id=$1', [c.first_touch_id]);
     assert.equal(f.kind, 'form'); assert.equal(f.url, `${PUB}/w/?utm_source=ig&utm_campaign=hookcamp`);
-    assert.deepEqual(c.attribution_source, tracking.ghl(f), 'the provisional UTM-only upsert value is replaced');
+    assert.deepEqual(c.attribution_source, tracking.attributionSource(f), 'the provisional UTM-only upsert value is replaced');
     for (const k of ['url', 'sessionSource', 'medium']) assert.ok(c.attribution_source[k], k);
     assert.equal(c.source, 'Poster'); assert.ok(!JSON.stringify(c.attribution_source).includes('Poster'), 'source stays out of attribution');
   });
@@ -225,7 +223,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
   await t.test('registration with no tracked visit gets a form touch', async () => {
     const r = await register('walkin@example.test', cid(), '', new Date(), `${PUB}/w/?utm_source=poster&email=x@y.z`);
     const tch = await row('SELECT * FROM touches WHERE id=$1', [r.first]);
-    assert.equal(tch.kind, 'form'); assert.equal(tch.medium, 'form', 'GHL medium value for a capture'); assert.equal(tch.url, `${PUB}/w/?utm_source=poster`);
+    assert.equal(tch.kind, 'form'); assert.equal(tch.medium, 'form', 'medium for a capture'); assert.equal(tch.url, `${PUB}/w/?utm_source=poster`);
     assert.equal(tch.session_source, 'Others');
     const noCookie = await register('nocookie@example.test', null, '', new Date());
     assert.ok(noCookie.first, 'every contact gets a first touch');
@@ -271,7 +269,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     assert.equal(m.method, 'manual'); assert.equal(m.first, m.last);
     const mt = await row('SELECT * FROM touches WHERE id=$1', [m.first]);
     assert.equal(mt.session_source, 'CRM UI'); assert.equal(Number(mt.creator_id), Number(creator.id)); assert.equal(mt.url, null);
-    assert.equal(tracking.ghl(mt).url, 'CRM UI');
+    assert.equal(tracking.attributionSource(mt).url, 'CRM UI');
     assert.deepEqual(await transaction(pool, db => tracking.attributeSale(db, system, stranger.id)), m);
     assert.equal(await count("SELECT count(*) n FROM touches WHERE kind='manual' AND payment_id=$1", [stranger.id]), 1);
   });
@@ -314,7 +312,7 @@ test('tracking with a database', { skip: !process.env.TEST_DATABASE_URL && !hasP
     for (let i = 1; i < tl.items.length; i++) assert.ok(tl.items[i - 1].at >= tl.items[i].at, 'newest first');
     assert.equal(tl.first_attribution.sessionSource, 'Social Media');
     assert.deepEqual(tl.first_attribution, (await row('SELECT attribution_source FROM contacts WHERE id=$1', [buyer])).attribution_source, 'timeline and stored First Attribution agree');
-    assert.deepEqual(Object.keys(tl.latest_attribution), tracking.GHL_KEYS);
+    assert.deepEqual(Object.keys(tl.latest_attribution), tracking.SOURCE_KEYS);
     const json = JSON.stringify(tl);
     assert.ok(!json.includes('SECRET BODY') && !json.includes('buyer@example.test') && !json.includes('Sam') && !json.includes('ip_hmac'));
     assert.ok(tl.items.filter(i => i.type === 'payment').every(i => Number.isSafeInteger(i.gross)));

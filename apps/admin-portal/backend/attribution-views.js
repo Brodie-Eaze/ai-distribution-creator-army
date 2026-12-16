@@ -1,9 +1,9 @@
-// Console page "Attribution parity" (docs/attribution/DESIGN.md section 21): how the shadow engine compares with today's credit,
+// Console page "Attribution parity": how the shadow engine compares with today's credit,
 // and the phase E screens, each with today's numbers beside the read API's and the owner's switch. Counts and ids only, except the
 // Sales screen's commission total, which is admin money. Server-rendered; grids come from console.css (.v-par*).
 // Modelled on Stripe's reconciliation view: every figure and result is neutral text, a difference is told by its sign, never by a coloured dot.
 const { e, n0, hidden } = require('./console-shell');
-const PROBLEM = { 1: 'Typed code beat a real click', 2: 'GHL post trusted without a secret', 3: 'Workshop page fills in the code', 4: 'Click id in URLs, unsigned cookies',
+const PROBLEM = { 1: 'Typed code beat a real click', 2: 'Sign-up came from outside our own form', 3: 'Workshop page fills in the code', 4: 'Click id in URLs, unsigned cookies',
   5: 'Screens count their own way', 6: 'Click took another sign-up\'s email', 7: 'Sale window measured from the click', 8: 'Shared IP merged two people', 9: 'Attendance on the wrong sign-up',
   10: 'One person, several sign-ups', 11: 'Sales matched by email only', 12: 'Workshop links skip click filters', 13: 'Early disputes dropped, refunds never fall',
   14: 'Window hardcoded in payments', 15: 'Hand credits and inactive creators skip holds' };

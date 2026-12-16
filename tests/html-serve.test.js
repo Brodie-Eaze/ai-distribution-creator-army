@@ -48,12 +48,12 @@ test('html helpers (pure)', async t => {
   });
   await t.test('29: form hookup by mode; scripts, comments and unmarked forms untouched', () => {
     const html = `<form id="search" action="/s"><input name="q"></form><!-- <form data-register> --><script>var f='<form data-register>'</script>
-<form data-register action="https://ghl.test/x" method="get" enctype="multipart/form-data" class="signup"><input name="email"></form>`;
+<form data-register action="https://outside.test/x" method="get" enctype="multipart/form-data" class="signup"><input name="email"></form>`;
     const out = serve.hookForms(html, 'marked', 'TOK"<', 'consent');
     assert.ok(out.includes('<form id="search" action="/s">'));
     assert.ok(out.includes(`<!-- <form data-register> --><script>var f='<form data-register>'</script>`));
     assert.match(out, /<form data-register class="signup" action="\/p\/_register" method="post" enctype="application\/x-www-form-urlencoded"><input type="hidden" name="ca_v" value="TOK&quot;&lt;">/);
-    assert.ok(!out.includes('ghl.test') && !out.includes('multipart'));
+    assert.ok(!out.includes('outside.test') && !out.includes('multipart'));
     assert.match(out, /name="ca_hp" tabindex="-1" autocomplete="off"/);
     assert.match(out, /<p role="alert" data-ca-error>Please tick the consent box to continue.<\/p><input name="email">/);
     assert.equal(serve.hookForms(html, 'off', 'T'), html);

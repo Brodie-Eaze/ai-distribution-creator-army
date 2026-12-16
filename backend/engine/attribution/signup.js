@@ -8,7 +8,7 @@ const fraud = require('./fraud');
 const { REGISTRATION_DEDUPE_MS } = require('../../lib/rules');
 const one = async (db, sql, v) => (await db.query(sql, v)).rows[0] || null;
 const same = (a, b) => a != null && b != null && String(a) === String(b);
-const IDENTITY_SOURCE = { app: 'signup', funnel: 'signup', page: 'signup', manual: 'signup', ghl_hook: 'ghl_hook', ghl_sync: 'ghl_sync', backfill: 'backfill' };
+const IDENTITY_SOURCE = { app: 'signup', funnel: 'signup', page: 'signup', manual: 'signup', backfill: 'backfill' };
 
 // A typed code or the page's creator, only when that creator is active and not paused (R-29).
 async function activeCreator(db, ref) {
@@ -31,8 +31,8 @@ async function record(ctx, inp) {
   }
   const base = { mode: ctx.mode, actor: ctx.actor, at: t, contactId: P };
   const tv = await terms.live(db, t), session = await assign(db, t, inp.workshopId, { dates: ctx.mode === 'backfill' });
-  // Visitor ids from a URL or another system (form field, GHL hook) never create a link (R-12, R-60); only a cookie does.
-  const ownVisitor = inp.vid && inp.vidQuality !== 'form' && inp.source !== 'ghl_hook' ? inp.vid : null;
+  // A visitor id from a form field never creates a link (R-12); only a cookie does.
+  const ownVisitor = inp.vid && inp.vidQuality !== 'form' ? inp.vid : null;
   if (ownVisitor) await identity.link(ctx, { vid: ownVisitor, contactId: P, source: IDENTITY_SOURCE[inp.source] || 'signup', at: t, key, quality: inp.vidQuality });
 
   // R-32: one sign-up per person and session; without a session, a repeat inside the dedupe window is the same sign-up.

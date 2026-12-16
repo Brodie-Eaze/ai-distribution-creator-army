@@ -34,7 +34,7 @@ async function get(s, u, csrf, said, count, who = null) {
   const money = seesMoney(who), oldMoney = !money && /^\/admin\/creators(?:\/\d{1,18})?$/.test(p);
   if (q.get('view') === 'classic' && !oldMoney && !p.startsWith('/admin/workflows') || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
-  // console-controls.md 3: a task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
+  // A task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
   const may = (path, level) => team.can(who.perms, team.areaOf(path.split(/[?#]/)[0]), level), usable = a => a && (a.post ? may(a.post, 'e') : may(a.href, 'v')) ? a : null;
   const reach = list => who ? list.map(t => ({ ...t, href: t.href && may(t.href, 'v') ? t.href : '', act: usable(t.act), alt: usable(t.alt) })) : list;
   const extra = await settingsGet(s, u, csrf, said, who, page, count);

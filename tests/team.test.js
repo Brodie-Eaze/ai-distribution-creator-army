@@ -285,7 +285,7 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     }
     // The standard: no eyebrows, subtitles or helper lines, notices as one plain line, status as neutral text, each connection's real logo.
     const banned = {
-      '/admin/settings': /<p class="v-said" role="status"><span>(Google sign-in|GoHighLevel sign-ups)|Alerts do not send until/,
+      '/admin/settings': /<p class="v-said" role="status"><span>Google sign-in|Alerts do not send until/,
       '/admin/team': /Press Enter or paste a list|Paste a list to add many|<b>[^<]*<\/b><small>[^<]*<\/small><\/span><\/label>|class="tm-st [a-z]+"><i>|<i class="pd">|No password to set/,
       '/admin/profile': /From your Google account|so there is no profile to edit/,
       '/admin/team/preview': /Step \d of 3|class="v-k"|This is a preview|accounts can join/,

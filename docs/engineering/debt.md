@@ -1,6 +1,6 @@
 # Code that waits on a decision before it can go
 
-Live runs `attribution_mode=legacy`. The old credit path decides every number and every commission. Nothing below can be deleted until the step named in its row has happened on live and held for the observation period (DESIGN.md section 21, Q11).
+Live runs `attribution_mode=legacy`. The old credit path decides every number and every commission. Nothing below can be deleted until the step named in its row has happened on live and held for the observation period.
 
 ## After each screen moves to the read API (phase E)
 
@@ -21,7 +21,7 @@ Each screen reads a `read_api_<screen>` flag (`backend/engine/attribution/screen
 | portal_leaderboard | legacy leaderboard counts | `backend/lib/hub.js` (`leaderboard`) |
 | mobile | legacy figures in the iPhone app API | `backend/lib/mobile-data.js` |
 
-When every flag is on: delete `screens.js` flag reads, the `read_api_*` settings rows (by a new migration, never by editing an old one), `console-pages.js` `screensParity`, and the parity page (`apps/admin-portal/backend/attribution-views.js`, the `/admin/attribution/parity` and `/admin/attribution/read-api` routes in `backend/lib/console-routes.js`, `docs/platform-map/console-parity.md`).
+When every flag is on: delete `screens.js` flag reads, the `read_api_*` settings rows (by a new migration, never by editing an old one), `console-pages.js` `screensParity`, and the parity page (`apps/admin-portal/backend/attribution-views.js`, the `/admin/attribution/parity` and `/admin/attribution/read-api` routes in `backend/lib/console-routes.js`).
 
 ## After money moves to the engine (phase F, `attribution_mode=engine`)
 
@@ -32,7 +32,6 @@ When every flag is on: delete `screens.js` flag reads, the `read_api_*` settings
 | Shadow runner and its call sites | `backend/engine/attribution/shadow.js`, the shadow calls in `store.js` and `payments.js` | Shadow only exists to compare with legacy |
 | Legacy comparisons in reconcile | `backend/engine/attribution/reconcile.js` (diff checks against legacy rows) | Same |
 | The tracking map and its test | `docs/tracking/README.md`, `tests/tracking-accuracy.test.js` | They pin the legacy rules that live runs |
-| Rollback path F to D | DESIGN.md section 21 | Keep until the owner closes the rollback window |
 
 `compat.js` stays after F: it mirrors engine actions into `commissions`, which `payouts.js` reads.
 
@@ -40,9 +39,9 @@ When every flag is on: delete `screens.js` flag reads, the `read_api_*` settings
 
 These have no caller anywhere in the repo today. They are part of the engine design and get wired at cutover. If cutover lands without them, delete them then.
 
-- `backend/engine/attribution/ids.js`: `issueVid`, `verifyVid`, `signClickRef`, `signLeadRef`, `verifyLeadRef` (signed visitor id and refs, ADR 0002 and 0016)
+- `backend/engine/attribution/ids.js`: `issueVid`, `signClickRef`, `signLeadRef`, `verifyLeadRef` (signed visitor id and refs)
 - `backend/engine/attribution/fraud.js`: `saleHolds`
-- `backend/engine/attribution/read.js`: `adminOwed` (the console owed figure in DESIGN.md section 22)
+- `backend/engine/attribution/read.js`: `adminOwed` (the console owed figure)
 
 ## Classic console pages still kept
 
@@ -56,5 +55,5 @@ Each has a control the new console does not have yet. Move the control, then del
 | Content, Training, Announcements | Training and Announcements have no console page; Content shares the same renderer | `admin-views.js` `itemsPage` |
 | Workshops `?view=classic` | Zoom sessions and registrants, linked from console Workshops | `apps/admin-portal/backend/engine-views.js` |
 | Workflows `?view=classic` | Full builder for branches and advanced steps, linked from console Workflows | `apps/admin-portal/backend/workflow-builder.js` |
-| Funnels, HTML pages, Custom values, Link templates, Attribution lookup, Unattributed, Developer tools, Tasks | Only home for these controls, see `docs/platform-map/console-classic.md` | `engine-views.js`, `backend/lib/engine-routes.js` |
+| Funnels, HTML pages, Custom values, Link templates, Attribution lookup, Unattributed, Developer tools, Tasks | Only home for these controls | `engine-views.js`, `backend/lib/engine-routes.js` |
 | Emails, Agreement, Campaign settings, Sync issues | Only home for these controls | `backend/lib/affiliate-b-routes.js`, `backend/lib/content-views.js`, `admin-views.js` `queues` |

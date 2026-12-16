@@ -29,7 +29,7 @@ async function cursor(db) {
   const r = await one(db, "SELECT max(occurred_at) at FROM attr_ledger WHERE mode='backfill' AND kind IN ('signup.received','signup.duplicate','sale.received','attendance.recorded','attendance.no_show')");
   return r?.at ? new Date(r.at) : new Date(0);
 }
-// The merged history in time order: sign-ups, then Zoom outcomes, then GHL attendance, then payments at the same instant.
+// The merged history in time order: sign-ups, then Zoom outcomes, then attendance known by email, then payments at the same instant.
 async function batch(db, t0, after, size) {
   return (await db.query(`SELECT *,ts::text tsx FROM (
       SELECT 'r' k,id,ts FROM registrations WHERE ts<$1
@@ -47,9 +47,9 @@ async function item(pool, it, counts, now) {
       const r = await one(db, `SELECT r.*,(SELECT min(workshop_id) FROM workshop_registrants g WHERE g.registration_id=r.id) workshop_id,
         (SELECT code FROM creators c WHERE c.id=r.suggested_creator_id) page FROM registrations r WHERE r.id=$1`, [it.id]);
       if (!r.contact_id) { counts.skipped_no_contact++; return; }
-      const ghl = r.source !== 'app';
+      const noCookie = r.source !== 'app';
       const out = await signup.record(ctx, { key: `backfill:registrations:${r.id}`, contactId: r.contact_id, emailHmac: r.email_hmac, t: r.ts, source: 'backfill',
-        vid: ghl ? null : r.cookie_id, vidQuality: 'legacy_cookie', code: r.referral_code, page: r.page, workshopId: r.workshop_id, registrationId: r.id,
+        vid: noCookie ? null : r.cookie_id, vidQuality: 'legacy_cookie', code: r.referral_code, page: r.page, workshopId: r.workshop_id, registrationId: r.id,
         ipHmac: r.ip_hmac, disposable: (r.flags || []).includes('disposable_email') });
       counts[out.replay ? 'replayed' : out.duplicate ? 'duplicates' : 'signups']++;
       if (out.leadId && !out.duplicate && !out.replay) counts.leads++;
@@ -60,7 +60,7 @@ async function item(pool, it, counts, now) {
       counts.attendance++;
     } else if (it.k === 'g') {
       const r = await one(db, 'SELECT id,contact_id FROM registrations WHERE id=$1', [it.id]);
-      await attendance.fromGhl(ctx, { contactId: r.contact_id, at: it.ts, key: `backfill:registrations:${r.id}:attended` });
+      await attendance.fromEmail(ctx, { contactId: r.contact_id, at: it.ts, key: `backfill:registrations:${r.id}:attended` });
       counts.attendance++;
     } else {
       const p = await one(db, 'SELECT * FROM payments WHERE id=$1', [it.id]);

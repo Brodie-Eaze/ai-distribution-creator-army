@@ -1,4 +1,4 @@
-// Phase E read cutover (docs/attribution/DESIGN.md sections 16, 21, 22): every screen reads read.js behind its own read_api_<screen> flag.
+// Phase E read cutover: every screen reads read.js behind its own read_api_<screen> flag.
 // Flag off gives today's numbers, flag on gives the engine's; the owner switches each one on the parity page, audit-logged;
 // creator surfaces carry counts only (T-K3, T-K5, T-K8). Own database and server, same setup as journeys-admin.test.js.
 const { test } = require('node:test');

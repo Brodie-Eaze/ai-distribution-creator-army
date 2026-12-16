@@ -1,4 +1,4 @@
-// Two different facts (DESIGN R-11, R-12): a click id in a page address says which creator's link was followed; only the signed cookie says which
+// Two different facts: a click id in a page address says which creator's link was followed; only the signed cookie says which
 // browser this is. So an app's browser handing the page to the phone's own credits the creator, and a copied address credits nobody by itself.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -364,7 +364,7 @@ test('link to sign-up across browsers', { skip: !process.env.TEST_DATABASE_URL &
     // No click at all: the page only suggests its creator, and the owner decides.
     const bare = browser(), b2 = await bare.send({ html: page.html.replace(/<input[^>]*name="cid"[^>]*>/, '') }, mail());
     assert.deepEqual([b2.creator, b2.suggested, b2.review], [null, C, true]);
-    // A code the person really types still credits (OWNER-DECISIONS C3 is open).
+    // A code the person really types still credits.
     const typed = browser(), b3 = await typed.send({ html: page.html.replace(/<input[^>]*name="cid"[^>]*>/, '') }, mail(), { referral_code: slug });
     assert.deepEqual([b3.creator, b3.method], [C, 'code']);
     await pool.query('UPDATE creators SET paused_at=now() WHERE id=$1', [C]);

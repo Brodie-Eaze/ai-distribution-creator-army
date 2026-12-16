@@ -2,7 +2,7 @@
 
 Base: `https://<PUBLIC_URL>/api/m/v1`. JSON in and out (`Content-Type: application/json; charset=utf-8`), except the screenshot upload, which is `multipart/form-data`.
 
-This API is new. It sits beside the cookie-based web hub in `creator-portal-build/server.js` and calls the same functions (`portal`, `hub`, `content`, `payouts`, `store`), so every rule, limit and message stays in one place. Where an endpoint maps to an existing function it is named.
+The router is `backend/lib/mobile-api.js`. It sits beside the cookie-based creator portal and calls the same functions (`portal`, `hub`, `content`, `payouts`, `store`), so every rule, limit and message stays in one place. Where an endpoint maps to an existing function it is named.
 
 ## Conventions
 
@@ -66,7 +66,7 @@ Every error has this body:
 
 ### Idempotency
 
-`POST` endpoints that create money or records accept `Idempotency-Key: <uuid>`. The server keeps the key and response for 24 hours per creator. Required on: `/payouts/request`, `/campaigns/{id}/submit`, `/review-posts`, `/account/delete`.
+`POST` endpoints that create money or records accept `Idempotency-Key: <uuid>`. The server keeps the key and response for 24 hours per creator. Required on: `/payouts/request`, `/campaigns/{id}/submit`, `/account/delete`.
 
 ### Rate limits
 
@@ -261,6 +261,18 @@ No email, no payout account digits beyond the last 3, no notes.
 
 Request: `{ "display_name": "Sam K", "leaderboard_visible": false }`. Maps to `hub.settings`. Response 200: same as `GET /me`.
 
+### PATCH /me/profile
+
+Request: any of `{ "display_name", "niche", "bio" }`. Response 200: same as `GET /onboarding`.
+
+### PATCH /me/tax
+
+Saves the tax details the setup step asks for. Response 200: same as `GET /onboarding`.
+
+### PATCH /me/slug
+
+Request: `{ "slug": "sam-k" }`. Changes the creator's link name. Response 200: `{ "slug", "previous", "can_change_slug" }`. 422 until the rules check is passed.
+
 ### GET /home
 
 One call for the Home tab.
@@ -295,6 +307,10 @@ Response 200:
 
 ## 4. Onboarding
 
+### GET /onboarding
+
+The setup steps, with what is done. `GET /me` shows the same steps under `path`.
+
 ### GET /onboarding/agreement
 
 Response 200:
@@ -309,6 +325,8 @@ Response 200:
 ```
 
 ### POST /onboarding/agreement
+
+`POST /agreement/accept` does the same.
 
 Maps to `store.onboarding`. Request:
 ```json
@@ -356,6 +374,8 @@ Response 200:
   "limit": 50
 }
 ```
+
+A creator cannot make a link or change where one goes. `PATCH /links/{id}` answers 403.
 
 ### POST /links/{id}/archive and POST /links/{id}/restore
 
@@ -573,6 +593,10 @@ Maps to `content.postDetail(store, id, creatorId)`. Response 200:
 }
 ```
 
+### GET /posts/review/{id}
+
+One post from the first posts review. 404 when it is not this creator's.
+
 ### POST /posts/campaign/{id}/views
 
 Maps to `content.reportViews`. `multipart/form-data` with `views` (whole number) and optional `screenshot` (one image, types and size from `uploads.js`). Response 200: post detail. 409 "The tracking window for this post has closed."
@@ -693,13 +717,3 @@ Needs `Idempotency-Key` and a step-up code. Request: `{ "confirm": "DELETE", "st
 { "status": "deletion_requested", "message": "Your account is being deleted. We will email you when it is done." }
 ```
 Server: writes `deletion_requests`, sets the creator inactive, revokes every session and device, archives links, stops attribution, queues erasure of personal fields, audits it, and shows it in the console queue.
-
----
-
-## 13. Server wiring checklist
-
-- Route `/api/m/v1/*` before the cookie routes in `server.js`, through a `mobile(req, res, u)` handler shaped like `machine()`: bearer auth, JSON errors, `readBody` 20,000 byte limit (upload uses `uploads.MAX + 20000`).
-- Add `/api/m` to the `system.ready` guard regex so a down database returns 503 JSON.
-- Map `error.status` and `error.publicMessage` from `fail()` to the error body. 500s never echo internals.
-- Tests: one per endpoint group in `creator-portal-build/test` covering auth (expired, revoked, reissued creator), one IDOR check per `{id}` route (another creator's id returns 404), idempotent payout request, and the magic link always returning 202.
-- No secrets in the repo. `MOBILE_AUTH_EMAIL_HOOK`, APNs or Expo credentials and the review demo switch are env vars.

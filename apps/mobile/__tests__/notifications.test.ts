@@ -1,6 +1,6 @@
 import { routeFromNotificationData, routeFromUrl } from '../src/lib/deeplinks';
 
-// Every deep link in DESIGN.md section 3, and what it must open.
+// Every deep link the server sends, and what it must open.
 const CATALOGUE: [string, string][] = [
   ['creatorarmy://earnings/results?range=30', '/results?range=30'],
   ['creatorarmy://earnings/results?type=attended', '/results?type=attended'],

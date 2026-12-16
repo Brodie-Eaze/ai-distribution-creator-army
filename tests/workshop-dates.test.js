@@ -142,7 +142,7 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     const w = await row('SELECT * FROM workshops WHERE id=$1', [id]), v = dates.values(w);
     const page = await (await fetch(`${base}/w/${slug}`)).text();
     assert.ok(page.includes(v.next_session_date_long) && page.includes(v.next_session_times), 'the public page carries the new date and times');
-    // money.md B3 / workshops-links.md B7: the form books this session, so the guest becomes its registrant and gets the Zoom link.
+    // The form books this session, so the guest becomes its registrant and gets the Zoom link.
     assert.match(page, new RegExp(`name="workshop_id" value="${id}"`)); assert.match(page, /We email you the Zoom link/);
     const file = await (await fetch(`${base}/w/event/${id}.ics`)).text();
     assert.match(file, /UID:workshop-\d+@localhost/); assert.match(file, /SEQUENCE:1/); assert.match(file, new RegExp(`DTSTART:${w.starts_at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`));
@@ -159,7 +159,7 @@ test('workshop dates with a database', { skip: !process.env.TEST_DATABASE_URL &&
     const keys = (await pool.query("SELECT idempotency_key FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`])).rows.map(r => r.idempotency_key);
     assert.equal(new Set(keys).size, keys.length); assert.equal(keys.filter(k => !k.includes(':c:')).length, 4, 'two registrants, told for each of the two real moves');
     assert.equal(await count("SELECT count(*) n FROM config_changes WHERE entity='workshop' AND entity_id=$1", [id]), 2);
-    // GAPS: the console form with both boxes unticked moves the session and tells no one.
+    // The console form with both boxes unticked moves the session and tells no one.
     const quiet = local(7 * DAY), told = await count("SELECT count(*) n FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`]);
     assert.equal((await dates.reschedule(system, id, { ...quiet, tell_form: '1' })).changed, true);
     assert.equal(await count("SELECT count(*) n FROM messages WHERE idempotency_key LIKE $1", [`ws:${id}:moved:%`]), told, 'unticked boxes send nothing');
@@ -207,5 +207,5 @@ test('workshop views: the reschedule page has no section explainers', () => {
   const preview = { changed: true, old: 'Thu 1 Jan', new: 'Fri 2 Jan', registrants: 3, creators: 2, zoom_note: 'Zoom may send its own update email to registrants. That cannot be switched off.' };
   const page = V.reschedulePage(w, f, preview, 'c');
   assert.doesNotMatch(page, /Pick the new date and time|<div class="st-h"><h2>[^<]*<\/h2><p>|<b>[^<]*<\/b><small>/);
-  assert.match(page, /<p class="v-ghln">Zoom may send its own update email/, 'the Zoom note is one plain line');
+  assert.match(page, /<p class="v-hintn">Zoom may send its own update email/, 'the Zoom note is one plain line');
 });

@@ -55,7 +55,7 @@ async function diffRegistration(db, regId) {
   if (!same(legacyCreator, e.creator_id)) {
     let known = null;
     if (await pending(db, r.ts)) engine.pending_backfill = true;
-    else if (r.source !== 'app' || ['ghl_hook', 'ghl_sync'].includes(e.data?.source)) known = 2;
+    else if (r.source !== 'app') known = 2;
     else if (r.attribution_method === 'code' && e.match_type === 'CLICK') known = 1;
     else if (!r.attribution_method && e.match_type === 'CLICK') known = 4;
     else if (legacyCreator && !e.creator_id && await one(db, "SELECT 1 AS x FROM creators WHERE id=$1 AND (paused_at IS NOT NULL OR status<>'active')", [legacyCreator])) known = 15;
@@ -107,21 +107,20 @@ async function diffPayment(db, paymentId, now = new Date()) {
 const afterRegister = (db, log, { a, cookies, ip, opts, result }) => result.existing ? null : run(db, log, 'register', async ctx => {
   const r = await one(db, 'SELECT id,email_hmac,contact_id,ts FROM registrations WHERE id=$1', [result.id]);
   if (!r?.contact_id) return;
-  const source = opts.source || (a.source === 'ghl_sync' ? 'ghl_sync' : 'app');
-  const ghl = source !== 'app';
-  // A GHL post carries a click id from a page URL, which proves nothing (R-60): the engine takes only the page's creator.
+  const source = opts.source || 'app';
+  // Only our own sign-up form proves the browser's cookie; any other source names the page's creator and no visitor.
   await signup.record(ctx, { key: `shadow:signup:reg:${r.id}`, contactId: r.contact_id, emailHmac: r.email_hmac, t: r.ts, source,
-    vid: ghl ? null : cookies.ca_cid || null, vidQuality: cookies.cid_source === 'form' ? 'form' : 'legacy_cookie', code: a.referral_code || null, page: a.creator_code || null,
+    vid: source === 'app' ? cookies.ca_cid || null : null, vidQuality: cookies.cid_source === 'form' ? 'form' : 'legacy_cookie', code: a.referral_code || null, page: a.creator_code || null,
     workshopId: opts.workshopId || null, registrationId: r.id, ipHmac: ip, disposable: !!a.email && require('../../lib/disposable-domains').has(a.email),
     clickRef: opts.clickRef || null, templateVersion: opts.templateVersion || null });
   await diffRegistration(db, r.id);
 });
 // store.attribute (owner credits a suggested creator): the engine keeps its own view; re-diff only.
 const afterAttribute = (db, log, regId) => run(db, log, 'attribute', () => diffRegistration(db, regId));
-// store.attend (GHL hook): the engine places it on the session that has started (R-36); legacy marked the latest registration (problem 9).
+// store.attend: the engine places it on the session that has started (R-36); legacy marked the latest registration (problem 9).
 const afterAttend = (db, log, reg) => !reg ? null : run(db, log, 'attend', async ctx => {
   if (!reg.contact_id) return;
-  const out = await attendance.fromGhl(ctx, { contactId: reg.contact_id, at: new Date(reg.attended_at), key: `shadow:att:ghl:${reg.id}` });
+  const out = await attendance.fromEmail(ctx, { contactId: reg.contact_id, at: new Date(reg.attended_at), key: `shadow:att:reg:${reg.id}` });
   const s = out.signupId ? await one(db, 'SELECT registration_id FROM attr_signups WHERE id=$1', [out.signupId]) : null;
   await writeDiffs(db, 'registration', reg.id, !same(s?.registration_id, reg.id)
     ? [{ kind: 'attendance', legacy: { registration_id: String(reg.id) }, engine: { registration_id: s?.registration_id ? String(s.registration_id) : null, unmatched: !!out.unmatched }, known: 9 }]

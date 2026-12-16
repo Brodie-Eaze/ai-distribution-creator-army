@@ -1,4 +1,4 @@
-// R-90 (docs/attribution/DESIGN.md): read.js is the only module allowed to compute a creator or session number shown on a screen.
+// R-90: read.js is the only module allowed to compute a creator or session number shown on a screen.
 // No file may SELECT from counted_clicks, counted_registrations, commissions or attr_ outside the allowlist below (T-K4).
 // Files still holding legacy selects are listed with how many they may hold and what retires them, so the count only goes down.
 const { test } = require('node:test');
@@ -12,7 +12,7 @@ const ENGINE = /^backend\/engine\/attribution\//; // read.js, explain.js, reconc
 const ALLOW = {
   'backend/lib/payouts.js': [7, 'payouts move to attr_actions in phase H; the lines of a request whose records must be read before it is marked paid'],
   'backend/lib/payments.js': [12, 'legacy credit writer, retired when the engine decides (phase G); a sign-up reads the sale window of its own terms version; the sale order recheck lists and locks the rows it may hold; before money is approved or paid it locks the rows and reads whether their records were read'],
-  'backend/lib/store.js': [8, 'legacy credit writer and groupedMetrics, retired in phase G; erase owed-money guard and held GHL click check (review 14 Dec), not screens'],
+  'backend/lib/store.js': [8, 'legacy credit writer and groupedMetrics, retired in phase G; erase owed-money guard and held click check (review 14 Dec), not screens'],
   'backend/lib/unattributed.js': [2, 'legacy credit queue, phase G'],
   'backend/lib/tracking.js': [1, 'legacy credit writer, phase G'],
   'backend/lib/mail.js': [1, 'commission email facts, phase H'],

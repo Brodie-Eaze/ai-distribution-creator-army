@@ -163,7 +163,7 @@ async function legacySyncCommission(db, payment) {
     const reversed = refundReversal(Number(existing.amount), Number(payment.gross), reversalInput(payment));
     const settled = Number((await first(db, "SELECT COALESCE(-sum(amount),0) AS v FROM commissions WHERE payment_id=$1 AND status='clawback_owed' AND settled_at IS NOT NULL", [payment.id])).v);
     // The open line follows the reversal both ways: it grows with refunds and disputes, and goes when a dispute is won.
-    // Won after the creator had already repaid it, the line turns positive and the next payout gives it back (DESIGN R-57).
+    // Won after the creator had already repaid it, the line turns positive and the next payout gives it back.
     const owed = reversed - Number(existing.reversed_amount) - settled;
     if (owed) {
       const line = await first(db, `INSERT INTO commissions(payment_id,creator_id,amount,status,ts) VALUES($1,$2,$3,'clawback_owed',now())

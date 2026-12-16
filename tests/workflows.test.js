@@ -107,8 +107,8 @@ test('webhook address guard', async () => {
   await assert.rejects(wf.httpsPost('http://example.com/hook', '{}', {}), e => e.safe === 'Only https is allowed');
 });
 
-// ---------- GHL parity (pure) ----------
-test('GHL parity: trigger, action, operator and settings keys read as ours', () => {
+// ---------- names and limits (pure) ----------
+test('names and limits: trigger, action, operator and settings keys read as ours', () => {
   const d = wf.cleanDef({ trigger: { type: 'appointment', filters: { status: 'noshow' } }, settings: { allowReEntry: true, stopOnResponse: true, window: { start: '09:30', end: '17:15', days: [1, 2] } },
     start: 'a', steps: { a: step('a', 'add_contact_tag', { tag: 'x' }, { next: 'b' }), b: step('b', 'wait', { kind: 'event', event_type: 'sale.created', timeout_amount: 1, timeout_unit: 'days' }, { next: 'c' }),
       c: step('c', 'internal_notification', { text: 'Hi' }) } });
@@ -127,14 +127,14 @@ test('GHL parity: trigger, action, operator and settings keys read as ours', () 
   assert.ok(r('sale.amount', '==', '500') && r('sale.amount', '!=', '1'));
   assert.ok(r('contact.tags', 'notContain', 'z') && !r('contact.tags', 'notContain', 'a'));
   assert.ok(r('contact.tags', 'is-any-of', ['z', 'b']) && r('contact.tags', 'is-none-of', ['z', 'y']) && !r('contact.tags', 'is-none-of', ['a']));
-  assert.ok(r('contact.last_outcome', 'is', 'noshow') && r('contact.last_outcome', 'is', 'no_show'), 'GHL showed/noshow, old names still match');
+  assert.ok(r('contact.last_outcome', 'is', 'noshow') && r('contact.last_outcome', 'is', 'no_show'), 'showed/noshow, old names still match');
   assert.ok(wf.rule({ field: 'contact.email_domain', op: 'has_no_value' }, {}));
   // segments: OR of groups
   assert.ok(wf.matches({ segments: [{ match: 'all', rules: [{ field: 'sale.amount', op: '>', value: 900 }] }, { match: 'all', rules: [{ field: 'contact.tags', op: 'is', value: 'a' }] }] }, f));
   assert.ok(!wf.matches({ segments: [{ match: 'all', rules: [{ field: 'sale.amount', op: '>', value: 900 }] }] }, f));
 });
 
-test('GHL parity: split bucket is a keyed hash, stable per run and spread', () => {
+test('names and limits: split bucket is a keyed hash, stable per run and spread', () => {
   assert.equal(wf.bucket('123'), wf.bucket('123'));
   const expected = require('node:crypto').createHmac('sha256', 'ca-workflow-split').update('123').digest().readUInt32BE(0) % 100;
   assert.equal(wf.bucket('123'), expected);
@@ -145,7 +145,7 @@ test('GHL parity: split bucket is a keyed hash, stable per run and spread', () =
   assert.ok(runs.slice(0, 20).some((b, i) => i && Math.abs(b - runs[i - 1]) > 10));
 });
 
-test('GHL parity: validate covers goal, update value, inline body, branch label, wait cap and window', () => {
+test('names and limits: validate covers goal, update value, inline body, branch label, wait cap and window', () => {
   const ctx = { templates: {}, endpoints: {}, confirm: true };
   const v = steps => wf.validate(def('registered', steps), ctx);
   assert.deepEqual(msgs(v([step('g', 'workflow_goal', { event_types: ['sale.created'], fallback: 'wait' })]), 'g'), []);
@@ -159,7 +159,7 @@ test('GHL parity: validate covers goal, update value, inline body, branch label,
   const branch = label => [{ id: 'i', type: 'if_else', config: {}, branches: [{ label, when: { match: 'all', rules: [{ field: 'event.amount', op: '>=', value: 1 }] }, next: 'e' }], elseNext: 'e' }, step('e', 'end')];
   assert.deepEqual(msgs(v(branch('Big')), 'i'), []);
   assert.deepEqual(msgs(v(branch('x'.repeat(51))), 'i'), ['Branch names are 1 to 50 characters']);
-  assert.ok(msgs(v([step('w', 'wait', { kind: 'duration', amount: 3651, unit: 'minutes' })]), 'w').length, 'GHL caps the number at 3650');
+  assert.ok(msgs(v([step('w', 'wait', { kind: 'duration', amount: 3651, unit: 'minutes' })]), 'w').length, 'the number is capped at 3650');
   assert.deepEqual(msgs(v([step('w', 'wait', { kind: 'duration', amount: 3650, unit: 'minutes' })]), 'w'), []);
   const past = wf.cleanDef(def('registered', [step('w', 'wait', { kind: 'until_workshop', timing: { when: 'before', amount: 2, unit: 'hours' }, if_past: 'next' }), step('e', 'end')]));
   assert.equal(past.steps.w.config.offset_minutes, -120); assert.equal(past.steps.w.config.if_past, 'continue');
@@ -350,7 +350,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await emit('registration.created', { contactId: past, data: { workshop_id: 2 } });
     await wf.pass(system, { fx });
     r = await runOf(wid, past);
-    assert.equal(r.status, 'done'); assert.equal(r.why, 'wait_step_window_in_past', 'GHL removedReason'); assert.deepEqual(await tags(past), []);
+    assert.equal(r.status, 'done'); assert.equal(r.why, 'wait_step_window_in_past', 'reason'); assert.deepEqual(await tags(past), []);
     wid = await live(untilDef('continue'));
     c = await contact();
     await emit('registration.created', { contactId: c, data: { workshop_id: 2 } });
@@ -383,7 +383,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await emit('sale.created', { contactId: c, creatorId: creator.id, data: { amount: 1000, currency: 'aud' } });
     await wf.pass(system);
     r = await runOf(wid, c);
-    assert.equal(r.status, 'done'); assert.equal(r.why, 'goal_action', 'GHL removedReason');
+    assert.equal(r.status, 'done'); assert.equal(r.why, 'goal_action', 'reason');
     await wf.pass(system, { now: at(2 * DAY) });
     assert.deepEqual(await tags(c), []);
   });
@@ -433,7 +433,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     await wf.pass(system);
     await wf.setStatus(pool, wid, 'archive');
     await wf.pass(system, { now: at(2 * HOUR) });
-    assert.equal((await runOf(wid, c3)).why, 'deleted_workflow', 'GHL removedReason');
+    assert.equal((await runOf(wid, c3)).why, 'deleted_workflow', 'reason');
     assert.ok(await count("SELECT count(*) AS n FROM admin_audit WHERE action IN ('workflow pause','workflow resume','workflow archive','workflow run stopped','workflow wait skipped')") >= 5);
   });
 
@@ -625,7 +625,7 @@ test('workflow engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     }
   });
 
-  await t.test('GHL parity: inbound webhook, tag trigger, goal step, update value, forgotten contact, reschedule', async () => {
+  await t.test('names and limits: inbound webhook, tag trigger, goal step, update value, forgotten contact, reschedule', async () => {
     // inbound webhook: signed, replay-safe, finds the contact by email only
     const hook = await wf.inbound.create(system, { name: 'Zapier' });
     const c = await contact();

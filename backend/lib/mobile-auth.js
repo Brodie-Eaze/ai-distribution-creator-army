@@ -26,7 +26,7 @@ async function magic(s,b,limited,ip) {
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   const h = s.privacy.email(email);
   if (limited(`clogin:${ip}`) || limited(`clogin:${h}`)) fail(429);
-  // Never promise an email that cannot be sent (creator-lifecycle.md 9). Checked before the lookup, so it says nothing about who is a creator.
+  // Never promise an email that cannot be sent. Checked before the lookup, so it says nothing about who is a creator.
   if (!s.env.MOBILE_AUTH_EMAIL_HOOK && !(await require('../engine/messaging/adapters').realEmail(s))) fail(503,'Email sign-in is not set up yet. Sign in with Google or Apple, or ask the team for help.');
   const c = validEmail(email) && await first(s.pool,"SELECT id,application_id,dashboard_token_hash FROM creators WHERE email_hmac=$1 AND status='active'",[h]);
   if (c) {

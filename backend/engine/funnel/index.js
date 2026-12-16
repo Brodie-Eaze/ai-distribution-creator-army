@@ -1,5 +1,5 @@
-// Workshop funnel (docs/attribution/WORKSHOP-FUNNEL.md): one-click creator pages, /j/ render and registration,
-// the smoke check after approval, the alert pass, and per-session counts. GoHighLevel plays no part in any of it.
+// Workshop funnel: one-click creator pages, /j/ render and registration,
+// the smoke check after approval, the alert pass, and per-session counts.
 // No routes here; lib/engine-routes.js calls in. `system` is { pool, privacy, env, log, store? }.
 const { transaction } = require('../../lib/db');
 const { first, rows, fail, Store } = require('../../lib/store');
@@ -11,9 +11,9 @@ const blocks = require('../../lib/funnel-render');
 const { verifyClickRef } = require('../attribution/ids');
 
 const esc = blocks.escape, CID = /^[\w-]{43}$/, MAX_SESSIONS = 6;
-// Engineering defaults for the alert pass (WORKSHOP-FUNNEL §11); the owner overrides them in settings.
+// Engineering defaults for the alert pass (§11); the owner overrides them in settings.
 const ALERT_WINDOW_MINUTES = 120, STALL_MINUTES = 5, REPORT_GRACE_HOURS = 24;
-// Versioned wording, so a consent record proves what the person agreed to (R-F22). Counsel signs off the text (OWNER-DECISIONS M4).
+// Versioned wording, so a consent record proves what the person agreed to (R-F22). Counsel signs off the text.
 const WORDING = {
   email: { version: 'email-v1', text: blocks.CONSENT_TEXT.replace(' and text', '') },
   sms: { version: 'sms-v1', text: 'Text me reminders about this workshop. Reply STOP to opt out.' }
@@ -36,7 +36,7 @@ async function provision(db, creatorId, { smoke = false } = {}) {
   if (smoke && made) await platform.jobs.enqueue(db, { kind: 'funnel_smoke', key: `smoke:${creatorId}`, runAt: new Date(), data: { creator_id: Number(creatorId) } });
   return made;
 }
-// OWNER-DECISIONS R4 (recommended): a newly published type template gives every active creator a page.
+// A newly published type template gives every active creator a page.
 async function provisionAll(db) {
   let made = 0;
   for (const c of await rows(db, "SELECT id FROM creators WHERE status='active' ORDER BY id")) made += await provision(db, c.id);
@@ -56,7 +56,7 @@ async function resolve(db, creatorRef, typeSlug = null) {
     ORDER BY EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.is_default AND f.status='published') DESC, t.id LIMIT 1`, [r.creator.id, typeSlug]);
   if (!page) return null;
   // The workshop page when it is this type's block template, else the template the page was made from, else the type's current
-  // published template (ADR-0011 late binding). So switching the workshop page moves every creator page with it.
+  // published template. So switching the workshop page moves every creator page with it.
   const master = await require('../../lib/funnels').master(db);
   const funnel = (master && master.format !== 'html' && String(master.workshop_type_id) === String(page.workshop_type_id) ? master : null)
     || await first(db, `SELECT * FROM funnels f WHERE id=$1 AND status='published' AND ${links.blockTemplate('f')}`, [page.template_funnel_id])
@@ -132,7 +132,7 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
   const list = await sessions(db, page.workshop_type_id, now), name = displayName(system, creator, page);
-  // The click ref from /c/ is checked here and again at submit (DESIGN R-12); a bad one is simply dropped.
+  // The click ref from /c/ is checked here and again at submit; a bad one is simply dropped.
   const clickId = verifyClickRef(system.env, query.get('k'), +now) || (prior?.role === 'jv' ? prior.k : null);
   const tokenValue = signSession({ role: 'jv', c: String(creator.id), p: String(page.id), t: String(page.workshop_type_id), v: String(variant.published_version_id),
     k: clickId || null, cid: cookieId, click: click || (prior?.role === 'jv' ? prior.click : null) }, system.env.HMAC_KEY, +now);
@@ -189,7 +189,7 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
     if (supp && supp !== 'unsubscribed') errors.email = 'We cannot send email to this address. Try another one.';
   }
   if (Object.keys(errors).length) return again(errors);
-  // The click inside the token is checked again at submit (DESIGN R-12).
+  // The click inside the token is checked again at submit.
   const clickRef = v.k && /^\d{1,18}$/.test(v.k) ? v.k : null;
   const a = { first_name: values.first_name, last_name: values.last_name, email: values.email, phone: phone || '', consent: true, sms_consent: values.sms_consent,
     consent_text: WORDING.email.text, consent_at: now.toISOString(), creator_code: hit.slug, referral_code: '', utm: utm(Object.fromEntries(query || [])) };
@@ -221,7 +221,7 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
   return { status: 200, html: require('../../lib/views').page('You are booked in', `<h1>${session ? 'You are booked in' : 'You are on the list'}</h1>${at}<p>${esc(joinLine)}</p>`) };
 }
 
-// ---------- Checks and alerts (R-F06, §11, ADR-0017) ----------
+// ---------- Checks and alerts (R-F06, §11) ----------
 // Renders a page in process, as the visitor would get it, and checks the name and the session list or notify form.
 async function check(system, creatorRef, typeSlug) {
   try {

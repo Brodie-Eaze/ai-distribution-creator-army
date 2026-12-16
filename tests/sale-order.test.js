@@ -1,4 +1,4 @@
-// A sale is suggested to the last creator link recorded before it (OWNER-DECISIONS C1, today's rule). Stripe stamps the charge on its own clock, in whole
+// A sale is suggested to the last creator link recorded before it. Stripe stamps the charge on its own clock, in whole
 // seconds, and nothing ties that clock to ours, so no click is ever proven to come first. These tests pin that nothing is awarded on that alone, that
 // the records are kept and shown, and that only the owner, or the owner's setting, releases a hold.
 const { test } = require('node:test');

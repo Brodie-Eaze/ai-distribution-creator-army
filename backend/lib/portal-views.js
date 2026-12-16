@@ -161,7 +161,7 @@ function headlines(data) {
 }
 const labels = ['Link', 'Clicks', 'Sign-ups', 'Attended', 'Partners', 'Commission earned', 'Conversion'];
 function performance(title, id, items, data, path = '/hub/results') {
-  // countsOnly (read API, creator scope): no commission column (ADR-0010).
+  // countsOnly (read API, creator scope): no commission column.
   const keep = i => !(data.countsOnly && columns[i] === 'earned');
   const headings = labels.map((label, i) => {
     if (!keep(i)) return '';

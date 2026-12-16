@@ -53,7 +53,7 @@ async function get(s,c,p,q) {
   }
   const m = /^\/(campaigns|payouts|plan|posts\/campaign|posts\/review)\/(\d{1,18})$/.exec(p);
   if (!m) fail(404);
-  // The first-three-posts review the app opens from Post (GAPS app-posts).
+  // The first-three-posts review the app opens from Post.
   if (m[1] === 'posts/review') return data.reviewPost(await first(pool,'SELECT * FROM submissions WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
   if (m[1] === 'plan') return data.planItem(s,c,m[2]);
   if (m[1] === 'campaigns') return data.campaign(s,c,m[2]);
@@ -226,7 +226,7 @@ function handler(s,limited) {
         await db.query('INSERT INTO mobile_requests(creator_id,key,path,response) VALUES($1,$2,$3,$4)',[c.id,key,p,JSON.stringify(response)]);
         return response;
       });
-      // The same owner alert the web hub sends (console-controls.md 1), queued after the request commits. Its key dedupes a retry.
+      // The same owner alert the web hub sends, queued after the request commits. Its key dedupes a retry.
       if (p === '/payouts/request' && result[0] === 201) require('./team').notify(s,'payouts',c.id + ':' + new Date().toISOString().slice(0,13)).catch(() => s.log('notify: payouts alert not queued'));
       send(result);
     } catch (err) {

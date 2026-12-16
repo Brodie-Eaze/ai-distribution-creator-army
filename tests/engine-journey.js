@@ -55,7 +55,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await post('custom-values/save',{...value,name:'Engine city',value:'Sydney'});
     const click = await journey();
     assert.equal(new URL(click.headers.get('location')).searchParams.get('city'),'Sydney');
-    // GAPS: a template link runs the same click filters as /c/: a paused creator's click credits no one and sets no cookie.
+    // A template link runs the same click filters as /c/: a paused creator's click credits no one and sets no cookie.
     await pool.query('UPDATE creators SET paused_at=now() WHERE id=$1',[c.id]);
     const pausedClick = await journey();
     assert.equal(pausedClick.headers.get('location'),'/w'); assert.equal(pausedClick.headers.getSetCookie().length,0);
@@ -225,7 +225,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     // The first sign-in is the creator's own and gets no notice; every later device does.
     const {rows:[seen]} = await pool.query("SELECT (SELECT count(*) FROM mobile_notifications WHERE creator_id=$1 AND key='new_device')::int AS notes,(SELECT count(*) FROM mobile_sessions WHERE creator_id=$1)::int AS sessions",[c.id]);
     assert.equal(seen.notes,seen.sessions-1);
-    // creator-lifecycle.md 9: with no way to email, the app is told so instead of "a link is on its way".
+    // With no way to email, the app is told so instead of "a link is on its way".
     const hook = env.MOBILE_AUTH_EMAIL_HOOK; delete env.MOBILE_AUTH_EMAIL_HOOK;
     await expect(await api('/auth/magic-link',{email:'nobody@invalid.test'},{'x-real-ip':'192.0.2.173'}),503,'email not set up');
     env.MOBILE_AUTH_EMAIL_HOOK = hook;
@@ -244,7 +244,8 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     const piece = await row("INSERT INTO plan_items(creator_id,title,brief,platform,sent_at) VALUES($1,'First reel','Say hello to camera.','tiktok',now()) RETURNING id",[c.id]);
     // A paid payout always has the lines it paid: every real path links them in the same transaction.
     await pool.query("INSERT INTO content_earnings(creator_id,submission_id,campaign_id,amount,status,paid_at,payout_request_id) VALUES($1,$2,$3,485,'paid',now(),$4)",[c.id,sample.post,sample.campaign,payout.id]);
-    const dynamic = {'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id,'/plan/{id}':piece.id};
+    const reviewed = await row("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@x/video/9','tiktok') RETURNING id",[c.id]);
+    const dynamic = {'/posts/review/{id}':reviewed.id,'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id,'/plan/{id}':piece.id};
     const doc = fs.readFileSync(path.join(__dirname,'../apps/mobile/API.md'),'utf8');
     const privateMoney = /%|\b(?:percent(?:age)?|gross|net of|fees?|rates?|net|commission rate|rate of commission)\b/i;
     for (const match of doc.matchAll(/^### GET ([^\s?]+)/gm)) {
@@ -260,7 +261,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
       if (p === '/links') { const l = JSON.parse(body); assert.match(l.main.url, /\/c\/[a-z0-9-]+$/); assert.ok(l.main.qr_url.endsWith('/qr.svg')); assert.ok(l.slug && l.limit === 20); }
       if (p === '/notifications') assert.ok(JSON.parse(body).items.some(n => n.key === 'new_device'));
     }
-    // creator-lifecycle.md 6: a reminder makes a new invite link but keeps the creator signed in to the hub and the app.
+    // A reminder makes a new invite link but keeps the creator signed in to the hub and the app.
     await post('creators/bulk',{one:'remind:'+c.id});
     await expect(await request('/hub',undefined,{Cookie:creatorCookie}),200,'hub after reminder');
     await expect(await api('/me',undefined,headers),200,'app after reminder');
@@ -282,7 +283,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await expect(await api('/links/'+link.id+'/restore',{},headers),200,'restore link');
     const other = await row('SELECT id FROM payout_requests WHERE creator_id<>$1 LIMIT 1',[c.id]);
     await expect(await api('/payouts/'+other.id,undefined,headers),404,'payout isolation');
-    // GAPS app-posts: a first-three review post opens in the app.
+    // A first-three review post opens in the app.
     const sub = await row("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@x/video/1','tiktok') RETURNING id",[c.id]);
     assert.equal(JSON.parse(await expect(await api('/posts/review/'+sub.id,undefined,headers),200,'review post')).kind,'review');
     const otherSub = await row("INSERT INTO submissions(creator_id,url,platform) VALUES($1,'https://www.tiktok.com/@y/video/2','tiktok') RETURNING id",[other.creator_id || (await row('SELECT id FROM creators WHERE id<>$1 LIMIT 1',[c.id])).id]);
@@ -300,7 +301,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await pool.query("DELETE FROM messages WHERE idempotency_key LIKE 'notify:payouts:%'");
     const alerts = async () => (await row("SELECT count(*)::int n FROM messages WHERE idempotency_key LIKE 'notify:payouts:%'")).n, before = await alerts();
     const payoutRequest = await expect(await api('/payouts/request',{},key),201,'request payout');
-    // console-controls.md 1: an app payout request emails the owner like the web hub does.
+    // An app payout request emails the owner like the web hub does.
     for (let i = 0; i < 20 && await alerts() === before; i++) await new Promise(r => setTimeout(r,25));
     assert.equal(await alerts(),before + 1,'the owner payouts alert is queued');
     await pool.query("DELETE FROM platform_settings WHERE key='owner_notify_email'");
@@ -318,7 +319,7 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     await expect(await api('/me',undefined,session2),401,'deleted account session');
     assert.ok(await row('SELECT 1 FROM deletion_requests WHERE creator_id=$1',[c.id]));
     assert.match(await page('creators'),/Account deletion requests/);
-    // creator-lifecycle.md 5: the request shows on the console Creators page and profile, Resume is refused, and Erase closes it.
+    // The request shows on the console Creators page and profile, Resume is refused, and Erase closes it.
     const consolePage = async p => (await request('/admin/'+p,undefined,owner)).text();
     assert.match(await consolePage('creators'),/Asked to delete/);
     assert.equal((await adminPost('/admin/creators/'+c.id+'/reactivate',{})).status,409);

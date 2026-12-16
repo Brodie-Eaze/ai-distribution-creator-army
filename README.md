@@ -2,7 +2,7 @@
 
 Creator Army is the creator programme for AI Distribution. Creators share a tracked link, the link opens a free live Zoom workshop, and the system credits the creator when someone they referred becomes a partner.
 
-The owner can see what each creator has earned and who to pay. The software never moves money.
+The owner approves each sale, sees what each creator has earned and who to pay. The software never moves money.
 
 | Part | Who uses it | Address | Code |
 |---|---|---|---|
@@ -79,8 +79,8 @@ Pushing to GitHub does not update the live site. Read [deploy.md](docs/engineeri
 |---|---|
 | Set up and make a first change | [onboarding.md](docs/engineering/onboarding.md) |
 | See how the system fits together | [architecture.md](docs/engineering/architecture.md) |
-| Know what each screen does | [platform-map](docs/platform-map/README.md) |
-| Understand who gets credit for a sale | [attribution design](docs/attribution/DESIGN.md) |
+| Find a page or its address | [pages](docs/pages.md) |
+| Understand who gets credit for a sale | [tracking](docs/tracking/README.md) |
 | Look up a table | [database](docs/database/README.md) |
 | Fix something that broke | [engineering pack and runbooks](docs/engineering/README.md) |
 | Work on the app | [mobile README](apps/mobile/README.md) |
@@ -88,6 +88,5 @@ Pushing to GitHub does not update the live site. Read [deploy.md](docs/engineeri
 ## Rules
 
 - Keep passwords, keys and customer details out of the repo. `.env.example` lists setting names only.
-- Figures that decide credit or pay come from `backend/engine/attribution/read.js`. A test fails if a screen reads those tables itself.
+- Credit and pay are decided in `backend/lib/store.js`, `payments.js` and `payouts.js`. The rules are in [tracking](docs/tracking/README.md). A new screen takes its numbers from `backend/engine/attribution/read.js`, and a test fails if it counts them itself.
 - Names, emails and phone numbers are encrypted in the database. Keep it that way for any new field.
-- GoHighLevel is not used anywhere.

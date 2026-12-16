@@ -90,20 +90,20 @@ test('platform foundations', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
   });
 
   let contactId;
-  await t.test('contacts: encrypted profile, GHL attribution first fixed and last moves, owner only decrypt is audited', async () => {
+  await t.test('contacts: encrypted profile, attribution first fixed and last moves, owner only decrypt is audited', async () => {
     const c1 = await transaction(pool, db => platform.contacts.upsert(db, system, { first_name: 'Kim', last_name: 'Visitor', email: 'Kim@Example.com', phone: '0400 654 321',
       consent: true, consent_text: 'by email and text', attribution: { utm_source: 'ig', utm_campaign: 'launch', url: 'https://x.test/w/abc?email=kim@example.com', ip: '1.2.3.4', userAgent: 'UA' } }));
     assert.equal(c1.created, true); contactId = c1.id;
     const raw = await row('SELECT * FROM contacts WHERE id=$1', [c1.id]);
     assert.doesNotMatch(raw.profile_enc, /Kim|example/); assert.equal(raw.email_hmac, p.email('kim@example.com'));
     assert.equal(raw.phone_hmac, platform.phoneHmac(env, '0400654321'));
-    // A whole GHL session: tracked keys only on the url (the email in its query is dropped) and sessionSource by GHL's rules.
+    // A whole session: tracked keys only on the url (the email in its query is dropped) and sessionSource by our rules.
     assert.deepEqual(raw.attribution_source, { utmSource: 'ig', campaign: 'launch', url: 'https://x.test/w/abc', sessionSource: 'Others' });
     const c2 = await transaction(pool, db => platform.contacts.upsert(db, system, { first_name: 'Kimberly', email: 'kim@example.com', consent: false, attribution: { utmSource: 'tiktok' } }));
     assert.equal(c2.id, c1.id); assert.equal(c2.created, false);
     const after = await row('SELECT * FROM contacts WHERE id=$1', [c1.id]);
     assert.deepEqual(after.attribution_source, raw.attribution_source); assert.deepEqual(after.last_attribution_source, { utmSource: 'tiktok', sessionSource: 'Others' });
-    assert.equal(platform.contacts.attribution({ utm_term: 't', utm_keyword: 'k' }).utmKeyword, 'k', 'utm_keyword wins, as GHL reads it');
+    assert.equal(platform.contacts.attribution({ utm_term: 't', utm_keyword: 'k' }).utmKeyword, 'k', 'utm_keyword wins');
     assert.equal(platform.contacts.attribution({ utm_term: 't' }).utmKeyword, 't');
     assert.ok(after.sms_consent_at, 'consent is kept once given');
     await assert.rejects(platform.contacts.profile(system, c1.id, { role: 'creator', id: creator.id }), e => e.status === 404);

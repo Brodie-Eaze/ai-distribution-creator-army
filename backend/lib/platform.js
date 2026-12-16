@@ -1,4 +1,4 @@
-// Platform v2 foundations (spec Packet 0): owner settings, encrypted integration keys, contacts with GHL-named
+// Platform v2 foundations (spec Packet 0): owner settings, encrypted integration keys, contacts with named
 // attribution, domain events and an event bus, a message outbox with quiet hours and opt-outs, and a job queue.
 // `system` everywhere is { pool, privacy, env, log }: privacy from lib/security, env needs HMAC_KEY and PUBLIC_URL.
 // Every queue claims with FOR UPDATE SKIP LOCKED, so any number of servers can run pass() at once.
@@ -46,7 +46,7 @@ const SETTINGS = {
   business_name: v => v.length <= 200,
   quiet_start_hour: v => /^\d{1,2}$/.test(v) && +v <= 23,
   quiet_end_hour: v => /^\d{1,2}$/.test(v) && +v <= 23,
-  // Workshop funnel (docs/attribution/WORKSHOP-FUNNEL.md). Engineering defaults apply when blank; none is a business figure.
+  // Workshop funnel. Engineering defaults apply when blank; none is a business figure.
   funnel_cutoff_minutes: v => /^\d{1,4}$/.test(v) && +v <= 1440,
   funnel_alert_window_minutes: v => /^\d{1,4}$/.test(v) && +v >= 5 && +v <= 1440,
   funnel_sms_help: v => v.length <= 300,
@@ -117,7 +117,7 @@ const INTEGRATIONS = {
   sms: { label: 'SMS (Twilio)', oneOf: ['messaging_service_sid', 'from_number'], fields: [
     { key: 'account_sid', label: 'Account SID', required: true }, { key: 'auth_token', label: 'Auth token', secret: true, required: true },
     { key: 'messaging_service_sid', label: 'Messaging service SID' }, { key: 'from_number', label: 'From number' }] },
-  // Email provider (OWNER-DECISIONS M1, recommended). Enabled, it replaces the webhook adapter above. Separate streams keep
+  // Email provider. Enabled, it replaces the webhook adapter above. Separate streams keep
   // marketing complaints away from join-link mail; the webhook token guards the delivery, bounce and complaint webhook.
   postmark: { label: 'Email (Postmark)', fields: [
     { key: 'server_token', label: 'Server API token', secret: true, required: true }, { key: 'from_address', label: 'From address', required: true },
@@ -201,21 +201,21 @@ async function markIntegration(system, id, ok, error = null) {
 }
 
 // ---------- Contacts ----------
-// GHL AttributionSource key names (research/ghl/tracking.md 1.2). ip and userAgent are deliberately not kept.
-const GHL_KEYS = ['url', 'campaign', 'utmSource', 'utmMedium', 'utmContent', 'utmKeyword', 'utmMatchType', 'utmCampaign', 'referrer',
+// Attribution key names. ip and userAgent are deliberately not kept.
+const SOURCE_KEYS = ['url', 'campaign', 'utmSource', 'utmMedium', 'utmContent', 'utmKeyword', 'utmMatchType', 'utmCampaign', 'referrer',
   'campaignId', 'adGroupId', 'adId', 'fbclid', 'gclid', 'msclikid', 'dclid', 'fbc', 'fbp', 'fbEventId', 'medium', 'mediumId', 'sessionSource', 'clickId'];
 const FROM_PARAMS = { utm_source: 'utmSource', utm_medium: 'utmMedium', utm_campaign: 'campaign', utm_content: 'utmContent', utm_keyword: 'utmKeyword',
   utm_term: 'utmKeyword', utm_matchtype: 'utmMatchType', campaign_id: 'campaignId', ad_group_id: 'adGroupId', ad_id: 'adId', msclkid: 'msclikid' };
 const bare = v => { try { const u = new URL(v); return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin + u.pathname : null; } catch { return null; } };
 const TO_PARAMS = { utmSource: 'utm_source', utmMedium: 'utm_medium', campaign: 'utm_campaign', utmCampaign: 'utm_campaign', utmKeyword: 'utm_term', fbclid: 'fbclid', gclid: 'gclid', msclikid: 'msclkid' };
-// Accepts GHL keys or raw URL parameter names. url keeps only the tracked query keys (tracking.cleanUrl) and referrer loses its query,
-// either of which can carry an email. utm_keyword wins over utm_term for utmKeyword, as GHL reads it. sessionSource is filled with
-// GHL's rules when absent, so even a provisional object is a whole GHL session.
+// Accepts those keys or raw URL parameter names. url keeps only the tracked query keys (tracking.cleanUrl) and referrer loses its query,
+// either of which can carry an email. utm_keyword wins over utm_term for utmKeyword. sessionSource is filled with
+// tracking.sessionSource when absent, so even a provisional object is complete.
 function attribution(input) {
   if (!input || typeof input !== 'object') return null;
   const out = {};
   for (const [k, raw] of Object.entries(input)) {
-    const key = GHL_KEYS.includes(k) ? k : FROM_PARAMS[k] || (['fbclid', 'gclid', 'dclid'].includes(k) ? k : null);
+    const key = SOURCE_KEYS.includes(k) ? k : FROM_PARAMS[k] || (['fbclid', 'gclid', 'dclid'].includes(k) ? k : null);
     if (!key || typeof raw !== 'string' || !raw.trim()) continue;
     if (k === 'utm_term' && (input.utm_keyword || input.utmKeyword)) continue;
     const tracking = require('./tracking'); // late require: tracking.js requires this file
@@ -358,7 +358,7 @@ async function dispatch(system) {
 const MERGE_FIELDS = ['first_name', 'workshop_title', 'workshop_start', 'join_url', 'replay_url', 'creator_name', 'creator_link', 'hub_url',
   'commission_amount', 'available_on', 'unsubscribe_url', 'workflow_name'];
 const FIELD = /\{\{\s*(\w+)\s*\}\}/g;
-// GHL namespaced tags ({{custom_values.key}}, {{contact.key}}, ...) are filled by lib/custom-values.js.
+// Namespaced tags ({{custom_values.key}}, {{contact.key}}, ...) are filled by lib/custom-values.js.
 const NAMESPACED = /\{\{\s*(custom_values|contact|registration|partner)\./;
 const cv = () => require('./custom-values'); // late require: custom-values requires store, which requires this file indirectly
 // For template save: an unknown flat field is a 400 naming it, and a mistyped tag that would go out as literal text is refused.
@@ -389,7 +389,7 @@ function render(text, values = {}, ctx = null, mode = 'text') {
     return String(v);
   });
 }
-// GHL standard contact fields, resolved from the contact record next to its custom fields.
+// Standard contact fields, resolved from the contact record next to its custom fields.
 const CONTACT_BUILTINS = ['first_name', 'last_name', 'name', 'full_name', 'email', 'phone', 'phone_raw'];
 // Context for namespaced tags: custom values for the message's workshop type, the contact's built in and custom fields,
 // and the partner code. Only read when the text holds a namespaced tag.
@@ -479,7 +479,7 @@ async function optOutIn(db, channel, h, reason) {
 const SUPPRESS_REASONS = ['unsubscribed', 'stop', 'bounced', 'owner', 'complained', 'invalid'];
 const suppressionOf = async (db, channel, h) => (await first(db, 'SELECT reason FROM suppressions WHERE channel=$1 AND to_hmac=$2', [channel, h]))?.reason || null;
 
-// ---------- Owner alerts (ADR-0017) ----------
+// ---------- Owner alerts ----------
 // 'page' is for harm to a guest in the next few hours: it also emails the owner now. 'business' waits in the console queue.
 // Returns true when the alert is new. The text says what happened and what to do, never a name or address.
 async function ownerAlert(db, system, { key, text, severity = 'business', contactId = null, creatorId = null, subject = 'Needs you now: workshop guests affected' }) {
@@ -688,7 +688,7 @@ module.exports = {
   TICK_MS, CLAIM_BATCH, REAPER_MINUTES, BACKOFF_MINUTES, MAX_ATTEMPTS,
   settings: { get: getSettings, save: saveSettings, saveSlack, readSlack, slackUrl },
   integrations: { IDS: Object.keys(INTEGRATIONS), list: listIntegrations, config: integrationConfig, save: saveIntegration, toggle: toggleIntegration, disconnect: disconnectIntegration, mark: markIntegration },
-  contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, forgetIn: forgetContactIn, backfill: backfillContacts, attribution, GHL_KEYS },
+  contacts: { upsert: upsertContact, find: findContact, profile: contactProfile, forget: forgetContact, forgetIn: forgetContactIn, backfill: backfillContacts, attribution, SOURCE_KEYS },
   events: { TYPES: EVENT_TYPES, emit, on, dispatch },
   outbox: { MERGE_FIELDS, CONTACT_BUILTINS, checkTemplate, checkTemplateRefs, render, mergeContext, queue, drain, quietUntil, optOut, optOutIn, unsubscribeToken, readUnsubscribe,
     recipientZone, linkToken, readLink, suppressionOf, SUPPRESS_REASONS },

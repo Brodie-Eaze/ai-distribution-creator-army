@@ -392,7 +392,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal(Number((await row('SELECT amount FROM commissions WHERE payment_id=$1', [p.id])).amount), 470);
     assert.equal((await request(`/admin/creators/${creator.id}/pay`, { reference: 'TX-1' }, { Cookie: adminCookie })).status, 403);
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`)).status, 400);
-    // money.md P2: a payout is only recorded to a creator with payout details on file.
+    // A payout is only recorded to a creator with payout details on file.
     await pool.query("UPDATE creators SET payout_details_enc='v2:test',payout_method='bank',payout_last3='123' WHERE id=$1", [creator.id]);
     // Commission is payable 14 days after the sale: Pay all on the day of the sale records nothing for it.
     assert.equal((await adminPost(`/admin/creators/${creator.id}/pay`, { reference: 'TX-0', ...await dueNow(creator.id, new (require('../backend/lib/store').Store)(pool, require('../backend/lib/security').privacy(env))) })).status, 303);

@@ -167,7 +167,7 @@
       "supportEmail": "",
       "privacyUrl": "",
       "todo": [
-        "TODO Brodie: confirm bundle id com.aidistribution.creators (DESIGN.md had com.aidistribution.creatorarmy)",
+        "TODO Brodie: confirm bundle id com.aidistribution.creators",
         "TODO Brodie: publish a privacy policy and set privacyUrl (empty hides the row; the App Store asks for one). /privacy goes to the home page on 16 Dec 2026",
         "TODO Brodie: set supportEmail (empty hides Contact the team)",
         "TODO Brodie: set appStoreId (numeric, from App Store Connect) here and ascAppId in eas.json",

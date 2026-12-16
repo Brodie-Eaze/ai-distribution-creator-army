@@ -1,4 +1,4 @@
-// Inbound provider webhooks (WORKSHOP-FUNNEL R-F53, R-F54) and message link clicks (R-F48). Each webhook is signature
+// Inbound provider webhooks (R-F53, R-F54) and message link clicks (R-F48). Each webhook is signature
 // checked and idempotent on the provider's event id (message_events). An opt-out is written in the webhook transaction,
 // and the drain checks suppression at send time, so nothing goes out after the webhook is processed.
 const crypto = require('node:crypto');

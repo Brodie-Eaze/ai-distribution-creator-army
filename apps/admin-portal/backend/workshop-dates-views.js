@@ -11,9 +11,9 @@ function reschedulePage(w, f, preview, csrf, same = false) {
   if (preview) {
     const confirm = preview.changed
       ? form(csrf, `/admin/workshops/${w.id}/reschedule`, `${hidden('date', f.date)}${hidden('time', f.time)}${hidden('timezone', f.timezone)}${hidden('tell_form', '1')}${tick('tell_registrants', true, `Tell ${preview.registrants} registrants`)}${tick('tell_creators', true, `Tell ${preview.creators} creators`)}${btn('Move the workshop')}`)
-      : '<p class="v-ghln">That is the time it already has. Nothing will be sent.</p>';
+      : '<p class="v-hintn">That is the time it already has. Nothing will be sent.</p>';
     // The Zoom note is a fact about what happens next, so it stays as one plain line above the confirm.
-    after = sec('Before and after', `<div class="v-list"><div class="v-row v-ba"><span class="m">Before</span><span>${e(preview.old)}</span></div><div class="v-row v-ba"><span class="m">After</span><span>${e(preview.new)}</span></div></div>${preview.changed && preview.zoom_note ? `<p class="v-ghln">${e(preview.zoom_note)}</p>` : ''}${confirm}`);
+    after = sec('Before and after', `<div class="v-list"><div class="v-row v-ba"><span class="m">Before</span><span>${e(preview.old)}</span></div><div class="v-row v-ba"><span class="m">After</span><span>${e(preview.new)}</span></div></div>${preview.changed && preview.zoom_note ? `<p class="v-hintn">${e(preview.zoom_note)}</p>` : ''}${confirm}`);
   }
   return screen(`${head('Reschedule', w.title)}${said(same ? 'That is the time it already has. Nothing was sent.' : '')}${sec('New time', picker)}${after}`);
 }

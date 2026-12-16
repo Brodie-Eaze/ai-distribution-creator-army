@@ -392,7 +392,7 @@ test('affiliate links with a database', { skip: !process.env.TEST_DATABASE_URL &
     await pool.query("UPDATE creator_link_aliases SET expires_at=now()-interval '1 day' WHERE link_id=$1", [l.id]);
     await get(`/c/${F.slug}/${oldName}`, { ip: ipOf() });
     assert.equal((await row('SELECT filter_reason r FROM clicks WHERE link_id=$1 ORDER BY id DESC', [l.id])).r, 'link_archived');
-    // workshops-links B3: undoing the rotation puts the old name back and drops the alias.
+    // Undoing the rotation puts the old name back and drops the alias.
     const ch = await row("SELECT id FROM config_changes WHERE entity='creator_link' AND entity_id=$1 ORDER BY id DESC", [l.id]);
     assert.equal((await consoleLinks.undo(pool, 'owner', ch.id)).campaign, oldName);
     assert.equal(await count('SELECT count(*) n FROM creator_link_aliases WHERE link_id=$1 AND campaign=$2', [l.id, oldName]), 0);

@@ -57,7 +57,7 @@ module.exports = async function journeysPortalTests(t, { pool, env, server, requ
     const page = await request('/login'), res = await request('/login', { csrf: csrf(await page.text()), email: 'nobody@example.test', password: 'definitely-not-it-1' }, { Cookie: cookies(page) });
     assert.ok([401, 429].includes(res.status)); if (res.status === 401) assert.match(await res.text(), /That email and password do not match\./);
     assert.equal((await request('/login', { email: 'a@example.test', password: 'x' })).status, 403, 'CSRF is required');
-    // creator-lifecycle 20: a self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new link.
+    // A self-serve sign-in link, same reply for a creator and a stranger; only the creator gets a new link.
     const lost = await make('jp-lost@example.test'), hash = async () => (await pool.query('SELECT onboarding_token_hash h FROM creators WHERE id=$1', [lost.creator.id])).rows[0].h, before = await hash();
     const ask = async email => { const pg = await request('/login'), token_ = csrf(await pg.text());
       return Promise.race([request('/login/link', { csrf: token_, email }, { Cookie: cookies(pg), 'x-real-ip': '192.0.2.' + (email.length) }),

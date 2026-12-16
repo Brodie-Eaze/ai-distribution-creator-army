@@ -220,7 +220,7 @@ async function admin(s,u,csrf,body,file,by) {
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file,by);
     if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
     if (r.location) return {location:r.location};
-    // The classic Workshops screen keeps its view after a button, so its panels stay on screen (workshops-links B1).
+    // The classic Workshops screen keeps its view after a button, so its panels stay on screen.
     if (!r.secret) return {location:base + (key === 'workshops' ? (r.query ? r.query + '&' : '?') + 'view=classic' : r.query || ''),line:r.line};
     secret = r.secret;
   } else if (key === 'funnels' && (pm = /^\/(\d{1,18})\/preview$/.exec(tail))) {
@@ -296,14 +296,14 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     if (method === 'POST') await platform.outbox.optOut(s,{...recipient,reason:'unsubscribed'});
     send(res,200,views.page('Unsubscribe',method === 'POST' ? '<h1>You have unsubscribed</h1>' : '<h1>Unsubscribe</h1><form method="post"><button>Confirm unsubscribe</button></form>'));
   } else if (method === 'POST' && ['/hooks/sms/inbound','/hooks/sms/status','/hooks/email/events'].includes(path)) {
-    // Provider webhooks (WORKSHOP-FUNNEL R-F53): each checks its own signature.
+    // Provider webhooks (R-F53): each checks its own signature.
     const hooks = require('../engine/messaging/webhooks'), fn = {'/hooks/sms/inbound':hooks.smsInbound,'/hooks/sms/status':hooks.smsStatus,'/hooks/email/events':hooks.emailEvents}[path];
     out = await fn(s,{raw:await readBody(req,65536),headers:req.headers}); send(res,out.status,out.body || '',out.type || 'text/plain');
   } else if (get && (m = /^\/mt\/([\w.-]{20,4000})$/.exec(path))) {
     // R-F48: a message link click. No cookies are set or read, so a forwarded email cannot move credit.
     const to = await require('../engine/messaging/webhooks').click(s,m[1]); if (!to) fail(404); redirect(res,to,302);
   } else if (get && (m = /^\/j\/([a-z0-9-]{1,100})(?:\/([a-z0-9-]{1,60}))?\/?$/.exec(path))) {
-    // A creator's own workshop page (WORKSHOP-FUNNEL §3), rendered per request from the type's template.
+    // A creator's own workshop page (§3), rendered per request from the type's template.
     out = await require('../engine/funnel').render(s,{creatorRef:m[1],typeSlug:m[2] || null,query:u.searchParams,cookies:c,record:ctx.record,url:ctx.url,referrer:ctx.referrer,ip:ctx.ip,ua:ctx.ua});
     if (out.status === 404) fail(404);
     if (out.setCookie && ctx.record) res.setHeader('Set-Cookie',cookie('ca_cid',out.cookieId,7776000));
@@ -385,7 +385,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     else {
       try { out = await funnels.register(s,{slug:m[1],step:m[2],body,cookies:c,ip,registerFn}); }
       catch (e) {
-        // A mistake in the form comes back on the same page with the reason, not an error page (GAPS public-funnels).
+        // A mistake in the form comes back on the same page with the reason, not an error page.
         if (e.status !== 400 || !e.publicMessage) throw e;
         const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${require('../engine/funnel').when(w.starts_at,w.timezone)}`}));
         const again = await funnels.page(s,{...ctx,query:body,record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
@@ -421,7 +421,7 @@ async function tick(s) {
   await require('./mail').tick(s).catch(() => s.log?.('mail: onboarding reminders failed'));
   await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   await require('./ops').alertsPass(s).catch(e => s.log?.(`ops.alerts.error ${String(e?.message || e).slice(0, 200)}`));
-  // Workshop and workflow messages go through Postmark / Twilio when connected; until then they wait in the queue (WORKSHOP-FUNNEL R-F51).
+  // Workshop and workflow messages go through Postmark / Twilio when connected; until then they wait in the queue (R-F51).
   await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {

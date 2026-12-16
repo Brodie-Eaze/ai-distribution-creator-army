@@ -22,7 +22,7 @@ test('demo mode helpers', () => {
   assert.equal(demo.tag({ DEMO_MODE: '0' }), '', 'only the exact value 1 turns it on');
   assert.equal(demo.tag({ DEMO_MODE: 'true' }), '');
   assert.match(demo.tag({ DEMO_MODE: '1' }), /Sample data/);
-  const env = { DEMO_MODE: '1', STRIPE_SECRET_KEY: 'x', STRIPE_WEBHOOK_SECRET: 'x', GHL_HOOK: 'x', GHL_APPROVED_HOOK: 'x', GHL_INBOUND_SECRET: 'x', WORKSHOP_URL: 'x', EXPO_ACCESS_TOKEN: 'x',
+  const env = { DEMO_MODE: '1', STRIPE_SECRET_KEY: 'x', STRIPE_WEBHOOK_SECRET: 'x', WORKSHOP_URL: 'x', EXPO_ACCESS_TOKEN: 'x',
     MOBILE_AUTH_EMAIL_HOOK: 'x', GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'x', PORT: '3000', DATABASE_URL: 'postgres://x', NEXT_WORKSHOP: 'x' };
   demo.lock(env);
   assert.deepEqual(Object.keys(env).sort(), ['DATABASE_URL', 'DEMO_MODE', 'NEXT_WORKSHOP', 'PORT'], 'every outbound connector variable is removed, nothing else');

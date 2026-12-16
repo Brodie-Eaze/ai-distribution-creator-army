@@ -1,5 +1,5 @@
 // Admin console journeys, server side: sign-in and out, applications (interview, decline, approve), Home task buttons, the command palette data,
-// Workshops dates, bulk creator actions, the apply form questions and the commission to payout money path. Docs: docs/journeys/admin.md.
+// Workshops dates, bulk creator actions, the apply form questions and the commission to payout money path.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -191,7 +191,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
   await t.test('creators: add by the team, bulk pause and resume, reminders, photo needs a file, and a wrong tenant id is not found', async () => {
     const added = await post('/admin/creators/add', { first_name: 'Quinn', last_name: 'Added', email: 'quinn@example.com', phone: '0400999888', platform: 'Instagram', link: 'https://instagram.com/quinn' });
     assert.equal(added.status, 200); assert.match(await added.text(), /Creator approved/);
-    // creator-lifecycle.md 4: the same email again is refused before anything is saved.
+    // The same email again is refused before anything is saved.
     const apps = async () => (await row('SELECT count(*)::int n FROM applications')).n, before = await apps();
     assert.equal((await post('/admin/creators/add', { first_name: 'Quinn', last_name: 'Again', email: 'quinn@example.com', phone: '0400999888', platform: 'Instagram', link: 'https://instagram.com/quinn2' })).status, 409);
     assert.equal(await apps(), before, 'no stray application');

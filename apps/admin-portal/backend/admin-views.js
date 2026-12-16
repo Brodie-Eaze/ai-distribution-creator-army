@@ -40,7 +40,7 @@ function framed(title, body, active, csrf, parent = null) {
     body: `<section class="screen" id="s-lc"><div class="wrap">${tabs}${inner.includes('class="v-said"') ? '' : said(store.said)}${inner}${[...dialogs].join('')}</div></section>` });
 }
 // The page header. The result line of the last action sits right under it. meta is one plain status line, never prose.
-const h1 = (title, actions = '', meta = '') => `<div class="ph"><div><h1>${title}</h1></div>${actions ? `<div class="acts">${actions}</div>` : ''}</div>${said(attention.getStore()?.said)}${meta ? `<p class="v-ghln">${meta}</p>` : ''}`;
+const h1 = (title, actions = '', meta = '') => `<div class="ph"><div><h1>${title}</h1></div>${actions ? `<div class="acts">${actions}</div>` : ''}</div>${said(attention.getStore()?.said)}${meta ? `<p class="v-hintn">${meta}</p>` : ''}`;
 // A section heading with its own actions on the right.
 const h2 = (title, actions = '') => `<h2 class="v-h2"><span class="v-t">${title}</span>${actions ? `<span class="v-hold">${actions}</span>` : ''}</h2>`;
 // Nothing to show: one short line, then the action if there is one.

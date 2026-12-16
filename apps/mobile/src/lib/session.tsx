@@ -16,7 +16,7 @@ type Session = {
 const Ctx = createContext<Session | null>(null);
 
 // In-memory response cache so a revisited screen paints instantly while it refreshes. Holds no PII and is
-// dropped on sign out. shortcut: memory only, add the encrypted on-disk cache from DESIGN 2.3 if offline use matters.
+// dropped on sign out. shortcut: memory only, add the encrypted on-disk cache if offline use matters.
 export const responseCache = new Map<string, { data: unknown; at: number }>();
 
 export function SessionProvider({ children }: { children: ReactNode }) {

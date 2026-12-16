@@ -49,7 +49,7 @@ test('ops: health and alerts', { skip: !process.env.TEST_DATABASE_URL && !hasPos
   await t.test('health: ok with a fresh scheduler, 503 shape when the tick is stale or the database is not ready', async () => {
     const h = await ops.health(system);
     assert.equal(h.ok, true); assert.equal(h.db.ok, true); assert.deepEqual(h.jobs, { overdue: 0, failed_24h: 0 });
-    await pool.query("INSERT INTO jobs(kind,key,run_at) VALUES('ghl_sync','late-1',now() - interval '1 hour')");
+    await pool.query("INSERT INTO jobs(kind,key,run_at) VALUES('zoom_report','late-1',now() - interval '1 hour')");
     assert.equal((await ops.health(system)).jobs.overdue, 0, 'inside 10 s the cached answer is served, no new query');
     const later = Date.now() + 11000;
     assert.equal((await ops.health(system, later)).jobs.overdue, 1, 'a late job is reported once the cache is older than 10 s');
@@ -83,16 +83,16 @@ test('ops: health and alerts', { skip: !process.env.TEST_DATABASE_URL && !hasPos
   await t.test('alerts: one alert per failure across hour and day boundaries; money page skips paid lines, has its own subject', async () => {
     const sys = { ...system }; // a fresh pass clock
     const at = s => new Date(`2030-01-01T${s}Z`);
-    await pool.query("INSERT INTO jobs(kind,key,run_at,status,updated_at) VALUES('ghl_sync','boundary-1',$1,'failed',$1)", [at('10:54:00')]);
+    await pool.query("INSERT INTO jobs(kind,key,run_at,status,updated_at) VALUES('zoom_report','boundary-1',$1,'failed',$1)", [at('10:54:00')]);
     const first10 = await ops.alertsPass(sys, at('10:55:00'));
-    assert.equal(first10.filter(k => k.startsWith('ops-job-failed:ghl_sync:')).length, 1);
+    assert.equal(first10.filter(k => k.startsWith('ops-job-failed:zoom_report:')).length, 1);
     assert.deepEqual((await ops.alertsPass(sys, at('11:06:00'))).filter(k => k.startsWith('ops-job-failed')), [], 'the same failure is not raised again in the next hour');
     const ep = await row("SELECT id FROM webhook_endpoints LIMIT 1");
     await pool.query("INSERT INTO webhook_deliveries(endpoint_id,idempotency_key,body_enc,status,created_at) VALUES($1,'ops-d2','v2:x','failed',$2)", [ep.id, at('23:00:00')]);
     assert.equal((await ops.alertsPass(sys, at('23:30:00'))).filter(k => k.startsWith('ops-webhook-failed')).length, 1);
     assert.deepEqual((await ops.alertsPass(sys, new Date('2030-01-02T00:30:00Z'))).filter(k => k.startsWith('ops-webhook-failed')), [], 'the same webhook failure is not raised again the next day');
-    await pool.query("INSERT INTO jobs(kind,key,run_at,status,updated_at) VALUES('ghl_sync','boundary-2',$1,'failed',$1)", [new Date('2030-01-02T00:35:00Z')]);
-    assert.equal((await ops.alertsPass(sys, new Date('2030-01-02T00:41:00Z'))).filter(k => k.startsWith('ops-job-failed:ghl_sync:')).length, 1, 'a new failure raises a new alert');
+    await pool.query("INSERT INTO jobs(kind,key,run_at,status,updated_at) VALUES('zoom_report','boundary-2',$1,'failed',$1)", [new Date('2030-01-02T00:35:00Z')]);
+    assert.equal((await ops.alertsPass(sys, new Date('2030-01-02T00:41:00Z'))).filter(k => k.startsWith('ops-job-failed:zoom_report:')).length, 1, 'a new failure raises a new alert');
 
     const c = (await row('SELECT creator_id FROM commissions LIMIT 1')).creator_id;
     const pay = await row(`INSERT INTO payments(stripe_charge_id,email_hmac,gross,fee,net,currency,ts,status) VALUES('ch_ops_paid',$1,1000,30,970,'aud',now(),'seat') RETURNING id`, [p.email('paid@example.test')]);

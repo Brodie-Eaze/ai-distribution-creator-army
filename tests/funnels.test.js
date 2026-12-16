@@ -111,7 +111,7 @@ test('funnels engine', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.equal(r.status, 200); assert.equal(r.setCookie, true); assert.match(r.cookieId, /^[\w-]{43}$/);
     assert.match(r.html, /<form class="fn-form" id="form" method="post" action="\/f\/workshop\/start\/register">/);
     assert.doesNotMatch(r.html, /sent you here/, 'merge sentence dropped without a creator');
-    // GAPS public-funnels: a refused form comes back with the reason.
+    // A refused form comes back with the reason.
     assert.match((await funnels.page(system, { slug: 'workshop', record: false, extra: { formError: 'Choose a session.' } })).html, /role="alert">Choose a session\.</);
     assert.match(r.html, /Seats are free\./);
     assert.equal(Number((await row('SELECT count(*) AS n FROM funnel_views')).n), 1);

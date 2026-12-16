@@ -314,7 +314,7 @@ test('v2 review fixes', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ?
     const ev = await row('SELECT * FROM events WHERE dedupe_key=$1', [`reg:${r.id}`]);
     assert.equal(Number(ev.creator_id), Number(c.id)); assert.ok(ev.contact_id);
     await store.attend('evbuyer@example.test'); await store.attend('evbuyer@example.test');
-    assert.equal(await count('SELECT count(*) AS n FROM events WHERE dedupe_key=$1', [`att:ghl:${r.id}`]), 1);
+    assert.equal(await count('SELECT count(*) AS n FROM events WHERE dedupe_key=$1', [`att:reg:${r.id}`]), 1);
     const pay = await charge('evbuyer@example.test', { id: 'ch_ev1' });
     await charge('evbuyer@example.test', { id: 'ch_ev1' });
     assert.equal(await count('SELECT count(*) AS n FROM events WHERE dedupe_key=$1', [`sale:${pay.id}`]), 1);

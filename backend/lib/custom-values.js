@@ -1,5 +1,5 @@
 // Custom values, custom fields and workshop types.
-// GHL model: nothing is pushed. Text holds tags like {{custom_values.workshop_date}} and every surface fills them in
+// Nothing is pushed. Text holds tags like {{custom_values.workshop_date}} and every surface fills them in
 // at the moment it is served or sent, through render(). One merge engine for every surface.
 const { transaction } = require('./db');
 const { rows, first, fail } = require('./store');
@@ -18,9 +18,9 @@ const COMPUTED = ['next_session_id', 'next_session_starts_at', 'next_session_dat
   'next_session_weekday', 'next_session_date_long', 'next_session_times', 'next_session_google_calendar_url', 'next_session_outlook_url', 'next_session_ics_url', 'next_session_countdown_iso'];
 
 // One regex, one pass (5.2). Namespace is case sensitive, so {{Custom_Values.k}} is left as literal text.
-// {{opportunity.<key>}} is GHL's name for what we call a registration (spec 2.1) and resolves as {{registration.<key>}}.
+// {{opportunity.<key>}} is another name for a registration and resolves as {{registration.<key>}}.
 const TAG = /\{\{\s*(custom_values|contact|registration|opportunity|partner)\.([a-z0-9_-]+(?:\.[a-z0-9_]+)?)\s*(?:\|\s*"([^"{}]{0,200})"\s*)?\}\}/g;
-// GHL standard contact fields, read from the contact record in the same {{contact.*}} namespace as custom fields (CF 7, LP 1.2).
+// Standard contact fields, read from the contact record in the same {{contact.*}} namespace as custom fields (CF 7, LP 1.2).
 const CONTACT_BUILTINS = ['first_name', 'last_name', 'name', 'full_name', 'email', 'phone', 'phone_raw'];
 
 // Values and keys that look like credentials are refused: custom values end up on public pages and in URLs.
@@ -491,7 +491,7 @@ const realDate = s => { const d = new Date(s + 'T00:00:00Z'); return !Number.isN
 function validate(field, raw) {
   const bad = () => fail(400, `${field.name} is not valid.`);
   const t = field.data_type;
-  // GHL writes NUMERICAL, FLOAT and MONETORY as JSON numbers (CF 3); a form sends strings. Both pass the same checks.
+  // An API call may send NUMERICAL, FLOAT and MONETORY as JSON numbers; a form sends strings. Both pass the same checks.
   const s = typeof raw === 'string' ? raw.trim() : ['NUMERICAL', 'FLOAT', 'MONETORY'].includes(t) && typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : raw;
   if (OPTION_TYPES.includes(t)) {
     const many = t === 'MULTIPLE_OPTIONS' || t === 'CHECKBOX', list = many ? (Array.isArray(s) ? s : [s]) : [s];
@@ -545,7 +545,7 @@ const fields = {
       if (cur) r = await first(db, `UPDATE custom_fields SET name=$2,placeholder=$3,options=$4,query_key=$5,capture=$6,folder_id=$7,updated_at=now() WHERE id=$1 RETURNING *`,
         [cur.id, name, placeholder, options, queryKey, capture, folderId]);
       else {
-        // GHL steps positions by 50 inside a folder (CF 1).
+        // Positions step by 50 inside a folder (CF 1).
         const pos = (await first(db, `SELECT coalesce(max(position),-${FOLDER_STEP})+${FOLDER_STEP} AS p FROM custom_fields WHERE model=$1 AND folder_id IS NOT DISTINCT FROM $2 AND deleted_at IS NULL`, [model, folderId])).p;
         r = await first(db, `INSERT INTO custom_fields(model,key,name,data_type,placeholder,options,query_key,capture,folder_id,position)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [model, key, name, type, placeholder, options, queryKey, capture, folderId, pos]);
@@ -579,7 +579,7 @@ const fields = {
   },
   // Form block prefill (2.4): the query parameter named by query_key (case sensitive) wins, else the block's default
   // rendered in text mode. defs: active custom_fields rows. block.fields: [{ field_key: 'registration.k', hidden, label, default }].
-  // GHL also prefills from the key with the model prefix (?contact.who_referred_you=, CF 6.2). carried: values kept from an earlier step
+  // Also prefills from the key with the model prefix (?contact.who_referred_you=, CF 6.2). carried: values kept from an earlier step
   // (the signed ca_cf cookie, LP 3.3), used when the query has none.
   formFields(defs, block, query = {}, ctx = {}, carried = {}) {
     return (block?.fields || []).slice(0, 20).map(entry => {

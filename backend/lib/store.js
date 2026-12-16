@@ -107,7 +107,7 @@ class Store {
     const used = !!paged && !!await first(db, 'SELECT 1 AS x FROM registrations WHERE cookie_id=$1 AND email_hmac<>$2 LIMIT 1', [paged.cid, emailHmac]);
     const shared = used && !mine, clicked = used ? mine || paged : mine && paged ? (+paged.ts > +mine.ts ? paged : mine) : mine || paged;
     const typedRef = typeof a.referral_code === 'string' ? await links.resolveCreator(db, a.referral_code.trim()) : null;
-    // A paused creator earns nothing, whichever way the sign-up names them (GAPS public-creator-link).
+    // A paused creator earns nothing, whichever way the sign-up names them.
     // Nor does one who has not finished the agreement and rules while the owner credits only creators who have (the click path's agreement_missing).
     const ready = async t => set.require_onboarding !== 'on' || !!t.quiz_passed_at && await require('./link-click').agreementOk(db, t.id);
     const typed = typedRef?.creator.status === 'active' && !typedRef.creator.paused_at && await ready(typedRef.creator) ? typedRef.creator : null;
@@ -218,7 +218,7 @@ class Store {
     if (!r && await first(this.pool, 'SELECT 1 AS x FROM deletion_requests WHERE creator_id=$1', [id])) fail(409, 'They asked to delete their account, so they cannot be resumed. Erase their data from their profile.');
     if (!r) fail(404);
   }
-  // Right to be forgotten (creator-lifecycle.md 5): personal details are erased and the request is closed. Commissions, payouts and the
+  // Right to be forgotten: personal details are erased and the request is closed. Commissions, payouts and the
   // agreement acceptance stay, unnamed, because tax and contract records must be kept. Only a creator who asked can be erased.
   async erase(id) {
     return transaction(this.pool, async db => {
@@ -289,8 +289,8 @@ class Store {
     await transaction(this.pool, async db => {
       const r = await first(db, `UPDATE registrations SET attended_at=now() WHERE id=
         (SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY ts DESC,id DESC LIMIT 1) AND attended_at IS NULL RETURNING id,creator_id,contact_id,attended_at`, [this.privacy.email(email)]);
-      // Only the first time attended_at is set (spec 0.2), so GHL-run workshops still drive workflows.
-      if (r) await require('./platform').events.emit(db, { type: 'attendance.recorded', dedupeKey: `att:ghl:${r.id}`, creatorId: r.creator_id, contactId: r.contact_id,
+      // Only the first time attended_at is set (spec 0.2), so attendance still drives workflows.
+      if (r) await require('./platform').events.emit(db, { type: 'attendance.recorded', dedupeKey: `att:reg:${r.id}`, creatorId: r.creator_id, contactId: r.contact_id,
         occurredAt: r.attended_at, data: { registration_id: Number(r.id) } });
       await require('../engine/attribution/shadow').afterAttend(db, this.env?.log, r);
     });
@@ -364,7 +364,7 @@ class Store {
   }
   // A new invite link, good for WELCOME_LINK_DAYS, for a creator still setting up. One who finished setup gets none (onboarding is null):
   // callers send them a sign-in link instead. Sessions in the hub and the app are bound to the dashboard token (never a login link
-  // itself), so it changes only when the owner asks for new private links (signOut), never for a reminder (creator-lifecycle.md 6).
+  // itself), so it changes only when the owner asks for new private links (signOut), never for a reminder.
   async reissue(id, { signOut = false } = {}) {
     return transaction(this.pool, async db => {
       const dashboard = signOut ? token() : null, onboarding = token();

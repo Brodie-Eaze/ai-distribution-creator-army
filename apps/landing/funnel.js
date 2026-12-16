@@ -1,4 +1,4 @@
-// Creator workshop pages (/j/): fills the visitor's time zone into the form and adds each session time in it (WORKSHOP-FUNNEL R-F13).
+// Creator workshop pages (/j/): fills the visitor's time zone into the form and adds each session time in it (R-F13).
 (() => {
   let zone = '';
   try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return; }

@@ -159,7 +159,6 @@ test('money v2', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set T
     const com = await unattributed.credit(store, s.id, { creator_id: c.id, touched_on: sold_on, reason: 'Finance deal via creator' });
     assert.equal(Number(com.amount), 34985);
   });
-  // docs/journeys/money.md B1, B2, B5, M1, M2, M3, M4, M5, M8, P2.
   await t.test('B1: a commission held for review is never paid by Pay all and never counted payable', async () => {
     const c = await make('money-held@example.test'); await setDetails(c);
     const h = await sale(c, (HOLD / DAY) + 1); await pool.query("UPDATE commissions SET review_status='held',flags='{self_referral}' WHERE id=$1", [h.id]);

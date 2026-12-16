@@ -1,5 +1,5 @@
 // Packet 3 tracking: every tracked visit is a touch; contacts, registrations and sales get a first and a last touch,
-// with GHL's AttributionSource key names and GHL's session source rules (research/ghl/tracking.md 1.2, 1.3).
+// with one set of attribution key names and session source rules.
 // Reporting only. Nothing here reads or writes commissions; credit still comes only from syncCommission.
 // `system` is { pool, privacy, env: { PUBLIC_URL }, log } as in lib/platform.js. Functions taking `db` run inside the caller's transaction.
 const { transaction } = require('./db');
@@ -16,25 +16,22 @@ const PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_
 const COLUMNS = { utm_source: 200, utm_medium: 200, utm_campaign: 200, utm_content: 200, utm_term: 200, utm_matchtype: 50, campaign_id: 100,
   ad_group_id: 100, ad_id: 100, fbclid: 500, gclid: 500, msclkid: 500, dclid: 500, wbraid: 500, gbraid: 500, ctwa_clid: 500 };
 const SOURCES = ['Paid Search', 'Paid Social', 'Direct Traffic', 'Organic Search', 'Social Media', 'Referrals', 'Others', 'CRM UI', 'Third-Party'];
-// Stored medium per touch kind. A capture (our form, a GHL form) carries GHL's asset type, 'form', so the Medium filter values match GHL
-// (tracking.md 1.2, 2.6); a GHL touch keeps GHL's own value ('survey', 'calendar', ...). The touch kind stays in touches.kind.
-const MEDIUM = { link: 'creator_link', funnel: 'funnel', form: 'form', ghl: 'form', manual: 'manual_credit', code: 'referral_code' };
+// Stored medium per touch kind. The touch kind stays in touches.kind.
+const MEDIUM = { link: 'creator_link', funnel: 'funnel', form: 'form', manual: 'manual_credit', code: 'referral_code' };
 const CREATOR_PLATFORMS = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x'];
 const SOCIAL_HOSTS = ['facebook.com', 'fb.com', 'instagram.com', 'tiktok.com', 'youtube.com', 'youtu.be', 'linkedin.com', 'lnkd.in', 'x.com',
   'twitter.com', 't.co', 'reddit.com', 'pinterest.com', 'threads.net', 'snapchat.com'];
 const SEARCH_HOSTS = ['yahoo.com', 'bing.com', 'duckduckgo.com'];
 const under = (host, list) => list.some(d => host === d || host.endsWith('.' + d));
 const isGoogle = host => /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
-// GHL AttributionSource keys (spec 3.5, plus utmCampaign and clickId from GHL's merge fields, tracking.md 1.2 and 5.11, as platform.GHL_KEYS has).
+// Attribution keys and the touch column each one reads (platform.SOURCE_KEYS lists the same names).
 // ip, userAgent, fbc, fbp and fbEventId are never produced. utm_term holds utmKeyword (utm_keyword wins when both are sent).
-const GHL = { url: 'url', campaign: 'utm_campaign', utmSource: 'utm_source', utmMedium: 'utm_medium', utmContent: 'utm_content', utmKeyword: 'utm_term',
+const SOURCE_FIELDS = { url: 'url', campaign: 'utm_campaign', utmSource: 'utm_source', utmMedium: 'utm_medium', utmContent: 'utm_content', utmKeyword: 'utm_term',
   utmMatchType: 'utm_matchtype', utmCampaign: 'utm_campaign', referrer: 'referrer', campaignId: 'campaign_id', adGroupId: 'ad_group_id', adId: 'ad_id',
   fbclid: 'fbclid', gclid: 'gclid', msclikid: 'msclkid', dclid: 'dclid', sessionSource: 'session_source', medium: 'medium', mediumId: 'medium_id',
   clickId: t => t.gclid || t.fbclid || t.msclkid || null };
-// GHL needs a url on every attribution; a hand credit has none, so it carries a fixed label the way a GHL 'Trigger Link' entry does.
+// Every attribution has a url; a hand credit has none, so it carries a fixed label.
 const MANUAL_URL = 'CRM UI';
-// A non-URL GHL url value such as 'Trigger Link' (tracking.md 1.2). Words only, so an email or a script URL is never stored.
-const LITERAL_URL = /^[\w .-]{1,100}$/;
 
 const audit = (db, action, target, detail = null) => db.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', [action, String(target), detail]);
 const host = v => { try { return new URL(v).hostname.toLowerCase(); } catch { return ''; } };
@@ -72,10 +69,9 @@ function cleanReferrer(value, publicUrl) {
   return (u.origin + u.pathname).slice(0, 500);
 }
 
-// GHL session source order, first match wins, case sensitive (Tracking 1.3), with our creator link rule first.
+// Session source order, first match wins, case sensitive, with our creator link rule first.
 function sessionSource(t) {
   if (t.kind === 'manual') return 'CRM UI';
-  if (t.kind === 'ghl' && SOURCES.includes(t.session_source)) return t.session_source;
   const src = t.utm_source || '', ref = t.referrer ? host(t.referrer) : '';
   if (t.kind === 'link') {
     if (CREATOR_PLATFORMS.includes(src)) return 'Social Media';
@@ -92,44 +88,42 @@ function sessionSource(t) {
   return 'Others';
 }
 
-// GHL-shaped object for a touch row: every key in GHL's list, null where we hold nothing.
-const ghl = touch => {
+// Attribution object for a touch row: every key in SOURCE_FIELDS, null where we hold nothing.
+const attributionSource = touch => {
   if (!touch) return null;
-  const o = Object.fromEntries(Object.entries(GHL).map(([k, col]) => [k, (typeof col === 'function' ? col(touch) : touch[col]) ?? null]));
+  const o = Object.fromEntries(Object.entries(SOURCE_FIELDS).map(([k, col]) => [k, (typeof col === 'function' ? col(touch) : touch[col]) ?? null]));
   if (o.url == null && touch.kind === 'manual') o.url = MANUAL_URL;
   return o;
 };
 
 // Writes one touch. Returns the row, or null when the visit carries nothing to track (spec 3.3).
-// input: { kind, cookieId, contactId, url, referrer, creatorId, clickId, linkTemplateId, funnelViewId, paymentId, medium, mediumId, ip, ua, at, extra }
-// medium: GHL's own medium string, kept for kind 'ghl' only. A form touch may have no url (the page that sent it is unknown).
-// `extra` holds parameter values that did not come from the url (GHL attributionSource); url values win.
+// input: { kind, cookieId, contactId, url, referrer, creatorId, clickId, linkTemplateId, funnelViewId, paymentId, mediumId, ip, ua, at, extra }
+// A form touch may have no url (the page that sent it is unknown).
+// `extra` holds parameter values that did not come from the url; url values win.
 async function record(db, system, input) {
   const kind = input.kind;
   if (!MEDIUM[kind]) fail(400, 'Unknown touch kind.');
   const cookieId = CID.test(input.cookieId || '') ? input.cookieId : null;
   let contactId = input.contactId || null;
-  if (!cookieId && !contactId && !['ghl', 'manual'].includes(kind)) return null;
+  if (!cookieId && !contactId && kind !== 'manual') return null;
   let cleaned = cleanUrl(input.url);
   if (!cleaned && input.url == null && ['manual', 'form'].includes(kind)) cleaned = { url: null, params: {} };
-  if (!cleaned && kind === 'ghl' && LITERAL_URL.test(String(input.url ?? '').trim())) cleaned = { url: String(input.url).trim(), params: {} };
   if (!cleaned) return null;
   const referrer = cleanReferrer(input.referrer, system.env.PUBLIC_URL);
   const p = { ...(input.extra || {}), ...cleaned.params };
-  if (p.utm_keyword) p.utm_term = p.utm_keyword; // GHL reads utm_keyword into utmKeyword (tracking.md 1.4)
+  if (p.utm_keyword) p.utm_term = p.utm_keyword;
   // Internal step-to-step funnel views are not touches.
   if (kind === 'funnel' && !referrer && !PARAMS.some(k => p[k])) return null;
-  const t = { kind, referrer, session_source: input.extra?.session_source };
+  const t = { kind, referrer };
   for (const [col, max] of Object.entries(COLUMNS)) t[col] = typeof p[col] === 'string' && p[col].trim() ? p[col].trim().slice(0, max) : null;
   if (!contactId && cookieId) contactId = (await first(db, 'SELECT contact_id FROM touches WHERE cookie_id=$1 AND contact_id IS NOT NULL ORDER BY ts DESC,id DESC LIMIT 1', [cookieId]))?.contact_id || null;
   const creatorId = input.creatorId || null;
   const linkId = input.linkId || kind === 'link' && creatorId && t.utm_campaign
     ? (await first(db, 'SELECT id FROM creator_links WHERE creator_id=$1 AND campaign=$2 AND archived_at IS NULL', [creatorId, t.utm_campaign]))?.id || null : null;
   const templateId = /^\d{1,18}$/.test(String(input.linkTemplateId ?? '')) ? String(input.linkTemplateId) : null;
-  const medium = kind === 'ghl' && typeof input.medium === 'string' && input.medium.trim() ? input.medium.trim().slice(0, 100) : MEDIUM[kind];
   const cols = ['cookie_id', 'contact_id', 'kind', 'creator_id', 'link_id', 'sub_id', 'link_template_id', 'click_id', 'funnel_view_id', 'payment_id', 'medium', 'medium_id', 'url', 'referrer',
     ...Object.keys(COLUMNS), 'session_source', 'ip_hmac', 'ua', 'ts'];
-  const values = [cookieId, contactId, kind, creatorId, linkId, input.subId || null, templateId, input.clickId || null, input.funnelViewId || null, input.paymentId || null, medium,
+  const values = [cookieId, contactId, kind, creatorId, linkId, input.subId || null, templateId, input.clickId || null, input.funnelViewId || null, input.paymentId || null, MEDIUM[kind],
     input.mediumId ? String(input.mediumId).slice(0, 100) : null, cleaned.url, referrer, ...Object.keys(COLUMNS).map(c => t[c]), sessionSource(t),
     typeof input.ip === 'string' && input.ip ? system.privacy.ip(input.ip) : null, typeof input.ua === 'string' ? input.ua.slice(0, 500) : null, input.at ? new Date(input.at) : new Date()];
   // A click or a manual credit is written once; a replay returns the stored touch.
@@ -143,12 +137,12 @@ async function record(db, system, input) {
 
 const touchRow = (db, id) => id ? first(db, 'SELECT * FROM touches WHERE id=$1', [id]) : null;
 const SOURCE_MAX = 200;
-// GHL's ?source= sets the plain Contact Source string, separate from attribution (tracking.md 1.4, 3.1 step 8).
+// ?source= sets the plain Contact Source string, separate from attribution.
 const contactSource = pageUrl => { const v = http(pageUrl)?.searchParams.get('source')?.trim(); return v ? v.slice(0, SOURCE_MAX) : null; };
 
 // Inside the registration transaction, after contacts.upsert.
-// Contact: GHL records attribution at the submit, so the converting visit (the page that carried the form, its UTMs and referrer)
-// is always a 'form' touch. It becomes First Attribution when the contact has none and is always Latest Attribution (tracking.md 3.1 steps 3 to 6).
+// Contact: attribution is recorded at the submit, so the converting visit (the page that carried the form, its UTMs and referrer)
+// is always a 'form' touch. It becomes First Attribution when the contact has none and is always Latest Attribution.
 // Registration: keeps our click model for creator reports: first is the earliest touch in WINDOW, last the latest visit before the form.
 // pageUrl and utm fall back to the stored registration payload (page_url, utm).
 // clickId: the click that credited it, part of this registration's path even when the page moved to another browser (whose history stays its own).
@@ -170,7 +164,7 @@ async function attachRegistration(db, system, { registrationId, contactId, cooki
   if (registrationId) await db.query(`UPDATE registrations SET contact_id=COALESCE(contact_id,$1),first_touch_id=COALESCE(first_touch_id,$2),
     last_touch_id=COALESCE(last_touch_id,$3) WHERE id=$4`, [contactId, regFirst, regLast, registrationId]);
   if (form) {
-    const g = JSON.stringify(ghl(form));
+    const g = JSON.stringify(attributionSource(form));
     // First time tracking runs for this contact, the touch object replaces the provisional UTM-only value contacts.upsert wrote.
     await db.query(`UPDATE contacts SET first_touch_id=COALESCE(first_touch_id,$2),attribution_source=CASE WHEN first_touch_id IS NULL THEN $3::jsonb ELSE attribution_source END,
       last_touch_id=$2,last_attribution_source=$3::jsonb,source=COALESCE($4,source),updated_at=now() WHERE id=$1`, [contactId, form.id, g, contactSource(pageUrl)]);
@@ -212,15 +206,15 @@ async function attributeSale(db, system, paymentId, { cookieId } = {}) {
   if (!method) return null;
   await db.query(`UPDATE payments SET contact_id=COALESCE(contact_id,$2),first_touch_id=COALESCE(first_touch_id,$3),last_touch_id=COALESCE(last_touch_id,$4),
     touch_method=COALESCE(touch_method,$5) WHERE id=$1`, [p.id, contactId, firstId, lastId, method]);
-  // A sale is a recorded interaction (GHL order form): it moves the contact's Latest Attribution when its last touch is newer.
+  // A sale is a recorded interaction: it moves the contact's Latest Attribution when its last touch is newer.
   if (contactId && lastId) await db.query(`UPDATE contacts c SET last_touch_id=t.id,last_attribution_source=$3::jsonb,updated_at=now() FROM touches t
     WHERE c.id=$1 AND t.id=$2 AND (c.last_touch_id IS NULL OR t.ts > (SELECT ts FROM touches WHERE id=c.last_touch_id))`,
-  [contactId, lastId, JSON.stringify(ghl(await touchRow(db, lastId)))]);
+  [contactId, lastId, JSON.stringify(attributionSource(await touchRow(db, lastId)))]);
   await audit(db, 'sale attribution', p.id, method);
   return { method, first: Number(firstId), last: Number(lastId) };
 }
 
-// Owner only, else 404. One list, newest first, plus first and latest attribution with GHL keys. Writes 'contact view'.
+// Owner only, else 404. One list, newest first, plus first and latest attribution. Writes 'contact view'.
 // Message bodies are never read. Money is integer cents as stored.
 async function timeline(system, contactId, viewer) {
   if (viewer?.role !== 'owner' || !/^\d{1,18}$/.test(String(contactId))) fail(404);
@@ -249,7 +243,7 @@ async function timeline(system, contactId, viewer) {
       items.push({ at: e.occurred_at, type: 'event', id: Number(e.id), event: e.type });
     items.sort((a, b) => b.at - a.at || b.id - a.id);
     return { contact: { id: Number(c.id), created_at: c.created_at, forgotten_at: c.forgotten_at },
-      first_attribution: ghl(await touchRow(db, c.first_touch_id)), latest_attribution: ghl(await touchRow(db, c.last_touch_id)), items };
+      first_attribution: attributionSource(await touchRow(db, c.first_touch_id)), latest_attribution: attributionSource(await touchRow(db, c.last_touch_id)), items };
   });
 }
 
@@ -267,5 +261,5 @@ async function forget(system, contactId) {
   });
 }
 
-module.exports = { human, botReason, ROBOT, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
+module.exports = { human, botReason, ROBOT, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, SOURCE_KEYS: Object.keys(SOURCE_FIELDS), visitor, cleanUrl, cleanReferrer, sessionSource, attributionSource,
   record, attachRegistration, attributeSale, timeline, creatorSources, forget };

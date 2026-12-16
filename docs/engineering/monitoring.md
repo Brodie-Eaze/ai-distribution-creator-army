@@ -17,7 +17,7 @@ Everything here uses what the platform already has: the owner alert queue (`owne
 | `jobs.overdue` | queued jobs more than 15 minutes past their run time | no, reported |
 | `jobs.failed_24h` | jobs that gave up in the last 24 hours | no, reported |
 
-Answers 200 when `ok`, else 503. It carries counts only: no hostnames, keys or personal data (tested in `tests/ops.test.js`). Live on demo since 14 Dec 2026; live gets it with the next `--live` deploy.
+Answers 200 when `ok`, else 503. It carries counts only: no hostnames, keys or personal data (tested in `tests/ops.test.js`). It runs on demo and live.
 
 ## Logs
 
@@ -25,18 +25,18 @@ Answers 200 when `ok`, else 503. It carries counts only: no hostnames, keys or p
 
 ## Alerts
 
-New in this pack (`backend/lib/ops.js`, run from the scheduler at most every 10 minutes, tested in `tests/ops.test.js`):
+From `backend/lib/ops.js` (run from the scheduler at most every 10 minutes, tested in `tests/ops.test.js`):
 
 | Alert key | Fires when | Severity | Repeats |
 | --- | --- | --- | --- |
-| `ops-job-failed:<kind>:<hour>` | a Zoom, GHL, push or funnel job gave up in the last hour | business | once per kind per hour |
+| `ops-job-failed:<kind>:<hour>` | a Zoom, push or funnel job gave up in the last hour | business | once per kind per hour |
 | `ops-webhook-failed:<day>` | an outgoing webhook delivery failed after every retry in the last 2 days | business | once per day |
 | `ops-money-over-net:<day>` | any commission (not a clawback) is larger than its sale's net | page | once per day |
 | `ops-money-fee-pending:<day>` | a sale older than a day still has no Stripe fee, so its commission is an estimate | business | once per day |
 | `ops-stripe-signature:<hour>` | a request to `/hooks/stripe` fails signature checking (wrong or missing `STRIPE_WEBHOOK_SECRET`) | business | once per hour |
 | `ops-stripe-failed:<hour>` | a signed Stripe webhook threw while being recorded (Stripe retries for up to 3 days) | business | once per hour |
 
-Already in the platform before this pack:
+From the rest of the platform:
 
 | Source | Fires when |
 | --- | --- |

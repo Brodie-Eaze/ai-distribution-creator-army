@@ -63,7 +63,7 @@ function creatives(scope) {
     FROM (SELECT tag FROM k UNION SELECT tag FROM s UNION SELECT tag FROM p) i LEFT JOIN k USING (tag) LEFT JOIN s USING (tag) LEFT JOIN p USING (tag) ORDER BY 2 DESC,3 DESC`;
 }
 const creatorCreatives = (db, creatorId, { since, until }) => rows(db, creatives({ clicks: 'c.creator_id=$3', leads: 'l.creator_id=$3', actions: 'a.creator_id=$3' }), [since, until, creatorId]);
-// R-95: off until the owner turns creator_credit_states on (OWNER-DECISIONS D1). Counts only.
+// R-95: off until the owner turns creator_credit_states on. Counts only.
 async function creatorCredits(db, creatorId) {
   const on = (await rows(db, "SELECT value FROM platform_settings WHERE key='creator_credit_states'"))[0]?.value === 'on';
   if (!on) return null;

@@ -7,7 +7,7 @@ const platform = require('./platform');
 const LABELS = { 'America/Los_Angeles': 'PT', 'America/Denver': 'MT', 'America/Chicago': 'CT', 'America/New_York': 'ET', 'Australia/Perth': 'AWST', 'UTC': 'UTC' };
 const DEFAULT_ZONES = ['America/Los_Angeles', 'America/New_York', 'Australia/Sydney'];
 const label = (tz, at) => LABELS[tz] || new Intl.DateTimeFormat('en-AU', { timeZone: tz, timeZoneName: 'short' }).formatToParts(at).find(p => p.type === 'timeZoneName')?.value || tz;
-// Newer ICU puts a narrow no-break space before AM and PM; people and GHL expect a plain one.
+// Newer ICU puts a narrow no-break space before AM and PM; people expect a plain one.
 const part = (at, tz, opt) => new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opt }).format(at).replace(/[\u202f\u00a0]/g, ' ');
 const clock = (at, tz) => part(at, tz, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(' AM', ' am').replace(' PM', ' pm');
 const dayKey = (at, tz) => part(at, tz, { year: 'numeric', month: '2-digit', day: '2-digit' });

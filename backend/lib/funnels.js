@@ -203,7 +203,7 @@ async function publish(pool, funnelId, { overrideReason, by = 'owner' } = {}) {
     }
     await db.query("UPDATE funnels SET status='published',updated_at=now() WHERE id=$1", [f.id]);
     await audit(db, 'funnel published', f.id, `${created.join(',') || 'no changes'} by ${by}`);
-    // OWNER-DECISIONS R4: a type's first published template gives every active creator a page for that type.
+    // A type's first published template gives every active creator a page for that type.
     if (f.workshop_type_id) await require('../engine/funnel').provisionAll(db);
     return { versions: created, master: f.is_default };
   });

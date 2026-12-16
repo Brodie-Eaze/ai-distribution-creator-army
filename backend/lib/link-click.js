@@ -26,7 +26,7 @@ function filterReason({ headers, creator, link, set, session, previewing, now, a
   if (previewing || (session?.role === 'creator' && String(session.id) === String(creator.id))) return 'self';
   return null;
 }
-// Agreement accepted at the version in force (or a newer one), the same check the onboarding page uses (creator-lifecycle.md 3).
+// Agreement accepted at the version in force (or a newer one), the same check the onboarding page uses.
 // With no agreement published yet nobody can accept, so the gate waits on the rules check alone.
 const agreementOk = async (pool, creatorId) => { const st = await require('./agreement').standing(pool, creatorId); return !st.published || st.ok; };
 

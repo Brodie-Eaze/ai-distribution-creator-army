@@ -1,5 +1,5 @@
 /* Creator hub + owner console. shadcn/ui (new-york, dark zinc) ported to plain CSS. Black and white, one warm gradient for accents (same as the app).
-   Layout: shadcn sidebar block + inset. Whop proportions from research/whop-design-tokens.md. No green anywhere. */
+   Layout: shadcn sidebar block + inset. No green anywhere. */
 /* One typography everywhere, the menu's: Geist, regular, -.006em. Size and grey carry the order, not weight. */
 :where(b,strong,th,h1,h2,h3,h4,h5,h6){font-weight:400}
 :where(button,input,select,textarea){letter-spacing:inherit}

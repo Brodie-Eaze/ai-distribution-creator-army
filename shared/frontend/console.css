@@ -1242,7 +1242,7 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .st-ta{height:auto;padding:12px;line-height:1.55;font:400 14px/1.55 Geist,system-ui,sans-serif;resize:vertical}
 .em-fr{display:block;width:100%;max-width:660px;height:760px;border:1px solid var(--line);border-radius:12px;background:#f4f4f6}
 .em-tx{white-space:pre-wrap;font:400 14px/1.6 Geist,system-ui,sans-serif;color:var(--t2)}
-.v-ghln{margin:0 0 20px;font-size:14px;color:var(--mute)}
+.v-hintn{margin:0 0 20px;font-size:14px;color:var(--mute)}
 .st-b .v-list{border-top:0}
 .st-b>form>.kb,.st-b>.kb{margin-top:20px}
 .st-chk{display:flex;align-items:center;gap:10px;font-size:14px;margin:10px 0;cursor:pointer}

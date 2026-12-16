@@ -103,7 +103,7 @@ function merge(text, name) {
   if (!text.includes('{{creator_name}}')) return text;
   return text.split(/(?<=[.!?])\s+/).map(s => !s.includes('{{creator_name}}') ? s : name ? s.replaceAll('{{creator_name}}', name) : null).filter(Boolean).join(' ');
 }
-// Creator page tags (WORKSHOP-FUNNEL R-F14): {{creator.*}} and {{session.*}}, one pass, escaped on output like all text.
+// Creator page tags (R-F14): {{creator.*}} and {{session.*}}, one pass, escaped on output like all text.
 const tags = (text, t) => t ? text.replace(/\{\{\s*((?:creator|session)\.[a-z_.]+)\s*\}\}/g, (_, k) => Object.hasOwn(t, k) ? String(t[k] ?? '') : '') : text;
 const field = (type, key, ctx, value) => MERGE_FIELDS.has(`${type}.${key}`) ? tags(merge(value || '', ctx.creatorName || null), ctx.tags) : value || '';
 const paras = text => text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p class="${CLASS.p}">${esc(p)}</p>`).join('');

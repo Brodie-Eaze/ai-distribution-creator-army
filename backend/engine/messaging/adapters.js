@@ -1,4 +1,4 @@
-// Messaging adapters (WORKSHOP-FUNNEL R-F50..R-F52, ADR-0013). One sender per channel for platform.outbox.drain:
+// Messaging adapters (R-F50..R-F52). One sender per channel for platform.outbox.drain:
 // send({ to, subject, body, html, idempotencyKey, marketing }) -> { ref } or throws { retryable } | { suppress } | { reason }.
 // unsure: the provider may have taken the message and only its answer was lost. Postmark and Twilio have no idempotency key, so the retry can
 // arrive as a second copy. Nothing here can rule that out; the outbox keeps the doubt on the message.
@@ -12,7 +12,7 @@ const NEVER_LEFT = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'];
 const rejected = (reason, safe) => Object.assign(new Error(reason), { reason, safe });
 const net = async work => { try { return await work(); } catch (e) { if (e?.retryable || e?.reason || e?.suppress) throw e; throw retryable('provider_down', !NEVER_LEFT.includes(e?.cause?.code || e?.code)); } };
 
-// Postmark: transactional and marketing go on separate message streams (OWNER-DECISIONS M1).
+// Postmark: transactional and marketing go on separate message streams.
 function postmark(system, c) {
   return { async send(m) {
     const r = await net(() => httpFetch(system)('https://api.postmarkapp.com/email', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),

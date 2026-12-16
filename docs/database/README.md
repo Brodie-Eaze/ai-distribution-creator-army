@@ -18,7 +18,7 @@ Secrets outside the database that make it readable: `DATA_KEY` (AES-256-GCM key 
 
 ## Schema map
 
-96 tables. Groups, with the keys that tie them together:
+Groups, with the keys that tie them together:
 
 | Group | Tables | Notes |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ Secrets outside the database that make it readable: `DATA_KEY` (AES-256-GCM key 
 - `commissions`: unique index on `payment_id` where status is not `clawback_owed` (one commission per sale), and a second unique index allows at most one open clawback per sale. A check ties sign and reversal to status.
 - `payout_requests`: one open (`requested`) request per creator; `paid` needs a reference and `paid_at`.
 - Hold: a commission is payable 14 days after the sale. This is computed (`payment.ts + 14 days`), not stored, in `backend/lib/rules.js`.
-- All timestamps are `timestamptz`. The only `date` columns are `ghl_sync_state.start_on` and `synced_on` (calendar days).
+- All timestamps are `timestamptz`. The only `date` columns are in a table nothing uses any more.
 
 ### PII and how it is protected
 
@@ -61,14 +61,14 @@ Free text about a person is AES-256-GCM encrypted by the app (`v2:` prefix, the 
 - Forward only, additive, idempotent (`IF NOT EXISTS`). Never edit an applied file. Never drop a column in the same release it stops being read.
 - Inside a transaction `migrate()` sets `lock_timeout=10s`, so a DDL statement waits at most 10 seconds for a lock instead of queueing behind traffic. If it times out, the boot loop retries every 30 seconds.
 - A file whose first line is `-- no-transaction` runs one statement at a time with no transaction, so it can use `CREATE INDEX CONCURRENTLY` (no write lock). Such files must be idempotent. An interrupted concurrent build leaves an invalid index; the runner drops and rebuilds it. Migration 040 is the example. Use this for any index on `clicks`, `registrations`, `touches`, `payments`, `events`, `messages`.
-- Numbers: 001 to 032 existed; 040 and 041 are database hardening. Other branches pick their own numbers; the runner orders by name, so a gap or a late lower number is fine.
+- The runner orders by name, so a gap or a late lower number is fine: 074 to 077 were added after 086.
 - Check a deploy: `scripts/db-check-railway.sh creator-army` reports `migration_drift`.
 
 Added by hardening:
 
 | File | What |
 | --- | --- |
-| `040-db-hot-indexes.sql` | `clicks (creator_id, ts DESC)`, `registrations (creator_id, ts DESC)`, review queue and relay queue partial indexes, `touches`, `payments`, payout FK indexes. EXPLAIN on 600k clicks: Parallel Seq Scan became Index Only Scan. |
+| `040-db-hot-indexes.sql` | `clicks (creator_id, ts DESC)`, `registrations (creator_id, ts DESC)`, review queue partial indexes, `touches`, `payments`, payout FK indexes. EXPLAIN on 600k clicks: Parallel Seq Scan became Index Only Scan. |
 | `043-affiliate-links.sql` | Affiliate links: `creator_slugs`, `creator_link_aliases`, `link_rules`, link columns on `creator_links` and `clicks` (`counted`, `filter_reason`), views `counted_clicks` and `counted_registrations`, commission review columns and `payable_at`, `creators.paused_at`, workshop ICS fields, `ca_extend_check()` helper for widening CHECK lists. Additive and idempotent. |
 | `041-db-audit-append-only.sql` | Triggers refuse UPDATE, DELETE and TRUNCATE on `admin_audit` and `config_changes`. |
 

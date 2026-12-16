@@ -23,6 +23,12 @@ For `--live` it also runs `scripts/db-backup.sh --railway Postgres-GMSw` before 
 
 `scripts/check-live.sh demo|live|<url>` is read-only (GET only, nothing written, no alert raised): `/healthz` must say `"ok":true`, and the landing page, admin sign-in, creator sign-in, app web build and an unknown creator link must answer as expected.
 
+## Before and during a release
+
+- Record no payouts while a release is running. For a moment the old and new servers overlap, and an old one may not have a newer payout check.
+- Run `scripts/tracking-reconcile.js --detail` before the first live payout on a version. It must list no paid payout without a line list ([wrong payout](runbooks/wrong-payout.md)).
+- An index build (`CREATE INDEX CONCURRENTLY`) can make the server that is still running answer 503 for up to 30 seconds, if that server is older than commit `88ae6fee`.
+
 ## Tested on demo, 14 Dec 2026
 
 Full output: [evidence/deploy-rollback-2026-12-14.txt](evidence/deploy-rollback-2026-12-14.txt).
@@ -41,4 +47,3 @@ Live was first deployed by this script at `14269064` (14 Dec 2026).
 ## Owner items
 
 - Set the Railway healthcheck path of `creator-army` and `creator-army-demo` to `/healthz` (service Settings, Deploy). Railway then marks a deployment failed when `/healthz` does not answer 200 within the healthcheck timeout, instead of reporting `SUCCESS` for an app that cannot reach its database. It is a service setting, so it was not changed here.
-- The first `scripts/deploy.sh --live` is the owner's call. It will apply any migrations newer than live's current code at boot; the backup taken just before it is the way back.

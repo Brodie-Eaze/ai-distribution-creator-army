@@ -1,4 +1,4 @@
-// Workshop funnel (docs/attribution/WORKSHOP-FUNNEL.md, TEST-PLAN sections F, G, H, O): creator pages, registration,
+// Workshop funnel: creator pages, registration,
 // the journey, messaging adapters and webhooks, alerts. Zoom, Postmark and Twilio are fakes behind system.fetch and a
 // patched global fetch: nothing leaves the process, and any call to a GoHighLevel host fails the test.
 const { test } = require('node:test');

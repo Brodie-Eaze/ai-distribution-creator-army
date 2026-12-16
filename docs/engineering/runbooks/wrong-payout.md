@@ -24,7 +24,7 @@ Commission is 5% of net (`rules.js`, rate fixed on the row when it is created, f
 
 ### Sale credited to the wrong creator
 
-Attribution is last click inside 90 days. Check the attribution parity page and the sale's touches. If the rule was applied correctly, the credit is right by the published terms. If the data was wrong, fix forward in code and write it down; there is no in-app reassignment of a created commission.
+The sale goes to the creator of the buyer's own sign-up ([rules](../../tracking/README.md)). Check the sale's records on Review sales. Until it is paid, the owner can void it there with a reason. If the rule was applied correctly, the credit is right by the published terms. If the data was wrong, fix forward in code and write it down; there is no in-app reassignment of a created commission.
 
 ### Owner sent too much or to the wrong account
 

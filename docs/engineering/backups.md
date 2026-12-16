@@ -6,11 +6,11 @@ Checked 14 Dec 2026 through the Railway API (read-only queries `volumeInstanceBa
 
 | Data | Railway volume backups | Backup schedule | Logical dumps |
 | --- | --- | --- | --- |
-| Live database `Postgres-GMSw` (volume `postgres-volume-bdTj`) | none | none | one: `~/creator-army-backups/Postgres-GMSw-20261213T135621Z.dump` (342 KB, SHA-256 beside it), taken by hand |
+| Live database `Postgres-GMSw` (volume `postgres-volume-bdTj`) | none | none | one before every live release, in `~/creator-army-backups` with its SHA-256 |
 | Demo database `Postgres-U7yO` (volume `postgres-volume-yNjR`) | none | none | none kept (the drill dumps and deletes) |
 | Live media `creator-army-volume` (`/data`, 791 MB used) | none | none | not in any dump |
 
-So today the live database has no automatic backup of any kind. A disk loss on `Postgres-GMSw` would lose everything since 13 Dec 2026 13:56 UTC, and uploaded media would be lost entirely. This is the most urgent owner item in this pack.
+Live has no scheduled backup. A disk loss on `Postgres-GMSw` would lose everything since the last release, and uploaded media would be lost entirely. This is the most urgent owner item here.
 
 Tools already in the repo: `scripts/db-backup.sh` (logical dump over `railway ssh`, read back in full with `pg_restore -f /dev/null` inside the Postgres container so the client matches the server, copied here and matched against the SHA-256 taken there, 14 kept; any failure exits 1 and keeps nothing), `scripts/db-restore-drill.sh` (restores a dump into a throw-away local Postgres; needs PostgreSQL 18 client binaries, the machine has 16 and 17), and the new `scripts/restore-drill-railway.sh` below.
 
@@ -37,7 +37,7 @@ RPO is how much data a restore can lose. RTO is how long until the app serves ag
 
 | | Today | After the owner items below |
 | --- | --- | --- |
-| RPO, live database | Unbounded: everything since the last hand-made dump (13 Dec 2026 13:56 UTC at the time of writing) | 24 hours with daily Railway backups or a daily `db-backup.sh` run |
+| RPO, live database | Everything since the last release | 24 hours with daily Railway backups or a daily `db-backup.sh` run |
 | RPO, uploaded media | Total loss | 24 hours with daily volume backups on `creator-army-volume` |
 | RTO, data restore | Measured on demo: 21 s to dump, restore and verify 4,754 rows. Live holds about a tenth of demo's rows (202 rows in the 13 Dec dump), so the data step is seconds | same |
 | RTO, whole service | Not measured end to end. Repointing `DATABASE_URL` and redeploying is a Railway variable change, which this pack did not make. Measured parts: a demo deploy takes 42 to 54 s from upload to smoke check passing. Estimate for the full live procedure below, including a person reading this page: 15 to 30 minutes | same |

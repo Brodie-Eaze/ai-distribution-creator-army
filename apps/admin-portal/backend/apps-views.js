@@ -43,7 +43,7 @@ ${more.length ? `<details class="cx-more"><summary>More settings</summary>${more
 ${configured ? `<div class="v-acts">${toggle(base, on, csrf)}</div>` : ''}${c.error ? `<p class="cx-note">${e(c.error)}</p>` : ''}${events(d.events?.[c.id])}${configured ? disconnect(`${base}/disconnect`, name || c.name, csrf) : ''}`);
 }
 
-// shown: a token just created, displayed once inside the console (console-controls.md 7).
+// shown: a token just created, displayed once inside the console.
 function connections(d, csrf, said = '', shown = null) {
   const P = '/admin/connectors/integrations', tiles = [], sheets = [];
   const add = (c, html) => { tiles.push(c); if (html) sheets.push(html); };

@@ -44,13 +44,13 @@ function zoned(y, mo, d, h, mi, tz) { // local wall time in tz -> Date
 const weekday = p => new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
 const nextDay = (now, tz) => { const p = localParts(now, tz); return zoned(p.year, p.month, p.day + 1, 0, 0, tz); };
 const dayStart = (now, tz) => { const p = localParts(now, tz); return zoned(p.year, p.month, p.day, 0, 0, tz); };
-// Minute precision, as GHL's window start and end are 'HH:mm'.
+// Minute precision: a window's start and end are 'HH:mm'.
 const inWindow = (date, w, tz) => {
   const p = localParts(date, tz), s = +w.start_hour * 60 + +(w.start_minute || 0), e = +w.end_hour * 60 + +(w.end_minute || 0), m = p.hour * 60 + p.minute;
   return w.weekdays.includes(weekday(p)) && (s < e ? m >= s && m < e : m >= s || m < e);
 };
-// GHL window {start: 'HH:mm', end: 'HH:mm', days: [0..6]} (0 = Sunday) as our send_window shape. Null when it cannot be read.
-function ghlWindow(w) {
+// A window {start: 'HH:mm', end: 'HH:mm', days: [0..6]} (0 = Sunday) as our send_window shape. Null when it cannot be read.
+function windowOf(w) {
   const hm = v => /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v ?? ''));
   const a = hm(w?.start), b = hm(w?.end);
   return a && b ? { start_hour: +a[1], start_minute: +a[2], end_hour: +b[1], end_minute: +b[2], weekdays: w.days } : null;
@@ -75,21 +75,21 @@ const TRIGGERS = dict({
   sale_made: Tr('sale.created', 'Sale made', 'maybe', 'always', ['creator']),
   commission_available: Tr('commission.available', 'Commission available', 'never', 'always', ['creator']),
   payout_marked: Tr('payout.paid', 'Payout marked paid', 'never', 'always', ['creator']),
-  // GHL inbound_webhook: an external system POSTs to a signed hook URL; runs with or without a contact (spec 4.2, 4.4).
+  // inbound_webhook: an external system POSTs to a signed hook URL; runs with or without a contact (spec 4.2, 4.4).
   inbound_webhook: Tr('inbound.received', 'Inbound webhook', 'maybe', 'never', ['hook', 'label']),
-  // GHL contact_tag: fires when a tag is applied or cleared.
+  // contact_tag: fires when a tag is applied or cleared.
   contact_tag: Tr('contact.tag_changed', 'Contact tag', 'always', 'maybe', ['tag', 'action'])
 });
-// GHL trigger keys stored as ours by cleanDef. 'appointment' carries a status filter: showed or noshow.
+// Other trigger names, stored as ours by cleanDef. 'appointment' carries a status filter: showed or noshow.
 const TRIGGER_ALIAS = { trigger_link: 'link_clicked', form_submission: 'registered', payment_received: 'sale_made', order_submission: 'sale_made',
   affiliate_created: 'creator_approved' };
 const APPOINTMENT_STATUS = { showed: 'attended', noshow: 'no_show' };
-// A rescheduled session re-enrols the registered trigger as a new booking (GHL events.md W1 step 9).
+// A rescheduled session re-enrols the registered trigger as a new booking.
 const ALSO = { 'workshop.rescheduled': 'registered' };
 const EVENT_TRIGGERS = [...new Set(Object.values(TRIGGERS).map(t => t.event))];
 // A wait can also end on events no trigger starts from: zoom.connected (the join link exists, R-F30).
 const WAIT_EVENTS = [...EVENT_TRIGGERS, 'zoom.connected'];
-// GHL attendance outcome names (events.md 2.3): showed and noshow.
+// Attendance outcome names: showed and noshow.
 const OUTCOME = { attended: 'showed', no_show: 'noshow' };
 const eq = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 const FILTER = dict({
@@ -106,7 +106,7 @@ const FILTER = dict({
     !await first(db, "SELECT 1 AS x FROM events WHERE type='registration.created' AND contact_id=$1 AND id<$2", [e.contact_id, e.id]))
 });
 // A filter key the trigger does not list never matches: it must not read as "everyone" (AMALA FILTER).
-// Filters are a {key: value} map (all must match) or GHL rows [{field, operator, value}] joined by trigger.match 'all' (AND) or 'any' (OR).
+// Filters are a {key: value} map (all must match) or rows [{field, operator, value}] joined by trigger.match 'all' (AND) or 'any' (OR).
 // Row operators: is / ==, is_not / !=, is-any-of, is-none-of (value a list).
 const FILTER_OPS = ['is', '==', 'is_not', '!=', 'is-any-of', 'is-none-of'];
 async function fits(trigger, e, db) {
@@ -161,10 +161,10 @@ const STEPS = dict({
   // Workshop funnel R-F45: emits handover.ready (ids only) and puts the guest in the console queue for sales.
   handover: { group: 'Team', label: 'Hand over to sales', contact: true }
 });
-// GHL action keys stored as ours by cleanDef. GHL has no separate wait-for-event action: its wait step in event mode is our wait_event.
+// Other action names, stored as ours by cleanDef. A wait step in event mode is our wait_event.
 const STEP_ALIAS = { email: 'send_email', sms: 'send_sms', add_contact_tag: 'add_tag', remove_contact_tag: 'remove_tag', internal_notification: 'notify_owner',
   workflow_split: 'split' };
-// GHL removedReason values for why a run ended (workflows.md execution log).
+// Why a run ended.
 const REASON = { end: 'end_of_workflow', goal: 'goal_action', deleted: 'deleted_workflow', past: 'wait_step_window_in_past', contact: 'contact_deleted',
   appointment: 'appointment-change', reply: 'contact_reply_stop_response' };
 const TOPICS = ['welcome', 'sale', 'commission_reversed', 'commission_available', 'payout_paid', 'registration', 'attendance'];
@@ -172,14 +172,14 @@ const FACTS = ['event.has_replay', 'contact.tags', 'contact.registrations', 'con
   'contact.first_source', 'contact.last_source', 'event.workshop_id', 'event.utm_source', 'event.creator_code', 'event.amount', 'creator.code', 'now.hour', 'now.weekday'];
 const OPS = { is: 'is', is_not: 'is not', more_than: 'is more than', less_than: 'is less than', at_least: 'is at least', at_most: 'is at most', contains: 'contains',
   not_contains: 'does not contain', any_of: 'is any of', none_of: 'is none of', has_value: 'has a value', is_empty: 'is empty' };
-// GHL operator keys (workflows.md conditions) read as ours.
+// Other operator names, read as ours.
 const OP_ALIAS = { '==': 'is', '!=': 'is_not', '>': 'more_than', '<': 'less_than', '>=': 'at_least', '<=': 'at_most', notContain: 'not_contains',
   'is-any-of': 'any_of', 'is-none-of': 'none_of', has_no_value: 'is_empty' };
 
 // ---------- Conditions (AMALA rule and matches, ops renamed to the spec) ----------
 function rule(r, f) {
   const op = OP_ALIAS[r.op] || r.op;
-  // contact.last_outcome reads GHL's showed / noshow; older definitions saying attended / no_show still match.
+  // contact.last_outcome reads showed / noshow; older definitions saying attended / no_show still match.
   const val = r.field === 'contact.last_outcome' && OUTCOME[r.value] ? OUTCOME[r.value] : r.value;
   const have = f[r.field], num = Array.isArray(have) ? NaN : +have, want = String(val ?? '').toLowerCase(),
     text = Array.isArray(have) ? have.join(' ').toLowerCase() : String(have ?? '').toLowerCase();
@@ -201,10 +201,10 @@ function rule(r, f) {
   return false;
 }
 const group = (when, f) => !!when?.rules?.length && (when.match === 'any' ? when.rules.some(r => rule(r, f)) : when.rules.every(r => rule(r, f)));
-// GHL segments: several condition groups OR'd together; each group matches all or any of its rules.
+// Segments: several condition groups OR'd together; each group matches all or any of its rules.
 const matches = (when, f) => Array.isArray(when?.segments) ? when.segments.some(g => group(g, f)) : group(when, f);
 // Split: a stable per-run choice (spec 4.5), from a keyed hash so neighbouring run ids land in unrelated buckets
-// and path is not tied to enrolment order (GHL random-split).
+// and path is not tied to enrolment order.
 const SPLIT_KEY = 'ca-workflow-split';
 const bucket = id => crypto.createHmac('sha256', SPLIT_KEY).update(String(id)).digest().readUInt32BE(0) % 100;
 const pickPath = (s, id) => { let t = 0; const b = bucket(id); for (const p of s.paths) { t += +p.pct; if (b < t) return p; } return s.paths.at(-1); };
@@ -213,15 +213,15 @@ const pickPath = (s, id) => { let t = 0; const b = bucket(id); for (const p of s
 const stepId = id => typeof id === 'string' && /^[\w-]{1,40}$/.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
 const blankDef = () => ({ trigger: { type: '', filters: {} }, settings: {}, start: null, steps: {} });
 // The shape every stored definition has; null when it cannot be read. Steps live in a null-prototype object (AMALA cleanDef).
-// GHL keys are read here once: trigger and action keys, operator keys, settings names, wait options. Stored defs keep reading.
-function ghlStep(s) {
+// Other names are read here once: trigger and action keys, operator keys, settings names, wait options. Stored defs keep reading.
+function aliasStep(s) {
   if (!plain(s)) return s;
   let type = STEP_ALIAS[s.type] || s.type, config = plain(s.config) ? { ...s.config } : s.config;
   if (type === 'wait' && config?.kind === 'event') { type = 'wait_event'; delete config.kind; }
   if (type === 'wait' && config) {
     if (['next', 'skip'].includes(config.if_past)) config.if_past = 'continue';
     if (config.if_past === 'exit') config.if_past = 'end';
-    // GHL timing relative to the event: before, after or now.
+    // Timing relative to the event: before, after or now.
     if (plain(config.timing) && config.kind === 'until_workshop') {
       const t = config.timing, sign = t.when === 'before' ? -1 : 1;
       config.offset_minutes = t.when === 'now' ? 0 : whole(t.amount, 0, MAX_WAIT_DAYS) && UNIT[t.unit] ? sign * +t.amount * UNIT[t.unit] / 60e3 : '';
@@ -234,7 +234,7 @@ function cleanDef(def) {
   if (!plain(def) || !plain(def.trigger) || !plain(def.steps) || (def.settings !== undefined && !plain(def.settings))) return null;
   const steps = Object.create(null);
   for (const [id, raw] of Object.entries(def.steps)) {
-    const s = ghlStep(raw);
+    const s = aliasStep(raw);
     if (!stepId(id) || !plain(s) || s.id !== id || typeof s.type !== 'string' || (s.config !== undefined && !plain(s.config))) return null;
     for (const k of ['branches', 'paths']) if (s[k] !== undefined && !(Array.isArray(s[k]) && s[k].every(plain))) return null;
     const okWhen = w => plain(w) && Array.isArray(w.rules) && w.rules.every(plain);
@@ -251,7 +251,7 @@ function cleanDef(def) {
   const settings = { ...(def.settings || {}) };
   if (typeof settings.allowReEntry === 'boolean' && settings.reenter === undefined) settings.reenter = settings.allowReEntry;
   if (typeof settings.stopOnResponse === 'boolean' && settings.stop_on_response === undefined) settings.stop_on_response = settings.stopOnResponse;
-  if (settings.window != null && settings.send_window == null) settings.send_window = ghlWindow(settings.window) || settings.window;
+  if (settings.window != null && settings.send_window == null) settings.send_window = windowOf(settings.window) || settings.window;
   delete settings.allowReEntry; delete settings.stopOnResponse; delete settings.window;
   const trigger = { type, filters };
   if (Array.isArray(filters)) trigger.match = def.trigger.match === 'any' ? 'any' : 'all';
@@ -267,7 +267,7 @@ const whole = (v, min, max) => String(v ?? '').trim() !== '' && Number.isSafeInt
 const hour = v => whole(v, 0, 23);
 const JOIN_FIELDS = /\{\{\s*(join_url|replay_url)\s*\}\}/;
 const sendsContacts = def => Object.values(def.steps).some(s => STEPS[s.type]?.sends);
-// GHL caps the numeric value at 3650 whatever the unit; the total also stays within MAX_WAIT_DAYS.
+// The numeric value is capped at 3650 whatever the unit; the total also stays within MAX_WAIT_DAYS.
 const withinWait = (amount, unit) => whole(amount, 1, MAX_WAIT_DAYS) && UNIT[unit] && +amount * UNIT[unit] <= MAX_WAIT_DAYS * DAY;
 const minute = v => v == null || whole(v, 0, 59);
 const goodWindow = w => plain(w) && hour(w.start_hour) && hour(w.end_hour) && minute(w.start_minute) && minute(w.end_minute) &&
@@ -291,7 +291,7 @@ function validate(raw, ctx = {}) {
   if (!def.start || !S[def.start]) err(null, 'Add a first step');
   if (typeof st.reenter !== 'boolean') err(null, 'Choose whether someone can enter this workflow again');
   if (st.goal != null && !(plain(st.goal) && EVENT_TRIGGERS.includes(st.goal.event_type))) err(null, 'The goal needs an event');
-  // The send window holds send steps only (waits and other actions are not held), unlike GHL's window which covers every action.
+  // The send window holds send steps only (waits and other actions are not held).
   if (st.send_window != null && !goodWindow(st.send_window)) err(null, 'The send window needs a start time, an end time and at least one weekday');
   if (st.stop_on_response != null && typeof st.stop_on_response !== 'boolean') err(null, 'Stop on response must be on or off');
   if (st.daily_cap != null && !whole(st.daily_cap, 1, Number.MAX_SAFE_INTEGER)) err(null, 'The daily cap must be a whole number above 0');
@@ -303,7 +303,7 @@ function validate(raw, ctx = {}) {
     for (const n of nextsOf(s)) if (!S[n]) err(s.id, 'Points at a step that does not exist');
     if (M.contact && T?.contact === 'never') err(s.id, 'This trigger has no contact to act on');
     const template = (id, channel) => {
-      // GHL sms {body} and email {subject, body}: an inline message instead of a saved template.
+      // sms {body} and email {subject, body}: an inline message instead of a saved template.
       if ((id == null || id === '') && typeof c.body === 'string' && c.body.trim()) {
         if (c.body.length > 5000 || (channel === 'email' && !(typeof c.subject === 'string' && c.subject.trim() && c.subject.length <= 200))) return err(s.id, 'Enter a subject and a message');
         if (!tagsOk(c.body) || (c.subject && !tagsOk(c.subject))) return err(s.id, 'A merge field in the message is not known');
@@ -378,7 +378,7 @@ function validate(raw, ctx = {}) {
         else err(s.id, 'Choose how to wait');
         if (['until_workshop', 'until_date'].includes(c.kind) && !['continue', 'end', 'specific_step'].includes(c.if_past)) err(s.id, 'Choose what happens when the time has passed');
         if (c.if_past === 'specific_step' && !S[c.target_step]) err(s.id, 'Choose the step to go to when the time has passed');
-        if (c.window != null && !ghlWindow(c.window)) err(s.id, 'The wait window needs a start, an end and at least one day');
+        if (c.window != null && !windowOf(c.window)) err(s.id, 'The wait window needs a start, an end and at least one day');
         break;
       case 'wait_event':
         if (!WAIT_EVENTS.includes(c.event_type) || (c.or_event_type != null && c.or_event_type !== '' && !WAIT_EVENTS.includes(c.or_event_type))) err(s.id, 'Choose the event to wait for');
@@ -410,7 +410,7 @@ function validate(raw, ctx = {}) {
       case 'webhook':
         if (own(endpoints, String(c.endpoint_id ?? '')) !== 'active') err(s.id, 'Choose an active webhook endpoint');
         if (!Array.isArray(c.fields) || !c.fields.every(f => typeof f === 'string' && /^\w{1,40}$/.test(f))) err(s.id, 'Choose the fields to send');
-        // GHL customData: key and value pairs; values may hold {{custom_values.*}} tags (rendered in json mode).
+        // customData: key and value pairs; values may hold {{custom_values.*}} tags (rendered in json mode).
         if (c.customData != null && !(Array.isArray(c.customData) && c.customData.length <= 30 &&
           c.customData.every(d => plain(d) && /^\w{1,40}$/.test(String(d.key)) && typeof d.value === 'string' && d.value.length <= 1000 && tagsOk(d.value)))) err(s.id, 'Custom data needs a key and a value on each row');
         break;
@@ -598,7 +598,7 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now, def }) {
         values: await values(), workshopTypeId, marketing: !transactional, transactional, staleAt, trackLinks: !!def?.settings?.journey, idempotencyKey: key, source: 'workflow' });
       return { outcome: 'ok', detail: id ? `Message ${id} queued` : 'Message already queued', sent: true };
     }
-    // A real change emits contact.tag_changed, so contact_tag workflows can react (GHL contact_tag trigger).
+    // A real change emits contact.tag_changed, so contact_tag workflows can react.
     case 'add_tag': case 'remove_tag': {
       const added = s.type === 'add_tag', changed = added
         ? (await db.query('INSERT INTO contact_tags(contact_id,tag,run_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [run.contact_id, c.tag, run.id])).rowCount
@@ -675,7 +675,7 @@ async function perform(db, system, { run, s, ev, fx, tz, wfName, now, def }) {
       if (e?.status !== 'active') return skip('Endpoint is not active');
       const data = {};
       for (const f of c.fields || []) if (ev.data && Object.hasOwn(ev.data, f)) data[f] = ev.data[f];
-      // GHL customData pairs; values render custom value tags (the JSON encoding is done once, here).
+      // customData pairs; values render custom value tags (the JSON encoding is done once, here).
       let custom;
       if (Array.isArray(c.customData) && c.customData.length) {
         const cv = require('./custom-values'), ctx = await cv.build(db, { workshopTypeId });
@@ -740,7 +740,7 @@ async function advance(system, runId, now, fx = {}) {
         if (!run || run.status !== 'running') return false; // stopped meanwhile: theirs wins
         const def = run.def, s = own(def.steps, run.step);
         if (!s) { await finish(db, system, run, REASON.end, now); return false; }
-        // GHL removes a deleted contact from the workflow (removedReason contact_deleted).
+        // A deleted contact leaves the workflow (contact_deleted).
         if (run.contact_id && (await first(db, 'SELECT forgotten_at FROM contacts WHERE id=$1', [run.contact_id]))?.forgotten_at) {
           await log(db, system, run.id, s, 'stopped', { detail: 'Contact was forgotten', now });
           await end(db, run.id, 'stopped', REASON.contact);
@@ -808,8 +808,8 @@ async function advance(system, runId, now, fx = {}) {
             if (woke && (c.kind !== 'until_workshop' || run.waiting.skip)) return go(s.next, 'woke', 'Wait over', run.waiting.at && new Date(run.waiting.at));
             // until_workshop re-reads the workshop on waking: a reschedule parks it again, a cancel ends the run.
             let at = await waitUntil(db, c, ev, now, tz, fx);
-            // Optional GHL wait window: the wait ends at the first moment inside it.
-            const ww = c.window && ghlWindow(c.window);
+            // Optional wait window: the wait ends at the first moment inside it.
+            const ww = c.window && windowOf(c.window);
             if (ww && at !== CANCELLED) at = nextWindow(at, ww, tz) || at;
             if (at === CANCELLED) {
               await log(db, system, run.id, s, 'ok', { detail: 'The workshop was cancelled, ended', now });
@@ -947,7 +947,7 @@ async function onEvent(db, system, e, published, now) {
           AND r.status IN ('waiting','running') AND r.contact_id=$1 AND EXISTS (SELECT 1 FROM workflow_log l WHERE l.run_id=r.id AND l.sent) RETURNING r.id`, [e.contact_id, REASON.reply]))
       await log(db, system, r.id, null, 'stopped', { detail: 'Contact replied', now });
     // A rescheduled session is a new booking: runs started by the old booking end with appointment-change and the trigger enrols again below.
-    // A journey run (settings.journey) is not stopped: its until_workshop wait re-reads the new time (WORKSHOP-FUNNEL R-F33).
+    // A journey run (settings.journey) is not stopped: its until_workshop wait re-reads the new time (R-F33).
     if (e.type === 'workshop.rescheduled' && e.contact_id) for (const r of await rows(db, `UPDATE workflow_runs r SET status='stopped',why=$3,ended_at=now(),wake_at=NULL,waiting=NULL,locked_at=NULL,updated_at=now()
         FROM events o, workflow_versions v WHERE o.id=r.event_id AND v.workflow_id=r.workflow_id AND v.version=r.version AND NOT COALESCE((v.def->'settings'->>'journey')::boolean, false)
           AND r.contact_id=$1 AND r.status IN ('waiting','running') AND o.type IN ('registration.created','workshop.rescheduled')
@@ -1152,7 +1152,7 @@ const endpoints = {
   }
 };
 
-// ---------- Inbound webhooks (spec 4.2; GHL inbound_webhook trigger) ----------
+// ---------- Inbound webhooks (spec 4.2) ----------
 // The route POST /hooks/inbound/:key calls inbound.receive with the raw body and the X-CA-Signature header. The email only
 // finds an existing contact by HMAC; it never creates one and is never stored. Seen signatures older than a day are purged.
 const INBOUND_MAX_BYTES = 20000, INBOUND_SEEN_DAYS = 1, LABEL = /^[\w -]{1,40}$/;
@@ -1250,7 +1250,7 @@ async function saveDraft(pool, id, { name, folder, def } = {}) {
     return { errors: validate(clean, { ...await publishContext(db), workflowId: id, confirm: true }) };
   });
 }
-// A journey session sends nothing itself (WORKSHOP-FUNNEL F4), so it needs a published workflow with settings.journey.
+// A journey session sends nothing itself (F4), so it needs a published workflow with settings.journey.
 const journeyReady = db => first(db, `SELECT 1 AS x FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version
   WHERE w.status='published' AND COALESCE((v.def->'settings'->>'journey')::boolean, false) LIMIT 1`);
 // Run after any change to which version is live (publish, pause, archive): refuses the change if a session still to run would go silent.
@@ -1443,8 +1443,8 @@ const catalogue = () => ({
 // ---------- System seeds (drafts; the owner reviews, edits and publishes) ----------
 // Each one is complete enough to publish as it stands. Nothing runs or sends until the owner publishes it.
 const step = (id, type, config, extra = {}) => ({ id, type, config, ...extra });
-// Workshop funnel §6. Runs only for sessions with the journey switched on. Timings are OWNER-DECISIONS M5 option 1 (day before,
-// hour before, starting now); stale times are R-F41 defaults. Copy is a starting point for the owner and counsel to edit.
+// Workshop funnel §6. Runs only for sessions with the journey switched on. Timings: day before,
+// hour before, starting now. Stale times are R-F41 defaults. Copy is a starting point for the owner and counsel to edit.
 const tx = (id, type, body, next, extra = {}) => step(id, type, { template_id: '', class: 'transactional', body, ...(type === 'send_email' ? { subject: extra.subject } : {}),
   ...(extra.stale ? { stale_after_minutes: extra.stale } : {}) }, { next });
 const mk = (id, type, subject, body, next) => step(id, type, { template_id: '', class: 'marketing', subject, body }, { next });

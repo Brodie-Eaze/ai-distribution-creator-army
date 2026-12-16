@@ -227,7 +227,7 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.ok(seeAll && Number(seeAll) > 0, 'there is something waiting');
     const before = await audits();
     for (const route of ['/admin', '/admin/content', '/admin/workshops', '/admin/payouts', '/admin/links', '/admin/settings', '/admin/connectors/integrations', '/admin/creators']) assert.equal(await badge(route), seeAll, route);
-    // console-controls.md 23: Home and the badge are quiet; only opening Tasks itself is audited.
+    // Home and the badge are quiet; only opening Tasks itself is audited.
     assert.equal(await audits(), before, 'Home and the badge on other pages write no audit rows');
     await request('/admin/tasks', undefined, { Cookie: cookie });
     assert.ok(await audits() > before, 'opening Tasks is audited');
@@ -287,7 +287,7 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.match(css, /\.ld\{[^}]*opacity:0;visibility:hidden;animation:ldout [^}]*backwards\}/, 'it rests hidden, so nothing has to run to take it down'); assert.doesNotMatch(css, /@view-transition/);
   });
 
-  await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
+  await t.test('hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
     const content = await page('/admin/content');
     for (const href of ['/admin/campaigns', '/admin/drafts', '/admin/training', '/admin/announcements']) assert.ok(content.includes(`href="${href}"`), href);

@@ -1,5 +1,7 @@
 # Admin console journeys
 
+The screenshots named below show earlier versions of the product and are no longer kept here. They are in Git at commit bff4685.
+
 Every journey an owner or team member walks in the admin console, tested in headless Chrome at 1440 and 390 on the demo build, plus server checks in `tests/journeys-admin.test.js`. Screenshots are in `docs/journeys/admin/` (`<page>-1440.png`, `<page>-390.png`).
 
 Status: Pass (worked as designed), Fixed (found broken, fixed on this branch), Known gap (works but not finished, or needs an owner decision).

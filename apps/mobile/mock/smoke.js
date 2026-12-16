@@ -67,7 +67,7 @@ server.listen(0, async () => {
   [s, r] = await call('POST', '/onboarding/agreement', { version: r.version, typed_name: 'Maya Reid', consents: Object.fromEntries(r.consents.map((x) => [x.key, true])) }); ok(s === 200 && r.accepted && r.accepted_at, 'agreement');
   const answers = { q0: 'yes', q1: 'no', q2: 'yes', q3: 'no', q4: 'no', q5: 'yes', q6: 'no', q7: 'yes', q8: 'no', q9: 'yes' };
   [s, r] = await call('POST', '/onboarding/rules', { answers }); ok(r.passed && r.score === 10, 'quiz pass');
-  [s, r] = await call('POST', '/links', { label: 'Instagram', source: 'instagram' }); ok(s === 201, 'link made');
+  [s] = await call('POST', '/links', { label: 'Instagram', source: 'instagram' }); ok(s === 404, 'creators cannot make links');
   [s, r] = await call('POST', '/account/delete', { confirm: 'DELETE', step_up_code: '135790' }, { 'Idempotency-Key': 'd1' }); ok(s === 202, 'delete');
   [s] = await call('GET', '/me'); ok(s === 401, 'deleted session revoked');
   server.close(); process.exit();

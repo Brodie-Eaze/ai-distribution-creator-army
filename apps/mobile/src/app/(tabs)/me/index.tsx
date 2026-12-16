@@ -27,7 +27,7 @@ import {
 } from '../../../ui';
 
 // Everything that used to crowd Me: profile, links, notifications, rules, legal, sign out.
-export default function MeTab() {
+export function Profile({ tab }: { tab?: boolean }) {
   const { api, signOut } = useSession();
   const me = useApi<Me>('/me');
   const results = useApi<Results>('/results?range=all');
@@ -50,7 +50,7 @@ export default function MeTab() {
   };
 
   return (
-    <Screen tab title="Me" edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
+    <Screen tab={tab} covered={nameOpen || everywhere} title="Me" edges={[]} onRefresh={() => Promise.all([me.refresh(), results.refresh()])} refreshing={me.refreshing}>
       <LoadError error={me.error} updatedAt={me.updatedAt} onRetry={me.reload} />
       {!m ? (
         <Skeleton lines={8} />
@@ -63,17 +63,17 @@ export default function MeTab() {
             <View style={{ flex: 1, flexDirection: 'row' }}>
               {([['Clicks', results.data?.current.clicks], ['Sign-ups', results.data?.current.registrations], ['Partners', results.data?.current.partners]] as const).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>
-                  <T style={{ fontWeight: '300', fontSize: 24, lineHeight: 30, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
+                  <T style={{ fontSize: 24, lineHeight: 30, color: colors.ink, fontVariant: ['tabular-nums'] }}>{n == null ? '-' : n.toLocaleString('en-AU')}</T>
                   <T v="caption" muted>{l}</T>
                 </View>
               ))}
             </View>
           </View>
-          <T v="h2" style={{ fontWeight: '700' }}>{m.display_name}</T>
+          <T v="h2">{m.display_name}</T>
           <T v="sub" muted>@{m.code}</T>
           <Pressable accessibilityRole="button" accessibilityLabel={`Level ${level}${goal ? `, ${goal.have} of ${goal.target} ${goal.label.replace(/^\d+\s*/, '')}` : ''}. Leaderboard`} onPress={() => router.push('/leaderboard')} style={{ marginTop: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-              <T v="small" style={{ fontWeight: '600' }}>Level {level}</T>
+              <T v="small">Level {level}</T>
               {goal && <T v="small" muted>{`${goal.have}/${goal.target} ${goal.label.replace(/^\d+\s*/, '')}`}</T>}
             </View>
             <View style={styles.track}>
@@ -84,14 +84,15 @@ export default function MeTab() {
             </View>
           </Pressable>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 20, marginBottom: 24 }}>
-            <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Edit profile</T></Press>
-            <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub" style={{ fontWeight: '700' }}>Leaderboard</T></Press>
+            <Press accessibilityRole="button" onPress={() => { setName(m.display_name); setNameOpen(true); }} style={styles.pill}><T v="sub">Edit profile</T></Press>
+            <Press accessibilityRole="button" onPress={() => router.push('/leaderboard')} style={styles.pill}><T v="sub">Leaderboard</T></Press>
           </View>
           <Section title="Account">
             <Row first icon="building.columns" title="Payout details" onPress={() => router.push('/me/payout')} />
             <Row icon="person.2" title="Social accounts" onPress={() => router.push('/me/accounts')} />
-            <Row icon="link" title="Your links" onPress={() => router.push('/links')} />
+            <Row icon="link" title="Your link" onPress={() => router.push('/links')} />
             <SwitchRow
+              icon="trophy"
               label="Show on leaderboard"
               value={m.leaderboard_visible}
               onChange={(v) => patch({ leaderboard_visible: v }, 'Visibility saved')}
@@ -113,9 +114,6 @@ export default function MeTab() {
             <Row title="Creator agreement" onPress={() => router.push('/onboarding/agreement')} />
             {!!config.privacyUrl && (
               <Row title="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(config.privacyUrl)} />
-            )}
-            {!!config.termsUrl && (
-              <Row title="Terms" onPress={() => WebBrowser.openBrowserAsync(config.termsUrl)} />
             )}
           </Section>
           <Section>
@@ -166,6 +164,10 @@ export default function MeTab() {
       )}
     </Screen>
   );
+}
+
+export default function MeTab() {
+  return <Profile tab />;
 }
 
 const styles = StyleSheet.create({

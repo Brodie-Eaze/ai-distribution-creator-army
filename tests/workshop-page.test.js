@@ -259,7 +259,6 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     const expired = await visit('/c/ann-new/spring');
     assert.equal(expired.res.status, 200, expired.hops.join(' > ')); assert.equal(expired.hops.at(-1), '/f/page-a');
     await pool.query('UPDATE creator_links SET expires_at=NULL WHERE id=$1', [spring.id]);
-    assert.equal(require('../backend/lib/results').line('/admin/workshops/link', { url: 'https://x.test' }), 'Workshop link saved. Creator links use it only while no workshop page is set in Funnels.');
   });
 
   await t.test('switching the workshop page swaps every link over, creator pages included, with the creator on the page', async () => {
@@ -280,7 +279,7 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
 
   await t.test('pinned links keep their page; the console counts them and one action moves them all to the workshop page', async () => {
     await funnels.update(pool, A.id, { creators_can_link: true });
-    await funnels.setLinkFunnel(pool, ann.id, spring.id, A.id);
+    await pool.query('UPDATE creator_links SET funnel_id=$2 WHERE id=$1', [spring.id, A.id]);
     await pool.query("UPDATE creator_links SET destination_url='https://partner.example.test/page' WHERE creator_id=$1 AND is_default", [bo.id]);
     assert.match((await visit('/c/ann-new/spring')).html, /Version A1/, 'pinned to page A');
     assert.match((await visit(`/c/${boSlug}`)).hops.at(-1), /^https:\/\/partner\.example\.test\/page/, 'pinned to the owner destination');

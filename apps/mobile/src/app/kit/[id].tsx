@@ -26,7 +26,7 @@ export default function KitDetail() {
   const [pic, setPic] = useState<{ width: number; height: number } | null>(null);
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
-  if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
+  if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." action={<PillButton label="See the content kit" onPress={() => router.replace('/kit')} />} /></Screen>;
   const parts = item.parts?.length ? item.parts : [{ label: 'Caption', text: item.body }];
   const video = item.media_kind === 'video';
   const foot = 12 + 36 + Math.max(insets.bottom, 12);
@@ -75,11 +75,11 @@ export default function KitDetail() {
 const styles = StyleSheet.create({
   middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   play: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)' },
-  title: { marginTop: 14, marginBottom: 2, fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  title: { marginTop: 14, marginBottom: 2, fontSize: 17, lineHeight: 22 },
   part: { paddingVertical: 12, gap: 4 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
   more: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   panel: { marginTop: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
-  words: { color: 'rgba(255,255,255,0.92)', fontSize: 15, lineHeight: 21 },
+  words: { color: 'rgba(255,255,255,0.92)', fontSize: 14, lineHeight: 21 },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 8, paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

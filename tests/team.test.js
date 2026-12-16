@@ -234,9 +234,8 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
     assert.equal((await asOwner('/admin/connectors/integrations/google/disconnect')).status < 400, true);
     assert.equal((await asOwner('/admin/connectors/integrations/google/disconnect')).status < 400, true, 'a retry changes nothing');
     assert.equal((await require('../backend/lib/platform').integrations.list(system)).find(i => i.id === 'google').fields.find(f => f.key === 'client_secret').set, false);
-    assert.equal((await asOwner('/admin/connectors/integrations/ghl/disconnect')).status, 404, 'GoHighLevel keeps its own flow');
     html = await (await page('/admin/connectors/integrations')).text();
-    assert.match(html, /Optional copy/);
+    for (const path of ['/admin/connectors/integrations', '/admin/settings', '/admin/queues']) assert.doesNotMatch(await (await page(path)).text(), /GoHighLevel|\bGHL\b/, path);
     assert.match(html, /Workshops and messages/); assert.match(html, /View counts/);
   });
 

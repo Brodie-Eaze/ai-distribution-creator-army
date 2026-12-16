@@ -152,7 +152,7 @@ const sample = (origin = SAMPLE_ORIGIN) => ({
   who: 'S. from Brisbane', amount_cents: 34389, payable_date: '28 Dec 2026', hold_days: 14, has_payout_details: false, check_days: '3', old_cents: 34389, new_cents: 17194, owed_cents: 17195,
   paid_date: '15 Jan 2027', reference: 'PAY-0001', last3: '123', change_summary: 'We clarified how refunds reverse commission.', material: true, effective_date: '13 Jan 2027',
   old_time: 'Thursday 17 December, 4:00 pm PT', new_time: 'Friday 18 December, 4:00 pm PT', link_name: 'tiktok-bio', reason: 'It points to a page that moved.', posts: ['Three questions to ask a business owner', 'Reel: what an AI agent does all day', 'Carousel: the workshop in four slides'],
-  title: 'Free live workshop', when: 'Thursday 17 December, 4:00 pm PT', times: '4:00 pm PT · 7:00 pm ET · Friday 11:00 am AEDT', join_url: `${origin}/join/sample`, google_url: 'https://calendar.google.com/calendar/render?action=TEMPLATE',
+  title: 'Free live workshop', when: 'Thursday 17 December, 4:00 pm PT', times: '4:00 pm PT · 7:00 pm ET · Fri 11:00 am AEDT', join_url: `${origin}/join/sample`, google_url: 'https://calendar.google.com/calendar/render?action=TEMPLATE',
   outlook_url: 'https://outlook.live.com/calendar/0/deeplink/compose', ics_url: `${origin}/w/event/1.ics`, next_date: 'Thursday 7 January', rebook_url: `${origin}/w/`, replay_url: `${origin}/replay/sample`, expires: '31 Dec 2026',
   destination: 'https://example.com/workshop', name: 'Maya Reid'
 });

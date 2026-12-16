@@ -229,7 +229,6 @@ Every broken and unwired item, all surfaces.
 - [works][proof: MISSING] Tabs "Registered", "Attended", "No-show", "Joined" (data-gf links) . GET /admin/workshops?session=..&tab=<k> . console-routes.js:61-64; console.js:99-107 filters in place . no test exercises this control . new
 - [works][proof: MISSING] "Back to next session" (link) . GET /admin/workshops . console-views-more.js:39 . no test exercises this control . new
 - [works][proof: MISSING] GHL values "Copy" (button per value) . none (client copy) . workshop-dates-views.js:21; console.js:46 . no test exercises this control . new
-- [works][proof: MISSING] GHL values "Pasted" (checkbox, autosubmit) . POST /admin/workshops/:id/ghl-values . console-workshop-dates.js:34-39; console.js:65 . no test exercises this control . new
 - [works][proof: MISSING] "Open registration" / "Close registration" (button) . POST /admin/workshops/:id/open or /close . engine-routes.js:124 . no test exercises this control . new
 - [works][proof: MISSING] "Set replay" (form) . POST /admin/workshops/:id/replay . engine-routes.js:107 . no test exercises this control . new
 - [works][proof: MISSING] "Remove reminder" (button) . POST /admin/workshops/:id/remove-reminder . engine-routes.js:106 . no test exercises this control . new

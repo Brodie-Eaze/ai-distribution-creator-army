@@ -46,7 +46,7 @@ const card = (k, base) => {
 function board(list, sort, nonce, opts) {
   const base = opts.base || '', s = sort === 'rate' ? 'rate' : 'new';
   const sorter = `<nav class="rpills" aria-label="Sort"><a href="${base}/hub/campaigns"${s === 'new' ? ' aria-current="true"' : ''}>Newest</a><a href="${base}/hub/campaigns?sort=rate"${s === 'rate' ? ' aria-current="true"' : ''}>Highest reward</a></nav>`;
-  return page('Campaigns', `${heading('Campaigns', '', list.length > 2 ? sorter : '')}
+  return page('Campaigns', `${heading('Campaigns', '', `${list.length > 2 ? sorter : ''}<a class="kb kb-g" href="${base}/hub/campaign-posts">My posts</a>`)}
 ${list.length ? `<div class="tasks cboard">${list.map(k => card(k, base)).join('')}</div>` : '<p class="v-more">No campaigns right now.</p>'}`, 'campaigns', nonce, opts);
 }
 
@@ -143,7 +143,7 @@ function campaigns(list, csrf) {
   const st = k => k.status === 'paused' && k.pause_reason === 'budget_exhausted' ? 'Budget spent' : k.status;
   return framed('Campaigns', `${h1('Campaigns', `<a class="kb kb-g kb-s" href="/admin/campaign-review">Review posts</a>${newBtn}`)}
 ${list.length ? tbl('<th>Campaign</th><th>Status</th><th>Rate</th><th>Budget used</th><th class="r">Counted views</th><th class="r">To review</th><th class="r">Overdue</th>', list.map(k => `<tr data-href="/admin/campaigns/${k.id}"><td><a class="nm" href="/admin/campaigns/${k.id}">${escape(k.title)}</a></td><td>${pill(st(k))}</td><td>${rateLine(k)}</td><td>${used(k)}</td><td class="r">${num(k.views)}</td><td class="r">${k.pending}</td><td class="r">${k.overdue ? `<a href="/admin/campaign-review?overdue=1">${k.overdue}</a>` : '0'}</td></tr>`).join(''))
-    : none('No campaigns yet.', newBtn)}`, 'campaigns', csrf);
+    : none('No campaigns yet.')}`, 'campaigns', csrf);
 }
 
 // Console: builder, laid out like Stripe settings: a heading on the left of each section, one hairline row per setting.

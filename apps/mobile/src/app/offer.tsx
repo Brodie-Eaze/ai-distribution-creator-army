@@ -1,3 +1,4 @@
+import { View } from 'react-native';
 import { useApi } from '../lib/hooks';
 import { LoadError, Markdown, Screen, Section, Skeleton, space, T } from '../ui';
 
@@ -13,10 +14,10 @@ export default function OfferScreen() {
         <Skeleton lines={8} />
       ) : (
         <>
-          <T v="h2">{o.one_line}</T>
+          <T v="h2" style={{ marginBottom: space.xl }}>{o.one_line}</T>
           {[
             ['How it works', o.model],
-            ['Who it is for', o.agents],
+            ['The AI agents', [`${o.agents.join(', ')}.`]],
             ['The workshop', o.workshop],
           ].map(([title, lines]) => (
             <Section key={title as string} title={title as string}>
@@ -25,11 +26,10 @@ export default function OfferScreen() {
           ))}
           <Section title="Replying to comments">
             {o.faq.map((f, i) => (
-              <T key={i} style={{ padding: space.md }}>
-                <T style={{ fontWeight: '600' }}>{f.q}</T>
-                {'\n'}
-                {f.a}
-              </T>
+              <View key={i} style={{ marginBottom: space.lg }}>
+                <T>{f.q}</T>
+                <T muted>{f.a}</T>
+              </View>
             ))}
           </Section>
         </>

@@ -206,7 +206,7 @@ const moveQuestion = (pool, id) => changeForm(pool, list => { const i = list.fin
 const BASE = '/admin/workshops/page';
 async function post(system, path, b, actor) {
   if (!path.startsWith(BASE + '/')) return null;
-  const { pool } = system, done = (line, hash = '') => ({ location: BASE + hash, line });
+  const { pool } = system, done = (line, hash = '') => ({ location: `${BASE}/edit${hash}`, line });
   switch (path.slice(BASE.length + 1)) {
     case 'copy': { const n = await saveCopy(pool, b, actor); return done(n ? `Saved. ${n} ${n === 1 ? 'change is' : 'changes are'} on the page now.` : 'Nothing was changed.'); }
     case 'reset': await resetCopy(pool, b, actor); return done('The original words are back.');
@@ -216,7 +216,6 @@ async function post(system, path, b, actor) {
     case 'message': await saveMessage(system, b); return done('Message saved.', '#emails');
     case 'emails/on': { const r = await turnOn(system); return done(`Show-up emails are on.${r.guests ? ` ${r.guests} ${r.guests === 1 ? 'person' : 'people'} already signed up will get the ones still to come.` : ''}`, '#emails'); }
     case 'emails/off': await turnOff(system); return done('Show-up emails are off.', '#emails');
-    case 'use': await require('./funnels').setDefault(pool, null, actor); return done('Every creator link opens this page now.');
   }
   return fail(404);
 }

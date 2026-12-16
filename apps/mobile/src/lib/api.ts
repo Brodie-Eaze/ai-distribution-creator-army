@@ -121,6 +121,7 @@ export function createApi(deps: ApiDeps) {
       case 429:
         throw new ApiError(429, 'rate_limited', MESSAGES.rateLimited, undefined, retry);
       case 503:
+        if (err.code === 'email_off' && err.message) throw new ApiError(503, err.code, err.message);
         throw new ApiError(503, 'unavailable', MESSAGES.unavailable);
     }
     if (res.status >= 500) throw new ApiError(res.status, 'server_error', MESSAGES.server);

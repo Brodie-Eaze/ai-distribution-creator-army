@@ -12,12 +12,12 @@ const unescape = s => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/
 // Every POST form on a page, with the body a person would plausibly send.
 function forms(html) {
   return [...html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)].map(([, head, inner]) => {
-    const f = attrs('<form ' + head), body = new URLSearchParams();
+    const f = attrs('<form ' + head), body = new URLSearchParams(), files = {};
     for (const [tag] of inner.matchAll(/<input\b[^>]*>/g)) {
       const a = attrs(tag); if (!a.name) continue;
       const t = (a.type || 'text').toLowerCase(), v = unescape(a.value ?? '');
       if (t === 'checkbox' || t === 'radio') { if ('checked' in a || 'required' in a || t === 'checkbox' && ['confirm', 'approved'].includes(a.name)) body.set(a.name, a.value ?? 'on'); continue; }
-      if (t === 'file') continue;
+      if (t === 'file') { if (/html/.test(a.accept || '')) files[a.name] = 'html'; continue; }
       if (t === 'hidden') { body.set(a.name, v); continue; }
       body.set(a.name, v || guess(a, t));
     }
@@ -31,7 +31,7 @@ function forms(html) {
     }
     for (const [, head2, txt] of inner.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g)) { const a = attrs('<textarea ' + head2); if (a.name) body.set(a.name, unescape(txt) || 'Journey test'); }
     const buttons = [...inner.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, h, txt]) => ({ ...attrs('<button ' + h), label: txt.replace(/<[^>]+>/g, '').trim() })).filter(b => (b.type || 'submit') === 'submit');
-    return { action: unescape(f.action || ''), method: (f.method || 'get').toLowerCase(), multipart: /multipart/.test(f.enctype || ''), body, buttons };
+    return { action: unescape(f.action || ''), method: (f.method || 'get').toLowerCase(), multipart: /multipart/.test(f.enctype || ''), body, files, buttons };
   }).filter(f => f.method === 'post' && f.action.startsWith('/admin') && f.action !== '/admin/logout');
 }
 // What a person would type: the field's own example first, then by its name, then by its type.
@@ -113,7 +113,7 @@ test('every console button finishes its journey', { skip: !process.env.TEST_DATA
       for (const [field, table] of [['ids', 'creators'], ['links', 'creator_links']])
         if (body.has(field) && !body.get(field)) { const id = (await pool.query(`SELECT id FROM ${table} ORDER BY id LIMIT 1`)).rows[0]?.id; if (id) body.set(field, String(id)); }
       const r = f.multipart
-        ? await go(f.action, { method: 'POST', body: (() => { const d = new FormData(); for (const [k, v] of body) d.append(k, v); return d; })() })
+        ? await go(f.action, { method: 'POST', body: (() => { const d = new FormData(); for (const [k, v] of body) d.append(k, v); for (const k of Object.keys(f.files)) d.append(k, new Blob(['<!doctype html><h1>Journey</h1>']), 'page.html'); return d; })() })
         : await go(f.action, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
       const where = r.headers.get('location'); let landed = '';
       const said = r.headers.getSetCookie().map(c => c.split(';')[0]).filter(c => c.startsWith('ca_said=')).join('; ');

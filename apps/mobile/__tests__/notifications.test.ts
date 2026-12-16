@@ -20,7 +20,7 @@ const CATALOGUE: [string, string][] = [
   ['creatorarmy://celebrate?sale=abc123', '/celebrate?sale=abc123'],
   ['creatorarmy://home', '/home'],
   ['creatorarmy://home#announcement-9', '/home'],
-  ['creatorarmy://content/drop/12', '/post'],
+  ['creatorarmy://content/drop/12', '/script/12'],
   ['creatorarmy://content/kit', '/post'],
   ['creatorarmy://content/kit/7', '/kit/7'],
   ['creatorarmy://content/learn/3', '/lessons/3'],

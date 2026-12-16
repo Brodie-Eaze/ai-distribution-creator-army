@@ -199,8 +199,7 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
     await t.query(`INSERT INTO consent_records(contact_id,channel,class,action,wording_version,source,ip_hmac) VALUES($1,'email','marketing','granted',$2,$3,$4)`, [c.id, WORDING.email.version, src, ip || null]);
     if (values.sms_consent) await t.query(`INSERT INTO consent_records(contact_id,channel,class,action,wording_version,source,ip_hmac) VALUES($1,'sms','marketing','granted',$2,$3,$4)`, [c.id, WORDING.sms.version, src, ip || null]);
     if (tz) await t.query('UPDATE contacts SET visitor_tz=$2 WHERE id=$1', [c.id, tz]);
-    // Never relayed to GHL (ADR-0014); the console queue leaves these out.
-    await t.query("UPDATE registrations SET funnel_version_id=COALESCE(funnel_version_id,$2),relay_error='Workshop funnel: not sent to GHL' WHERE id=$1", [regId, Number(v.v) || null]);
+    await t.query("UPDATE registrations SET funnel_version_id=COALESCE(funnel_version_id,$2) WHERE id=$1", [regId, Number(v.v) || null]);
   };
   const saveReferral = async t => {
     // No cookies: our signed page token names the visitor the page was shown to; store.credit still needs their click on this creator.

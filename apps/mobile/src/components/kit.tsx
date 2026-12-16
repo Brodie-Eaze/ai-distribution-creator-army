@@ -27,7 +27,7 @@ export function cover(pic: { width: number; height: number }, box: { width: numb
 }
 
 /** What a screen reader hears on a cover, since the picture itself says nothing. */
-export const kitLabel = (k: Pick<KitItem, 'title' | 'type' | 'platform' | 'posted_count'>) => `${k.title}. ${kitChip(k)}${k.posted_count ? '. Posted' : ''}`;
+export const kitLabel = (k: Pick<KitItem, 'title' | 'type' | 'platform' | 'posted_count'>) => `${k.title}. ${kitChip(k)}${k.posted_count ? '. You posted it' : ''}`;
 /** What to offer next: pieces not posted yet come first, otherwise the team's own order. Whole rows of three, unless there are fewer. */
 export const nextUp = (items: KitItem[], skip?: string) => {
   const list = items.filter((k) => !k.banner && k.id !== skip), n = Math.min(6, list.length);

@@ -5,7 +5,6 @@ type Extra = {
   devApiPort?: number;
   supportEmail?: string;
   privacyUrl?: string;
-  termsUrl?: string;
   appStoreId?: string;
 };
 
@@ -26,7 +25,6 @@ export const config = {
   appVersion: `${Constants.expoConfig?.version ?? '0.0.0'} (${Constants.expoConfig?.ios?.buildNumber ?? '0'})`,
   supportEmail: extra.supportEmail ?? '',
   privacyUrl: extra.privacyUrl ?? '',
-  termsUrl: extra.termsUrl ?? '',
   /** Numeric App Store id, set in app.json extra once App Store Connect creates the app. Empty hides the update button. */
   appStoreId: /^\d+$/.test(extra.appStoreId ?? '') ? extra.appStoreId! : '',
 };

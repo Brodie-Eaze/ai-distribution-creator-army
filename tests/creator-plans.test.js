@@ -146,7 +146,7 @@ test('creator plans: the whole loop', { skip: process.env.TEST_DATABASE_URL ? fa
     assert.equal((await post(`/admin/drafts/${d.id}/decline`, owner, { reason: 'We dropped this product' })).status, 303);
     const page = (await get('/hub/plan/' + x, b)).html; assert.match(page, /Why it was declined[\s\S]*We dropped this product/); assert.doesNotMatch(page, /data-draft|Send new version/);
     assert.equal((await upload(x, b, clip('again'))).status, 409); assert.equal((await post(`/admin/drafts/${d.id}/changes`, owner, { reason: 'x' })).status, 409);
-    assert.equal((await post(`/admin/creators/${b.id}/plan/${x}/save`, owner, { title: 'X', brief: 'Y', platform: 'x' })).status, 409); assert.doesNotMatch((await get('/hub', b)).html, /Closed piece/);
+    assert.equal((await post(`/admin/creators/${b.id}/plan/${x}/save`, owner, { title: 'X', brief: 'Y', platform: 'x' })).status, 409); const off = (await get('/hub', b)).html; assert.doesNotMatch(/<main[^>]*>([\s\S]*?)<\/main>/.exec(off)[1], /Closed piece/); assert.match(off, new RegExp(`class="v-fe" href="/hub/plan/${x}"[^]*?Closed piece was declined`), 'the bell says so and opens it');
     assert.equal(await n('SELECT count(*)::int n FROM messages WHERE idempotency_key=ANY($1)', [[`creator.draft_closed:${d.id}`, `creator.draft_declined:${d.id}`]]), 1);
     assert.equal((await post(`/admin/creators/${b.id}/plan/${x}/remove`, owner)).status, 303);
   });

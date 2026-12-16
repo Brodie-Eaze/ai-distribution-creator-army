@@ -71,7 +71,7 @@ function label(r, e = evaluate(r)) {
 // The one thing the strip above Home asks for, or null. Money waiting with no payout details comes first. Otherwise the next step the creator
 // can act on: never an agreement that is not published yet, never a step still locked. Earnings (home=false) only ever shows the payout line.
 function nudge(s, hasCommission, home = true) {
-  if (hasCommission && !s.items.find(i => i.key === 'payout').done) return { key: 'payout', text: 'You have a commission. Add your payout and tax details so we can pay you.', cta: 'Add details' };
+  if (hasCommission && !s.items.find(i => i.key === 'payout').done) return { key: 'payout', text: 'You have a commission. Add your payout and tax details to get paid.', cta: 'Add details' };
   return home && !s.complete && s.next ? { key: s.next.key, text: 'Next: ' + s.next.title, cta: 'Continue' } : null;
 }
 

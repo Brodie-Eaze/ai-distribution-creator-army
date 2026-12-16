@@ -107,7 +107,7 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
       const p = hero(await get('?session=d' + past)), fmt = x => new Date(x).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric' });
       assert.match(p, /Past session/); assert.match(p, new RegExp(`<h1 class="v-name">\\w+ ${fmt(now - 20 * day)} `)); assert.doesNotMatch(p, /class="v-cd"/, 'no countdown for a session that has run');
       const zh = hero(await get('?session=' + z));
-      assert.match(zh, /Upcoming session/); assert.match(zh, /Move this session/); assert.match(zh, /Values to paste into GHL/); assert.match(zh, /Registrants and Zoom/);
+      assert.match(zh, /Upcoming session/); assert.match(zh, /Move this session/); assert.doesNotMatch(zh, /GHL/); assert.match(zh, /Registrants and Zoom/);
       assert.doesNotMatch(/<p class="v-ln[^"]*">[\s\S]*?<\/p>/.exec(zh)[0], /<a /, 'the meta line is plain text');
       const all = await get('?session=all');
       assert.doesNotMatch(all, /<b>·<\/b>|>GHL values</); assert.match(all, /<span class="w">All sessions<\/span><span class="tm">\d+ sessions?<\/span>/);
@@ -137,6 +137,21 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     await hub.kitReorder(pool, [y, x]); await hub.kitPatch(pool, y, { banner: 'on' });
     const items = (await mobileData.kit({ pool, env, store }, creator.creator, new URLSearchParams())).items.filter(i => [x, y].map(String).includes(String(i.id)));
     assert.deepEqual(items.map(i => String(i.id)), [String(y), String(x)]); assert.equal(items[0].banner, true); assert.equal(items[1].banner, false);
+  });
+
+  await t.test('workshop picture: the landing page itself, the same one in both portals, framed by this site only, recording nothing', async () => {
+    const count = async () => (await row('SELECT (SELECT count(*) FROM clicks)+(SELECT count(*) FROM funnel_views)+(SELECT count(*) FROM page_events) AS n')).n, n = await count();
+    for (const [route, as] of [['/admin', cookie], ['/admin/workshops', cookie], ['/hub', cCookie]]) {
+      const r = await request(route, undefined, { Cookie: as }), html = await r.text();
+      const framed = html.includes('/w/_snapshot'), csp = r.headers.get('content-security-policy');
+      assert.equal(/frame-src 'self';/.test(csp), framed, route + ': allowed to frame this site only when the picture is there'); assert.doesNotMatch(csp, /frame-src[^;]*https/, route); assert.doesNotMatch(html, /editorial\.jpg/, route);
+      for (const f of html.match(/<iframe[^>]*_snapshot[^>]*>/g) || []) assert.match(f, / sandbox=""/, route);
+      if (route === '/admin/workshops') assert.match(html, /src="\/w\/_snapshot"/);
+    }
+    const shot = await request('/w/_snapshot'); assert.equal(shot.status, 200); const csp = shot.headers.get('content-security-policy');
+    for (const rule of [/^default-src 'none';/, /form-action 'none';/, /frame-ancestors 'self';/, /; sandbox$/]) assert.match(csp, rule); assert.doesNotMatch(csp, /script-src|connect-src|frame-src|allow-/); assert.equal(shot.headers.get('set-cookie'), null);
+    assert.match((await shot.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Are you our next AI millionaire\?/); assert.equal(await count(), n, 'looking at the picture counts as no visit');
+    assert.match((await request('/w')).headers.get('content-security-policy'), /frame-ancestors 'none'/, 'the real page still cannot be framed');
   });
 
   await t.test('redesigned pages render for the owner, need a session, and keep the classic view', async () => {
@@ -183,8 +198,6 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.doesNotMatch(require('node:fs').readFileSync(require.resolve('../shared/frontend/ui.js'), 'utf8'), /Actions<\/summary>/, 'classic tables no longer fold row buttons into a menu');
     const prof = await (await request(`/admin/creators/${id}`, undefined, { Cookie: cookie })).text();
     for (const label of ['Pause creator', 'Reissue', 'Reset password', 'Preview their app']) assert.ok(prof.includes(label), label + ' is on the creator page');
-    const set = await (await request('/admin/settings', undefined, { Cookie: cookie })).text();
-    assert.match(set, /without the X-GHL-Secret header are held in Queues/, 'Settings says what the GHL hook does without the header'); assert.doesNotMatch(set, /refused unless/);
     const pay = await (await request('/admin/payouts', undefined, { Cookie: cookie })).text();
     assert.match(pay, /href="\/admin\/payouts\.csv\?tab=pay">Export CSV/);
     const ws = await (await request('/admin/workshops', undefined, { Cookie: cookie })).text();
@@ -231,9 +244,10 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
 
   await t.test('owner notes 14 Dec, Links: no section tabs, the panel of a link opens its controls, Filter beside the ranges, a partial last point, every row opens its detail', async () => {
     const html = await (await request('/admin/links?range=7', undefined, { Cookie: cookie })).text();
-    assert.doesNotMatch(html, /class="ptabs"|Attribution parity|Link templates/, 'the old section tabs are gone');
+    assert.doesNotMatch(/<main[^>]*>([\s\S]*?)<\/main>/.exec(html)[1], /class="ptabs"|Attribution parity|Link templates/, 'the old section tabs are gone');
     assert.doesNotMatch(html, /class="kb kb-g" href="\/admin\/links\/control"/, 'no header buttons');
     assert.match(html, /<div class="v-fl v-lr"><details class="dd"><summary class="kb kb-g kb-s">Filter<\/summary>[\s\S]*?<\/details><nav class="v-seg"/, 'Filter on the range row');
+    assert.match(html, /<summary class="kb kb-p v-nl">New link<\/summary><form class="pop v-nlpop"[^>]*data-newlink>/, 'one New link button that asks whose'); assert.doesNotMatch(html, /Someone else|New link for [A-Z]/);
     assert.match(html, /class="v-part"/); assert.match(html, /<span>Today so far<\/span><\/div><\/div>/);
     const opens = [...html.matchAll(/class="v-row v-lk go" data-open="(ls-\d+)"/g)].map(m => m[1]);
     for (const id of opens) assert.ok(html.includes(`<dialog id="${id}"`), id);
@@ -276,9 +290,10 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
   await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
     const content = await page('/admin/content');
-    for (const href of ['/admin/campaigns', '/admin/campaign-review', '/admin/accounts', '/admin/campaign-settings']) assert.ok(content.includes(`href="${href}"`), href);
+    for (const href of ['/admin/campaigns', '/admin/drafts', '/admin/training', '/admin/announcements']) assert.ok(content.includes(`href="${href}"`), href);
+    assert.ok((await page('/admin/campaigns')).includes('href="/admin/campaign-review"'));
     const settings = await page('/admin/settings');
-    for (const href of ['/admin/agreement', '/admin/emails', '/admin/links/control', '/admin/links/control/settings', '/admin/link-templates']) assert.ok(settings.includes(`href="${href}"`), href);
+    for (const href of ['/admin/accounts', '/admin/campaign-settings', '/admin/queues', '/admin/attribution/parity', '/admin/agreement', '/admin/emails', '/admin/links/control', '/admin/links/control/settings', '/admin/link-templates']) assert.ok(settings.includes(`href="${href}"`), href);
     const start = await request(`/admin/creators/${creator.creator.id}/view/hub/start`, undefined, { Cookie: cookie });
     assert.equal(start.headers.get('location'), `/admin/creators/${creator.creator.id}`);
     // A social account waiting for activation is a task.

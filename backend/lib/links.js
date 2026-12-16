@@ -188,7 +188,7 @@ const cleanCampaign = v => {
   return s;
 };
 const SOURCES = ['instagram', 'tiktok', 'youtube', 'facebook', 'linkedin', 'x', 'email', 'other'];
-// Creator builds a link: pick a platform or type a campaign name, optional sub-ID. The active-link limit is a setting (D15).
+// The extra links creators made before the team gave each one a single link. No page or API reaches this; it keeps those links' rules testable. The active-link limit is a setting (D15).
 async function createLink(pool, creatorId, b) {
   const source = SOURCES.includes(b.source) ? b.source : fail(400, 'Choose a platform from the list.');
   const label = typeof b.label === 'string' ? b.label.trim() : '';
@@ -208,18 +208,22 @@ async function freeCampaign(db, creatorId, name) {
   return { campaign, n };
 }
 // The team's one press: a link for this creator named by the day, ready to copy. Refused when its clicks would not count.
-async function teamLink(pool, creatorId, actor) {
+// page: the landing page (funnel id) to pin the link to. Blank follows the default page.
+async function teamLink(pool, creatorId, actor, page = '') {
   if (!/^[1-9]\d{0,17}$/.test(String(creatorId || ''))) fail(400, 'Choose a creator.');
   return transaction(pool, async db => {
     const c = await first(db, 'SELECT id,status,paused_at,quiz_passed_at FROM creators WHERE id=$1 FOR UPDATE', [creatorId]) || fail(404);
     if (c.status !== 'active' || c.paused_at) fail(409, 'This creator is paused, so a new link would not credit them. Resume them first.');
     if ((await settings(db)).require_onboarding === 'on' && !(c.quiz_passed_at && await require('./link-click').agreementOk(db, c.id))) fail(409, 'This creator has not finished the agreement and rules check, so clicks would not count yet.');
+    const opens = page ? (await require('./funnels').linkTargets(db)).find(f => String(f.id) === String(page)) || fail(400, 'That page is not live. Pick another one.') : null, funnelId = opens?.id ?? null;
     // shortcut: a double press, or a press repeated because the reply was lost, gets the same link only within 5 seconds.
-    const twin = await first(db, "SELECT * FROM creator_links WHERE creator_id=$1 AND created_by='owner' AND status='active' AND created_at>now()-interval '5 seconds' ORDER BY id DESC LIMIT 1", [c.id]);
+    const twin = await first(db, "SELECT * FROM creator_links WHERE creator_id=$1 AND created_by='owner' AND status='active' AND funnel_id IS NOT DISTINCT FROM $2 AND created_at>now()-interval '5 seconds' ORDER BY id DESC LIMIT 1", [c.id, funnelId]);
     if (twin) return twin;
     await activeSlot(db, c.id, max => `This creator already has ${max} active links. Archive one first.`);
-    const label = 'Link ' + new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Brisbane' }), { campaign, n } = await freeCampaign(db, c.id, label);
+    // Named after the page it opens, so the creator can tell their links apart.
+    const label = opens ? opens.name.slice(0, 50) : 'Link ' + new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Brisbane' }), { campaign, n } = await freeCampaign(db, c.id, label);
     const link = await insertLink(db, c.id, { label: n > 1 ? `${label} ${n}` : label, source: 'other', campaign, createdBy: 'owner', actor: String(actor).slice(0, 80) });
+    if (funnelId) await db.query('UPDATE creator_links SET funnel_id=$2 WHERE id=$1', [link.id, funnelId]);
     await audit(db, 'creator link created', String(link.id), `by ${actor}`);
     return link;
   });
@@ -335,7 +339,9 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
   // Workshop funnel R-F02: a link with no owner destination and no chosen funnel goes to the creator's own page. With a workshop page
   // set, only to the creator page built from it (block pages of a workshop type); otherwise straight to the workshop page below.
   const typeId = !master ? null : master.type_slug && master.format !== 'html' ? master.workshop_type_id : 0;
-  if (!link?.funnel_id && typeId !== 0 && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
+  // The page the team picked sits on the creator's main link, so it also covers their other links.
+  const picked = link?.funnel_id || (await first(pool, 'SELECT funnel_id FROM creator_links WHERE creator_id=$1 AND is_default', [creator.id]))?.funnel_id;
+  if (!picked && typeId !== 0 && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
     WHERE p.creator_id=$1 AND p.enabled AND ($2::bigint IS NULL OR t.id=$2) AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published' AND ${blockTemplate('f')}) LIMIT 1`,
   [creator.id, typeId])) return rel(url(master ? `/j/${slug}/${master.type_slug}` : `/j/${slug}`));
   const funnel = await funnels.destination(pool, creator.id, link ? link.campaign : utm.utm_campaign);
@@ -347,8 +353,7 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
       return rel(trackedParams(full, ctx));
     }
   }
-  const ghl = /^https:\/\/[^\s]+$/.test(env.WORKSHOP_URL || '') ? env.WORKSHOP_URL : '';
-  return rel(url(ghl || home));
+  return rel(url(home));
 }
 
 const deviceOf = ua => /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : /Windows NT|Macintosh|X11|CrOS|Linux/i.test(ua) ? 'desktop' : 'other';

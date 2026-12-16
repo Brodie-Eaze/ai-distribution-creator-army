@@ -30,19 +30,21 @@ export const colors = {
 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const SIDE = 20;
-// One type scale, small like the apps creators live in: 22 page titles, 17 item titles, 15 body, 13 grey labels, 12 captions.
+// The portals' menu: Geist, regular weight, one tight tracking. Only size tells a title from the text under it.
+export const FONT = { fontFamily: 'Geist', fontWeight: '400', letterSpacing: -0.084 } as const;
+// One size, the menu's 14, for everything but titles: 22 page titles, 17 screen and item titles.
 export const variants = {
-  large: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4 },
-  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
-  h2: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  section: { fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.1 },
-  body: { fontSize: 15, lineHeight: 21 },
-  row: { fontSize: 15, lineHeight: 20 },
-  callout: { fontSize: 15, lineHeight: 20 },
-  sub: { fontSize: 15, lineHeight: 20 },
-  small: { fontSize: 13, lineHeight: 18 },
-  label: { fontSize: 13, lineHeight: 18 },
-  caption: { fontSize: 12, lineHeight: 16 },
+  large: { fontSize: 22, lineHeight: 28 },
+  title: { fontSize: 17, lineHeight: 22 },
+  h2: { fontSize: 14, lineHeight: 20 },
+  section: { fontSize: 14, lineHeight: 20 },
+  body: { fontSize: 14, lineHeight: 21 },
+  row: { fontSize: 14, lineHeight: 20 },
+  callout: { fontSize: 14, lineHeight: 20 },
+  sub: { fontSize: 14, lineHeight: 20 },
+  small: { fontSize: 14, lineHeight: 20 },
+  label: { fontSize: 14, lineHeight: 20 },
+  caption: { fontSize: 14, lineHeight: 20 },
 } satisfies Record<string, TextStyle>;
 export type Variant = keyof typeof variants;
 
@@ -54,8 +56,8 @@ export const stackOptions = {
   headerBlurEffect: 'systemChromeMaterialDark',
   headerTintColor: colors.accent,
   headerUserInterfaceStyle: 'dark',
-  headerTitleStyle: { color: colors.ink },
-  headerLargeTitleStyle: { color: colors.ink },
+  headerTitleStyle: { color: colors.ink, fontFamily: FONT.fontFamily, fontWeight: FONT.fontWeight },
+  headerLargeTitleStyle: { color: colors.ink, fontFamily: FONT.fontFamily, fontWeight: FONT.fontWeight },
   headerBackButtonDisplayMode: 'minimal',
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },

@@ -49,7 +49,7 @@ export function summary(s, cat, stepName) {
     case 'opt_out': return (c.channels || []).map(x => x === 'sms' ? 'SMS' : 'Email').join(' and ');
     case 'handover': return 'Sales queue';
     case 'wait':
-      if (c.kind === 'until_workshop') { const m = +c.offset_minutes || 0; return m === 0 ? 'At the workshop start' : `${unitWord(Math.abs(m), 'minutes')} ${m < 0 ? 'before' : 'after'} the workshop`; }
+      if (c.kind === 'until_workshop') { const m = +c.offset_minutes || 0, n = Math.abs(m), [by, unit] = n % 1440 === 0 ? [1440, 'days'] : n % 60 === 0 ? [60, 'hours'] : [1, 'minutes']; return m === 0 ? 'At the workshop start' : `${unitWord(n / by, unit)} ${m < 0 ? 'before' : 'after'} the workshop`; }
       if (c.kind === 'until_date') return c.at ? `Until ${String(c.at).replace('T', ' at ')}` : '';
       return unitWord(c.amount, c.unit);
     case 'wait_event': { const t = c.timeout_amount ? `give up after ${unitWord(c.timeout_amount, c.timeout_unit)}` : ''; return c.event_type ? [event(c.event_type), t].filter(Boolean).join(', ') : t && t[0].toUpperCase() + t.slice(1); }

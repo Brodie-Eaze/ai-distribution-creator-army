@@ -15,7 +15,7 @@ const subOf = a => [a?.niche, (a?.platforms || []).map(p => p.name).filter(Boole
 
 // Everyone on the Creators page: applicants waiting on a decision, then creators by how far they have got.
 // read: flag read_api_creators. Lifetime clicks, sign-ups, partners and earned come from read.js.
-async function creatorsPage(s, read) {
+async function creatorsPage(s, read, money = true) {
   read = await screens.on(s.pool, 'creators', read);
   const [{ list }, apps, last, posts, reqs] = await Promise.all([creatorsById(s), s.store.applications(), hub.lastActivity(s.pool),
     rows(s.pool, 'SELECT creator_id,count(*)::int n FROM creator_posts GROUP BY creator_id'), rows(s.pool, "SELECT creator_id,amount_cents FROM payout_requests WHERE status='requested'")]);
@@ -37,15 +37,17 @@ async function creatorsPage(s, read) {
     const dot = ask ? 'pk' : c.status !== 'active' ? 'gy' : !c.agreement_accepted_at || !c.password_hash ? 'am' : '';
     people.push({ kind: 'creator', id: String(c.id), onb: onb.get(String(c.id)) || '', href: `/admin/creators/${c.id}`, name: c.display_name, sub: subOf(a), stage, paused: c.status !== 'active', photo: photoOf(c), dot, last: last[c.id] || null,
       flag: dels.has(String(c.id)) ? (dels.get(String(c.id)).completed_at ? 'Erased' : 'Asked to delete') : ask ? 'Asked to be paid' : c.status !== 'active' ? 'Paused' : !c.agreement_accepted_at ? 'Not signed' : !c.password_hash ? 'No password' : '',
-      clicks: m.clicks, signups: m.registrations, partners: m.partners, earned,
+      clicks: m.clicks, signups: m.registrations, partners: m.partners, earned: money ? earned : null,
       next: dels.has(String(c.id)) ? (dels.get(String(c.id)).completed_at ? 'Their details were erased at their request.' : 'Asked to delete their account. Erase their data from their profile.') : ask ? `Asked to be paid. Record it once you send it.` : c.status !== 'active' ? 'Paused. Their links do not credit them.' : !c.agreement_accepted_at ? 'Has not signed the agreement.' : !c.password_hash ? 'Has not set a password.' : stage === 'Partner' ? 'Partner.' : stage === 'Sign-ups' ? 'Sending sign-ups. No partner yet.' : stage === 'Posting' ? 'Posting. No sign-ups yet.' : 'Ready to post.' });
   }
-  return { people, stages: STAGES, applications: people.filter(p => p.kind === 'application').length };
+  return { money, people, stages: STAGES, applications: people.filter(p => p.kind === 'application').length };
 }
 
 // ---- Creator profile
 const evText = (e, by) => ({ click: 'Link click', registration: 'Workshop sign-up', attended: 'Attended the workshop', partner: 'Joined as a partner', commission: 'Commission earned', reversal: 'Commission reversed', paid: 'Commission paid' })[e.kind] || e.kind;
-async function creatorProfile(s, id, read) {
+// money: false (no View on Payouts) leaves earnings, sales and bank details out of what the page is given.
+const NO_EARN = { open: null, totals: { available: 0, owed: 0, pending: 0, next: null }, lines: [] };
+async function creatorProfile(s, id, read, money = true) {
   const c = await hub.creatorById(s.store, id);
   read = await screens.on(s.pool, 'creators', read);
   const win = metrics.window(30), at = [win.since, win.until], keys = dayKeys(30);
@@ -68,9 +70,9 @@ async function creatorProfile(s, id, read) {
   const deletion = await first(s.pool, 'SELECT requested_at,completed_at,EXISTS(SELECT 1 FROM draft_cleanup f WHERE f.creator_id=r.creator_id) AS files_left FROM deletion_requests r WHERE creator_id=$1', [c.id]);
   // This creator's own rate overrides, newest first, and the standard rate from the terms live now (Settings, Commission).
   const rates = { standard: (await require('../engine/attribution/terms').at(s.pool)).bp, changes: await rows(s.pool, 'SELECT rate_bp,changed_at FROM creator_rate_changes WHERE creator_id=$1 ORDER BY changed_at DESC,id DESC LIMIT 20', [c.id]) };
-  return { creator: c, deletion, rates, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), application: app || null, onboarding: await require('./onboarding').state(s, c.id),
-    series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts,
-    code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c) };
+  return { money, creator: money ? c : { ...c, payout_details_enc: null, payout_last3: null }, deletion, rates, report: money ? rep : { current: { ...rep.current, money: {} }, links: rep.links.map(l => ({ ...l, money: {} })) }, earn: money ? earn : NO_EARN, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), application: app || null, onboarding: await require('./onboarding').state(s, c.id),
+    series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: money ? acts : acts.map(a => ({ ...a, amount: null })),
+    code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c), page: await require('./landing-pages').pageOf(s.pool, c.id), pages: await require('./landing-pages').creatorPages(s.pool) };
 }
 
 // ---- Workshops: the guest list comes from sign-ups; sessions come from Zoom when there are any.
@@ -123,7 +125,7 @@ async function workshopsPage(s, sessionId, read) {
 const RANGES = { 1: 1, 7: 7, 30: 30, all: 90 };
 // read: flag read_api_links. Each row's clicks and sign-ups come from read.creatorLinks; the sparkline, devices and sources stay raw click facts.
 // now: one clock read for the window and its buckets, so they cannot disagree when the hour (or day) turns mid-call.
-async function linksPage(s, range, who, read, now = Date.now()) {
+async function linksPage(s, range, who, read, now = Date.now(), money = true) {
   read = await screens.on(s.pool, 'links', read);
   const days = RANGES[range] || 30, hourly = days === 1, win = metrics.window(days, new Date(now));
   // 24 hour view: 23 whole hours and this one so far, so no bucket holds yesterday's same hour. It ends with the current hour,
@@ -170,10 +172,10 @@ async function linksPage(s, range, who, read, now = Date.now()) {
   for (const l of links) if (l.created_by === 'owner' && l.status === 'active' && l.created_at >= since) row(l.creator_id, 'l' + l.id);
   const list = [...out.values()].sort((a, b) => b.clicks - a.clicks);
   const total = list.reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.signups }), { clicks: 0, signups: 0 });
-  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, lastMade: links.filter(l => l.created_by === 'owner').sort((a, b) => b.id - a.id)[0]?.creator_id, chain: await creditChain(s, who, cr.by), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
+  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, pages: await require('./landing-pages').linkable(s.pool), chain: await creditChain(s, who, cr.by, money), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
 }
 // Who gets credit: the last creator link a new partner clicked before buying, read from the sale's own touch.
-async function creditChain(s, who, by) {
+async function creditChain(s, who, by, money) {
   const q = String(who || '').trim().toLowerCase().slice(0, 120);
   const recent = await rows(s.pool, `SELECT p.id,p.ts,p.gross,p.currency,p.touch_method,p.contact_id,k.profile_enc,k.forgotten_at,c.creator_id,c.amount-c.reversed_amount AS commission,c.status,c.payout_request_id,c.payable_at,t.url,t.ts AS touch_ts,p.email_hmac
     FROM payments p LEFT JOIN contacts k ON k.id=p.contact_id LEFT JOIN commissions c ON c.payment_id=p.id AND c.status<>'clawback_owed' LEFT JOIN touches t ON t.id=p.last_touch_id
@@ -183,8 +185,8 @@ async function creditChain(s, who, by) {
   const hit = q ? named.find(r => (mail && r.email_hmac === mail) || r.buyer.toLowerCase().includes(q)) : named[0];
   if (!hit) return { q, found: false, recent: named.slice(0, 5).map(r => r.buyer).filter(Boolean) };
   const c = hit.creator_id ? by.get(String(hit.creator_id)) : null;
-  return { q, found: true, buyer: hit.buyer || 'A new partner', paymentId: String(hit.id), at: hit.ts, gross: num(hit.gross), currency: hit.currency, method: hit.touch_method, url: hit.url || '', touchAt: hit.touch_ts,
-    creator: c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null, commission: num(hit.commission), status: hit.status, requested: !!hit.payout_request_id,
+  return { q, found: true, buyer: hit.buyer || 'A new partner', paymentId: String(hit.id), at: hit.ts, gross: money ? num(hit.gross) : null, currency: hit.currency, method: hit.touch_method, url: hit.url || '', touchAt: hit.touch_ts,
+    creator: c ? { id: String(c.id), name: c.display_name, photo: photoOf(c) } : null, commission: money ? num(hit.commission) : null, status: hit.status, requested: !!hit.payout_request_id,
     available: hit.creator_id ? payouts.availableOn({ payable_at: hit.payable_at, payment_ts: hit.ts }) : null, days: hit.touch_ts ? Math.max(0, Math.round((+new Date(hit.ts) - +new Date(hit.touch_ts)) / DAY)) : null };
 }
 

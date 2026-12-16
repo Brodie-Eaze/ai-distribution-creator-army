@@ -1,4 +1,4 @@
-// Packet 6: partner apps, scoped keys, signed webhooks and the read-only GHL sync. HTTP is mocked throughout.
+// Packet 6: partner apps, scoped keys, signed webhooks. HTTP is mocked throughout.
 // Standalone: own Postgres schema, same setup as system.test.js (TEST_DATABASE_URL or local initdb).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,10 +14,9 @@ const { Store, groupedMetrics } = require('../backend/lib/store');
 const { cleanApplication } = require('../backend/lib/input');
 const platform = require('../backend/lib/platform');
 const plugins = require('../backend/lib/plugins');
-const ghl = require('../backend/lib/ghl-sync');
 const hasPostgres = spawnSync('initdb', ['--version']).status === 0;
 
-test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
+test('plugins', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'Set TEST_DATABASE_URL or install local PostgreSQL binaries' : false }, async t => {
   let dir, config, control, pool, pool2;
   const schema = 'test_' + crypto.randomBytes(8).toString('hex');
   t.after(async () => {
@@ -307,112 +306,5 @@ test('plugins and ghl sync', { skip: !process.env.TEST_DATABASE_URL && !hasPostg
     const d = await row('SELECT * FROM webhook_deliveries WHERE endpoint_id=$1', [ep.id]);
     assert.equal(d.status, 'queued');
     assert.equal(d.last_error, 'Endpoint answered 302');
-  });
-
-  // ---------- GHL ----------
-  const GHL_TOKEN = 'pit-' + crypto.randomBytes(12).toString('hex');
-  const calls = [];
-  let submissions = [], opportunities = [], contactsById = {}, failNext = 0;
-  const ghlFetch = async (url, init) => {
-    calls.push({ url: String(url), method: init.method, auth: init.headers.Authorization });
-    if (failNext) { failNext--; return { ok: false, status: 500, json: async () => ({ token: GHL_TOKEN }) }; }
-    const u = new URL(url);
-    if (u.pathname === '/forms/submissions') {
-      const page = Number(u.searchParams.get('page') || 1), limit = Number(u.searchParams.get('limit'));
-      return { ok: true, status: 200, json: async () => ({ submissions: submissions.filter(s => s.formId === u.searchParams.get('formId')).slice((page - 1) * limit, page * limit) }) };
-    }
-    if (u.pathname.startsWith('/contacts/')) return { ok: true, status: 200, json: async () => ({ contact: contactsById[u.pathname.split('/')[2]] || {} }) };
-    if (u.pathname === '/opportunities/search') return { ok: true, status: 200, json: async () => ({ opportunities }) };
-    return { ok: false, status: 404, json: async () => ({}) };
-  };
-  const opts = { fetch: ghlFetch, sleep: async () => {} };
-
-  await t.test('ghl client: GET only, allowlisted paths, only get() exported', async () => {
-    const c = ghl.client({ token: GHL_TOKEN }, opts);
-    assert.deepEqual(Object.keys(c), ['get']);
-    assert.ok(Object.isFrozen(c));
-    for (const bad of ['/contacts/', '/contacts/abc/notes', '/opportunities', '/forms/submit', '//evil.test/forms/submissions', '/contacts/../users'])
-      await assert.rejects(c.get(bad), /not allowed/, bad);
-    await c.get('/forms/submissions', { locationId: 'loc', limit: 1 });
-    await c.get('/contacts/abc');
-    assert.ok(calls.every(x => x.method === 'GET'));
-    assert.ok(calls.every(x => x.url.startsWith('https://services.leadconnectorhq.com/')));
-  });
-
-  await t.test('ghl sync: refuses until on and dated, imports once, links existing registrations, credits only real clicks', async () => {
-    await platform.integrations.save(system, 'ghl', { token: GHL_TOKEN, location_id: 'loc1', form_ids: 'formA', pipeline_id: 'pipe1' });
-    await assert.rejects(ghl.sync(system, opts), e => e.status === 409);
-    await platform.integrations.toggle(system, 'ghl', true);
-    await assert.rejects(ghl.sync(system, opts), e => e.status === 400);
-    await assert.rejects(ghl.setStartDate(system, '2026-13-01'), e => e.status === 400);
-    await ghl.setStartDate(system, '2026-11-01');
-    // existing app registration for this email
-    await store.register({ first_name: 'Rae', last_name: 'Reg', email: 'rae@example.test', phone: '0400000001', creator_code: '', utm: {} }, {}, p.ip('x'));
-    const cid = token();
-    await store.click(alice, cid, p.ip('y'), 'ua', {});
-    submissions = [
-      { id: 's1', formId: 'formA', email: 'rae@example.test', name: 'Rae Reg', createdAt: '2026-11-02T00:00:00Z', contactId: 'c1' },
-      { id: 's2', formId: 'formA', email: 'clicker@example.test', name: 'Cal Clicker', createdAt: '2026-11-03T00:00:00Z', contactId: 'c2',
-        others: { phone: '0400000002', eventData: { page: { url: `https://ghl.example.com/workshop?creator=${alice.code}&cid=${cid}` } } } },
-      { id: 's3', formId: 'formA', email: 'noclick@example.test', name: 'Nora Noclick', createdAt: '2026-11-04T00:00:00Z',
-        others: { eventData: { page: { url: `https://ghl.example.com/workshop?creator=${alice.code}` } } } },
-      { id: 's4', formId: 'formA', email: '', name: 'No Email', createdAt: '2026-11-04T00:00:00Z' }
-    ];
-    contactsById = { c2: { attributionSource: { utmSource: 'instagram', url: 'https://ghl.example.com/workshop?email=x@y.z' }, lastAttributionSource: { utmSource: 'email' } } };
-    opportunities = [{ id: 'o1', pipelineId: 'pipe1', pipelineStageId: 'st', status: 'won', monetaryValue: 6997, contact: { email: 'clicker@example.test' }, updatedAt: '2026-11-05T00:00:00Z' }];
-    const before = { pay: await count('SELECT count(*) AS n FROM payments'), com: await count('SELECT count(*) AS n FROM commissions'), ev: await count('SELECT count(*) AS n FROM events') };
-    const r1 = await ghl.sync(system, opts);
-    assert.deepEqual({ linked: r1.linked, credited: r1.credited, review: r1.review, no_email: r1.no_email, opportunities: r1.opportunities }, { linked: 1, credited: 1, review: 1, no_email: 1, opportunities: 1 });
-    assert.equal(await count("SELECT count(*) AS n FROM registrations WHERE email_hmac=$1", [p.email('rae@example.test')]), 1, 'no second registration');
-    const credited = await row("SELECT * FROM registrations WHERE email_hmac=$1", [p.email('clicker@example.test')]);
-    assert.equal(credited.creator_id, alice.id);
-    assert.equal(credited.source, 'ghl_sync');
-    const review = await row("SELECT * FROM registrations WHERE email_hmac=$1", [p.email('noclick@example.test')]);
-    assert.equal(review.creator_id, null);
-    assert.equal(review.needs_review, true);
-    const k = await row('SELECT * FROM contacts WHERE id=$1', [credited.contact_id]);
-    // GHL attributionSource and lastAttributionSource arrive as ghl touches; the stored objects are those touches in GHL shape.
-    const [ft, lt] = [await row('SELECT * FROM touches WHERE id=$1', [k.first_touch_id]), await row('SELECT * FROM touches WHERE id=$1', [k.last_touch_id])];
-    assert.equal(ft.kind, 'ghl'); assert.equal(lt.kind, 'ghl'); assert.notEqual(ft.id, lt.id);
-    assert.deepEqual(k.attribution_source, require('../backend/lib/tracking').ghl(ft));
-    assert.equal(k.attribution_source.utmSource, 'instagram'); assert.equal(k.attribution_source.url, 'https://ghl.example.com/workshop');
-    assert.equal(k.attribution_source.medium, 'form'); assert.equal(k.attribution_source.sessionSource, 'Others');
-    assert.equal(k.last_attribution_source.utmSource, 'email');
-    assert.equal(k.email_consent_at, null, 'GHL import assumes no consent');
-    assert.equal(await count('SELECT count(*) AS n FROM events') - before.ev, 2, 'two new registrations, nothing for the opportunity');
-    assert.equal(await count('SELECT count(*) AS n FROM payments'), before.pay, 'won opportunity creates no payment');
-    assert.equal(await count('SELECT count(*) AS n FROM commissions'), before.com);
-    const o = await row("SELECT * FROM ghl_opportunities WHERE id='o1'");
-    assert.equal(o.monetary_value_cents, '699700');
-    assert.equal(o.contact_id, credited.contact_id);
-    const r2 = await ghl.sync(system, opts);
-    assert.equal(r2.seen, 4);
-    assert.equal(r2.credited + r2.review + r2.linked + r2.uncredited, 0, 're-run imports nothing twice');
-    assert.equal(await count('SELECT count(*) AS n FROM ghl_submissions'), 4);
-    assert.equal((await ghl.state(pool)).synced_on.toISOString().slice(0, 10) >= '2026-12-01', true);
-    assert.ok(calls.every(x => x.method === 'GET'));
-  });
-
-  await t.test('ghl: one run at a time; errors and the token never leak; test and schedule', async () => {
-    const [a, b] = await Promise.all([ghl.sync(system, opts), ghl.sync(system2, opts)]);
-    assert.ok(a.skipped || b.skipped || (a.seen === 4 && b.seen === 4));
-    failNext = 1;
-    await assert.rejects(ghl.sync(system, opts), e => e.safe === 'GHL answered 500' && !String(e.message).includes(GHL_TOKEN));
-    const integ = (await platform.integrations.list(system)).find(i => i.id === 'ghl');
-    assert.equal(integ.status, 'error');
-    assert.equal(integ.fields.find(f => f.key === 'token').value, undefined);
-    const dbText = JSON.stringify((await pool.query("SELECT * FROM admin_audit")).rows) + JSON.stringify((await pool.query('SELECT * FROM ghl_sync_state')).rows) +
-      JSON.stringify((await pool.query('SELECT * FROM integrations')).rows) + JSON.stringify((await pool.query('SELECT * FROM jobs')).rows);
-    assert.equal(dbText.includes(GHL_TOKEN), false);
-    assert.equal(JSON.stringify(logs).includes(GHL_TOKEN), false);
-    assert.deepEqual(await ghl.test(system, opts), { ok: true });
-    assert.equal(calls.at(-1).url.includes('limit=1'), true);
-    assert.equal(await ghl.schedule(system), null, 'no interval set means Sync now only');
-    await platform.integrations.save(system, 'ghl', { token: '', location_id: 'loc1', form_ids: 'formA', pipeline_id: 'pipe1', sync_minutes: '30' });
-    const now = new Date();
-    assert.ok(await ghl.schedule(system, now));
-    assert.equal(await ghl.schedule(system, now), null, 'same slot queues once');
-    const jobs = await platform.jobs.run(system, { ghl_sync: ghl.jobHandler(opts) });
-    assert.equal(jobs.done, 1, JSON.stringify([jobs, (await pool.query('SELECT status,last_error,run_at,now() FROM jobs')).rows]));
   });
 });

@@ -56,7 +56,7 @@ Job proof: workshop-dates.test.js: "W3, W8: the next request shows the new time 
 | Figure | Source (file:line) | Agrees with elsewhere? |
 |---|---|---|
 | Session date line ("Friday 18 December") | `workshopDates.values(...).next_session_date_long`, read in the first display zone, backend/lib/workshop-dates.js:26-40 | No. Default display zones are Los Angeles, New York and Sydney (`DEFAULT_ZONES`, workshop-dates.js:8), so the date can be a day off from the Brisbane date shown in the console and hub. workshops-links#M11 still true by code. |
-| Session times ("4:00 pm PT · 7:00 pm ET · Friday 11:00 am AEDT") | `times(w)` backend/lib/workshop-dates.js:21 | No Brisbane time. Admin, hub strip and invite copy say Brisbane (workshops-links#M11). |
+| Session times ("4:00 pm PT · 7:00 pm ET · Fri 11:00 am AEDT") | `times(w)` backend/lib/workshop-dates.js:21 | No Brisbane time. Admin, hub strip and invite copy say Brisbane (workshops-links#M11). |
 | Date when no Zoom session is open | `env.NEXT_WORKSHOP` (from workshop_dates via workshop-settings.apply), shown in Brisbane time, views.js `workshop` | Matches the console and mobile manual date. But the form books nothing (see job above). |
 | Calendar file times | `ics(w)` backend/lib/workshop-dates.js:44 (UTC), description repeats `times(w)` | Same instant as the page; same zone caveat as above. |
 

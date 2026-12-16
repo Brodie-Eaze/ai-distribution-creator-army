@@ -141,33 +141,6 @@ async function record(db, system, input) {
   return touch;
 }
 
-// GHL sync (packet 6): a touch from one GHL AttributionSource object and the submission page url. medium and mediumId are GHL's.
-async function fromGhl(db, system, { contactId, source = {}, pageUrl, at }) {
-  const extra = {};
-  for (const [k, col] of Object.entries(GHL))
-    if (typeof col === 'string' && !['url', 'referrer', 'medium', 'medium_id'].includes(col) && typeof source[k] === 'string' && source[k].trim()) extra[col] ??= source[k];
-  // GHL's own session url wins; the submission page stands in when GHL sent none.
-  return record(db, system, { kind: 'ghl', contactId, url: source.url || pageUrl, referrer: source.referrer, extra, at,
-    medium: source.medium, mediumId: source.mediumId });
-}
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-// A GHL contact's attributionSource and lastAttributionSource become ghl touches (spec 3.3 item 4) and set the contact's first and last
-// touch with the same rules as a registration: first once, last moves. Returns { first, last } touch ids.
-async function attachGhl(db, system, { contactId, attributionSource, lastAttributionSource, pageUrl, at }) {
-  const src = attributionSource && typeof attributionSource === 'object' ? attributionSource : null;
-  const firstTouch = src || pageUrl ? await fromGhl(db, system, { contactId, source: src || {}, pageUrl, at }) : null;
-  const lastSrc = lastAttributionSource && typeof lastAttributionSource === 'object' && !same(lastAttributionSource, src) ? lastAttributionSource : null;
-  const lastTouch = lastSrc ? await fromGhl(db, system, { contactId, source: lastSrc, pageUrl, at }) || firstTouch : firstTouch;
-  if (!firstTouch && !lastTouch) return { first: null, last: null };
-  const c = await first(db, 'SELECT first_touch_id FROM contacts WHERE id=$1 FOR UPDATE', [contactId]) || fail(404);
-  const f = c.first_touch_id ? null : firstTouch || lastTouch;
-  await db.query(`UPDATE contacts SET first_touch_id=COALESCE(first_touch_id,$2),attribution_source=CASE WHEN $2::bigint IS NOT NULL THEN $3::jsonb ELSE attribution_source END,
-    last_touch_id=COALESCE($4,last_touch_id),last_attribution_source=COALESCE($5::jsonb,last_attribution_source),updated_at=now() WHERE id=$1`,
-  [contactId, f?.id || null, f && JSON.stringify(ghl(f)), lastTouch?.id || null, lastTouch && JSON.stringify(ghl(lastTouch))]);
-  await audit(db, 'contact attribution', contactId, 'ghl');
-  return { first: Number(c.first_touch_id || f.id), last: lastTouch && Number(lastTouch.id) };
-}
-
 const touchRow = (db, id) => id ? first(db, 'SELECT * FROM touches WHERE id=$1', [id]) : null;
 const SOURCE_MAX = 200;
 // GHL's ?source= sets the plain Contact Source string, separate from attribution (tracking.md 1.4, 3.1 step 8).
@@ -177,8 +150,7 @@ const contactSource = pageUrl => { const v = http(pageUrl)?.searchParams.get('so
 // Contact: GHL records attribution at the submit, so the converting visit (the page that carried the form, its UTMs and referrer)
 // is always a 'form' touch. It becomes First Attribution when the contact has none and is always Latest Attribution (tracking.md 3.1 steps 3 to 6).
 // Registration: keeps our click model for creator reports: first is the earliest touch in WINDOW, last the latest visit before the form.
-// pageUrl and utm fall back to the stored registration payload (page_url, utm). A GHL-synced registration writes no form touch:
-// the GHL touches from attachGhl already are that submit.
+// pageUrl and utm fall back to the stored registration payload (page_url, utm).
 async function attachRegistration(db, system, { registrationId, contactId, cookieId, pageUrl, referrer, ip, ua, at, utm, mediumId }) {
   const now = at ? new Date(at) : new Date(), cid = CID.test(cookieId || '') ? cookieId : null, since = new Date(+now - WINDOW);
   if (cid) await db.query('UPDATE touches SET contact_id=$1 WHERE cookie_id=$2 AND contact_id IS NULL', [contactId, cid]);
@@ -189,8 +161,7 @@ async function attachRegistration(db, system, { registrationId, contactId, cooki
     pageUrl ??= typeof payload.page_url === 'string' ? payload.page_url : null; utm ??= payload.utm;
   }
   const extra = utm && typeof utm === 'object' ? Object.fromEntries(Object.entries(utm).filter(([k, v]) => PARAMS.includes(k) && typeof v === 'string')) : {};
-  const form = payload.source === 'ghl_sync' ? null
-    : await record(db, system, { kind: 'form', cookieId: cid, contactId, url: pageUrl ?? null, referrer, ip, ua, at: now, extra, mediumId });
+  const form = await record(db, system, { kind: 'form', cookieId: cid, contactId, url: pageUrl ?? null, referrer, ip, ua, at: now, extra, mediumId });
   const c = await first(db, 'SELECT first_touch_id,last_touch_id FROM contacts WHERE id=$1 FOR UPDATE', [contactId]) || fail(404);
   const scope = 'contact_id=$1 OR ($2::text IS NOT NULL AND cookie_id=$2)';
   const regFirst = (await first(db, `SELECT id FROM touches WHERE (${scope}) AND ts BETWEEN $3 AND $4 ORDER BY ts,id LIMIT 1`, [contactId, cid, since, now]))?.id || form?.id || null;
@@ -296,4 +267,4 @@ async function forget(system, contactId) {
 }
 
 module.exports = { human, botReason, ROBOT, COOKIE, PARAMS, SOURCES, CREATOR_PLATFORMS, GHL_KEYS: Object.keys(GHL), visitor, cleanUrl, cleanReferrer, sessionSource, ghl,
-  record, fromGhl, attachGhl, attachRegistration, attributeSale, timeline, creatorSources, forget };
+  record, attachRegistration, attributeSale, timeline, creatorSources, forget };

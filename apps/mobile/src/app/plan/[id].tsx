@@ -78,7 +78,7 @@ export default function PlanDetail() {
           {!!d.kit && <View style={{ marginTop: 10 }}><Row first title={d.kit.title} subtitle="Content kit" onPress={() => router.push(`/kit/${d.kit!.id}`)} /></View>}
           {!!SEND[d.state] && (
             <View style={{ marginTop: 22 }}>
-              <PillButton label={d.ready ? SEND[d.state] : 'Finish setup'} onPress={() => router.push(d.ready ? { pathname: '/send', params: { item: d.id, ...(d.state === 'make' ? { pick: '1' } : {}) } } : '/home')} />
+              <PillButton label={d.ready ? SEND[d.state] : 'Finish setup'} onPress={() => router.push(d.ready ? { pathname: '/send', params: { item: d.id, ...(d.state === 'make' ? { pick: '1' } : {}) } } : '/onboarding/agreement')} />
             </View>
           )}
           {d.earlier.length > 0 && (
@@ -100,10 +100,10 @@ export default function PlanDetail() {
 
 const line = { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.14)' };
 const styles = StyleSheet.create({
-  title: { marginTop: 6, fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  title: { marginTop: 6, fontSize: 17, lineHeight: 22 },
   words: { color: 'rgba(255,255,255,0.86)', lineHeight: 22 },
   panel: { marginTop: 12, padding: 14, gap: 6, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
-  point: { paddingVertical: 10, fontSize: 15, lineHeight: 21 },
+  point: { paddingVertical: 10, fontSize: 14, lineHeight: 21 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
   pair: { flexDirection: 'row', gap: 10, marginTop: 18 },
   past: { paddingVertical: 12, gap: 4, ...line },

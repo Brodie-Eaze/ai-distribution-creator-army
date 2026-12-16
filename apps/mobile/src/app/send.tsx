@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { TextInput } from '../ui/type';
 import { useDraftSource } from '../components/draft-media';
 import { Press } from '../components/glow';
 import { PillButton } from '../components/pill';
@@ -29,7 +30,7 @@ export default function Send() {
       {!ready ? !plan.error && <Skeleton hero lines={4} /> : !plan.data!.ready ? (
         <View style={{ gap: 18, marginTop: 24 }}>
           <T style={styles.big}>Finish setup first</T>
-          <PillButton label="Finish setup" onPress={() => { router.back(); router.push('/home'); }} />
+          <PillButton label="Finish setup" onPress={() => { router.back(); router.push('/onboarding/agreement'); }} />
         </View>
       ) : <Form key={item ?? 'own'} plan={plan.data!} piece={piece.data} start={platform} open={up && pick === '1'} />}
     </Screen>
@@ -126,7 +127,7 @@ function Form({ plan, piece, start, open }: { plan: Plan; piece?: PlanPiece; sta
       <Stack.Screen options={{ title: '', headerLeft: undefined }} />
       <View style={styles.tick}><Icon name="checkmark" size={24} color="#0a0a0a" /></View>
       <T accessibilityRole="header" style={styles.big}>{sent.n > 1 ? `${sent.n} posts sent` : 'Sent for approval'}</T>
-      <PillButton style={{ marginTop: 16, alignSelf: 'stretch' }} label="Done" onPress={() => { router.back(); if (!piece) router.navigate('/upload'); }} />
+      <PillButton style={{ marginTop: 16, alignSelf: 'stretch' }} label="Done" onPress={() => router.back()} />
     </View>
   );
   const words = each ? cur?.caption ?? '' : caption;
@@ -184,8 +185,8 @@ function Form({ plan, piece, start, open }: { plan: Plan; piece?: PlanPiece; sta
 }
 
 const styles = StyleSheet.create({
-  big: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  for: { fontSize: 15, lineHeight: 20, fontWeight: '500', marginBottom: 12 },
+  big: { fontSize: 14, lineHeight: 20 },
+  for: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
   done: { marginTop: 96, gap: 18, alignItems: 'center' },
   tick: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   frame: { borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.charcoal },
@@ -202,6 +203,6 @@ const styles = StyleSheet.create({
   bad: { borderWidth: 2, borderColor: colors.danger },
   dot: { position: 'absolute', right: 5, bottom: 5, width: 17, height: 17, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   panel: { marginTop: 16, padding: 14, gap: 4, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
-  words: { minHeight: 84, paddingTop: 10, fontSize: 15, lineHeight: 21, color: colors.ink },
+  words: { minHeight: 84, paddingTop: 10, fontSize: 14, lineHeight: 21, color: colors.ink },
   note: { minHeight: 60, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
 });

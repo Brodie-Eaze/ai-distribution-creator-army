@@ -32,11 +32,11 @@ export function CountdownRow({ title, line, chip, onPress, label }: { title: str
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.row}>
       <View style={{ flex: 1 }}>
-        <T style={{ fontWeight: '600' }}>{title}</T>
+        <T>{title}</T>
         <T v="small" muted numberOfLines={1} maxFontSizeMultiplier={1.3}>{line}</T>
       </View>
       <View style={styles.chip}>
-        <T v="small" color={colors.pink} style={{ fontWeight: '700' }} maxFontSizeMultiplier={1.2} numberOfLines={1}>{chip}</T>
+        <T v="small" color={colors.pink} maxFontSizeMultiplier={1.2} numberOfLines={1}>{chip}</T>
       </View>
       <Icon name="chevron.right" size={13} color={colors.faint} />
     </Press>

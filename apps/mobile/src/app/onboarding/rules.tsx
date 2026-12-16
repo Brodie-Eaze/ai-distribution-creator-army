@@ -22,12 +22,9 @@ export default function RulesCheck() {
 
   if (!d) return <Screen edges={[]}><LoadError error={r.error} updatedAt={r.updatedAt} onRetry={r.reload} /><Skeleton lines={8} /></Screen>;
 
+  // Passed already: an ordinary page to read, with Back in its usual place.
   if (d.passed_at && !graded)
-    return (
-      <OnboardShell step={2} title="You passed the rules check" lead="Your links are unlocked." cta="Continue" onCta={() => router.replace('/onboarding/notifications')}>
-        <RuleCards items={d.rules.map((x) => ({ title: x.title, body: x.why }))} />
-      </OnboardShell>
-    );
+    return <Screen edges={[]}><Section>{d.rules.map((x, i) => <Row key={x.title} first={!i} title={x.title} subtitle={x.why} />)}</Section></Screen>;
 
   const answer = async (i: number, a: 'yes' | 'no') => {
     Haptics.selectionAsync().catch(() => {});

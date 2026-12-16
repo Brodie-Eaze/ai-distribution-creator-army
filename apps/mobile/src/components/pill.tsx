@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from '../ui/type';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { colors, haptic, useToast } from '../ui';
 import { Press } from './glow';
@@ -43,7 +44,7 @@ export function useCopyFlash(strong = true) {
 export function Tick({ color, inkOn }: { color: string; inkOn: string }) {
   return (
     <Animated.View entering={ZoomIn.springify().damping(12).stiffness(260)} style={[styles.tick, { backgroundColor: color }]}>
-      <Text style={{ fontSize: 9, lineHeight: 11, fontWeight: '800', color: inkOn }} allowFontScaling={false}>{'✓'}</Text>
+      <Text style={{ fontSize: 9, lineHeight: 11, color: inkOn }} allowFontScaling={false}>{'✓'}</Text>
     </Animated.View>
   );
 }
@@ -89,7 +90,7 @@ export function PillButton({
       ]}
     >
       {done && doneLabel ? <Tick color={fg} inkOn={solid ? '#fff' : '#2a2a2e'} /> : leading}
-      <Text style={{ fontSize: 14, fontWeight: '600', color: fg }} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{shown}</Text>
+      <Text style={{ fontSize: 14, color: fg }} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{shown}</Text>
     </Press>
   );
 }

@@ -59,7 +59,8 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       if (seg[1] === 'learn' && ID.test(seg[2] ?? '')) return `/lessons/${seg[2]}`;
       if (seg[1] === 'learn') return '/training';
       if (seg[1] === 'for-you') return '/for-you';
-      // shortcut: drop, kit and hooks links all open the Post feed, which carries this week's drop and the kit.
+      if (seg[1] === 'drop' && ID.test(seg[2] ?? '')) return `/script/${seg[2]}`;
+      // shortcut: kit and hooks links all open the Post feed, which carries both.
       return '/post';
     // One piece of the plan. The list lives on Upload.
     case 'plan':
@@ -90,6 +91,10 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       return null;
   }
 }
+
+const STACKED: Record<string, string> = { '/post': '/kit', '/upload': '/plan', '/earnings': '/balance', '/me': '/profile' };
+/** The same page opened on top of where they are, for a link pressed inside the app. Home has nothing deeper to show. */
+export const stacked = (route: string | null) => (route === '/home' ? null : route && (STACKED[route] ?? route));
 
 /** The route a tapped push should open, from the payload's data. */
 export function routeFromNotificationData(data: unknown): string | null {

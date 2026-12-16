@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { Stack } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../ui/type';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Enter } from '../components/glow';
 import { PillButton, useCopyFlash } from '../components/pill';
@@ -63,7 +64,7 @@ export default function WorkshopScreen() {
 
 const styles = StyleSheet.create({
   cd: { flexDirection: 'row', marginTop: 28, paddingVertical: 22, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
-  num: { fontSize: 34, lineHeight: 40, fontWeight: '400', letterSpacing: -0.8, color: colors.ink, fontVariant: ['tabular-nums'] },
+  num: { fontSize: 34, lineHeight: 40, color: colors.ink, fontVariant: ['tabular-nums'] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 24, minHeight: 52, paddingLeft: 16, paddingRight: 6, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.08)' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

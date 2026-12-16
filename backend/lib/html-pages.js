@@ -247,7 +247,7 @@ async function checkMerge(db, html, workshopTypeId) {
     if (m.slice(s.index, s.index + 2) === '<' + s[1][0] && MERGE_RE.test(s[2])) fail(400, `A merge tag is inside a <${s[1].toLowerCase()}> block. Put it in the page text instead.`);
   for (const t of tags(mask(html))) for (const a of t.attrs)
     if (a.value != null && (URL_ATTRS.includes(a.name) || a.name.startsWith('on')) && MERGE_RE.test(a.value)) fail(400, `A merge tag is inside the ${a.name} attribute of <${t.name}>. Merge tags only go in page text and attributes like alt or title.`);
-  await customValues.checkRefs(db, html.replace(OWN_TAG, ''), { allow: ['custom_values', 'partner'], workshopTypeId });
+  await customValues.checkRefs(db, html.replace(OWN_TAG, ''), { allow: ['custom_values', 'partner'], workshopTypeId, session: true });
 }
 
 // Section 2.5. Throws on errors; returns warnings [{ code, message }].
@@ -380,19 +380,21 @@ async function saveSettings(pool, stepId, b, actor = 'owner') {
 // consentText, source, actor, env }. Returns { variant_id, version_id, version_number, warnings }. Never publishes.
 async function saveVersion(pool, input) {
   const source = SOURCES.includes(input.source) && !['restore', 'duplicate'].includes(input.source) ? input.source : fail(400, 'Unknown upload source.');
-  const actor = actorOf(input.actor), s = await settings(pool), lim = limitsOf(s);
+  const actor = actorOf(input.actor), s = await settings(pool), own = limitsOf(s), lim = Object.fromEntries(LIMIT_KEYS.map(k => [k, own[k] || input.limits?.[k] || null]));
   let html = input.html, files = [];
   if (input.zip) ({ html, files } = readZip(input.zip, { maxBytes: lim.pages_zip_max_bytes, maxFiles: lim.pages_zip_max_files, maxUnzipped: lim.pages_zip_max_unzipped_bytes }));
   html = decodeHtml(html, lim.pages_html_max_bytes);
+  if (input.prepare) html = input.prepare(html);
   const consentText = cleanConsent(input.consentText);
   const step = await stepOf(pool, input.stepId);
-  const warnings = await checkHtml(pool, html, { workshopTypeId: step.workshop_type_id, formMode: step.form_mode, consentText, files: files.map(f => f.path), ourHosts: ourHostsOf(input.env, s) });
+  const kept = input.copyFrom ? (await rows(pool, 'SELECT path FROM html_version_files WHERE version_id=$1', [input.copyFrom])).map(f => f.path) : [];
+  const warnings = await checkHtml(pool, html, { workshopTypeId: step.workshop_type_id, formMode: step.form_mode, consentText, files: [...files.map(f => f.path), ...kept], ourHosts: ourHostsOf(input.env, s) });
   return transaction(pool, async db => {
     await stepOf(db, step.id, true);
     let v;
     if (input.variantId) { v = await variantOf(db, step.id, input.variantId, true); if (v.archived_at) fail(409, 'That variation is archived.'); }
     else { v = await newVariant(db, step.id, input.newVariantName); await audit(db, 'page variant added', step.id, `${v.id} by ${actor}`); }
-    const version = await insertVersion(db, v.id, { html, consentText, source, actor, warnings, files });
+    const version = await insertVersion(db, v.id, { html, consentText, source, actor, warnings, files, copyFrom: input.copyFrom });
     await audit(db, 'page version saved', step.id, `variant ${v.id} version ${version.id} ${source} ${warnings.length} warnings by ${actor}`);
     return { variant_id: Number(v.id), version_id: version.id, version_number: version.number, warnings };
   });

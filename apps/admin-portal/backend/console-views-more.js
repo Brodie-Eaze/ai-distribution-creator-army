@@ -1,5 +1,5 @@
 // Workshops, Links, Payouts and the Content kit gallery for the redesigned console.
-const { st, av, url, day, dm, clock, plural, n0, countdown, e, money, hidden, json } = require('./console-shell');
+const { st, av, url, day, dm, clock, plural, n0, countdown, e, money, hidden, json, wsPic } = require('./console-shell');
 const { mono, pts, said, newLink } = require('./console-views');
 const preview = require('../../creator-portal/backend/creator-preview');
 const { rate } = require('../../../backend/lib/portal');
@@ -11,16 +11,15 @@ const who = (p, cls = '') => `<span class="v-who">${av(photoOf(p), cls) || '<spa
 function workshopsPage(d, csrf, env, flash, tab, q) {
   // The hero is the session picked in the strip (the next one by default, and on "All sessions").
   const S = d.pick, H = S || (d.next ? { startsAt: d.next.startsAt, next: true, count: d.nextCount ?? d.guests.length } : null);
-  const img = st({ '--img': d.photo }), soon = H && +H.startsAt > Date.now(), zoomOk = H && (S?.kind === 'zoom' || (H.next && d.next?.zoom));
-  const acts = H ? [H.next && soon && env.WORKSHOP_URL ? `<button class="kb kb-p" type="button" data-copy="${e(env.WORKSHOP_URL)}">Copy join link</button>` : '',
-    S?.kind === 'zoom' && soon ? `<a class="kb kb-g" href="/admin/workshops/${e(S.id)}/reschedule">Move this session</a>` : '',
-    S?.kind === 'zoom' ? `<a class="kb kb-g" href="/admin/workshops/${e(S.id)}/ghl-values">Values to paste into GHL</a><a class="kb kb-t" href="/admin/workshops?view=classic&amp;session=${e(S.id)}">Registrants and Zoom</a>` : ''].join('') : '';
+  const soon = H && +H.startsAt > Date.now(), zoomOk = H && (S?.kind === 'zoom' || (H.next && d.next?.zoom));
+  const acts = H ? [S?.kind === 'zoom' && soon ? `<a class="kb kb-g" href="/admin/workshops/${e(S.id)}/reschedule">Move this session</a>` : '',
+    S?.kind === 'zoom' ? `<a class="kb kb-t" href="/admin/workshops?view=classic&amp;session=${e(S.id)}">Registrants and Zoom</a>` : ''].join('') : '';
   const cnt = H?.count ?? 0;
-  const hero = H ? `<section class="v-hero v-photo" aria-label="Selected session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">${H.next ? 'Next session' : soon ? 'Upcoming session' : 'Past session'} · Free live workshop on Zoom</p><h1 class="v-name">${e(day(H.startsAt))}, ${e(clock(H.startsAt))}</h1>
+  const hero = H ? `<section class="v-hero v-photo" aria-label="Selected session">${wsPic()}<div class="v-pc"><p class="v-k">${H.next ? 'Next session' : soon ? 'Upcoming session' : 'Past session'} · Free live workshop on Zoom</p><h1 class="v-name">${e(day(H.startsAt))}, ${e(clock(H.startsAt))}</h1>
     <p class="v-ln v-lnp">Brisbane time${zoomOk ? '<i></i><span>Zoom ready</span>' : ''}<i></i><span><b>${n0(cnt)}</b> ${cnt === 1 ? 'sign-up' : 'sign-ups'}</span></p>
     ${soon ? `<div class="v-cd" data-at="${e(new Date(H.startsAt).toISOString())}" aria-label="Time until the session">${countdown(H.startsAt)}</div>` : ''}
     ${acts ? `<div class="v-acts">${acts}</div>` : ''}</div></section>`
-    : `<section class="v-hero v-photo" aria-label="Selected session"${img}><span class="v-pimg"></span><div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Add a date</button></div></div></section>`;
+    : `<section class="v-hero v-photo" aria-label="Selected session">${wsPic()}<div class="v-pc"><p class="v-k">Next session</p><h1 class="v-name">Nothing scheduled</h1><div class="v-acts"><button class="kb kb-p" type="button" data-open="wSheet">Add a date</button></div></div></section>`;
   const tabs = [['reg', 'Registered', d.guests], ['att', 'Attended', d.guests.filter(g => g.attended)], ['ns', 'No-show', d.guests.filter(g => g.noShow)], ['bought', 'New partner', d.guests.filter(g => g.joined)]].filter((t, i) => i === 0 || t[2].length);
   const cur = tabs.find(t => t[0] === tab) || tabs[0];
   const status = g => g.joined ? 'Joined as a partner' : g.attended ? 'Attended' : g.noShow ? 'No-show' : 'Registered';
@@ -62,11 +61,10 @@ function linksPage(d, csrf, env, flash, filter) {
   const seg = ['1:24h', '7:7d', '30:30d', 'all:90d'].map(x => { const [k, t] = x.split(':'); return `<a class="seg${d.range === k ? ' on' : ''}" href="/admin/links?range=${k}${filter.cr ? '&creator=' + filter.cr : ''}">${t}</a>`; }).join('');
   const creators = [...new Map(d.links.map(l => [l.creatorId, d.people.get(l.creatorId)])).values()].filter(Boolean);
   const fpop = `<div class="pg-h">Creator</div>${creators.map(c => `<a class="mi${filter.cr === String(c.id) ? ' on' : ''}" href="/admin/links?range=${d.range}&amp;creator=${filter.cr === String(c.id) ? '' : c.id}">${e(c.display_name)}</a>`).join('') || '<p class="v-more">No creators with clicks.</p>'}`;
-  // New link is always one press, and the button says whose it will be: the creator being looked at, else the last one a link was made
-  // for, else the one with the most clicks. Everyone else is in the menu beside it, also one press each.
-  const live = [...d.people.values()].filter(c => c.status === 'active' && !c.paused_at).sort((a, b) => a.display_name.localeCompare(b.display_name)), who = id => live.find(c => String(c.id) === String(id));
-  const to = filter.cr ? who(filter.cr) : who(d.lastMade) || who(d.links.find(l => who(l.creatorId))?.creatorId) || live[0], rest = filter.cr ? [] : live.filter(c => c !== to);
-  const make = !filter.edit || !to ? '' : newLink(csrf, to.id, 'kb-p', filter.cr ? 'New link' : `New link for ${to.display_name}`) + (rest.length ? `<details class="dd"><summary class="kb kb-g">Someone else</summary><form class="pop v-nlpop" method="post" action="/admin/links/new" data-newlink>${hidden('csrf', csrf)}<div class="pg-h">New link for</div>${rest.map(c => `<button class="mi" type="submit" name="creator_id" value="${c.id}">${e(c.display_name)}</button>`).join('')}</form></details>` : '');
+  // One New link button: pick the creator and the link is made. Looking at one creator (or only one is live), it makes theirs straight away.
+  const live = [...d.people.values()].filter(c => c.status === 'active' && !c.paused_at && (!filter.cr || String(c.id) === String(filter.cr))).sort((a, b) => a.display_name.localeCompare(b.display_name));
+  const make = !filter.edit || !live.length ? '' : live.length === 1 && !d.pages?.length ? newLink(csrf, live[0].id)
+    : `<details class="dd"><summary class="kb kb-p v-nl">New link</summary><form class="pop v-nlpop" method="post" action="/admin/links/new" data-newlink>${hidden('csrf', csrf)}${d.pages?.length ? `<label class="v-nlpg">Opens<select name="page"><option value="">Their page</option>${d.pages.map(f => `<option value="${f.id}">${e(f.name)}</option>`).join('')}</select></label>` : ''}<div class="pg-h">New link for</div>${live.map(c => `<button class="mi" type="submit" name="creator_id" value="${c.id}">${e(c.display_name)}</button>`).join('')}</form></details>`;
   const sheets = [];
   const list = rows.map((l, i) => { const c = d.people.get(l.creatorId), full = `${env.PUBLIC_URL}${l.path}`, r = rate({ clicks: l.clicks, registrations: l.signups }), conv = r == null ? '' : Math.round(r) + '%';
     const split = (m, tot) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="v-rk"><span>${e(k)}</span><span class="v-bar"><i${st({ width: (tot ? v / tot * 100 : 0).toFixed(1) + '%' })}></i></span><span class="r">${v}</span></div>`).join('') || '<p class="v-more">No clicks in this range.</p>';
@@ -80,10 +78,10 @@ function linksPage(d, csrf, env, flash, filter) {
   const rowsHtml = rows.length ? `<div class="v-row v-lk v-hd"><span>Link</span><span>Clicks over time</span><span class="r">Clicks</span><span class="r">Sign-ups</span><span class="r">Conversion</span></div>${list}<div class="v-row v-lk v-tot"><span>Total, ${plural(rows.length, 'link')}</span><span></span><span class="r">${n0(C)}</span><span class="r">${n0(S)}</span><span class="r">${rate({ clicks: C, registrations: S }) == null ? '' : Math.round(rate({ clicks: C, registrations: S })) + '%'}</span></div>` : '<p class="v-more crs-empty">No clicks in this range. Links show here as soon as someone clicks one.</p>';
   const ch = d.chain;
   const chain = !ch.found ? `<p class="v-more crs-empty">${ch.q ? `No new partner matches "${e(ch.q)}".` : 'No new partners yet.'}${ch.recent?.length ? ' Try ' + ch.recent.map(e).join(', ') + '.' : ''}</p>`
-    : `<div class="v-cine"><div class="st"><div class="v-cph"><span class="lk">New sale</span></div><p class="v-k">New partner</p><b>${e(ch.buyer)}</b><span class="s">Joined ${e(day(ch.at))} · ${e(money(ch.gross, ch.currency))}</span></div>
+    : `<div class="v-cine"><div class="st"><div class="v-cph"><span class="lk">New sale</span></div><p class="v-k">New partner</p><b>${e(ch.buyer)}</b><span class="s">Joined ${e(day(ch.at))}${ch.gross != null ? ' · ' + e(money(ch.gross, ch.currency)) : ''}</span></div>
       <div class="st"><div class="v-cph"><span class="lk">${ch.url ? e(ch.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 40)) : 'No link'}</span></div><p class="v-k">Last creator link clicked</p><b>${ch.touchAt ? e(day(ch.touchAt)) : 'No click found'}</b><span class="s">${ch.days == null ? 'No link was clicked before buying' : ch.days ? plural(ch.days, 'day') + ' before buying' : 'Same day'}</span></div>
       <div class="st${ch.creator ? ' win' : ''}"><div class="v-cph">${ch.creator ? av(ch.creator, '') || `<span class="lk">${e(ch.creator.name)}</span>` : '<span class="lk">No creator</span>'}</div><p class="v-k">${ch.creator ? 'Gets the credit' : 'Nobody is credited yet'}</p><b>${ch.creator ? e(ch.creator.name) : 'Assign one in Tasks'}</b>
-      ${ch.creator ? `<span class="com">${e(money(ch.commission, ch.currency))}</span><span class="s">${ch.status === 'paid' ? 'Paid' : ch.requested ? 'Requested' : 'On hold until ' + e(day(ch.available))}</span>` : '<a class="s" href="/admin/unattributed">Assign a creator</a>'}</div></div>
+      ${ch.creator ? `${ch.commission != null ? `<span class="com">${e(money(ch.commission, ch.currency))}</span>` : ''}<span class="s">${ch.status === 'paid' ? 'Paid' : ch.requested ? 'Requested' : 'On hold until ' + e(day(ch.available))}</span>` : ch.gross != null ? '<a class="s" href="/admin/unattributed">Assign a creator</a>' : ''}</div></div>
       <dl class="v-cdl"><div><dt>Referring creator</dt><dd>${ch.creator ? e(ch.creator.name) : 'None yet'}</dd></div><div><dt>Rule</dt><dd>Last creator link clicked within ${d.windowDays} days gets the credit${ch.days != null ? `. Clicked ${plural(ch.days, 'day')} before buying.` : '.'}</dd></div></dl>`;
   return `<section class="screen" id="s-links"><div class="wrap"><div class="ph"><div><h1>Links</h1></div>${make ? `<div class="acts">${make}</div>` : ''}</div>${said(flash)}
 <div class="v-lbar"><div class="v-fl">${filter.cr && d.people.get(filter.cr) ? `<span class="v-chip">Creator is ${e(d.people.get(filter.cr).display_name)}<a href="/admin/links?range=${d.range}" aria-label="Remove filter">×</a></span>` : ''}</div>
@@ -156,7 +154,7 @@ function contentPage(items, csrf, flash) {
   // Filter groups: reels, images (image or story) and text (caption or hook). The same rule is in console.js.
   const group = i => i.type === 'reel' ? 'reel' : ['image', 'story'].includes(i.type) ? 'image' : 'text', n = g => items.filter(i => i.visible && group(i) === g).length;
   const counts = { all: items.length, reel: n('reel'), image: n('image'), text: n('text'), hidden: items.filter(i => !i.visible).length };
-  return `<section class="screen" id="s-content"><div class="wrap"><div class="ph"><div><h1>Content</h1></div><div class="acts"><details class="dd"><summary class="kb kb-g">Campaigns ▾</summary><div class="pop"><a class="mi" href="/admin/drafts">Creator drafts</a><a class="mi" href="/admin/campaigns">Paid campaigns</a><a class="mi" href="/admin/campaign-review">Review posts</a><a class="mi" href="/admin/accounts">Social accounts</a><a class="mi" href="/admin/campaign-settings">Campaign settings</a></div></details><details class="kaddm"><summary class="kb kb-p">Add content</summary><div class="kam">
+  return `<section class="screen" id="s-content"><div class="wrap">${require('./admin-views').sectionTabs('content', 'content')}<div class="ph"><div><h1>Content</h1></div><div class="acts"><details class="kaddm"><summary class="kb kb-p">Add content</summary><div class="kam">
 <button type="button" data-add="banner"><b>Banner</b><span>A full-width piece you can place anywhere in the kit</span></button><button type="button" data-add="reel"><b>Reel or video</b><span>A tile creators download and post</span></button><button type="button" data-add="image"><b>Static image</b><span>A post or story image</span></button></div></details></div></div>
 ${said(flash)}<p class="said kp-said" id="ksaid" role="status" hidden></p>
 <div class="kbar"><nav class="kfil" aria-label="Show"><button class="on" data-k="all">All <span>${counts.all}</span></button><button data-k="reel">Reels <span>${counts.reel}</span></button><button data-k="image">Images <span>${counts.image}</span></button><button data-k="text">Text <span>${counts.text}</span></button><button data-k="hidden">Hidden <span>${counts.hidden}</span></button></nav>

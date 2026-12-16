@@ -164,7 +164,7 @@ export function Ring({ children, size = 36, filled }: { children: ReactNode; siz
 }
 
 export const Eyebrow = ({ children, dark }: { children: string; dark?: boolean }) => (
-  <T v="caption" style={{ color: dark ? 'rgba(0,0,0,0.5)' : 'rgba(235,235,245,0.6)', letterSpacing: 1.2, fontWeight: '600' }}>{children.toUpperCase()}</T>
+  <T v="caption" style={{ color: dark ? 'rgba(0,0,0,0.5)' : 'rgba(235,235,245,0.6)', letterSpacing: 1.2 }}>{children.toUpperCase()}</T>
 );
 
 const styles = StyleSheet.create({
@@ -294,7 +294,7 @@ export function GradButton({ label, icon, onPress, onLongPress, disabled }: { la
         <Rect width="100" height="100" fill={`url(#b${id})`} />
       </Svg>
       {icon}
-      <T style={{ fontSize: 16, fontWeight: '600', color: '#0a0a0a' }}>{label}</T>
+      <T style={{ fontSize: 14, color: '#0a0a0a' }}>{label}</T>
     </Press>
     </View>
   );

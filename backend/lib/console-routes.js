@@ -10,11 +10,6 @@ const V = require('../../apps/admin-portal/backend/console-views');
 const M = require('../../apps/admin-portal/backend/console-views-more');
 const T = require('../../apps/admin-portal/backend/console-team');
 const CW = require('../../apps/admin-portal/backend/console-workflows');
-// Photo for the workshop hero and Home banner: the banner kit piece first, else the first published kit image.
-// Only plain upload paths or plain https links, so the value is safe inside a style attribute.
-const SAFE_PIC = /^(\/media\/[a-f0-9]{40}\.(png|jpg|webp)|https:\/\/[\w.\/-]{1,180})$/;
-const kitPhoto = async s => { const pic = i => [i.media_kind === 'image' ? i.media_url : '', i.image_url].find(u => SAFE_PIC.test(u || '')), live = (await hub.items(s.pool, 'content')).filter(pic);
-  const it = live.find(i => i.banner) || live[0]; return it ? `url(${pic(it)})` : undefined; };
 const A = require('../../apps/admin-portal/backend/console-applications');
 const team = require('./team');
 const kits = require('./kits');
@@ -26,14 +21,18 @@ const plans = require('./plans');
 const P = require('../../apps/admin-portal/backend/plan-views');
 
 // The rail's counts, next workshop and feed: every console page, and the older admin pages drawn in the same frame, share it.
-const shellData = (s, tasks) => d.shell(s, tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return data; });
-const page0 = (s, csrf, count, opts, extra = {}) => shellData(s, extra.tasks).then(data => ({ html: frame({ ...opts, csrf, data }) }));
+// Amounts need View on Payouts. Without it they are never read into the page, so no view can show them by mistake.
+const seesMoney = who => !who || team.can(who.perms, 'payouts', 'v');
+const shellData = (s, tasks, who = null) => d.shell(s, tasks, seesMoney(who));
+const page0 = (s, csrf, count, opts, extra = {}) => shellData(s, extra.tasks, opts.who).then(data => ({ html: frame({ ...opts, csrf, data }) }));
 const ID = /^\d{1,18}$/;
 
 // who: the signed in person; it trims the rail and names the Owner menu.
 async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
-  if (q.get('view') === 'classic' && !p.startsWith('/admin/workflows') || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
+  // The older Creators pages print earnings throughout, so without Payouts the console page opens instead.
+  const money = seesMoney(who), oldMoney = !money && /^\/admin\/creators(?:\/\d{1,18})?$/.test(p);
+  if (q.get('view') === 'classic' && !oldMoney && !p.startsWith('/admin/workflows') || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
   // console-controls.md 3: a task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
   const may = (path, level) => team.can(who.perms, team.areaOf(path.split(/[?#]/)[0]), level), usable = a => a && (a.post ? may(a.post, 'e') : may(a.href, 'v')) ? a : null;
@@ -41,7 +40,7 @@ async function get(s, u, csrf, said, count, who = null) {
   const extra = await settingsGet(s, u, csrf, said, who, page, count);
   if (extra) return extra;
   if (p === '/admin') {
-    const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days); home.photo = await kitPhoto(s);
+    const days = q.get('range') === '7' ? 7 : 30, home = await d.home(s, days, undefined, money);
     home.tasks = reach(home.tasks);
     return page(s, csrf, count, { title: 'Home', active: 'home', crumbs: [['Home']], body: V.homePage(home, csrf, said) }, { tasks: home.tasks });
   }
@@ -53,14 +52,14 @@ async function get(s, u, csrf, said, count, who = null) {
   if (m) {
     const a = (await s.store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404);
     const iv = (await rows(s.pool, "SELECT value FROM platform_settings WHERE key='interview_url'"))[0];
-    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '', { mail: !!await require('./mail').inviteSender(s), edit: !who || team.can(who.perms, 'applications', 'e'), settings: !who || team.can(who.perms, 'settings', 'e') }) });
+    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '', { pages: await require('./landing-pages').creatorPages(s.pool), mail: !!await require('./mail').inviteSender(s), edit: !who || team.can(who.perms, 'applications', 'e'), settings: !who || team.can(who.perms, 'settings', 'e') }) });
   }
-  if (p === '/admin/creators') return page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage(await pg.creatorsPage(s), csrf, said, q.get('v')) });
+  if (p === '/admin/creators') return page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage({ ...await pg.creatorsPage(s, undefined, money), pages: await require('./landing-pages').creatorPages(s.pool) }, csrf, said, q.get('v')) });
   m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
   if (m) {
-    const prof = await pg.creatorProfile(s, m[1]);
+    const prof = await pg.creatorProfile(s, m[1], undefined, money);
     const edit = !who || team.can(who.perms, 'creators', 'e'), pieces = (await hub.items(s.pool, 'content')).filter(hub.isKitPiece);
-    prof.kit = require('../../apps/admin-portal/backend/kit-views').tab(prof.creator, await kits.forTeam(s.pool, prof.creator.id), { pieces, audiences: await hub.audiences(s.pool), application: prof.application }, csrf, { edit, application: !who || team.can(who.perms, 'applications', 'v') });
+    prof.kit = require('../../apps/admin-portal/backend/kit-views').tab(prof.creator, await kits.forTeam(s.pool, prof.creator.id), { pieces, audiences: await hub.audiences(s.pool), application: prof.application }, csrf, { edit, application: !who || team.can(who.perms, 'applications', 'v'), asCreator: money });
     prof.canLink = !who || team.can(who.perms, 'links', 'e');
     prof.plan = P.tab(prof.creator, await plans.forTeam(s.pool, prof.creator.id), (await hub.items(s.pool, 'content')).map(i => ({ id: i.id, title: i.title })), csrf, { edit: !who || team.can(who.perms, 'creators', 'e'), review: !who || team.can(who.perms, 'content', 'v'), mail: await plans.planMail(s.pool, prof.creator.id) });
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
@@ -75,20 +74,35 @@ async function get(s, u, csrf, said, count, who = null) {
     body: require('../../apps/admin-portal/backend/attribution-views').parityPage({ ...await require('../engine/attribution/reconcile').parity(s.pool), screens: await pg.screensParity(s) }, csrf, said) });
   if (p === '/admin/sales') return page(s, csrf, count, { title: 'Sales', active: 'payouts', crumbs: [['Payouts', '/admin/payouts'], ['Sales']], body: M.salesPage(await pg.salesPage(s), said) });
   if (p === '/admin/workshops') {
-    const w = await pg.workshopsPage(s, q.get('session')); w.photo = await kitPhoto(s);
+    const w = await pg.workshopsPage(s, q.get('session'));
     return page(s, csrf, count, { title: 'Workshops', active: 'workshops', crumbs: [['Workshops']], body: M.workshopsPage(w, csrf, s.env, said, q.get('tab'), q.get('q')) });
   }
-  if (p === '/admin/workshops/page') return page(s, csrf, count, { title: 'Landing page', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing page']],
+  const LP = '/admin/workshops/page', lpView = require('../../apps/admin-portal/backend/workshop-page-view');
+  const linksFor = async id => !who || team.can(who.perms, 'links', 'v') ? { links: await require('./landing-pages').linkChoices(s, id), editLinks: !who || team.can(who.perms, 'links', 'e') } : {};
+  if (p === LP) return { ...await page(s, csrf, count, { title: 'Landing pages', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages']],
+    body: lpView.list({ ...await require('./landing-pages').load(s), ...await linksFor('') }, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) }), frames: true };
+  if (p === LP + '/preview') return { framed: await require('./landing-pages').builtInPreview(s) };
+  m = /^\/admin\/workshops\/page\/(\d{1,18})$/.exec(p);
+  if (m) { const x = { ...await require('./landing-pages').values(s, m[1]), ...await linksFor(m[1]) }; return { ...await page(s, csrf, count, { title: x.name, active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages', LP], [x.name]], body: lpView.values(x, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) }), frames: true }; }
+  if (p === LP + '/edit') return page(s, csrf, count, { title: 'Edit page', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing pages', LP], ['Edit page']],
     body: require('../../apps/admin-portal/backend/workshop-page-view')({ ...await require('./workshop-page').load(s), mail: !!await require('./mail').inviteSender(s) }, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) });
-  if (/^\/admin\/workshops\/\d+\/(?:reschedule|ghl-values)$/.test(p)) { const wd = await require('./console-workshop-dates').get(s, u, csrf, page); if (wd) return wd; }
+  if (/^\/admin\/workshops\/\d+\/reschedule$/.test(p)) { const wd = await require('./console-workshop-dates').get(s, u, csrf, page); if (wd) return wd; }
   if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page, said); if (lc) return lc; }
   if (p === '/admin/links') {
-    const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
+    const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'), undefined, undefined, money);
     return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, edit: !who || team.can(who.perms, 'links', 'e') }) });
+  }
+  if (p === '/admin/analytics') {
+    // Cash needs the Payouts permission, on the page and in the sort and chart choices.
+    const N = require('./analytics'), AV = require('../../apps/admin-portal/backend/analytics-view'), cash = !who || team.can(who.perms, 'payouts', 'v'), one = (v, list, or) => list.includes(v) ? v : or;
+    const x = await N.load(s, { days: one(Number(q.get('range')), N.RANGES, 30), creator: ID.test(q.get('creator') || '') ? q.get('creator') : '' });
+    const body = AV.page(x, { cash, sessions: !who || team.can(who.perms, 'workshops', 'v'), show: one(q.get('show'), ['clicks', 'registrations', 'attended', 'purchases', ...(cash ? ['cash'] : [])], 'clicks'),
+      sort: one(q.get('sort'), AV.COLS.filter(c => cash || c[3] !== 'pay').map(c => c[0]), 'clicks') });
+    return page(s, csrf, count, { title: x.creator ? `${x.creator.display_name}, Analytics` : 'Analytics', active: 'analytics', crumbs: x.creator ? [['Analytics', '/admin/analytics'], [x.creator.display_name]] : [['Analytics']], body });
   }
   if (p === '/admin/payouts') return page(s, csrf, count, { title: 'Payouts', active: 'payouts', crumbs: [['Payouts']], body: M.payoutsPage(await pg.payoutsPage(s), csrf, said, q.get('tab')) });
   if (p === '/admin/tasks') {
-    const list = reach(await d.tasks(s));
+    const list = reach(await d.tasks(s, { money }));
     return page(s, csrf, count, { title: 'Tasks', active: 'tasks', crumbs: [['Tasks']], body: V.tasksPage(list, csrf, said) }, { tasks: list });
   }
   if (p === '/admin/content') return page(s, csrf, count, { title: 'Content', active: 'content', crumbs: [['Content']], body: M.contentPage(await pg.kitPage(s), csrf, said) });
@@ -99,7 +113,7 @@ const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 // Content kit edits and the creator photo. Returns { json } for fetch callers, or null for paths that are not ours.
 async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
-  if (p.startsWith('/admin/workshops/page/')) return require('./workshop-page').post(s, p, b, String(who?.by || 'owner'));
+  if (p.startsWith('/admin/workshops/page/')) return await require('./landing-pages').post(s, p.slice('/admin/workshops/page/'.length), b, form?.files?.file, String(who?.by || 'owner'), !who || team.can(who.perms, 'links', 'e')) || require('./workshop-page').post(s, p, b, String(who?.by || 'owner'));
   if (who) { const t = await teamPost(s, u, b, form, who); if (t) return t; }
   // Phase E: the owner turns one screen's read API flag on or off (DESIGN section 21). Audit-logged in screens.set.
   if (p === '/admin/attribution/read-api') {

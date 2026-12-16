@@ -100,44 +100,26 @@ class Store {
     const suggested = !creator ? await first(db, "SELECT id FROM creators WHERE (code=$1 OR id=(SELECT creator_id FROM creator_slugs WHERE slug=$1)) AND status='active' AND email_hmac IS DISTINCT FROM $2", [a.creator_code, emailHmac]) : null;
     return { click: clicked, verified, creator, suggested, method, flags, code: typed ? String(a.referral_code).trim().toLowerCase().slice(0, 30) : null };
   }
-  // opts.at: when the person actually signed up (GHL sync imports later). It is the registration's ts, so an owner credit
-  // from review (attributed_at=ts) carries the real sign-up date. opts.unlessExists: return the person's existing
-  // registration instead of adding one (GHL sync), checked under the same lock.
-  // shortcut: the click window is still measured from import time; measure it from opts.at once GHL click ids are known to predate the submission.
+  // opts.at: when the person actually signed up. It is the registration's ts, so an owner credit from review (attributed_at=ts)
+  // carries the real sign-up date. shortcut: the click window is still measured from now; measure it from opts.at if imports come back.
   async register(a, cookies, ip, opts = {}) {
     return transaction(this.pool, async db => {
       const now = new Date(), at = opts.at ? new Date(opts.at) : now, emailHmac = this.privacy.email(a.email);
-      // One lock per person, shared with contacts.upsert, so a sync import and the live GHL hook never both add a registration.
+      // One lock per person, shared with contacts.upsert, so two sign-ups at once never both add a registration.
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [emailHmac]);
-      if (opts.unlessExists) {
-        const old = await first(db, 'SELECT id FROM registrations WHERE email_hmac=$1 ORDER BY ts,id LIMIT 1', [emailHmac]);
-        if (old) return { id: old.id, creator: null, existing: true };
-      }
       // One sign-up per person per session: a double submit or the back button returns the first sign-up, and the first keeps the credit.
       // Without a session (the plain workshop page) the same email from the same browser inside REGISTRATION_DEDUPE_MS is the same sign-up.
       const again = opts.workshopId
         ? await first(db, `SELECT r.id,r.creator_id FROM registrations r JOIN workshop_registrants g ON g.registration_id=r.id WHERE g.workshop_id=$1 AND r.email_hmac=$2 ORDER BY r.id LIMIT 1`, [opts.workshopId, emailHmac])
         : opts.at || !cookies.ca_cid ? null : await first(db, 'SELECT id,creator_id FROM registrations WHERE email_hmac=$1 AND cookie_id=$2 AND ts>$3 ORDER BY ts DESC,id DESC LIMIT 1', [emailHmac, cookies.ca_cid, new Date(+now - REGISTRATION_DEDUPE_MS)]);
       if (again) return { id: again.id, creator: again.creator_id ? this.decode(await first(db, 'SELECT * FROM creators WHERE id=$1', [again.creator_id])) : null, existing: true };
-      // opts.held: a GHL post without the secret header, naming click id opts.held. Taken only for a counted click inside the window
-      // that no sign-up has used yet (one click, one sign-up), and never credited here: the click's creator is suggested and the owner
-      // decides in Queues. The click is not linked to the person, so no sale can reach the creator through it before that.
-      let held = null;
-      if (opts.held) {
-        await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['cid:' + opts.held]);
-        const k = await first(db, `SELECT k.creator_id FROM counted_clicks k JOIN creators c ON c.id=k.creator_id WHERE k.cookie_id=$1 AND c.status='active' AND c.paused_at IS NULL
-          AND k.ts >= $2 AND k.ts <= $3 ORDER BY k.ts DESC,k.id DESC LIMIT 1`, [opts.held, new Date(+now - (await termsAt(db, now)).windowMs), now]);
-        if (!k || await first(db, 'SELECT 1 AS x FROM registrations WHERE cookie_id=$1 LIMIT 1', [opts.held])) fail(401);
-        held = { id: k.creator_id };
-      }
-      const credit = held ? { click: null, verified: false, creator: null, suggested: held, method: null, flags: [], code: null } : await this.credit(db, a, cookies, emailHmac, ip, now);
+      const credit = await this.credit(db, a, cookies, emailHmac, ip, now);
       const { click, verified, creator, suggested } = credit;
       const registration = await first(db, `INSERT INTO registrations(creator_id,suggested_creator_id,needs_review,email_hmac,payload_enc,ip_hmac,cookie_id,attributed_at,ts,referral_code,attribution_method,flags)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,now()),$10,$11,$12) RETURNING id`, [creator?.id || null, suggested?.id || null, !!suggested,
-        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || opts.held || null, creator ? (verified ? click.ts : at) : null, opts.at ? at : null,
+        emailHmac, this.privacy.encrypt(JSON.stringify(a), 'registrations.payload_enc'), ip, cookies.ca_cid || null, creator ? (verified ? click.ts : at) : null, opts.at ? at : null,
         credit.code, creator ? credit.method : null, credit.flags]);
       if (verified) await db.query('UPDATE clicks SET email_hmac=$1 WHERE cookie_id=$2 AND email_hmac IS NULL', [emailHmac, cookies.ca_cid]);
-      if (held) await db.query("INSERT INTO admin_audit(action,target,detail) VALUES('ghl sign-up held for review',$1,'no secret header')", [String(registration.id)]);
       // Spec 0.2 and 3.4: contact, first and last touch, then registration.created, all in this transaction. None of it touches money.
       const platform = require('./platform');
       let contact = null;
@@ -175,31 +157,13 @@ class Store {
     if (!r) fail(409);
     await require('../engine/attribution/shadow').afterAttribute(this.pool, this.env?.log, id);
   }
-  async relayResult(table, id, error) {
-    if (!['applications', 'registrations'].includes(table)) fail(400);
-    await rows(this.pool, `UPDATE ${table} SET relayed_at=CASE WHEN $1::text IS NULL THEN now() ELSE NULL END,relay_error=$1 WHERE id=$2`, [error, id]);
-  }
-  async relayPayload(table, id) {
-    if (!['applications', 'registrations'].includes(table)) fail(400);
-    const r = await first(this.pool, `SELECT * FROM ${table} WHERE id=$1`, [id]);
-    if (!r) fail(404);
-    const a = JSON.parse(this.privacy.decrypt(r.payload_enc, `${table}.payload_enc`));
-    if (table === 'applications') return a;
-    const creator = r.creator_id ? this.decode(await first(this.pool, 'SELECT * FROM creators WHERE id=$1', [r.creator_id])) : null;
-    return { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' };
-  }
   async queues() {
     const unverified = (await rows(this.pool, `SELECT r.*,c.code FROM registrations r
       JOIN creators c ON c.id=r.suggested_creator_id WHERE r.needs_review ORDER BY r.ts DESC,r.id DESC`))
       .map(r => ({ ...r, data: JSON.parse(this.privacy.decrypt(r.payload_enc, 'registrations.payload_enc')) }));
-    const unrelayed = [];
-    for (const table of ['applications', 'registrations']) {
-      for (const r of await rows(this.pool, `SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS NOT NULL AND relay_error NOT IN ('Workshop funnel: not sent to GHL','GHL relays are off') ORDER BY id DESC`))
-        unrelayed.push({ ...r, table, data: JSON.parse(this.privacy.decrypt(r.payload_enc, `${table}.payload_enc`)) });
-    }
     const payments = await rows(this.pool, "SELECT * FROM payments WHERE status='needs_review' ORDER BY ts DESC,id DESC");
     const deletions = await rows(this.pool,'SELECT d.creator_id,d.requested_at,c.code FROM deletion_requests d JOIN creators c ON c.id=d.creator_id WHERE d.completed_at IS NULL ORDER BY d.requested_at');
-    return { unverified, unrelayed, payments, deletions };
+    return { unverified, payments, deletions };
   }
   async status(id, status) {
     const r = await first(this.pool, "UPDATE creators SET status=$1 WHERE id=$2 AND ($1<>'active' OR NOT EXISTS (SELECT 1 FROM deletion_requests WHERE creator_id=$2)) RETURNING id", [status, id]);
@@ -312,10 +276,12 @@ class Store {
     for (const c of creators) c.metrics = grouped[c.id] || emptyMetrics();
     return creators;
   }
-  async approve(id) {
+  // page: the landing page the team picked for this creator's one link (landing-pages.choose). Left out only by seeds and tests.
+  async approve(id, { page, by = 'system' } = {}) {
     return transaction(this.pool, async db => {
       const a = await first(db, 'SELECT * FROM applications WHERE id=$1 FOR UPDATE', [id]);
       if (!a) fail(404); if (a.status !== 'pending') fail(409);
+      const opens = page === undefined ? null : await require('./landing-pages').choose(db, page);
       const data = JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')), dashboard = token(), onboarding = token();
       // One creator per email: a second application from the same person would make a second account that sign-in cannot tell apart.
       if (await first(db, 'SELECT id FROM creators WHERE email_hmac=$1 LIMIT 1', [this.privacy.email(data.email)])) fail(409, 'This email already belongs to a creator. Decline this application.');
@@ -333,6 +299,7 @@ class Store {
       await db.query("UPDATE applications SET status='approved' WHERE id=$1", [id]);
       await dropInvite(db, id);
       await require('./links').ensureLinks(db, creator, { displayName: name, actor: 'system' });
+      if (opens) await require('./landing-pages').setPage(db, creator.id, opens, by);
       // Workshop funnel R-F01: the creator's pages exist from this commit on; a smoke check runs after it.
       await require('../engine/funnel').provision(db, creator.id, { smoke: true });
       await require('./platform').events.emit(db, { type: 'creator.approved', dedupeKey: `approved:${creator.id}`, creatorId: creator.id, data: {} });

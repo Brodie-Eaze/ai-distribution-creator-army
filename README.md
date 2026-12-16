@@ -1,264 +1,93 @@
-# AI Distribution · Creator Army
+# Creator Army
 
-Creator Army is how AI Distribution gets its audience to show up. Creators post content in their own voice. Every post carries a tracked link. The link sends people to a free live Zoom workshop. When someone a creator referred joins as a partner (a new sale), the creator earns 5% of the cash collected, net of Stripe fees.
+Creator Army is the creator programme for AI Distribution. Creators share a tracked link, the link opens a free live Zoom workshop, and the system credits the creator when someone they referred becomes a partner.
 
-The system tracks every step, shows the owner what each creator is owed, and tells the owner what to pay. It never moves money. The owner pays creators by hand.
+The owner can see what each creator has earned and who to pay. The software never moves money.
 
-There are three products and one backend behind them.
+| Part | Who uses it | Address | Code |
+|---|---|---|---|
+| Admin portal | Owner and team | `/admin` | [apps/admin-portal](apps/admin-portal) |
+| Creator portal | Creators, on the web | `/hub` | [apps/creator-portal](apps/creator-portal) |
+| iPhone app | Creators, on their phone | not in the App Store yet | [apps/mobile](apps/mobile) |
+| Public pages | Visitors | `/` | [apps/landing](apps/landing) |
 
-| Product | Who uses it | URL or home |
-|---|---|---|
-| [Admin portal](#1-admin-portal) | The owner and the team | `/admin` |
-| [Creator portal](#2-creator-portal) | Creators, on the web | `/hub` |
-| [iPhone app](#3-iphone-app) | Creators, on their phone | `apps/mobile` |
+One Node 22 server and one Postgres database run all of it. The server has a single dependency, `pg`.
 
-The public landing page is served at `/` and the web build of the app at `/app/`.
+## Run it
 
-Engineering (run, test, deploy, backups, runbooks, security): [docs/engineering/README.md](docs/engineering/README.md).
-
-## The three products
-
-### 1. Admin portal
-
-The owner console. The owner approves creators, runs workshops, builds links and funnels, reviews posts, watches attribution and pays commission.
-
-Who uses it: the owner and the team, behind an admin password.
-
-Main screens (left rail, with tabs under each):
-
-- Home: commission figure, needs attention list, last 7 days, top creators, change log
-- Creators: creators and applications
-- Workshops: sessions, funnels, HTML pages
-- Links: link templates, custom values, attribution
-- Content: content kit, training, announcements, campaigns
-- Payouts: payouts and unattributed sales
-- Tasks and Preview (see the creator portal as a creator sees it)
-- Settings: apps and integrations, workflows, social accounts, advanced
-
-Code:
-
-- `apps/admin-portal/backend/` page renderers (`admin-views.js`, `engine-views.js`, `accounts-views.js`, `apps-views.js`, `workflow-builder.js`)
-- `apps/admin-portal/frontend/workflows/` the workflow builder (React, built with esbuild into `builder.js`)
-- Routes are wired in `backend/server.js` under `/admin` and in `backend/lib/engine-routes.js`
-
-### 2. Creator portal
-
-The web hub for approved creators. It walks a new creator through the agreement, the rules check and their first posts, then becomes their dashboard.
-
-Who uses it: creators, signed in with their own account.
-
-Main screens: Home (earnings, "Your path", open tasks), Content, Campaigns, Training, Links, Workshops, Results, Leaderboard, Payouts, Settings.
-
-Code:
-
-- `apps/creator-portal/backend/` page renderers (`hub-views.js`, `path-views.js`, `creator-preview.js`)
-- `apps/creator-portal/frontend/` styles (`hub.css`, `creator.css`)
-- Business logic in `backend/lib/hub.js`, `portal.js`, `payouts.js`
-
-### 3. iPhone app
-
-The creator app, built with Expo, React Native and Expo Router. Two jobs: new creatives feed in, results and earnings come out. Creators copy a post with their link, share it, and get a push when a sign-up or sale lands.
-
-Who uses it: creators on iPhone. It also has a public web build served at `/app/`.
-
-Main screens: Home, Post, Earnings, Me (four native tabs), plus creative detail, campaign, inbox, submit, sale celebration, onboarding and sign-in.
-
-Code:
-
-- `apps/mobile/` the app. See `apps/mobile/README.md`, `API.md` (the `/api/m/v1` contract) and `DESIGN-v2.md`
-- `apps/mobile/mock/` a mock API for running the app with no backend
-- Server side of the mobile API: `backend/lib/mobile-api.js`, `mobile-auth.js`, `mobile-data.js`, `mobile-identity.js`, `push.js`
-- Public landing page at `/`: `apps/landing/index.html`. Web build of the app: `apps/landing/app-web/`, produced by `scripts/build-app-web.sh`
-
-## Architecture
-
-One Node 22 server with no framework, one Postgres database, server-rendered HTML pages with a little browser JavaScript, and a JSON API for the iPhone app.
-
-```mermaid
-flowchart LR
-  subgraph People
-    Owner[Owner and team]
-    Creator[Creators]
-    Visitor[Visitors]
-  end
-  Owner --> Admin[Admin portal<br>/admin<br>apps/admin-portal]
-  Creator --> Hub[Creator portal<br>/hub<br>apps/creator-portal]
-  Creator --> App[iPhone app<br>apps/mobile]
-  Visitor --> Landing[Landing and workshop pages<br>/, /c, /w, /j<br>apps/landing]
-  Admin --> Server[One Node server<br>backend/server.js]
-  Hub --> Server
-  App -->|/api/m/v1| Server
-  Landing --> Server
-  Server --> Lib[Business logic<br>backend/lib, backend/engine]
-  Lib --> DB[(Postgres)]
-  Lib --> Jobs[Background jobs and workflows]
-  Server --> Files[(Uploads volume)]
-  Stripe -->|sales webhook| Server
-  Zoom -->|registrants, attendance| Server
-  GHL[GoHighLevel] -->|sign-up hook| Server
-  Jobs -->|email| Postmark
-  Jobs -->|SMS| Twilio
-```
-
-Frontend. Pages are rendered on the server by the view modules in `apps/admin-portal/backend` and `apps/creator-portal/backend`, on top of a shared page shell in `backend/lib/portal-views.js`. Browser assets are plain CSS and JS. Shared ones (`base.css`, `system.css`, `ui.js`, brand, images, video) are in `shared/frontend/`. Each product keeps its own in `apps/<product>/frontend/`. URLs stay flat (`/hub.css`, `/workflows/builder.js`): `backend/paths.js` lists the folders and the static handler looks in each in turn.
-
-Backend. `backend/server.js` does routing, security headers, sessions and rate limits. The business logic is one module per area in `backend/lib/`. Everything state-changing goes through `store.js` and `db.js` transactions. Personal data is encrypted with `DATA_KEY`, and email and phone are stored as keyed hashes for lookup.
-
-Database. Plain SQL files in `database/migrations/`, applied in filename order on boot and recorded in `schema_migrations`. A Postgres advisory lock makes concurrent boots safe.
-
-Request flow for a browser page: request, `server.js` (security headers, rate limit, session cookie check for `/admin` or `/hub`), a `backend/lib` module for the data, a view module for the HTML, response. For `/api/m/v1`: bearer session, `mobile-api.js`, `mobile-data.js`, JSON. For webhooks: signature check first, then `payments.js` or `zoom.js`.
-
-### Main tables
-
-From `database/migrations/`:
-
-| Area | Tables |
-|---|---|
-| People and applications | `applications`, `application_questions`, `creators`, `creator_rate_changes`, `admin_audit` |
-| Tracking and attribution | `creator_links`, `link_templates`, `link_overrides`, `clicks`, `touches`, `registrations`, `page_events` |
-| Money | `payments`, `payment_credits`, `commissions`, `payout_requests`, `stripe_events` |
-| Hub content and training | `hub_items`, `lesson_progress`, `creator_posts`, `submissions` |
-| Content campaigns | `content_campaigns`, `content_campaign_members`, `content_accounts`, `content_account_posts`, `content_account_post_views`, `content_account_syncs`, `content_submissions`, `content_view_snapshots`, `content_earnings`, `content_settings` |
-| Connectors and social | `connectors`, `connector_tokens`, `social_links`, `social_oauth_states` |
-| Workshops and Zoom | `workshops`, `workshop_dates`, `workshop_types`, `workshop_registrants`, `workshop_reminders`, `zoom_events` |
-| Funnels and pages | `funnels`, `funnel_steps`, `funnel_variants`, `funnel_versions`, `funnel_views`, `html_assets`, `html_versions`, `html_version_files` |
-| Contacts and messaging | `contacts`, `contact_tags`, `contact_notes`, `events`, `message_templates`, `messages`, `suppressions`, `jobs` |
-| Workflows and owner tasks | `workflows`, `workflow_versions`, `workflow_runs`, `workflow_log`, `workflow_step_effects`, `workflow_drip_windows`, `workflow_slack_deliveries`, `owner_tasks`, `owner_alerts` |
-| Custom values | `custom_values`, `custom_fields`, `folders`, `config_changes`, `platform_settings` |
-| Apps, API and GoHighLevel sync | `integrations`, `partner_apps`, `partner_app_creators`, `webhook_endpoints`, `webhook_deliveries`, `ghl_submissions`, `ghl_opportunities`, `ghl_sync_state`, `inbound_hooks`, `inbound_hook_seen` |
-| Mobile | `mobile_sessions`, `mobile_identities`, `mobile_devices`, `mobile_notifications`, `mobile_preferences`, `mobile_requests`, `mobile_step_up`, `magic_links`, `push_sends`, `deletion_requests` |
-
-The migration files are the source of truth. Some table names above are created in more than one migration; later files alter earlier ones.
-
-## Repo map
-
-```
-apps/
-  admin-portal/
-    backend/        Admin page renderers and the workflow builder route
-    frontend/       Workflow builder source and build (workflows/)
-  creator-portal/
-    backend/        Creator hub page renderers, path view, creator preview
-    frontend/       hub.css, creator.css
-  landing/          Public landing page (index.html), its CSS and JS, funnel.css
-    app-web/        Expo web build of the iPhone app, served at /app/
-  mobile/           iPhone app (Expo, TypeScript), mock API, API contract
-backend/
-  server.js         HTTP server, routing, security headers, static files
-  paths.js          Where the front end files live on disk
-  lib/              Shared business logic and integrations, one module per area
-  vendor/           Vendored QR code encoder
-database/
-  migrations/       SQL migrations, applied in order on boot
-shared/
-  frontend/         CSS, JS, brand, images and video used by more than one product
-content/            Creator agreement, disclosure and content terms (markdown)
-tests/              Node test runner suites
-scripts/            Demo server, demo accounts, QA journeys, app web build
-docs/               Engineering, attribution design and ADRs, platform map, journeys, reviews, research
-tools/              Claude skills used on this project
-package.json        Server package and the single deploy root
-```
-
-Modules that serve more than one product stay in `backend/lib/` on purpose. Splitting them would mean new import paths for no gain:
-
-- `portal-views.js` is the shared page shell and UI kit for both portals
-- `content-views.js` renders content pages for the admin portal and is also used by the mobile API
-- `engine-routes.js` mixes admin routes with public routes (`/api/v1`, `/hooks/zoom`, `/f/`, `/p/`), so it is not admin only
-- The mobile server side (`mobile-*.js`, `push.js`) lives with the core because it shares the creator and payout logic
-
-Some modules in `backend/lib/` require page renderers from `apps/`, and the other way round. That is deliberate and mechanical, not a layering rule.
-
-## Run it locally
-
-Needs Node 22 and PostgreSQL.
+You need Node 22 and Postgres.
 
 ```bash
 npm install
-cp .env.example .env      # set DATABASE_URL, DATA_KEY, HMAC_KEY, ADMIN_PASSWORD, PUBLIC_URL
-npm start                 # http://localhost:3000
+cp .env.example .env
 ```
 
-Pages: `/` landing, `/hub` creator portal, `/admin` admin portal, `/app/` web build of the app. Without a database the server still boots, serves static pages and answers `/admin` and `/hub` with a 503 that says which settings are missing.
+Fill in `.env`. [onboarding.md](docs/engineering/onboarding.md) has a command that writes safe local values. Then start the server and open http://localhost:3000/admin.
 
-Run the mobile app against its mock API:
+```bash
+node --env-file=.env backend/server.js
+```
+
+For the iPhone app with made-up data:
 
 ```bash
 cd apps/mobile
 npm install
-npm run mock              # mock API on :4010
-npx expo start            # press i for the iOS simulator
+npm run mock
+npx expo start
 ```
 
-Set `EXPO_PUBLIC_API_BASE_URL` to the server origin plus `/api/m/v1` to use the real backend. More in `apps/mobile/README.md`.
+`npm run mock` keeps running, so use a second terminal for the last line.
 
-## Tests
+## Test it
 
-Server tests start their own throwaway Postgres, so `initdb` and `pg_ctl` must be on your PATH. Set a valid locale or Postgres will not start.
+The server tests start their own temporary Postgres, so `initdb` and `pg_ctl` must be on your PATH.
 
 ```bash
 LC_ALL=C npm test
 ```
 
-Mobile:
-
 ```bash
 cd apps/mobile
-npx tsc --noEmit
+npm run typecheck
 npm test
 ```
 
-## Deploy
+GitHub runs both sets on every push. Two server tests are skipped unless their setup is present. One of them needs a Zoom test account.
 
-The server deploys from the repo root. The root `package.json` has the start script (`node backend/server.js`) and `.railwayignore` keeps the native app source, docs and QA files out of the upload.
+## Release it
 
-```bash
-railway up --service creator-army --ci
-```
+`scripts/deploy.sh` sends a commit to the demo site. Adding `--live` backs up the live database and then updates the live site. It refuses a commit that has unsaved changes, is not on GitHub, or has failing tests.
 
-Run it from the repo root. This replaces the old `cd platform && railway up ...`. If the Railway service has a Root Directory set to `platform` in its settings, clear it first. The iPhone app is built and shipped separately with EAS (`apps/mobile/eas.json`). To refresh the web build of the app before a deploy, run `scripts/build-app-web.sh`.
+Pushing to GitHub does not update the live site. Read [deploy.md](docs/engineering/deploy.md) first, and [rollback.md](docs/engineering/runbooks/rollback.md) if something goes wrong.
 
-Environment variable names the server reads (values live in Railway or your local `.env`, never in the repo): `DATABASE_URL`, `PORT`, `PUBLIC_URL`, `ADMIN_PASSWORD`, `DATA_KEY`, `HMAC_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_SEAT_PRODUCT_IDS`, `GHL_INBOUND_SECRET`, `WORKSHOP_URL`, `NEXT_WORKSHOP`, `DISCORD_INVITE`, `UPLOADS_DIR`, `MOBILE_AUTH_EMAIL_HOOK`, `APPLE_TEAM_ID`, `APPLE_CLIENT_ID`, `GOOGLE_CLIENT_ID`, `EXPO_ACCESS_TOKEN`, `MIN_APP_VERSION`.
+## Find your way around
 
-## Integrations
-
-| Integration | What it does here |
+| Folder | What is in it |
 |---|---|
-| Stripe | Read only. A signed webhook tells us a payment happened. We read the fee and net amount from Stripe with GET requests. We never create charges, refunds or transfers. |
-| Zoom | Creates and tracks the free live workshops and records who registered and who attended, through Zoom webhooks. Needs an enabled connection in the admin portal. |
-| Email and SMS | Sent through the senders configured under Settings > Apps. Marketing messages check consent first and honour unsubscribes and quiet hours. |
-| Google and Apple | Sign-in on the iPhone app. The server only checks identity tokens against `GOOGLE_CLIENT_ID` and `APPLE_CLIENT_ID`. |
-| Instagram, TikTok, YouTube | View counts for content campaigns, through connectors in `backend/lib/connectors/`. Instagram and TikTok accounts can be linked by the creator with OAuth. A manual connector and Apify are also available. |
-| Claude via MCP | `backend/lib/mcp.js` and the `claude-mcp` connector let a Claude skill review submissions and send view counts in, using scoped tokens. |
-| GoHighLevel | Optional sync in `backend/lib/ghl-sync.js`. Research on it was read only. |
+| `apps/` | The portals, the iPhone app and the public pages |
+| `backend/server.js` | Routes, security headers and static files |
+| `backend/lib/` | One file per area: links, workshops, payouts, team and so on |
+| `backend/engine/` | Tracking, credit, workflows and messages |
+| `database/migrations/` | Database changes, applied in order when the server starts |
+| `shared/frontend/` | Styles, scripts and pictures used by more than one part |
+| `content/` | Creator agreement, disclosure wording and starter landing pages |
+| `scripts/` | Release, backup and demo tools |
+| `tests/` | Server tests |
 
-Keys for these are entered in the admin portal or set as env vars. They are encrypted at rest and never sent back out.
-
-## Security and privacy
-
-- Secrets live in environment variables or in the encrypted connector settings. No secret is committed. `.env` files are git ignored and `.env.example` holds names only.
-- Personal data (names, emails, phone numbers, join links) is encrypted with `DATA_KEY`. Email and phone are looked up by keyed hash.
-- Admin and creator sessions are signed cookies bound to the account's credentials. State-changing forms carry a CSRF token.
-- Pages send a strict Content Security Policy and `no-store` caching.
-- Inputs are validated and size limited. Public endpoints are rate limited.
-- Machine endpoints use per-token budgets and scoped tokens that can be revoked.
-- Creators see only their own data. The rate, fees and gross are hidden from them.
-- Messaging respects consent, unsubscribes and quiet hours.
-- The system never moves money. There is no code path that pays a creator. The owner pays by hand and records it.
-- No test or demo customer data goes in commits.
-
-## Status
-
-| Part | State |
+| If you want to | Read |
 |---|---|
-| Creator portal and admin portal | Built. The redesigned console and portal are live; a few older pages remain, see docs/platform-map/console-classic.md. |
-| Commission, hold and payouts | Built and tested |
-| Workshops, Zoom, tracking, funnels, HTML pages, workflows, integrations | Connected to the admin portal, creator portal and public routes |
-| iPhone app | Native iOS build in progress. Talks to the mock or the server at `/api/m/v1`. |
-| Creator agreement | Draft. Needs legal review before launch. |
+| Set up and make a first change | [onboarding.md](docs/engineering/onboarding.md) |
+| See how the system fits together | [architecture.md](docs/engineering/architecture.md) |
+| Know what each screen does | [platform-map](docs/platform-map/README.md) |
+| Understand who gets credit for a sale | [attribution design](docs/attribution/DESIGN.md) |
+| Look up a table | [database](docs/database/README.md) |
+| Fix something that broke | [engineering pack and runbooks](docs/engineering/README.md) |
+| Work on the app | [mobile README](apps/mobile/README.md) |
 
-## Rules for working on this repo
+## Rules
 
-- Never commit secrets.
-- The GoHighLevel research was read only. Code never writes to the existing AI Distribution or AIFS GHL account.
-- Run `LC_ALL=C npm test` before pushing.
+- Keep passwords, keys and customer details out of the repo. `.env.example` lists setting names only.
+- Figures that decide credit or pay come from `backend/engine/attribution/read.js`. A test fails if a screen reads those tables itself.
+- Names, emails and phone numbers are encrypted in the database. Keep it that way for any new field.
+- GoHighLevel is not used anywhere.

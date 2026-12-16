@@ -1,5 +1,7 @@
 # Creator and visitor web journeys
 
+The screenshots named below show earlier versions of the product and are no longer kept here. They are in Git at commit bff4685.
+
 Tested on a local server with the demo seed (DEMO_MODE=1, throwaway database) in headless Chrome at 1440 and 390, plus server tests in `tests/journeys-portal.test.js`. Screenshots are in `docs/journeys/creator-portal/`.
 Status: Pass (worked as built), Fixed (broken, fixed in this branch), Gap (known, not fixed, reason given).
 

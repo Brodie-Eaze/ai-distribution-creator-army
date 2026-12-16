@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useApi } from '../lib/hooks';
 import type { Lessons } from '../lib/types';
-import { Badge, EmptyState, LoadError, Row, Screen, Section, Skeleton } from '../ui';
+import { EmptyState, LoadError, Row, Screen, Section, Skeleton } from '../ui';
 
 export default function Training() {
   const lessons = useApi<Lessons>('/lessons');
@@ -16,9 +16,9 @@ export default function Training() {
       ) : (
         <Section>
           {d.items.map((l, i) => (
-            <Row key={l.id} first={i === 0} icon={l.done ? 'checkmark' : 'book'} title={l.title} subtitle={l.section} right={l.done ? <Badge label="Done" /> : undefined} onPress={() => router.push(`/lessons/${l.id}`)} />
+            <Row key={l.id} first={i === 0} icon={l.done ? 'checkmark' : 'book'} title={l.title} subtitle={l.section} label={l.done ? `${l.title}. ${l.section}. Done` : undefined} onPress={() => router.push(`/lessons/${l.id}`)} />
           ))}
-          <Row icon="megaphone" title="Know the offer" onPress={() => router.push('/offer')} />
+          <Row icon="sparkles" title="Know the offer" onPress={() => router.push('/offer')} />
         </Section>
       )}
     </Screen>

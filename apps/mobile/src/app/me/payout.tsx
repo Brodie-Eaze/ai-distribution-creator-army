@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StepUpSheet } from '../../components/stepup';
 import { useApi } from '../../lib/hooks';
@@ -11,6 +12,10 @@ export default function PayoutDetails() {
   const { api } = useSession();
   const toast = useToast();
   const me = useApi<Me>('/me');
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const saved = useRef(false);
+  // Saved: back to the page that opened this. From Request payout, that sheet opens again with the details in place.
+  const leave = () => { if (next === 'request') router.replace('/payout-request'); else if (router.canGoBack()) router.back(); };
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState<'bank' | 'other'>('bank');
   const [name, setName] = useState('');
@@ -28,7 +33,7 @@ export default function PayoutDetails() {
   const secure = { autoCorrect: false, autoComplete: 'off' as const, importantForAutofill: 'no' as const, spellCheck: false };
 
   return (
-    <Screen edges={[]}>
+    <Screen edges={[]} covered={open}>
       <LoadError error={me.error} updatedAt={me.updatedAt} onRetry={me.reload} />
       {!m ? (
         <Skeleton lines={3} />
@@ -48,6 +53,8 @@ export default function PayoutDetails() {
         onClose={() => {
           clear();
           setOpen(false);
+          if (saved.current) leave();
+          else me.refresh();
         }}
         onCode={async (code) => {
           const body =
@@ -57,7 +64,7 @@ export default function PayoutDetails() {
           await api.put('/payout-details', body);
           clear();
           toast('Payout details saved');
-          me.reload();
+          saved.current = true;
         }}
       >
         <Segmented options={[{ key: 'bank', label: 'Bank account' }, { key: 'other', label: 'Other method' }]} value={method} onChange={setMethod} />

@@ -44,7 +44,9 @@ async function syncInbox(s,c) {
       UNION ALL SELECT 'item:'||id,kind,title,CASE kind WHEN 'content' THEN 'New creative ready to post.' WHEN 'drop' THEN 'This week''s drop is ready.' ELSE COALESCE(NULLIF(left(body,280),''),'From the team.') END,CASE WHEN kind='drop' THEN 'creatorarmy://content/drop/'||id WHEN kind='content' THEN 'creatorarmy://kit/'||id ELSE 'creatorarmy://home' END,created_at FROM hub_items WHERE (kind IN ('announcement','drop') OR (kind='content' AND item_type<>'hook' AND (section IN ('','Anyone') OR section=(SELECT audience FROM creators WHERE id=$1) OR (SELECT audience FROM creators WHERE id=$1)=''))) AND published AND deleted_at IS NULL
     ) n WHERE n.at >= $2 ON CONFLICT(creator_id,source) DO NOTHING`,[c.id,c.created_at]);
 }
-const unread = async (s,c) => (await first(s.pool,'SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL',[c.id])).n;
+// An alert about a piece the team has since removed or hidden would open nothing, so it is not listed or counted.
+const OPENS = `NOT EXISTS(SELECT 1 FROM hub_items h WHERE mobile_notifications.source='item:'||h.id AND (h.deleted_at IS NOT NULL OR NOT h.published))`;
+const unread = async (s,c) => (await first(s.pool,`SELECT count(*)::int n FROM mobile_notifications WHERE creator_id=$1 AND read_at IS NULL AND ${OPENS}`,[c.id])).n;
 function paging(s,c,q,scope) {
   const limit = Math.min(100,Math.max(1,parseInt(q.get('limit'),10) || 30));
   const cursor = q.has('cursor') ? readSession(q.get('cursor'),s.env.HMAC_KEY) : null;
@@ -54,7 +56,7 @@ function paging(s,c,q,scope) {
 async function inbox(s,c,q) {
   await syncInbox(s,c);
   const p = paging(s,c,q,'inbox'), last = p.last || [null,null];
-  const list = await rows(s.pool,`SELECT id,key,title,body,deep_link,created_at,read_at,created_at::text AS stamp FROM mobile_notifications WHERE creator_id=$1
+  const list = await rows(s.pool,`SELECT id,key,title,body,deep_link,created_at,read_at,created_at::text AS stamp FROM mobile_notifications WHERE creator_id=$1 AND ${OPENS}
     AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::bigint)) ORDER BY created_at DESC,id DESC LIMIT $4`,[c.id,...last,p.limit+1]);
   const end = list[p.limit-1];
   return {unread:await unread(s,c),items:list.slice(0,p.limit).map(({stamp,...v}) => v),next_cursor:list.length>p.limit ? p.cursor([end.stamp,end.id]) : null};
@@ -63,7 +65,7 @@ async function inbox(s,c,q) {
 async function me(s,c) {
   const st = await require('./onboarding').state(s,c.id);
   const steps = st.items.map(i => ({key:i.key,title:i.title,why:i.why,done:i.done,optional:!i.required}));
-  return {id:c.id,display_name:c.display_name,code:await linkLib.publicSlug(s.pool,c),status:c.status,main_link:await require('./onboarding').mainLink(s,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:st.done_count,of:st.total,steps}};
+  return {id:c.id,display_name:c.display_name,photo_url:c.photo_url ? new URL(c.photo_url,s.env.PUBLIC_URL).href : null,code:await linkLib.publicSlug(s.pool,c),status:c.status,main_link:await require('./onboarding').mainLink(s,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:st.done_count,of:st.total,steps}};
 }
 async function earnings(s,c,q) {
   const e = await payouts.earnings(s.pool,c), t = e.totals;

@@ -80,9 +80,6 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.ok(!plain.includes('creator@example.com'));
     assert.ok(!plain.includes('Pat'));
     assert.ok(!plain.includes('0400123456'));
-    // The GHL relay runs after the reply (no timing tell on repeat emails), so give it a moment.
-    for (let i = 0; i < 40 && !logs.includes('apply: GHL_HOOK not set'); i++) await new Promise(r => setTimeout(r, 50));
-    assert.ok(logs.includes('apply: GHL_HOOK not set'));
     assert.equal((await request('/api/register', registrant, { Origin: 'https://alternate.up.railway.app' })).status, 200);
     const malformed = await fetch(base + '/api/register', { method: 'POST', body: 'null' }); assert.equal(malformed.status, 400);
   });
@@ -125,12 +122,6 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/admin/creators/add', { csrf: adminCsrf, first_name: 'Sam', last_name: 'Lee', email: 'sam@example.test', phone: '1', platform: 'TikTok', link: 'not a link' }, { Cookie: adminCookie })).status, 400);
     // Home nudge emails for real (and rotates links), so it refuses without the confirm tick.
     assert.equal((await request('/admin/creators/nudge/agreement', { csrf: adminCsrf }, { Cookie: adminCookie })).status, 400);
-    // Workshop link set in the console sends the workshop route (where creator links land) there at once; cleared, the hosted page shows.
-    assert.equal((await request('/admin/workshops/link', { csrf: adminCsrf, url: 'http://not-https.test' }, { Cookie: adminCookie })).status, 400);
-    assert.equal((await request('/admin/workshops/link', { csrf: adminCsrf, url: 'https://workshop.example.test/join' }, { Cookie: adminCookie })).status, 303);
-    assert.match((await fetch(`${base}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location'), /^https:\/\/workshop\.example\.test\/join\?.*creator=/);
-    await request('/admin/workshops/link', { csrf: adminCsrf, url: '' }, { Cookie: adminCookie });
-    assert.equal((await fetch(`${base}/w/${creator.code}`, { redirect: 'manual' })).status, 200);
     // A date added in the console is the next workshop the public page shows; removed, it is gone.
     assert.equal((await request('/admin/workshops/dates', { csrf: adminCsrf, date: '2020-01-01', time: '10:00' }, { Cookie: adminCookie })).status, 400);
     const soon = new Date(Date.now() + 3 * 86400000 + 10 * 3600000).toISOString().slice(0, 10);
@@ -155,12 +146,12 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.doesNotMatch(html, /[\u2013\u2014]/);
     assert.equal((await row('SELECT count(*)::int AS n FROM clicks')).n, 1);
   });
-  await t.test('registration honors the recorded cookie over page code and GHL attendance is authenticated', async () => {
+  await t.test('registration honors the recorded cookie over page code, and GHL has no way in', async () => {
     const reg = await request('/api/register', { ...registrant, creator_code: 'missing' }, { Cookie: referralCookie }); assert.equal(reg.status, 200);
     const r = await row('SELECT * FROM registrations ORDER BY ts DESC');
     assert.equal(r.creator_id, creator.id); assert.ok(!JSON.stringify(r).includes('kim@example.com'));
-    assert.equal((await request('/hooks/ghl/attended', { email: registrant.email })).status, 401);
-    assert.equal((await request('/hooks/ghl/attended', { email: registrant.email }, { 'x-ghl-secret': 'ghl-test' })).status, 200);
+    for (const path of ['attended', 'registered']) assert.equal((await request('/hooks/ghl/' + path, { ...registrant }, { 'x-ghl-secret': 'ghl-test' })).status, 404, path);
+    await server.system.store.attend(registrant.email);
     assert.ok((await row('SELECT attended_at FROM registrations ORDER BY ts DESC')).attended_at);
   });
   await t.test('Stripe rejects forged signatures and excludes known non-seat products', async () => {
@@ -207,7 +198,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     // The accept flow itself is covered in onboarding-b.test.js. Later tests here need a signed creator, so record the older mirror columns.
     await pool.query("UPDATE creators SET agreement_accepted_at=now(),agreement_version='test',agreement_ip_hmac=$1", ['0'.repeat(64)]);
     const c = await row('SELECT * FROM creators'); assert.ok(c.agreement_accepted_at); assert.equal(c.checklist.first_post, true);
-    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /id="bellPop"/); assert.doesNotMatch(html.replace(/<div class="tpop" id="bellPop"[\s\S]*?<\/div><\/div>/, ''), /From the team|Welcome in\./, 'announcements live in the bell, not on Home');
+    html = await (await request('/hub', undefined, { Cookie: startCookie })).text(); assert.match(html, /id="bellPop"/); assert.doesNotMatch(/<main[^>]*>([\s\S]*?)<\/main>/.exec(html)[1], /From the team|Welcome in\./, 'announcements live in the bell, not on Home');
   });
   await t.test('late expanded fees correct provisional commissions without duplicate payments', async () => {
     await stripe('evt_fee_correction', 'charge.succeeded', { ...charge, id: 'ch_two' });
@@ -246,8 +237,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/api/register', { ...registrant, email: 'direct@example.com', creator_code: creator.code }, { 'x-forwarded-for': '192.0.2.20' })).status, 200);
     assert.equal((await row('SELECT creator_id FROM registrations ORDER BY id DESC')).creator_id, null);
   });
-  await t.test('HTTP boundaries reject malformed attendance, oversized input and repeated submissions', async () => {
-    assert.equal((await request('/hooks/ghl/attended', { email: 17 }, { 'x-ghl-secret': 'ghl-test' })).status, 400);
+  await t.test('HTTP boundaries reject oversized input and repeated submissions', async () => {
     const large = await request('/api/apply', { why: 'x'.repeat(21000) }); assert.equal(large.status, 413);
     for (let i = 0; i < 5; i++) assert.equal((await request('/api/register', {}, { 'x-forwarded-for': '192.0.2.19' })).status, 400);
     assert.equal((await request('/api/register', {}, { 'x-forwarded-for': '192.0.2.19' })).status, 429);
@@ -340,28 +330,12 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     await s.register({ ...registrant, email: 'expiredref@example.com', creator_code: creator.code }, { ca_ref: creator.code, ca_cid: browser }, 'ip-hmac');
     assert.equal((await row('SELECT creator_id FROM registrations ORDER BY id DESC')).creator_id, null);
   });
-  await t.test('admin resends unrelayed applications and registrations and tracks delivery', async t => {
-    const http = require('node:http'), bodies = []; let success = false;
-    const hook = http.createServer(async (req, res) => { const chunks = []; for await (const c of req) chunks.push(c); bodies.push(JSON.parse(Buffer.concat(chunks))); res.writeHead(success ? 200 : 502).end(); });
-    t.after(() => new Promise(resolve => hook.close(resolve))); await new Promise(resolve => hook.listen(0, '127.0.0.1', resolve));
-    env.GHL_HOOK = env.GHL_WORKSHOP_HOOK = `http://127.0.0.1:${hook.address().port}`;
-    t.after(() => { delete env.GHL_HOOK; delete env.GHL_WORKSHOP_HOOK; });
-    const html = await (await request('/admin/queues', undefined, { Cookie: adminCookie })).text(); assert.match(html, /Not sent to GHL/); assert.match(html, /Resend/);
-    for (const table of ['applications', 'registrations']) {
-      const r = await row(`SELECT * FROM ${table} WHERE relayed_at IS NULL AND relay_error IS NOT NULL ORDER BY id DESC LIMIT 1`); assert.ok(r.relay_error);
-      assert.equal((await request(`/admin/${table}/${r.id}/resend`, {}, { Cookie: adminCookie })).status, 403);
-      success = false; assert.equal((await adminPost(`/admin/${table}/${r.id}/resend`)).status, 303);
-      assert.equal((await row(`SELECT relay_error FROM ${table} WHERE id=$1`, [r.id])).relay_error, 'HTTP 502');
-      success = true; await adminPost(`/admin/${table}/${r.id}/resend`);
-      const done = await row(`SELECT * FROM ${table} WHERE id=$1`, [r.id]); assert.ok(done.relayed_at); assert.equal(done.relay_error, null);
-    }
-    assert.equal(bodies.length, 4); assert.ok(bodies[0].email);
-    assert.equal(bodies.at(-1).creator_code, creator.code);
+  await t.test('an application that could not be saved asks to try again', async t => {
     const original = server.system.store.apply;
     server.system.store.apply = async () => { throw Object.assign(new Error('private'), { code: 'ECONNRESET' }); };
     t.after(() => { server.system.store.apply = original; });
     const response = await request('/api/apply', applicant, { 'x-forwarded-for': '192.0.2.222', Origin: 'https://another.up.railway.app' });
-    assert.equal(response.status, 200); assert.equal(bodies.length, 5); assert.equal(server.system.ready, false);
+    assert.equal(response.status, 503); assert.equal(server.system.ready, false);
     await server.system.refresh();
   });
   await t.test('unknown products need review and approval creates one commission with CSRF', async () => {
@@ -461,57 +435,14 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     let queries = 0; const counted = new Store({ query(...args) { queries++; return pool.query(...args); } }, p);
     const creators = await counted.creators(); assert.ok(queries <= 7, `queries=${queries}`); assert.equal(creators.find(x => x.id === c.id).metrics.partners, 1);
   });
-  await t.test('with WORKSHOP_URL set, creator links go to the GHL page and GHL sign-ups are credited by click id', async () => {
-    const ghl = await createServer({ pool, env: { ...env, WORKSHOP_URL: 'https://example.com/workshop?x=1' }, log: () => {} });
-    await new Promise(resolve => ghl.listen(0, '127.0.0.1', resolve)); await ghl.system?.initial;
-    const gbase = `http://127.0.0.1:${ghl.address().port}`;
+  await t.test('a GHL page address left on the server is ignored: links stay on our own pages', async () => {
+    const old = await createServer({ pool, env: { ...env, WORKSHOP_URL: 'https://example.com/workshop' }, log: () => {} });
+    await new Promise(resolve => old.listen(0, '127.0.0.1', resolve)); await old.system?.initial;
+    const at = `http://127.0.0.1:${old.address().port}`;
     try {
-      const click = await fetch(`${gbase}/c/${creator.code}?utm_source=tiktok`, { redirect: 'manual' });
-      const to = new URL(click.headers.get('location'));
-      assert.equal(to.origin + to.pathname, 'https://example.com/workshop'); assert.equal(to.searchParams.get('creator'), 'pat-creator', 'the redirect names the creator by link name');
-      assert.equal(to.searchParams.get('utm_source'), 'tiktok'); assert.equal(to.searchParams.get('x'), '1');
-      const cid = to.searchParams.get('cid'); assert.match(cid, /^[\w-]{43}$/);
-      assert.equal(new URL((await fetch(`${gbase}/w/${creator.code}`, { redirect: 'manual' })).headers.get('location')).searchParams.get('creator'), creator.code);
-      const raw = (body, headers = {}) => fetch(`${gbase}/hooks/ghl/registered`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
-      const post = (body, headers = {}) => raw(body, { 'x-ghl-secret': env.GHL_INBOUND_SECRET, ...headers });
-      const lead = { first_name: 'Lee', last_name: 'Ghl', email: 'lee@example.com', phone: '0400111222', consent: 'on', creator: creator.code, cid };
-      // money.md B6: a wrong secret is refused. With no header at all (the owner cannot add one in GHL), a post is taken only for a fresh
-      // counted click that has not made a sign-up yet, and held for the owner in Queues; it is never credited by the hook itself.
-      const regs = async () => (await row('SELECT count(*)::int n FROM registrations')).n;
-      let n = await regs();
-      assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong' })).status, 401); assert.equal(await regs(), n, 'a wrong secret saves nothing');
-      const held = await raw({ ...lead, email: 'held@example.com' });
-      assert.equal(held.status, 200); assert.deepEqual(await held.json(), { creator: null, held: true });
-      const h = await row('SELECT id,creator_id,suggested_creator_id,needs_review,attributed_at FROM registrations ORDER BY id DESC');
-      assert.deepEqual([h.creator_id, String(h.suggested_creator_id), h.needs_review, h.attributed_at], [null, String(creator.id), true, null], 'held for review, not credited');
-      assert.ok((await ghl.system.store.queues()).unverified.some(r => String(r.id) === String(h.id)), 'in the console review queue');
-      assert.equal((await row("SELECT count(*)::int n FROM clicks WHERE cookie_id=$1 AND email_hmac IS NOT NULL", [cid])).n, 0, 'the click is not tied to the person, so no sale reaches the creator before review');
-      n = await regs();
-      assert.equal((await raw({ ...lead, email: 'again@example.com' })).status, 401, 'one click, one sign-up');
-      assert.equal((await raw({ ...lead, email: 'unknown@example.com', cid: 'y'.repeat(43) })).status, 401, 'a click id with no counted click');
-      const organic = await raw({ ...lead, email: 'nocid@example.com', cid: '' });
-      assert.equal(organic.status, 200, 'no click id at all is an organic sign-up'); assert.deepEqual(await organic.json(), { creator: null, held: false });
-      assert.equal(await regs(), n, 'none of the refused posts saved a sign-up');
-      // Review 14 Dec, finding 9: good posts never use up the per-address limit; refused posts do.
-      for (let i = 0; i < 65; i++) assert.equal((await post({ email: 'bad' }, { 'x-real-ip': '198.51.100.9' })).status, 400, `good secret ${i}`);
-      // Review 15 Dec, finding 1: a launch burst of organic headerless posts (no cid) never uses up the limit a creator-linked post needs.
-      for (let i = 0; i < 70; i++) assert.equal((await raw({ ...lead, email: `organic${i}@example.com`, cid: '' }, { 'x-real-ip': '198.51.100.11' })).status, 200, `organic ${i}`);
-      const linked = (await fetch(`${gbase}/c/${creator.code}`, { redirect: 'manual', headers: { 'x-real-ip': '198.51.100.12', 'user-agent': 'burst-test' } })).headers.get('location');
-      const burstHeld = await raw({ ...lead, email: 'burst@example.com', cid: new URL(linked).searchParams.get('cid') }, { 'x-real-ip': '198.51.100.11' });
-      assert.equal(burstHeld.status, 200, 'a good held post after the burst still lands'); assert.deepEqual(await burstHeld.json(), { creator: null, held: true });
-      assert.equal(await regs(), n + 1, 'organic posts saved nothing; the held one did');
-      for (let i = 0; i < 60; i++) assert.equal((await raw(lead, { 'x-ghl-secret': 'wrong', 'x-real-ip': '198.51.100.10' })).status, 401);
-      assert.equal((await post(lead, { 'x-real-ip': '198.51.100.10' })).status, 429, 'an address that keeps failing is stopped');
-      await pool.query("INSERT INTO platform_settings(key,value) VALUES('ghl_registered_auth','open')");
-      assert.equal((await raw({ ...lead, email: 'open@example.com' })).status, 200);
-      await pool.query("DELETE FROM platform_settings WHERE key='ghl_registered_auth'"); await pool.query("DELETE FROM registrations WHERE email_hmac=$1", [require('../backend/lib/security').privacy(env).email('open@example.com')]);
-      assert.deepEqual(await (await post(lead)).json(), { creator: creator.code });
-      assert.equal((await row('SELECT creator_id FROM registrations ORDER BY id DESC')).creator_id, creator.id);
-      assert.deepEqual(await (await post({ first_name: 'Ana', last_name: 'Url', email: 'ana@example.com', phone: '0400111333', page_url: to.toString() }, { 'x-ghl-secret': 'ghl-test' })).json(), { creator: creator.code });
-      await post({ ...lead, email: 'nocid@example.com', cid: '' });
-      await post({ ...lead, email: 'fake@example.com', cid: 'x'.repeat(43) });
-      const r = await row('SELECT creator_id,needs_review FROM registrations ORDER BY id DESC'); assert.equal(r.creator_id, null); assert.equal(r.needs_review, true);
-    } finally { await new Promise(resolve => ghl.close(resolve)); }
+      assert.match((await fetch(`${at}/c/${creator.code}`, { redirect: 'manual' })).headers.get('location'), /^\/(?!\/)/);
+      assert.equal((await fetch(`${at}/w/${creator.code}`, { redirect: 'manual' })).status, 200);
+    } finally { await new Promise(resolve => old.close(resolve)); }
   });
   await t.test('admin deactivation and reactivation require CSRF and inactive links fall back', async () => {
     assert.equal((await request(`/admin/creators/${creator.id}/deactivate`, {}, { Cookie: adminCookie })).status, 403);

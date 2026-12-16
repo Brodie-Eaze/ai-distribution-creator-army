@@ -74,7 +74,7 @@ test('landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 'S
   const BASE = '/admin/workshops/page';
   const post = (act, b = {}, who = owner, key = admin) => fetch(base + BASE + '/' + act, { method: 'POST', redirect: 'manual', headers: { ...who, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: p.csrf(key), ...b }) });
   const did = async (act, b) => { const r = await post(act, b); assert.equal(r.status, 303, `${act} answered ${r.status}: ${r.status === 303 ? '' : (await r.text()).slice(-600)}`); };
-  const console_ = async () => (await fetch(base + BASE, { headers: owner })).text(), rev = async () => (await wp.load(s)).rev;
+  const console_ = async () => (await fetch(base + BASE + '/edit', { headers: owner })).text(), rev = async () => (await wp.load(s)).rev;
   let ipN = 0;
   const open = async url => { const jar = {}, from = '10.9.0.' + ++ipN; let at = new URL(url, base), r;
     for (let i = 0; i < 6; i++) { r = await fetch(at, { redirect: 'manual', headers: { 'user-agent': CHROME, 'x-real-ip': from, Cookie: Object.entries(jar).map(x => x.join('=')).join('; ') } });

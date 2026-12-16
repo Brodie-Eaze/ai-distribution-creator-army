@@ -33,7 +33,7 @@
     if (href !== list[at].href) return;
     $('.px-b', peek).replaceChildren(document.importNode(cd, true)); const h = $('.px-b h1', peek); h.id = 'px-h'; h.tabIndex = -1;
     $('.px-c', peek).textContent = `${at + 1} of ${list.length}`; $$('[data-px]', peek).forEach(b => { b.hidden = list.length < 2; });
-    if (!peek.open) peek.showModal(); $('.px-b', peek).scrollTop = 0; h.focus({ preventScroll: true });
+    if (!peek.open) { peek.showModal(); if (!history.state?.peek) history.pushState({ ...history.state, peek: 1 }, ''); } $('.px-b', peek).scrollTop = 0; h.focus({ preventScroll: true });
   };
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || !KIT.test(new URL(a.href).pathname) || !a.closest('.kt,.cd-m') || a.closest('.px') || !matchMedia('(min-width:901px)').matches) return;
@@ -44,10 +44,13 @@
       const step = d => { at = (at + d + list.length) % list.length; void show(); };
       peek.addEventListener('click', ev => { const b = ev.target.closest('[data-px]'); if (b) step(+b.dataset.px); else if (ev.target === peek) peek.close(); });
       peek.addEventListener('keydown', ev => { if (/^Arrow(Left|Right)$/.test(ev.key) && !ev.target.closest('select,input,textarea,video')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); } });
-      peek.addEventListener('close', () => { $('.px-b', peek).replaceChildren(); list[at].isConnected && list[at].focus(); });
+      peek.addEventListener('close', () => { if (peek.open) return; if (history.state?.peek) history.back(); $('.px-b', peek).replaceChildren(); list[at].isConnected && list[at].focus(); });
     }
     const near = a.closest('.kx-rail,.kgrid'); list = near ? $$('a[href]', near).filter(x => KIT.test(new URL(x.href).pathname) && x.offsetParent) : [a]; at = Math.max(0, list.indexOf(a)); void show();
   });
+  // Back closes the piece and leaves the page as it was. Back from a page opened inside the piece passes through it.
+  addEventListener('popstate', () => { if (peek?.open && !history.state?.peek) peek.close(); });
+  if (history.state?.peek) history.back();
 
   // ---- The upload sheet. Files go up one at a time from the moment they are picked, so the wait happens while the caption is written.
   // Nothing reaches the team until Send. What is here survives a reload of the tab: names and words only, the files are on the server.

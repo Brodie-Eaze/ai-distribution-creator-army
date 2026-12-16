@@ -14,7 +14,7 @@ const homeStep = (items, base) => { const n = plans.next(items); return n ? `<h2
 function list(items, x, opts) {
   const base = opts.base || '';
   return shell({ title: 'Your plan', active: 'plan', crumb: 'Your plan', x, opts,
-    body: `<section class="screen" id="s-plan"><div class="wrap"><div class="ph"><div><h1>Your plan</h1></div><div class="acts">${x.ready ? send.button(x, opts, 'Upload for approval') : ''}</div></div><div class="pl">${items.map(i => row(i, base)).join('') || `<p class="v-more">Nothing on your plan yet. New pieces will show here.${send.also(x)}</p>`}</div></div></section>` });
+    body: `<section class="screen" id="s-plan"><div class="wrap"><div class="ph"><div><h1>Your plan</h1></div></div><div class="pl">${items.map(i => row(i, base)).join('') || `<p class="v-more">Nothing on your plan yet. New pieces will show here.${send.also(x)}</p>`}</div></div></section>` });
 }
 
 // Where the piece is up to, in the order it happens.
@@ -36,9 +36,9 @@ function item(c, i, link, csrf, x, opts) {
     changes: () => upload,
     declined: () => upload,
     closed: () => caption,
-    approved: () => `${caption}<p class="dr-ln">${e(link)}</p><div class="v-acts">${copy(copyText(i.caption, link), 'kb-p', 'Copy caption')}${copy(link, 'kb-g', 'Copy link')}${i.files.map((f, n) => `<a class="kb kb-g" href="/drafts/${e(f.name)}" download>Download${i.files.length > 1 ? ' ' + (n + 1) : ' file'}</a>`).join('')}</div>
+    approved: () => `${caption}<p class="dr-ln">${e(link)}</p><div class="v-acts">${copy(copyText(i.caption, link), 'kb-p', 'Copy caption')}${i.files.map((f, n) => `<a class="kb kb-g" href="/drafts/${e(f.name)}" download>Download${i.files.length > 1 ? ' ' + (n + 1) : ' file'}</a>`).join('')}</div>
 <form class="dr-up" action="/hub/plan/${i.id}/posted" method="post">${hidden('csrf', csrf)}<label class="v-fld">Live ${e(PNAME[i.platform])} post link<input type="url" name="url" placeholder="https://" maxlength="500" required></label><div class="v-acts"><button class="kb kb-g" type="submit"${opts.readonly ? ' disabled' : ''}>Mark as posted</button></div></form>`,
-    posted: () => `<p class="dr-st">Posted ${e(day(i.posted_at))}</p><div class="v-acts"><a class="kb kb-g" href="${e(i.post_url)}" target="_blank" rel="noopener noreferrer">Open post</a></div>${caption}`
+    posted: () => `<p class="dr-st">Posted ${e(day(i.posted_at))}</p><div class="v-acts"><a class="kb kb-g" href="${e(i.post_url)}" target="_blank" rel="noopener noreferrer">Open post</a><a class="kb kb-p" href="${base}/hub/plan">Back to your plan</a></div>${caption}`
   }[i.state]();
   const why = i.state === 'closed' || i.state === 'declined' || (i.state === 'changes' && !plans.ready(c)) ? `<h2>${i.state === 'closed' ? 'Why it was declined' : 'What needs to change'}</h2><p class="dr-tx">${e(i.decline_reason)}</p>` : '';
   const brief = `<h2>Brief</h2><p class="dr-tx">${e(i.brief)}</p>${i.kit_live ? `<p class="dr-ln"><a href="${base}/hub/content/${i.kit_item_id}">Kit piece: ${e(i.kit_title)}</a></p>` : ''}`;

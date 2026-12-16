@@ -1,5 +1,6 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { colors, haptic } from '../../ui';
+import { FONT } from '../../ui/theme';
 
 const tabs = [
   ['home', 'Home', 'house.fill', 'home'],
@@ -10,7 +11,7 @@ const tabs = [
 ] as const;
 export default function TabsLayout() {
   return (
-    <NativeTabs tintColor={colors.pink} screenListeners={{ tabPress: haptic.select }}>
+    <NativeTabs labelStyle={{ fontFamily: FONT.fontFamily }} tintColor={colors.pink} screenListeners={{ tabPress: haptic.select }}>
       {tabs.map(([name, label, sf, md]) => (
         <NativeTabs.Trigger key={name} name={name} contentStyle={{ backgroundColor: colors.bg }}>
           <NativeTabs.Trigger.Icon sf={sf} md={md} />

@@ -102,7 +102,7 @@ export default function SignIn() {
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <Animated.View style={[styles.brand, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
         <View style={styles.markWrap}><BrandGlow /><View style={styles.markShadow}><Image source={require('../../assets/icon.png')} accessibilityLabel="AI Distribution" style={styles.mark} /></View></View>
-        <T v="caption" muted center style={{ marginTop: 44, letterSpacing: 2.4, fontWeight: '600' }}>AI DISTRIBUTION</T>
+        <T v="caption" muted center style={{ marginTop: 44, letterSpacing: 2.4 }}>AI DISTRIBUTION</T>
         <T center accessibilityRole="header" maxFontSizeMultiplier={1.2} adjustsFontSizeToFit numberOfLines={1} style={styles.headline}>Creator Army</T>
         <T v="callout" muted center style={{ marginTop: 12, fontSize: 18, lineHeight: 25 }}>Post. Share your link. Get paid.</T>
       </Animated.View>
@@ -110,7 +110,7 @@ export default function SignIn() {
       {!!notice && !emailOpen && (
         <ReAnimated.View pointerEvents="none" entering={FadeIn.duration(500).delay(150)} style={[styles.notice, { top: insets.top + 8 }]} accessibilityRole="alert">
           <View style={styles.noticeDot} />
-          <T v="small" style={{ fontWeight: '600' }} maxFontSizeMultiplier={1.3}>{notice}</T>
+          <T v="small" maxFontSizeMultiplier={1.3}>{notice}</T>
         </ReAnimated.View>
       )}
 
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   glow: { position: 'absolute', left: -136, top: -136, width: 400, height: 400 },
   markShadow: { borderRadius: 30, borderCurve: 'continuous', backgroundColor: '#0a0a0a', shadowColor: colors.pink, shadowOpacity: 0.55, shadowRadius: 32, shadowOffset: { width: 0, height: 8 } },
   mark: { width: 128, height: 128, borderRadius: 30, borderCurve: 'continuous' },
-  headline: { marginTop: 6, fontSize: 28, lineHeight: 34, fontWeight: '600', letterSpacing: -0.5, color: colors.ink },
+  headline: { marginTop: 6, fontSize: 28, lineHeight: 34, color: colors.ink },
   notice: { position: 'absolute', top: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.popover, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   noticeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
   actions: { paddingHorizontal: 20, paddingBottom: 12, gap: 12 },

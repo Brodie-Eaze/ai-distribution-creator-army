@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../ui/type';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { colors } from '../ui';
@@ -47,6 +48,6 @@ const styles = StyleSheet.create({
   row: { paddingTop: 6, paddingBottom: 14 },
   dot: { position: 'absolute', left: -28, top: 9, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.bg, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.4)' },
   dotOn: { backgroundColor: '#fff', borderColor: '#fff', shadowColor: '#fff', shadowOpacity: 0.6, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
-  title: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: colors.ink },
-  sub: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  title: { fontSize: 14, lineHeight: 20, color: colors.ink },
+  sub: { fontSize: 14, lineHeight: 20, color: colors.muted },
 });

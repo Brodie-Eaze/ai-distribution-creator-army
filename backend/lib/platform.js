@@ -40,7 +40,7 @@ const relock = async (pool, table, busy, row) => {
 const SETTINGS = {
   timezone: v => { try { new Intl.DateTimeFormat('en-AU', { timeZone: v }); return true; } catch { return false; } },
   owner_notify_email: v => EMAIL.test(v),
-  registration_host: v => ['ghl', 'app'].includes(v),
+  registration_host: v => v === 'app',
   creator_sees_registrant_names: v => ['yes', 'no'].includes(v),
   privacy_url: https, terms_url: https,
   business_name: v => v.length <= 200,
@@ -51,15 +51,13 @@ const SETTINGS = {
   funnel_alert_window_minutes: v => /^\d{1,4}$/.test(v) && +v >= 5 && +v <= 1440,
   funnel_sms_help: v => v.length <= 300,
   funnel_postal_address: v => v.length <= 300,
-  funnel_probe_creator: v => /^[a-z0-9-]{1,100}$/.test(v),
-  funnel_ghl_relays: v => ['on', 'off'].includes(v),
-  ghl_registered_auth: v => ['require', 'open'].includes(v)
+  funnel_probe_creator: v => /^[a-z0-9-]{1,100}$/.test(v)
 };
 const SETTING_LABELS = { timezone: 'Timezone', owner_notify_email: 'Owner notify email', registration_host: 'Registration host',
   creator_sees_registrant_names: 'Creator sees registrant names', privacy_url: 'Privacy URL', terms_url: 'Terms URL',
   business_name: 'Business name', quiet_start_hour: 'Quiet start hour', quiet_end_hour: 'Quiet end hour',
   funnel_cutoff_minutes: 'Registration cutoff minutes', funnel_alert_window_minutes: 'Alert window minutes', funnel_sms_help: 'SMS help reply',
-  funnel_postal_address: 'Postal address', funnel_probe_creator: 'Probe creator slug', funnel_ghl_relays: 'GoHighLevel relays', ghl_registered_auth: 'GoHighLevel sign-up hook' };
+  funnel_postal_address: 'Postal address', funnel_probe_creator: 'Probe creator slug' };
 // R-F44: sending is allowed from the quiet end hour to the quiet start hour, and that must sit inside 8am to 9pm recipient time (US TCPA).
 const quietOk = (start, end) => !start || !end || (+end >= 8 && +start <= 21 && +end < +start);
 
@@ -125,9 +123,6 @@ const INTEGRATIONS = {
     { key: 'server_token', label: 'Server API token', secret: true, required: true }, { key: 'from_address', label: 'From address', required: true },
     { key: 'from_name', label: 'From name' }, { key: 'transactional_stream', label: 'Transactional stream' }, { key: 'marketing_stream', label: 'Marketing stream', required: true },
     { key: 'webhook_token', label: 'Webhook password', secret: true, required: true }] },
-  ghl: { label: 'GoHighLevel', fields: [
-    { key: 'token', label: 'Private Integration Token', secret: true, required: true }, { key: 'location_id', label: 'Location ID', required: true },
-    { key: 'form_ids', label: 'Form IDs to import' }, { key: 'pipeline_id', label: 'Pipeline ID' }, { key: 'sync_minutes', label: 'Sync interval in minutes', integer: true }] },
   // Staff sign-in. GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the environment take priority over this.
   google: { label: 'Google sign-in', fields: [{ key: 'client_id', label: 'Client ID', required: true }, { key: 'client_secret', label: 'Client secret', secret: true, required: true }] }
 };
@@ -633,7 +628,7 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
 }
 
 // ---------- Jobs ----------
-const JOB_KINDS = ['zoom_register', 'zoom_report', 'ghl_sync', 'zoom_cancel_registrant', 'push_creative', 'push_creator', 'funnel_smoke'];
+const JOB_KINDS = ['zoom_register', 'zoom_report', 'zoom_cancel_registrant', 'push_creative', 'push_creator', 'funnel_smoke'];
 // runAt is required: the caller owns the timing. Returns the id, or null when the key already exists.
 async function enqueue(db, { kind, key, runAt, data = {} }) {
   if (!JOB_KINDS.includes(kind)) throw new Error(`Unknown job kind: ${kind}`);

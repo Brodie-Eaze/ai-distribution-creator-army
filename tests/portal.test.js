@@ -28,17 +28,18 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     const r = portal.period('7', now); assert.equal(+r.until - +r.since, 7 * 86400000);
     assert.equal(+r.since - +r.previous, 7 * 86400000); assert.equal(portal.period('all', now).previous, null);
   });
-  await t.test('portal links validate, trim, suffix collisions and preserve UTM on redirects', async () => {
-    assert.ok(key); assert.match(html, /Main link/);
-    for (const body of [{ label: '', source: 'instagram' }, { label: '  ', source: 'email' }, { label: 'x'.repeat(61), source: 'x' }, { label: 'Valid', source: 'bad' }])
-      assert.equal((await post('/me/links', body)).status, 400);
-    assert.equal((await post('/me/links', { label: '  First post  ', source: 'instagram', creator_id: other.creator.id })).status, 303);
+  await t.test('a creator cannot make a link; the extra ones they already had keep working and keep their UTM', async () => {
+    assert.ok(key); assert.match(html, /Main link/); assert.doesNotMatch(html, /Create link|Sub-ID|New link/);
+    const mine = () => row('SELECT count(*)::int n FROM creator_links WHERE creator_id=$1', [owner.creator.id]);
+    assert.equal((await post('/me/links', { label: 'First post', source: 'instagram' })).status, 404); assert.equal((await mine()).n, 1, 'still just their one link');
+    const old = (label, source) => require('../backend/lib/links').createLink(pool, owner.creator.id, { label, source });
+    for (const [label, source] of [['', 'instagram'], ['  ', 'email'], ['x'.repeat(61), 'x'], ['Valid', 'bad']]) await assert.rejects(old(label, source), e => e.status === 400);
+    await old('  First post  ', 'instagram');
     link = await row('SELECT * FROM creator_links WHERE creator_id=$1 AND NOT is_default', [owner.creator.id]);
     assert.equal(link.label, 'First post'); assert.equal(link.campaign, 'first-post');
-    await post('/me/links', { label: 'First post', source: 'tiktok' });
+    await old('First post', 'tiktok');
     assert.equal((await row('SELECT campaign FROM creator_links WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).campaign, 'first-post-2');
-    await post('/me/links', { label: 'x'.repeat(60), source: 'email' });
-    await post('/me/links', { label: 'x'.repeat(60), source: 'email' });
+    await old('x'.repeat(60), 'email'); await old('x'.repeat(60), 'email');
     assert.equal((await row('SELECT length(campaign) AS n FROM creator_links WHERE creator_id=$1 ORDER BY id DESC', [owner.creator.id])).n, 30, 'campaign names follow the slug rules: 30 characters');
     const click = await request(`/c/${owner.creator.code}?utm_source=instagram&utm_campaign=first-post`);
     assert.match(click.headers.get('location'), /utm_campaign=first-post&utm_source=instagram|utm_source=instagram&utm_campaign=first-post/);
@@ -64,10 +65,11 @@ module.exports = async function portalTests(t, { pool, config, env, request, coo
     assert.match(await (await request('/hub/links', undefined, { Cookie: cookie })).text(), /<summary>Archived/);
     assert.equal((await post(`/me/links/${link.id}/restore`)).status, 303);
     await pool.query(`INSERT INTO creator_links(creator_id,label,source,campaign) SELECT $1,'Extra '||n,'other','extra-'||n FROM generate_series(1,16) n`, [owner.creator.id]);
-    const over = await post('/me/links', { label: 'Too many', source: 'other' }); assert.equal(over.status, 409); assert.match(await over.text(), /20 active links/);
+    const add = label => require('../backend/lib/links').createLink(pool, owner.creator.id, { label, source: 'other' }).then(() => 303, e => e.status);
+    assert.equal(await add('Too many'), 409);
     await post(`/me/links/${link.id}/archive`);
-    const simultaneous = await Promise.all(['Last slot a', 'Last slot b'].map(label => post('/me/links', { label, source: 'other' })));
-    assert.deepEqual(simultaneous.map(r => r.status).sort(), [303, 409]);
+    const simultaneous = await Promise.all(['Last slot a', 'Last slot b'].map(add));
+    assert.deepEqual(simultaneous.sort(), [303, 409]);
     assert.equal((await post(`/me/links/${link.id}/restore`)).status, 409);
     await pool.query("DELETE FROM creator_links WHERE creator_id=$1 AND campaign LIKE 'last-slot-%'", [owner.creator.id]);
     assert.equal((await post(`/me/links/${link.id}/restore`)).status, 303);

@@ -13,7 +13,7 @@ import { EmptyState, haptic, LoadError, Screen, Segmented, SIDE, Skeleton } from
 const GAP = 6;
 
 /** The desktop Content kit at phone size: All, Reels and Images, the featured pieces, then the grid. */
-export default function Content() {
+export function ContentList({ tab }: { tab?: boolean }) {
   const kit = useApi<{ items: KitItem[]; platforms: string[] }>('/content/kit');
   const drop = useApi<Drop>('/content/drop');
   const [show, setShow] = useState<Show>('all');
@@ -22,7 +22,7 @@ export default function Content() {
   const refresh = () => Promise.all([kit.refresh(), drop.refresh()]);
   const open = (id: string) => { haptic.light(); router.push('/kit/' + id); };
   return (
-    <Screen tab title="Content" onRefresh={refresh} refreshing={kit.refreshing}>
+    <Screen tab={tab} title="Content" onRefresh={refresh} refreshing={kit.refreshing}>
       <LoadError error={kit.error ?? drop.error} updatedAt={kit.updatedAt} onRetry={refresh} />
       {!kit.data ? kit.loading && <Skeleton hero /> : !all.length ? <EmptyState title="Nothing in the kit yet" /> : (
         <>
@@ -41,4 +41,8 @@ export default function Content() {
       )}
     </Screen>
   );
+}
+
+export default function Content() {
+  return <ContentList tab />;
 }

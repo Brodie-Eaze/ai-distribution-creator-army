@@ -72,7 +72,8 @@ const nextWorkshop = async s => (await upcomingWorkshops(s))[0] || null;
 // Each task carries the real action that finishes it: a link, or a POST the page renders as a form with the CSRF token.
 // quiet: a count for the sidebar badge, so it writes no audit rows. It is the same list Home and Tasks show.
 // read: flag read_api_tasks. "Sale has no creator" items are seat sales with no live engine sale action (read.adminUnplaced).
-async function tasks(s, { quiet = false, read } = {}) {
+// money: false leaves amounts out, for someone without Payouts.
+async function tasks(s, { quiet = false, read, money = true } = {}) {
   read = await screens.on(s.pool, 'tasks', read);
   const out = [];
   const { by } = await creatorsById(s);
@@ -82,19 +83,19 @@ async function tasks(s, { quiet = false, read } = {}) {
     const name = [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant', iv = a.interview_status, href = `/admin/applications/${a.id}`;
     const sub = [a.data.niche, (a.data.platforms || []).map(p => p.name).filter(Boolean).join(', ')].filter(Boolean).join(' · ');
     if (iv === 'done') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} was interviewed. Approve or decline.`, state: 'Decide', dot: 'pk', ts: a.interview_updated_at || a.created_at, name, body: `${name} had an interview. ${sub ? sub + '. ' : ''}${a.interview_notes ? 'Your notes are on the application.' : 'Add notes on the application if you have them.'}`, href,
-      act: { label: `Approve ${a.data.first_name || ''}`.trim(), post: `/admin/applications/${a.id}/approve` }, alt: { label: 'Decline', href } });
+      act: { label: 'Open application', href } });
     else if (iv === 'booked') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} has an interview booked`, state: 'Booked', dot: 'am', ts: a.interview_updated_at || a.created_at, name, body: `${name} is booked in for an interview. Approve or decline after the call.`, href, act: { label: 'Open application', href } });
     else if (iv === 'link_sent') out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} was sent the interview link`, state: 'Link sent', dot: 'am', ts: a.interview_updated_at || a.created_at, name, body: 'Mark it booked once they pick a time.', href, act: { label: 'Open application', href } });
     else if (iv === 'not_sent') out.push({ id: 'app-' + a.id, group: 'Decide', title: `The interview email to ${name} did not send`, state: 'Not sent', dot: 'pk', ts: a.interview_updated_at || a.created_at, name, body: 'Open the application to see why and send it again.', href, act: { label: 'Open application', href } });
     else out.push({ id: 'app-' + a.id, group: 'Decide', title: `${name} applied`, state: iv === 'no_show' ? 'No show' : 'Review', dot: 'pk', ts: a.created_at, name, body: iv === 'no_show' ? `${name} missed the interview. Send the link again or decline.` : `New application${sub ? ': ' + sub : ''}. Read it and book an interview.`, href, act: { label: 'Review application', href } });
   }
   const un = read ? (await require('../engine/attribution/read').adminUnplaced(s.pool)).map(r => ({ ...r, gross: num(r.gross) })) : await unassigned(s);
-  for (const p of un.filter(x => !x.fee_pending).slice(0, 20)) out.push({ id: 'sale-' + p.id, group: 'Decide', title: `${require('./portal-views').money(p.gross, p.currency)} new sale has no creator`, state: 'Assign', dot: 'pk', ts: p.ts, name: '',
+  for (const p of un.filter(x => !x.fee_pending).slice(0, 20)) out.push({ id: 'sale-' + p.id, group: 'Decide', title: money ? `${require('./portal-views').money(p.gross, p.currency)} new sale has no creator` : 'A new sale has no creator', state: 'Assign', dot: 'pk', ts: p.ts, name: '',
     body: 'No creator link was clicked inside the window before this sale. Assign a creator or leave it as a direct sale.', href: '/admin/unattributed', act: { label: 'Assign creator', href: '/admin/unattributed' } });
   for (const x of await require('./plans').waiting(s.pool)) { const c = who(x.creator_id); out.push({ id: 'draft-' + x.id, group: 'Decide', title: `${c?.name || 'A creator'} sent a draft: ${x.title}`.slice(0, 140), state: require('./plans').overdue(x.created_at) ? 'Overdue' : 'Review', dot: 'pk', ts: x.created_at, name: c?.name || '', creator: c,
     body: x.version > 1 ? `Version ${x.version}. Approve it, or say what still needs to change.` : 'Approve it, or say what needs to change.', href: `/admin/drafts/${x.id}`, act: { label: 'Review draft', href: `/admin/drafts/${x.id}` } }); }
   const reqs = (await payouts.requests(s.store)).filter(r => r.status === 'requested');
-  for (const r of reqs) { const c = who(r.creator_id); out.push({ id: 'pay-' + r.id, group: 'Pay', title: `${r.display_name} asked to be paid ${require('./portal-views').money(Number(r.amount_cents), r.currency)}`, state: 'Pay', dot: 'pk', ts: r.requested_at, name: r.display_name, creator: c,
+  for (const r of reqs) { const c = who(r.creator_id); out.push({ id: 'pay-' + r.id, group: 'Pay', title: `${r.display_name} asked to be paid${money ? ' ' + require('./portal-views').money(Number(r.amount_cents), r.currency) : ''}`, state: 'Pay', dot: 'pk', ts: r.requested_at, name: r.display_name, creator: c,
     body: 'Send the transfer from your bank, then record it here. This app never moves money.', href: '/admin/payouts', act: { label: 'Record as paid', href: '/admin/payouts#pay-request-' + r.id } }); }
   // Review (spec 7.5): a held commission is never payable and a payment Stripe could not match to the seat has no commission, until the owner decides.
   const rv = await first(s.pool, `SELECT h.held,h.held_ts,(SELECT count(*)::int FROM payments WHERE status='needs_review') pays,(SELECT min(ts) FROM payments WHERE status='needs_review') pays_ts
@@ -160,18 +161,22 @@ async function owed(s) {
 // read: flag read_api_home, or forced by the parity page. Counts, top creators and the sign-up feed come from read.js; money owed stays on payouts (phase H).
 // Each stage is counted by its own event in the window, from the read API once the owner turns read_api_home on (parity page),
 // as Workshops, Links and Sales do. ran is the latest session that started in the window, for the attended link.
-async function home(s, days, read) {
+// money: false (no View on Payouts) leaves every amount out: counts, names and dates stay.
+async function home(s, days, read, money = true) {
   read = await screens.on(s.pool, 'home', read);
   const win = metrics.window(days), keys = dayKeys(days);
   const ran = await first(s.pool, `SELECT id FROM (SELECT id::text,starts_at FROM workshops WHERE status IN ('scheduled','ended') AND starts_at>=$1 AND starts_at<=now()
     UNION ALL SELECT 'd'||id,starts_at FROM workshop_dates d WHERE starts_at>=$1 AND starts_at<=now() AND NOT EXISTS (SELECT 1 FROM workshops w WHERE abs(extract(epoch FROM w.starts_at-d.starts_at))<60)) x ORDER BY starts_at DESC LIMIT 1`, [win.since]);
-  const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), screens.grouped(s.pool, 'home', null, win.since, win.until, read), owed(s), activity(s, 7, null, read), nextWorkshop(s)]);
+  const [cr, inRange, m, o, act, ws] = await Promise.all([creatorsById(s), sales(s, win.since, win.until), screens.grouped(s.pool, 'home', null, win.since, win.until, read), money ? owed(s) : null, activity(s, 7, null, read), nextWorkshop(s)]);
   if (read) screens.apply(cr.list, await screens.grouped(s.pool, 'home', null, new Date(0), null, true));
   const total = Object.values(m).reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.registrations, attended: a.attended + x.attended, partners: a.partners + x.partners }), { clicks: 0, signups: 0, attended: 0, partners: 0 });
   const figure = {}; for (const x of inRange) figure[x.currency] = (figure[x.currency] || 0) + x.gross;
-  const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || num(c.metrics.money.aud?.earned)).sort((a, b) => num(b.metrics.money.aud?.earned) - num(a.metrics.money.aud?.earned) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
-  return { days, keys, ran, figure, funnel: total, sales: inRange, people: cr.by, money: o, activity: act, workshop: ws, top, tasks: await tasks(s, { quiet: true }), guests: ws ? await guestCount(s, ws) : 0 };
+  const worth = c => money ? num(c.metrics.money.aud?.earned) : c.metrics.partners;
+  const top = cr.list.filter(c => c.metrics.clicks || c.metrics.registrations || worth(c)).sort((a, b) => worth(b) - worth(a) || b.metrics.registrations - a.metrics.registrations || b.metrics.clicks - a.metrics.clicks).slice(0, 5);
+  return { days, keys, ran, figure: money ? figure : null, funnel: total, sales: money ? inRange : inRange.map(({ ts, day, creatorId, buyer }) => ({ ts, day, creatorId, buyer })), people: cr.by, money: o, activity: money ? act : act.map(noAmount), workshop: ws,
+    top: money ? top : top.map(c => ({ ...c, metrics: { ...c.metrics, money: null } })), tasks: await tasks(s, { quiet: true, money }), guests: ws ? await guestCount(s, ws) : 0 };
 }
+const noAmount = a => ({ ...a, amount: null });
 async function guestCount(s, ws) {
   if (ws.zoom) return num((await first(s.pool, "SELECT count(*)::int n FROM workshop_registrants WHERE workshop_id=$1 AND status IN ('registered','pending')", [ws.id])).n);
   return 0;
@@ -179,11 +184,11 @@ async function guestCount(s, ws) {
 
 // ---- Sidebar and bell: counts and the latest five items. Cheap enough to run on every console page.
 // The Tasks badge is the length of the same list Home and Tasks show ("See all N"), so every page agrees.
-async function shell(s, taskList = null) {
+async function shell(s, taskList = null, money = true) {
   const [apps, reqs, ws, feed] = await Promise.all([first(s.pool, "SELECT count(*)::int n FROM applications WHERE status='pending'"), first(s.pool, "SELECT count(*)::int n FROM payout_requests WHERE status='requested'"),
     nextWorkshop(s), activity(s, 5)]);
   const names = new Map((await rows(s.pool, 'SELECT id,display_name FROM creators WHERE id=ANY($1::bigint[])', [feed.filter(f => f.creatorId).map(f => f.creatorId)])).map(r => [String(r.id), s.privacy.decrypt(r.display_name, 'creators.display_name')]));
-  return { creators: apps.n, payouts: reqs.n, tasks: (taskList || await tasks(s, { quiet: true })).length, workshop: ws, feed: feed.map(f => ({ ...f, name: names.get(f.creatorId) || '' })) };
+  return { creators: apps.n, payouts: reqs.n, tasks: (taskList || await tasks(s, { quiet: true })).length, workshop: ws, feed: feed.map(f => ({ ...money ? f : noAmount(f), name: names.get(f.creatorId) || '' })) };
 }
 
 module.exports = { upcomingWorkshops, DAY, TZ, dayKey, dayKeys, bucket, num, creatorsById, photoOf, contactName, registrationName, sales, unassigned, activity, nextWorkshop, tasks, toPay, owed, home, shell, emptyMetrics };

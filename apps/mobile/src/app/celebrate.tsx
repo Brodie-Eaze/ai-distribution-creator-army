@@ -1,7 +1,9 @@
 import { BlurView } from 'expo-blur';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useId, useState } from 'react';
-import { Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, Switch, View } from 'react-native';
+import { FONT } from '../ui/theme';
+import { Text } from '../ui/type';
 import Animated, {
   Easing,
   FadeIn,
@@ -56,7 +58,7 @@ export default function Celebrate() {
           <Body sale={sale} link={me.data?.main_link ?? null} top={insets.top + 46} />
           <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 16) }]}>
             <Animated.View entering={FadeInDown.delay(2500).duration(350)}>
-              <PillButton label="View earnings" onPress={() => router.dismissTo('/earnings')} />
+              <PillButton label="View earnings" onPress={() => router.replace(`/earnings-entry?kind=sale&id=${encodeURIComponent(saleKey!)}`)} />
               <View style={styles.row}>
                 <Pressable accessibilityRole="button" onPress={() => setShare(true)} style={({ pressed }) => [styles.share, pressed && { opacity: 0.7 }]}>
                   <Text style={styles.shareText}>Share the news</Text>
@@ -93,9 +95,9 @@ function Body({ sale, link, top }: { sale: Sale; link: string | null; top: numbe
   return (
     <View style={[styles.body, { top }]}>
       <Tick />
-      <Animated.Text entering={FadeInDown.delay(400).duration(300)} style={styles.earned}>You earned</Animated.Text>
+      <Animated.Text entering={FadeInDown.delay(400).duration(300)} style={[FONT, styles.earned]}>You earned</Animated.Text>
       <Text style={styles.fig} accessibilityLabel={`You earned ${money(sale.amount).amount}`} maxFontSizeMultiplier={1.15} adjustsFontSizeToFit numberOfLines={1}>+{text}</Text>
-      <Animated.Text entering={FadeInDown.delay(500).duration(300)} style={styles.joined}>A referral joined as a partner</Animated.Text>
+      <Animated.Text entering={FadeInDown.delay(500).duration(300)} style={[FONT, styles.joined]}>A referral joined as a partner</Animated.Text>
       <Journey steps={steps} />
       <Animated.View entering={FadeInDown.delay(2400).duration(350)} style={styles.after}>
         <View style={styles.pill}>
@@ -225,33 +227,33 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   anchor: { position: 'absolute', left: 0, right: 0, height: 0 },
   body: { position: 'absolute', left: 20, right: 20 },
-  earned: { fontSize: 13, color: 'rgba(255,255,255,0.55)', textAlign: 'center', marginTop: 26 },
-  fig: { fontSize: 76, lineHeight: 84, fontWeight: '300', letterSpacing: -3, color: '#fff', textAlign: 'center', marginTop: 2, fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,61,119,0.55)', textShadowRadius: 28, textShadowOffset: { width: 0, height: 0 } },
-  joined: { fontSize: 17, lineHeight: 22, fontWeight: '500', color: 'rgba(255,255,255,0.9)', textAlign: 'center', marginTop: 8 },
+  earned: { fontSize: 14, color: 'rgba(255,255,255,0.55)', textAlign: 'center', marginTop: 26 },
+  fig: { fontSize: 76, lineHeight: 84, color: '#fff', textAlign: 'center', marginTop: 2, fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,61,119,0.55)', textShadowRadius: 28, textShadowOffset: { width: 0, height: 0 } },
+  joined: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.9)', textAlign: 'center', marginTop: 8 },
   journey: { flexDirection: 'row', marginTop: 58 },
   rail: { position: 'absolute', left: '16.66%', right: '16.66%', top: 9.25, height: 1.5, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
   step: { flex: 1, alignItems: 'center' },
   dotWrap: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   ring: { position: 'absolute', width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.pink },
-  stepLabel: { fontSize: 13, fontWeight: '500', color: '#fff', marginTop: 12 },
-  stepDate: { fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 2 },
+  stepLabel: { fontSize: 14, color: '#fff', marginTop: 12 },
+  stepDate: { fontSize: 14, color: 'rgba(255,255,255,0.45)', marginTop: 2 },
   after: { alignItems: 'center', marginTop: 44 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' },
   pdot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.pink },
-  pillText: { fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.85)' },
-  note: { fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.42)', textAlign: 'center', marginTop: 8 },
+  pillText: { fontSize: 14, color: 'rgba(255,255,255,0.85)' },
+  note: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.42)', textAlign: 'center', marginTop: 8 },
   foot: { position: 'absolute', left: 20, right: 20, bottom: 0 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10 },
   share: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' },
-  shareText: { fontSize: 15, fontWeight: '500', color: '#fff' },
+  shareText: { fontSize: 14, color: '#fff' },
   done: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
-  doneText: { fontSize: 15, fontWeight: '500', color: 'rgba(255,255,255,0.65)' },
+  doneText: { fontSize: 14, color: 'rgba(255,255,255,0.65)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingHorizontal: 16, borderTopLeftRadius: 38, borderTopRightRadius: 38, borderCurve: 'continuous', backgroundColor: '#1c1c1e' },
   grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', alignSelf: 'center', marginBottom: 16 },
   card: { height: 300, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#050506', padding: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
   cardGlow: { position: 'absolute', right: -90, top: -60, width: 340, height: 340, borderRadius: 170, backgroundColor: 'rgba(255,61,119,0.22)' },
-  cardAmount: { fontSize: 56, lineHeight: 64, fontWeight: '300', letterSpacing: -2, color: '#fff', marginTop: 70, fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,61,119,0.5)', textShadowRadius: 24, textShadowOffset: { width: 0, height: 0 } },
-  cardLine: { fontSize: 17, lineHeight: 22, fontWeight: '500', color: '#fff', marginTop: 6 },
+  cardAmount: { fontSize: 56, lineHeight: 64, color: '#fff', marginTop: 70, fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,61,119,0.5)', textShadowRadius: 24, textShadowOffset: { width: 0, height: 0 } },
+  cardLine: { fontSize: 14, lineHeight: 20, color: '#fff', marginTop: 6 },
   srow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, marginTop: 16, paddingHorizontal: 16, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.07)' },
 });

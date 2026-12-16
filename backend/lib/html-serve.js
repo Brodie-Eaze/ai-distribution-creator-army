@@ -23,6 +23,7 @@ const customValues = require('./custom-values');
 const tracking = require('./tracking');
 const funnels = require('./funnels');
 const pages = require('./html-pages');
+const landing = require('./landing-pages');
 
 const CID = /^[\w-]{43}$/, KEY = /^[\w-]{43}$/, ID = v => /^\d{1,18}$/.test(String(v ?? '')) ? String(v) : null;
 const EVENTS_PER_VIEW = 50, EVENT_MAX = 2000, REGISTER_MAX = 20000, URL_VALUE_MAX = 500, SESSION_MS = 12 * 3600000;
@@ -77,6 +78,11 @@ function rewritePaths(html, files, base) {
     at = r.end;
   }
   return out + html.slice(at);
+}
+// A site made for its own address asks for "/img/x.png", often from a script. Where the upload has that file or folder, ask for the uploaded one.
+function rootFolders(html, files, base) {
+  const tops = new Set([...files].map(f => f.split('/')[0]));
+  return tops.size ? html.replace(/(["'`(=]|,\s*)\/([\w.-]+)(?=[/"'`)?#\s>])/g, (raw, q, top) => tops.has(top) ? `${q}${base}${top}` : raw) : html;
 }
 const ATTR_RE = /([^\s"'>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 const HONEYPOT = '<div aria-hidden="true" hidden><input type="text" name="ca_hp" tabindex="-1" autocomplete="off" value=""></div>';
@@ -152,11 +158,11 @@ function renderMarkup(html,ctx,query,creator,nonce) {
   }
   return out+merge(html.slice(at),ctx,query,creator);
 }
-async function render(system, { funnel, step, variant, version, files, creator, query, formToken, beaconToken, error, nonce }) {
+async function render(system, { funnel, step, variant, version, files, creator, query, formToken, beaconToken, error, nonce, session }) {
   const ctx = await customValues.context(system.pool, { workshopTypeId: funnel.workshop_type_id ?? null });
   const base = `/p/_a/${version.public_key}/`;
-  let html = renderMarkup(version.html, { ...ctx, partner: creator ? { code: creator.code } : {} }, query, creator, nonce);
-  html = rewritePaths(html, files, base);
+  let html = renderMarkup(version.html, { ...ctx, session: session && customValues.computedFor(session, 'en-AU'), partner: creator ? { code: creator.code } : {} }, query, creator, nonce);
+  html = rootFolders(rewritePaths(html, files, base), files, base);
   html = hookForms(html, step.form_mode, formToken, error);
   return inject(html, snippet({ nonce, page: `${funnel.slug}/${step.slug}`, variant: variant.name, creator: creator?.code, base, t: beaconToken, v: formToken }));
 }
@@ -187,8 +193,10 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
     return v.id;
   });
   const path = pathOf(funnel, steps, step);
-  const formToken = signSession({ role: 'page_view', view: viewId && String(viewId), variant: String(variant.id), step: String(step.id), cid: cookieId, ref: creator?.code || null, p: path }, system.env.HMAC_KEY);
-  const html = await render(system, { funnel, step, variant, version, files, creator, query: q, nonce, formToken, beaconToken: viewId ? formToken : null, error: err });
+  // The session shown on the page is the one its form books, even if the page moves to another before they press the button.
+  const session = await landing.forFunnel(system, funnel, now);
+  const formToken = signSession({ role: 'page_view', ws: session && String(session.id), view: viewId && String(viewId), variant: String(variant.id), step: String(step.id), cid: cookieId, ref: creator?.code || null, p: path }, system.env.HMAC_KEY);
+  const html = await render(system, { funnel, step, variant, version, files, creator, query: q, nonce, formToken, beaconToken: viewId ? formToken : null, error: err, session });
   return { status: 200, html, headers: HEADERS(await pages.settings(db)), setCookie, cookieId, viewId: viewId && Number(viewId), variantId: Number(variant.id) };
 }
 
@@ -203,7 +211,7 @@ async function preview(system, t, { query = {}, now = Date.now(), nonce } = {}) 
   const funnel = await first(db, 'SELECT * FROM funnels WHERE id=$1', [step.funnel_id]);
   const c = s.creator ? await first(db, 'SELECT code,display_name FROM creators WHERE id=$1', [s.creator]) : null;
   const creator = c ? { code: c.code, name: system.privacy.decrypt(c.display_name, 'creators.display_name') } : null;
-  const html = await render(system, { funnel, step, variant, version, files, creator, query, nonce, formToken: t, beaconToken: null });
+  const html = await render(system, { funnel, step, variant, version, files, creator, query, nonce, formToken: t, beaconToken: null, session: await landing.forFunnel(system, funnel) });
   return { status: 200, html, headers: HEADERS(await pages.settings(db), { preview: true }) };
 }
 
@@ -243,7 +251,10 @@ async function register(system, { body = {}, ip = '', registerFn, limited = form
   if (!f.consent) return back('consent');
   // Session: the named one must be an open future session of the page's type; else the type's next one; else none.
   let workshopId = null;
-  if (v.workshop_type_id || ID(body.workshop_id)) {
+  if (ID(s.ws)) {
+    if (!(await require('./workshops').open(system, new Date(now))).some(w => String(w.id) === s.ws)) return back('closed');
+    workshopId = Number(s.ws);
+  } else if (v.workshop_type_id || ID(body.workshop_id)) {
     const w = await first(db, `SELECT id FROM workshops WHERE workshop_type_id=$1 AND status='scheduled' AND registration_open AND starts_at>$2
       AND ($3::bigint IS NULL OR id=$3) ORDER BY starts_at,id LIMIT 1`, [v.workshop_type_id, new Date(now), ID(body.workshop_id)]);
     if (!w) return back('closed');
@@ -263,7 +274,7 @@ async function register(system, { body = {}, ip = '', registerFn, limited = form
     await t.query('INSERT INTO admin_audit(action,target,detail) VALUES($1,$2,$3)', ['page registration', String(id), `variant ${v.id}`]);
   });
   const next = await first(db, 'SELECT slug,format FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL AND position>$2 ORDER BY position LIMIT 1', [v.funnel_id, v.position]);
-  if (!next) return { status: 200, thanks: true, id: Number(id) };
+  if (!next) return { status: 200, thanks: true, id: Number(id), session: !!workshopId };
   const nextPath = `/${next.format === 'html' ? 'p' : 'f'}/${v.funnel_slug}/${next.slug}`;
   // signSession always sets 12 hours; shift now back so the join token lives funnels.JOIN_MS, like funnels.register.
   const joinToken = signSession({ role: 'join', registrant: String(id), cid: s.cid, next: nextPath }, system.env.HMAC_KEY, now - SESSION_MS + funnels.JOIN_MS);

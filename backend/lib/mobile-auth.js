@@ -84,6 +84,8 @@ async function authenticate(s,header) {
 }
 async function stepUp(s,c,purpose) {
   if (!purposes.includes(purpose)) fail(400,'Choose a valid purpose.');
+  // No email service: say so and name the way that works, so the app never asks them to wait for nothing.
+  if (!s.env.MOBILE_AUTH_EMAIL_HOOK && !(await require('../engine/messaging/adapters').realEmail(s))) throw Object.assign(new Error(),{status:503,apiCode:'email_off',publicMessage:purpose === 'payout_details' ? 'We cannot email codes yet. Add them on the website.' : 'We cannot email codes yet. The team can do this for you.'});
   const code = digits(), r = await first(s.pool,`INSERT INTO mobile_step_up(session_id,purpose,code_hash,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')
     ON CONFLICT(session_id,purpose) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0 RETURNING expires_at`,[c.session_id,purpose,hashCode(s,c.session_id,purpose,code)]);
   if (await mail(s,c,{code,purpose})) fail(503,'Confirmation email is unavailable.');

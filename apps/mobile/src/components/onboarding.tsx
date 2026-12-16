@@ -72,7 +72,7 @@ export function OnboardShell({
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: footH + 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <Enter>
           <T v="large" accessibilityRole="header">{title}</T>
-          {!!lead && <T muted maxFontSizeMultiplier={1.4} style={{ marginTop: 8, fontSize: 17, lineHeight: 24 }}>{lead}</T>}
+          {!!lead && <T muted maxFontSizeMultiplier={1.4} style={{ marginTop: 8, fontSize: 14, lineHeight: 20 }}>{lead}</T>}
         </Enter>
         <Enter i={1} style={{ marginTop: 24 }}>{children}</Enter>
       </ScrollView>
@@ -82,7 +82,7 @@ export function OnboardShell({
         {footer ?? (!!cta && <PinkButton label={cta} onPress={onCta ?? (() => {})} disabled={ctaDisabled} busy={busy} />)}
         {!!secondary && (
           <Press accessibilityRole="button" onPress={() => { haptic.select(); onSecondary?.(); }} style={styles.ghost}>
-            <T muted style={{ fontWeight: '500' }}>{secondary}</T>
+            <T muted>{secondary}</T>
           </Press>
         )}
       </View>
@@ -102,7 +102,7 @@ function RuleCard({ i, n, w, x, title, body }: { i: number; n: number; w: number
     <Animated.View style={[styles.card, { width: w }, a]} accessible accessibilityLabel={`Rule ${i + 1} of ${n}. ${title}. ${body ?? ''}`}>
       <T v="caption" muted>{`Rule ${i + 1} of ${n}`}</T>
       <T v="title" style={{ marginTop: 8 }}>{title}</T>
-      {!!body && <T muted style={{ marginTop: 8, fontSize: 16, lineHeight: 22 }}>{body}</T>}
+      {!!body && <T muted style={{ marginTop: 8, fontSize: 14, lineHeight: 20 }}>{body}</T>}
     </Animated.View>
   );
 }
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 2, backgroundColor: colors.pink },
   glow: { borderRadius: 28, shadowColor: colors.pink, shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
   pink: { height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  pinkText: { fontSize: 17, fontWeight: '700', color: '#fff' },
+  pinkText: { fontSize: 14, color: '#fff' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, gap: 8, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
   fadeWrap: { position: 'absolute', left: 0, right: 0, height: 28 },
   ghost: { minHeight: 44, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 16 },

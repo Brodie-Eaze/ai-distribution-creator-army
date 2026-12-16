@@ -11,25 +11,29 @@ const attention = new (require('node:async_hooks').AsyncLocalStorage)();
 // Each place's pages share one row of section links under the breadcrumb.
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
-  workshops: [['workshops', '/admin/workshops', 'Sessions'], ['workshops/page', '/admin/workshops/page', 'Landing page'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
+  workshops: [['workshops', '/admin/workshops', 'Sessions'], ['workshops/page', '/admin/workshops/page', 'Landing pages']],
   links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution']],
-  content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
-  payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],
-  settings: [['connectors/integrations', '/admin/connectors/integrations', 'Apps'], ['workflows', '/admin/workflows', 'Workflows'], ['accounts', '/admin/accounts', 'Social accounts'], ['campaign-settings', '/admin/campaign-settings', 'Advanced']]
+  content: [['content', '/admin/content', 'Content kit'], ['drafts', '/admin/drafts', 'Drafts'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
+  payouts: [['payouts', '/admin/payouts', 'Payouts'], ['sales', '/admin/sales', 'Sales']],
+  settings: [['settings', '/admin/settings', 'Settings'], ['team', '/admin/team', 'Team'], ['connectors/integrations', '/admin/connectors/integrations', 'Connections'], ['workflows', '/admin/workflows', 'Workflows']]
 };
 // Pages that live under another section link.
-const PARENT = { 'campaign-review': 'campaigns' };
+const PARENT = { 'campaign-review': 'campaigns', unattributed: 'sales', accounts: 'settings', 'campaign-settings': 'settings', queues: 'settings' };
 const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
 // Where each place sits in the console rail and its breadcrumb.
 const PLACE = { creators: ['Creators', '/admin/creators'], workshops: ['Workshops', '/admin/workshops'], links: ['Links', '/admin/links'], content: ['Content', '/admin/content'], payouts: ['Payouts', '/admin/payouts'], settings: ['Settings', '/admin/settings'] };
 const RAIL = { tasks: 'tasks', preview: 'creators' };
 const NO_DATA = { creators: 0, payouts: 0, tasks: 0, workshop: null, feed: [] };
 
+// One set of links per place, the same on every page in it.
+const sectionTabs = (group, on) => tabRow(SECTIONS[group], on, PLACE[group][0] + ' sections');
+
 // parent: [href, label] for a detail page, so the breadcrumb leads back to its list.
 function framed(title, body, active, csrf, parent = null) {
   const store = attention.getStore() || {}, group = sectionOf(active), items = group ? SECTIONS[group] : [], cur = items.find(([k]) => k === (PARENT[active] || active)), place = PLACE[group];
-  const crumbs = [...(place && place[0] !== title ? [place] : []), ...(parent ? [[parent[1], parent[0]]] : []), [title]];
-  const tabs = cur && !parent ? `<nav class="ptabs" aria-label="${place[0]} sections">${items.map(([k, h, t]) => `<a href="${h}"${k === cur[0] ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>` : '';
+  const over = PARENT[active] && cur && cur[1] !== place[1] ? [[cur[2], cur[1]]] : [];
+  const crumbs = [...(place && place[0] !== title ? [place] : []), ...over, ...(parent ? [[parent[1], parent[0]]] : []), [title]];
+  const tabs = cur && !parent ? sectionTabs(group, cur[0]) : '';
   // Dialogs sit at the end of the page, so a button can live in a heading or a table cell.
   const dialogs = new Set(), inner = body.replace(/<dialog\b[\s\S]*?<\/dialog>/g, m => { dialogs.add(m); return ''; }); // the same sheet offered twice opens one dialog
   return frame({ title, active: group || RAIL[active] || 'home', crumbs, csrf, data: store.frame?.data || NO_DATA, who: store.frame?.who || null,
@@ -239,13 +243,11 @@ function payoutDetails(c, d, csrf) {
 }
 const payoutsCsv = list => [['Creator', 'Code', 'Currency', 'Commissions', 'Payable now', 'Waiting on fees', 'Owed back'], ...list.map(r => [r.name, r.code, r.currency.toUpperCase(), r.n, (r.payable / 100).toFixed(2), (r.waiting / 100).toFixed(2), (r.owed / 100).toFixed(2)])]
   .map(r => r.map(v => '"' + String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&") + '"').join(',')).join('\r\n') + '\r\n';
-const RECORD = { applications: 'Application', registrations: 'Workshop sign-up' };
 function queues(q, csrf) {
   const sect = (title, n, table, empty, extra = '') => `${h2(`${title} <span class="muted">${n}</span>`, extra)}${n ? table : none(empty)}`;
   return framed('Sync issues', `${h1('Sync issues')}
 ${q.deletions?.length ? sect('Account deletion requests', q.deletions.length, tbl('<th>Creator</th><th>Requested</th>', q.deletions.map(r => `<tr><td><a href="/admin/creators/${r.creator_id}">${escape(r.code)}</a></td><td>${date(r.requested_at)}</td></tr>`).join(''))) : ''}
 ${sect('Sign-ups with no verified creator', q.unverified.length, tbl('<th>Person</th><th>Says they came from</th><th></th>', q.unverified.map(r => `<tr><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}<span class="sub">${escape(r.data.email)}</span></td><td>${escape(r.code)}</td><td class="r">${act(`/admin/registrations/${r.id}/attribute`, 'Credit this creator', csrf)}</td></tr>`).join('')), 'No unverified sign-ups.')}
-${sect('Payments needing review', q.payments.length, tbl('<th>Charge</th><th>Amount</th><th></th>', q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="r">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review.')}
-${sect('Not sent to GHL', q.unrelayed.length, tbl('<th>Record</th><th>Person</th><th>Status</th><th></th>', q.unrelayed.map(r => `<tr><td>${RECORD[r.table] || escape(r.table)} ${escape(r.id)}</td><td>${escape(r.data.first_name)} ${escape(r.data.last_name)}</td><td>${pill(r.relay_error ? 'Error' : 'Not confirmed')}${r.relay_error ? `<span class="sub">${escape(r.relay_error)}</span>` : ''}</td><td class="r">${act(`/admin/${r.table}/${r.id}/resend`, 'Resend', csrf)}</td></tr>`).join('')), 'Everything reached GHL.', q.unrelayed.length > 1 ? act('/admin/queues/resend-all', 'Resend all', csrf) : '')}`, 'queues', csrf);
+${sect('Payments needing review', q.payments.length, tbl('<th>Charge</th><th>Amount</th><th></th>', q.payments.map(p => `<tr><td>${escape(p.stripe_charge_id)}</td><td>${escape(money(p.gross, p.currency))}</td><td class="r">${act(`/admin/payments/${p.id}/approve`, 'Approve as seat', csrf)}</td></tr>`).join('')), 'No payments to review.')}`, 'queues', csrf);
 }
-module.exports = { attention, sentence, hubPill, hubAct, h1, h2, none, pill, act, sheet, fld, chk, submit, post, tbl, tabRow, ftiles, date, amt, qs, fmenu, framed, changeLog, creators, creator, itemsPage, payouts, payoutDetails, payoutsCsv, queues, kindPath };
+module.exports = { attention, sentence, hubPill, hubAct, h1, h2, none, pill, act, sheet, fld, chk, submit, post, tbl, tabRow, sectionTabs, ftiles, date, amt, qs, fmenu, framed, changeLog, creators, creator, itemsPage, payouts, payoutDetails, payoutsCsv, queues, kindPath };

@@ -5,7 +5,7 @@ const workshops = require('./workshops'), zoom = require('./zoom');
 const tracking = require('./tracking'), funnels = require('./funnels');
 const pages = require('./html-pages'), serve = require('./html-serve');
 const workflows = require('./workflows'), plugins = require('./plugins');
-const platform = require('./platform'), ghl = require('./ghl-sync'), sales = require('./unattributed');
+const platform = require('./platform'), sales = require('./unattributed');
 const view = require('../../apps/admin-portal/backend/engine-views'), views = require('./views');
 const { token, readSession } = require('./security');
 const { submissionGuard, clientIp, readBody, parseBody } = require('./input');
@@ -35,7 +35,7 @@ async function ownerData(key,s,q) {
     }
   }
   if (key === 'workshops') {
-    d.settings = {...await require('./workshop-settings').load(pool), fallback: s.env.WORKSHOP_URL, saved: q.get('saved')};
+    d.settings = {...await require('./workshop-settings').load(pool), saved: q.get('saved')};
     d.templates = await rows(pool,'SELECT id,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name');
     d.journeyOn = !!await workflows.journeyReady(pool);
     d.sessions = (await workshops.list(s)).map(w => ({...w,local:w.starts_at && zoom.localStart(w.starts_at,w.timezone)}));
@@ -62,7 +62,7 @@ async function ownerData(key,s,q) {
     } }
   if (key === 'connectors/integrations') {
     d.integrations = await platform.integrations.list(s); d.apps = await plugins.apps.list(pool);
-    d.endpoints = await plugins.endpoints.list(pool); d.sync = await ghl.state(pool); d.settings = await platform.settings.get(pool);
+    d.endpoints = await plugins.endpoints.list(pool); d.settings = await platform.settings.get(pool);
     d.inbound = await workflows.inbound.list(pool);
     Object.assign(d, await require('./connectors').list(store)); d.publicUrl = s.env?.PUBLIC_URL || '';
     if (q.has('app')) { d.app = idOf(q.get('app')); d.keys = await plugins.keys.list(pool,d.app); }
@@ -117,6 +117,7 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
     case 'workshops/zoom-import':
       await transaction(pool,async db => cv.workshopTypes.assignSession(db,await workshops.importZoom({...s,pool:db},b),b.workshop_type_id ? idOf(b.workshop_type_id) : null));
       cv.invalidate(pool,'types'); break;
+    case 'workshops/zoom-time': await workshops.takeZoomTime(s,id); break;
     case 'workshops/save':
     case 'workshops/session':
       await transaction(pool,async db => {
@@ -192,8 +193,7 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
     case 'connectors/integrations/rotate': return plugins.endpoints.rotate(s,id,{owner:true});
     case 'connectors/integrations/remove': await plugins.endpoints.remove(s,id,{owner:true}); break;
     case 'connectors/integrations/save': await platform.integrations.save(s,id,b); break;
-    // GoHighLevel has no Disconnect: its keys change only through Save, as before.
-    case 'connectors/integrations/disconnect': if (id === 'ghl') fail(404); await platform.integrations.disconnect(s,id); break;
+    case 'connectors/integrations/disconnect': await platform.integrations.disconnect(s,id); break;
     case 'connectors/integrations/enable': case 'connectors/integrations/disable': await platform.integrations.toggle(s,id,action === 'enable'); break;
     case 'connectors/integrations/app': await plugins.apps.create(s,b); break;
     case 'connectors/integrations/webhook': return {secret:(await plugins.endpoints.create(s,b)).secret};
@@ -201,9 +201,6 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
     case 'connectors/integrations/suspend': case 'connectors/integrations/activate': await plugins.apps.setSuspended(s,id,action === 'suspend'); break;
     case 'connectors/integrations/pause': case 'connectors/integrations/unpause': await plugins.endpoints.setPaused(s,id,action === 'pause'); break;
     case 'connectors/integrations/retry': await plugins.deliveries.retry(s,{endpointId:id}); break;
-    case 'connectors/integrations/sync-date': await ghl.setStartDate(s,b.date); break;
-    // A refused token or a GHL outage is the owner's to fix, so say what GHL said instead of a blank error.
-    case 'connectors/integrations/sync': try { await ghl.sync(s); } catch (e) { if (e.status) throw e; throw Object.assign(new Error('GHL sync failed'), { status: 502, publicMessage: `GoHighLevel sync stopped: ${e.safe || 'the request failed'}. Check the token in Apps, then run it again.` }); } break;
     case 'unattributed/record': await sales.recordSale(store,b); break;
     case 'unattributed/credit': await sales.credit(store,id,b); break;
     default: fail(404);
@@ -218,7 +215,7 @@ async function admin(s,u,csrf,body,file,by) {
   if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,body); if (r) return r; }
   let secret, pm;
   if (body) {
-    const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google|postmark)\/)?([a-z-]+)$/.exec(tail);
+    const m = /^\/(?:(\d{1,18}|zoom|email|sms|google|postmark)\/)?([a-z-]+)$/.exec(tail);
     if (!m) fail(404);
     const r = await ownerPost(key,m[2],m[1] || null,s,body,file,by);
     if (key === 'tasks' && ['/admin','/admin/tasks'].includes(body.back)) return {location:body.back}; // a task button on Home returns to Home
@@ -241,19 +238,18 @@ async function deletionQueue(s) {
 // The creator's Workshops page, Luma's event list: a hairline row per session with the date on the left, then workshop links,
 // campaign link destinations and connected apps as plain rows. Statuses are neutral words, buttons the portal pills.
 async function hubPage(s,c,csrf,nonce,opts) {
-  const campaigns = c.quiz_passed_at ? await rows(s.pool,'SELECT id,label,funnel_id FROM creator_links WHERE creator_id=$1 AND archived_at IS NULL ORDER BY id',[c.id]) : [];
-  const sessions = await require('./console-data').upcomingWorkshops(s), targets = campaigns.length ? await funnels.linkTargets(s.pool) : [];
+  const sessions = await require('./console-data').upcomingWorkshops(s);
   const wlinks = c.quiz_passed_at ? await links.partnerLinks(s.pool,c.id,{base:s.env.PUBLIC_URL}) : [], apps = await plugins.links.forCreator(s.pool,c.id);
   const { page, escape: e, hidden } = require('./portal-views'), ro = opts.readonly;
   const at = (d,o) => new Date(d).toLocaleString('en-AU',{timeZone:'Australia/Brisbane',...o});
   const h2 = t => `<h2 class="v-h2"><span class="v-t">${t}</span></h2>`, none = t => `<p class="v-more">${t}</p>`;
   const post = (href,label) => `<form method="post" action="${href}">${hidden('csrf',csrf)}<button class="kb kb-t kb-s" type="submit">${label}</button></form>`;
-  const list = sessions.length ? `<div class="v-list">${sessions.map(w => `<div class="v-row v-wr"><span class="v-wd"><b>${e(at(w.startsAt,{day:'numeric',month:'short'}))}</b><small>${e(at(w.startsAt,{weekday:'short'}))}</small></span><span><b class="fw5">${e(w.title)}</b><small>${e(at(w.startsAt,{hour:'numeric',minute:'2-digit'}))} Brisbane time</small></span></div>`).join('')}</div>` : none('No sessions open yet.');
+  const main = c.quiz_passed_at ? await require('./onboarding').mainLink(s,c) : '', { invite } = require('../../apps/creator-portal/backend/portal-shell');
+  const share = w => main ? `<button class="kb kb-g kb-s" type="button" data-copy="${e(invite({link:main,workshop:{title:w.title,at:w.startsAt.toISOString(),zoom:w.zoom}}))}">Share the invite</button>` : '';
+  const list = sessions.length ? `<div class="v-list">${sessions.map(w => `<div class="v-row v-wr"><span class="v-wd"><b>${e(at(w.startsAt,{day:'numeric',month:'short'}))}</b><small>${e(at(w.startsAt,{weekday:'short'}))}</small></span><span><b class="fw5">${e(w.title)}</b><small>${e(at(w.startsAt,{hour:'numeric',minute:'2-digit'}))} Brisbane time</small></span>${share(w)}</div>`).join('')}</div>` : none('No sessions open yet.');
   const wl = wlinks.length ? h2('Your workshop links') + `<div class="v-list">${wlinks.map(l => `<div class="v-row v-wl"><span><b class="fw5">${e(l.template)}</b><small>${e(l.next_session_date)}</small></span><button class="kb kb-g kb-s" type="button" data-copy="${e(l.url)}">Copy link</button></div>`).join('')}</div>` : '';
-  // Only when there is a funnel to choose: with none, the form offers just the default it already has.
-  const dest = campaigns.length && targets.length && !ro ? h2('Campaign link destinations') + `<div class="v-list">${campaigns.map(l => `<div class="v-row v-wl"><span><b class="fw5">${e(l.label)}</b></span><form class="pf" method="post" action="/hub/links/${l.id}/funnel">${hidden('csrf',csrf)}<select name="funnel_id" aria-label="Destination for ${e(l.label)}">${[['','Default destination'],...targets.map(f => [f.id,f.name])].map(([v,t]) => `<option value="${e(v)}"${String(l.funnel_id ?? '') === String(v) ? ' selected' : ''}>${e(t)}</option>`).join('')}</select><button class="kb kb-g kb-s" type="submit">Save</button></form></div>`).join('')}</div>` : '';
   const ap = apps.length ? h2('Connected apps') + `<div class="v-list">${apps.map(a => `<div class="v-row v-wl"><span><b class="fw5">${e(a.name)}</b><small>${e(String(a.status || '').replace(/^./,ch => ch.toUpperCase()))}</small></span><span class="v-lr">${ro ? '' : (a.status === 'requested' ? post(`/hub/apps/${a.id}/approve`,'Approve') : '') + post(`/hub/apps/${a.id}/revoke`,'Revoke')}</span></div>`).join('')}</div>` : '';
-  return page('Workshops',`<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div></div>${list}${wl}${dest}${ap}</div></section>`,'workshops',nonce,opts);
+  return page('Workshops',`<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div></div>${list}${wl}${ap}</div></section>`,'workshops',nonce,opts);
 }
 async function register(s,a,c,ip,{workshopId,answers} = {}) {
   if (!workshopId) return s.store.register(a,c,ip,{answers});
@@ -326,6 +322,10 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     const w = await first(s.pool,"SELECT * FROM workshops WHERE id=$1 AND status IN ('scheduled','ended','cancelled')",[m[1]]); if (!w) fail(404);
     res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="workshop.ics"','Cache-Control':'no-cache','X-Robots-Tag':'noindex'});
     res.end(require('./workshop-dates').ics(w,s.env));
+  } else if (get && path === '/w/_snapshot') {
+    // The workshop's landing page as the picture in both portals. Public pages only, so it needs no sign-in.
+    const lp = require('./landing-pages'); out = await lp.snapshot(s);
+    res.writeHead(200,lp.snapshotHeaders(req.headers.host)); res.end(out);
   } else if (get && (m = /^\/w\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(path))) {
     const t = await links.bySlug(s.pool,m[1]), cr = await s.store.creator(m[2]); if (!t || !cr) fail(404);
     // The same visitor id and filters as /c/ (bot, paused, agreement, own visit): a filtered click is recorded, credits no one and goes to the plain workshop page.
@@ -350,7 +350,9 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     if (method === 'GET' && m[1] && await require('./links').resolveCreator(s.pool,m[1])) redirect(res,`/c/${m[1]}${u.search}`,302);
     else redirect(res,`/f/${out.slug}${u.search}`,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
-    const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
+    const lp = require('./landing-pages'), named = u.searchParams.has('session');
+    // The session picked on Landing pages is what every creator's link shows, unless this link names its own.
+    const w = !named && await lp.picked(s) || await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]) || (!named && await lp.untyped(s)) || null;
     send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{...await require('./workshop-page').forPage(s.pool),session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
   } else if (get && path === '/m/auth') {
     send(res,200,views.page('Sign in to Creator Army','<h1>Sign in to Creator Army</h1><p>Open the app and enter the six-digit code from your email.</p><a href="/login">Open the web hub</a>'));
@@ -395,7 +397,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     }
   } else if (method === 'POST' && path === '/p/_register') {
     out = await serve.register(s,{body:parseBody(await readBody(req,serve.REGISTER_MAX),req.headers['content-type']),ip,registerFn});
-    if (out.location) redirect(res,out.location); else send(res,out.status,out.preview ? 'Preview only. Nothing was submitted.' : views.thanks());
+    if (out.location) redirect(res,out.location); else send(res,out.status,out.preview ? 'Preview only. Nothing was submitted.' : views.thanks(out.session));
   } else if (method === 'POST' && path === '/p/_e') {
     out = await serve.event(s,await readBody(req,serve.EVENT_MAX),ip); send(res,out.status);
   } else if (get && path.startsWith('/p/')) {
@@ -405,7 +407,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     else if ((m = /^\/p\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/.exec(path))) out = await serve.page(s,{...ctx,slug:m[1],step:m[2],error:u.searchParams.get('ca_error')});
     else fail(404);
     if (out.setCookie) res.setHeader('Set-Cookie',cookie('ca_cid',out.cookieId,7776000));
-    if (out.html) out.headers['Content-Security-Policy'] += `; script-src 'nonce-${ctx.nonce}'; style-src 'nonce-${ctx.nonce}' 'self' https:; object-src 'none'; base-uri 'none'`;
+    if (out.html) out.headers['Content-Security-Policy'] += `; script-src 'nonce-${ctx.nonce}'; style-src 'nonce-${ctx.nonce}' 'self' https:; style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'none'`;
     res.writeHead(out.status,out.headers || {}); res.end(out.html || out.body);
   } else return false;
   return true;
@@ -413,7 +415,6 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
 async function tick(s) {
   // Attribution reconcile: once a day after 03:00 Brisbane, only while attribution_mode is not 'legacy'. Never blocks the tick.
   await require('../engine/attribution/reconcile').maybeRun(s).catch(e => s.log?.(`attr.reconcile.error ${String(e?.message || e).slice(0, 200)}`));
-  await ghl.schedule(s);
   await workshops.reminders(s);
   await workflows.pass(s);
   await plugins.pass(s);
@@ -421,9 +422,10 @@ async function tick(s) {
   await require('../engine/funnel').alertsPass(s).catch(e => s.log?.(`funnel.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   await require('./ops').alertsPass(s).catch(e => s.log?.(`ops.alerts.error ${String(e?.message || e).slice(0, 200)}`));
   // Workshop and workflow messages go through Postmark / Twilio when connected, else the log adapter (WORKSHOP-FUNNEL R-F51).
-  await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,ghl_sync:ghl.jobHandler(),push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
+  await platform.pass(s,{senders:await require('../engine/messaging/adapters').adapters(s),jobHandlers:{...workshops.jobHandlers,...require('../engine/funnel').jobHandlers,push_creative:require('./push').jobHandler(),push_creator:require('./push').creatorHandler()}});
 }
 async function pageUploadLimit(s,path) {
+  if (path === '/admin/workshops/page/upload') return require('./landing-pages').UPLOAD_MAX;
   const cfg = await pages.settings(s.pool);
   const bytes = Math.max(Number(cfg.pages_html_max_bytes) || 0,path.endsWith('/file') ? Number(cfg.pages_zip_max_bytes) || 0 : 0);
   return Math.min(bytes,64*1024*1024)+20000;

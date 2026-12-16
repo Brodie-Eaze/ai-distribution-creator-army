@@ -13,6 +13,8 @@ What the merge settled:
 
 Open item 1 below is closed. Six sale-order tests failed at random because the test read one of a buyer's two sign-ups without saying which, and Postgres returned either one once it had refreshed its table statistics. Refreshing them on purpose made the old test fail 25 of 152 and the fixed one pass all 152. The product was right.
 
+`boot-race.test.js` failed at random on GitHub. The server stopped listening for database errors before it closed its own connections, so a database that dropped during a shutdown ended the process. It now listens until they are closed, and a test covers it.
+
 Checks on the merged version: 1,116 server tests, 1,114 passed, 0 failed, 2 skipped. 137 app tests passed.
 
 Upgrade rehearsal on the sample data, Postgres 16: the live version served made-up visitors while the new one migrated, then both ran together, then the new one alone. 2,584 visitors and 861 sales, no errors. No earlier row went missing and no amount changed. `tracking-reconcile.js` found 0 mismatches and `db-check.js` 0 failures. The old version then ran on the upgraded database without errors, so a rollback works. This covers migrations 074 to 077 running after 086. No payout was recorded while the two versions overlapped.

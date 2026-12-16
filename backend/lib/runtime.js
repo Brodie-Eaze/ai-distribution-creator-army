@@ -102,7 +102,7 @@ function runtime(pool, env, log) {
   };
   const draftTimer = setInterval(state.expireDrafts, 3600000); draftTimer.unref();
   let closing;
-  state.close = () => closing ||= (async () => { stopped = true; clearInterval(draftTimer); await draftJob; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); clearInterval(orderTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; await orderJob; state.pool?.off?.('error', poolError); if (owned) await state.pool.end(); })();
+  state.close = () => closing ||= (async () => { stopped = true; clearInterval(draftTimer); await draftJob; clearInterval(healthTimer); await healthJob; clearInterval(engineTimer); clearInterval(timer); clearInterval(feeTimer); clearInterval(sweepTimer); clearInterval(orderTimer); await busy; await engineJob; await listener?.stop(); await feeJob; await sweepJob; await orderJob; if (owned) await state.pool.end(); else state.pool?.off?.('error', poolError); })(); // our own pool keeps its listener: a connection can still fail while it closes
   return state;
 }
 module.exports = { runtime, errorLabel };

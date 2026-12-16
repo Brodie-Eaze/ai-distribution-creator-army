@@ -79,9 +79,11 @@ test('two servers starting on one database', { skip: !url && 'needs TEST_DATABAS
     try {
       await srv.system.initial; assert.equal(srv.system.ready, false); assert.deepEqual([await get('/'), await get('/admin'), await get('/healthz')], [200, 503, 503]); await retry(); assert.equal(srv.system.ready, false); const said = logs.filter(l => l.startsWith('system:')); assert.equal(said.length, 1, 'said once: ' + logs.join(' | ')); assert.match(said[0], /3D000/);
       // The database is there now, but something in it stops the first migration.
-      await root.query(`CREATE DATABASE ${gone}`); const x = new Pool({ connectionString: String(late), max: 1 }); await x.query('CREATE VIEW applications AS SELECT 1 AS n');
+      await root.query(`CREATE DATABASE ${gone}`); const x = new Pool({ connectionString: String(late), max: 1 }); x.on('error', () => {}); await x.query('CREATE VIEW applications AS SELECT 1 AS n');
       await retry(); assert.equal(srv.system.ready, false); assert.equal(await get('/'), 200); assert.equal((await x.query('SELECT 1 FROM schema_migrations')).rows.length, 0, 'nothing half applied is marked'); assert.equal((await x.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())")).rows.length, 0);
       await x.query('DROP VIEW applications'); await x.end(); await retry(); assert.equal(srv.system.ready, true, logs.join(' | ')); assert.equal(await get('/admin'), 200); assert.ok(logs.every(l => !l.includes('ci:ci')));
+      // The database can also go while a closing server's connections are still saying goodbye. That must not stop the process.
+      const last = [...srv.system.pool._clients]; assert.ok(last.length); await srv.system.close(); for (const c of last) assert.doesNotThrow(() => c.emit('error', new Error('terminating connection')));
     } finally { await new Promise(r => srv.close(r)); await srv.system.close(); await root.query(`DROP DATABASE IF EXISTS ${gone} WITH (FORCE)`); }
   });
   await t.test('four real servers starting at once on an empty database all become ready', async () => {

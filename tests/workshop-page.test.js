@@ -251,7 +251,7 @@ test('workshop page', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? '
     await funnels.setDefault(pool, null);
     const plain = await visit('/w/ann-new');
     assert.deepEqual(plain.hops, ['/w/ann-new']); assert.equal(plain.res.status, 200);
-    assert.match(plain.html, /Shared by Ann Creator/); assert.match(plain.html, /name="referral_code"[^>]*value="ann-new"/);
+    assert.doesNotMatch(plain.html, /Shared by|class="who"/); assert.match(plain.html, /name="referral_code"[^>]*value="ann-new"/);
     await funnels.setDefault(pool, A.id);
     const stranger = await visit('/w/nobody-here');
     assert.deepEqual(stranger.hops, ['/w/nobody-here', '/f/page-a']); assert.equal(stranger.jar.ca_ref, undefined);

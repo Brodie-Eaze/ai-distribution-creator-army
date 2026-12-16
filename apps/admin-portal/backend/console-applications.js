@@ -2,8 +2,9 @@
 // Console Applications list and detail. Applicants are not creators yet, so they never get a photo or an initials circle.
 const { day, clock, ago, e, hidden } = require('./console-shell');
 const { said } = require('./console-views');
+const { INTERVIEW_MESSAGE } = require('../../../backend/lib/mail-templates');
 
-const IV = { link_sent: 'Link sent', booked: 'Booked', done: 'Interviewed', no_show: 'No show' };
+const IV = { link_sent: 'Link sent', not_sent: 'Email not sent', booked: 'Booked', done: 'Interviewed', no_show: 'No show' };
 const STAGES = ['Applied', 'Interview', 'Approved', 'Onboarding', 'Posting', 'Sign-ups', 'Partner', 'Paid'];
 const SHOW = { open: ['Waiting', a => a.status === 'pending'], approved: ['Approved', a => a.status === 'approved'], declined: ['Declined', a => a.status === 'declined'], all: ['Everyone', () => true] };
 const nameOf = a => [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant';
@@ -28,25 +29,31 @@ ${said(flash)}<div class="v-tools"><nav class="v-fil" aria-label="Show">${fil}</
 }
 
 // Where the person is, what the one next step is, and the button that does it.
-function next(a, csrf, url) {
+function next(a, csrf, url, can) {
   const d = a.data, first = e(d.first_name || 'them'), iv = a.interview_status;
-  const form = (path, label, fields, cls = 'kb-p') => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${label}</button></form>`;
-  const step = (s, label) => form(`/admin/applications/${a.id}/interview`, label, { status: s });
-  const mail = label => url ? `<a class="kb kb-p" data-after="ivsent-${a.id}" href="mailto:${e(d.email)}?subject=${encodeURIComponent('Your AI Distribution creator interview')}&amp;body=${encodeURIComponent(`Hi ${d.first_name},\n\nThanks for applying to the AI Distribution Creator Army. We'd like to meet you. Pick a time that suits you here:\n\n${url}\n\nTalk soon.`)}">${label}</a><form id="ivsent-${a.id}" action="/admin/applications/${a.id}/interview" method="post" hidden>${hidden('csrf', csrf)}${hidden('status', 'link_sent')}</form>`
-    : '<button class="kb kb-p" type="button" data-open="sh-link">Add your booking link</button>';
-  const approve = form(`/admin/applications/${a.id}/approve`, `Approve ${first}`, {});
+  const form = (path, label, fields, cls = 'kb-p', busy = '') => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit"${busy && ` data-busy="${busy}"`}>${label}</button></form>`;
+  const step = (s, label, cls) => form(`/admin/applications/${a.id}/interview`, label, { status: s }, cls);
+  // With email connected, one press sends the invitation from here. Without it, the team's own mail app opens and they say when it has gone.
+  const own = `<a class="kb kb-p" href="mailto:${e(d.email)}?subject=${encodeURIComponent('Book your Creator Army interview')}&amp;body=${encodeURIComponent(`Hi ${d.first_name},\n\n${INTERVIEW_MESSAGE}\n\n${url}`)}">Open in your mail app</a>`;
+  const mail = label => !url ? can.settings ? '<button class="kb kb-p" type="button" data-open="sh-link">Add your booking link</button>' : ''
+    : can.mail ? form(`/admin/applications/${a.id}/interview-email`, label, { sends: a.interview_sends }, iv === 'link_sent' ? 'kb-g' : 'kb-p', 'Sending') : own + (iv === 'link_sent' ? '' : form(`/admin/applications/${a.id}/interview`, 'Mark link sent', { status: 'link_sent' }, 'kb-g'));
+  const how = !url ? can.settings ? '' : ' The owner needs to add the interview booking link in Settings.' : can.mail ? '' : ' Email is not connected, so send it from your own mail app.';
+  // One white button: the next step. Approving early is still there, quieter.
+  const approve = form(`/admin/applications/${a.id}/approve`, `Approve ${first}`, {}, iv === 'done' || !can.mail ? 'kb-p' : 'kb-g');
   const decline = '<button class="kb kb-g" type="button" data-open="sh-decline">Decline</button>';
-  if (a.status === 'approved') return { at: 2, text: 'Approved. Their onboarding and links are on their creator profile.', acts: '<a class="kb kb-p" href="/admin/creators">Open creators</a>' };
+  if (a.status === 'approved') return { at: 2, text: 'Approved. Their onboarding and links are on their creator profile.', acts: `<a class="kb kb-p" href="/admin/creators/${a.creator_id}?tab=kit">Build their kit</a><a class="kb kb-g" href="/admin/creators/${a.creator_id}">Open profile</a>` };
   if (a.status === 'declined') return { at: iv ? 1 : 0, stopped: true, text: `Declined${a.decline_reason ? ': ' + e(a.decline_reason) + (/[.!?]$/.test(a.decline_reason) ? '' : '.') : '.'} They were not emailed.`, acts: '' };
-  if (!iv) return { at: 0, text: url ? `Next: email ${first} your interview booking link, or decide now.` : '', acts: mail('Email interview link') + approve + decline };
-  if (iv === 'link_sent') return { at: 1, text: `Link sent. Next: mark it booked once ${first} picks a time.`, acts: step('booked', 'Mark booked') + decline };
-  if (iv === 'booked') return { at: 1, text: 'Interview booked. After the call, mark it done and add your notes.', acts: step('done', 'Mark interviewed') + step('no_show', 'No show') + decline };
-  if (iv === 'no_show') return { at: 1, text: `${first} missed the interview. Send the link again, or decline.`, acts: mail('Email the link again') + decline };
+  if (!iv) return { at: 0, text: `Next: invite ${first} to an interview, or decide now.${how}`, acts: mail('Send interview invitation') + approve + decline };
+  if (iv === 'not_sent') return { at: 1, text: `The invitation did not send. ${e(a.invite_error || (a.invite_status === 'sent' ? 'The address bounced' : 'It was stopped'))}. Check the address, then send it again.${how}`, acts: mail('Send again') + decline };
+  if (iv === 'link_sent' && ['queued', 'sending'].includes(a.invite_status)) return { at: 1, text: `The invitation to ${first} has not gone out yet. It is tried again on its own.`, acts: step('booked', 'Mark booked') + decline };
+  if (iv === 'link_sent') return { at: 1, text: `${a.invite_sent_at ? `Invitation sent ${e(day(a.invite_sent_at))}, ${e(clock(a.invite_sent_at))}.` : 'Link sent.'} Next: mark it booked once ${first} picks a time.`, acts: step('booked', 'Mark booked') + (can.mail ? mail('Send again') : '') + decline };
+  if (iv === 'booked') return { at: 1, text: 'Interview booked. After the call, mark it done and add your notes.', acts: step('done', 'Mark interviewed') + step('no_show', 'No show', 'kb-g') + decline };
+  if (iv === 'no_show') return { at: 1, text: `${first} missed the interview. Invite them again, or decline.${how}`, acts: mail('Invite again') + decline };
   return { at: 1, text: `Interviewed. Approve ${first} or decline.`, acts: approve + decline };
 }
 
-function detailPage(a, csrf, flash, url) {
-  const d = a.data, name = nameOf(a), n = next(a, csrf, url), ext = webLink;
+function detailPage(a, csrf, flash, url, can = { edit: true, settings: true, mail: false }) {
+  const d = a.data, name = nameOf(a), n = next(a, csrf, url, can), ext = webLink;
   const sheet = (id, title, inner, action, btn) => `<dialog class="v-sheet" id="${id}" aria-label="${title}"><form class="v-sh" method="post" action="${action}"><button class="kp-x" type="button" data-close aria-label="Close">×</button><p class="v-k">${title}</p>${hidden('csrf', csrf)}${inner}<div class="v-acts"><button class="kb kb-p" type="submit">${btn}</button><button class="kb kb-t" type="button" data-close>Cancel</button></div></form></dialog>`;
   const tile = f => /\.(mp4|mov)$/.test(f)
     ? `<a class="v-pf" href="/admin/portfolio/${f}" target="_blank" rel="noopener"><video src="/admin/portfolio/${f}#t=0.1" muted playsinline preload="metadata" aria-label="Portfolio video"></video></a>`
@@ -60,9 +67,9 @@ function detailPage(a, csrf, flash, url) {
   const ivLine = a.interview_status ? `${IV[a.interview_status]}, updated ${e(day(a.interview_updated_at))}` : 'Not started';
   return `<section class="screen" id="s-application"><div class="wrap">
 <div class="ph"><div><h1>${e(name)}</h1><p>${[d.niche, socials(a)].filter(Boolean).map(e).join(' · ')}${d.niche || socials(a) ? ' · ' : ''}${stateOf(a)}</p></div>
-<div class="acts"><a class="kb kb-g" href="mailto:${e(d.email)}">Email ${e(d.first_name || 'them')}</a><button class="kb kb-g" type="button" data-open="sh-link">${url ? 'Change booking link' : 'Add booking link'}</button></div></div>
+<div class="acts"><a class="kb kb-g" href="mailto:${e(d.email)}">Email ${e(d.first_name || 'them')}</a>${can.settings ? `<button class="kb kb-g" type="button" data-open="sh-link">${url ? 'Change booking link' : 'Add booking link'}</button>` : ''}</div></div>
 ${said(flash)}<div class="v-journey"><div class="prog" aria-label="Stage ${n.at + 1} of 8, ${STAGES[n.at]}">${STAGES.map((_, i) => `<i${i < n.at ? ' class="d"' : i === n.at && !n.stopped ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${n.at + 1} of 8 · ${STAGES[n.at]}</span></div>
-<div class="v-ap-next">${n.text ? `<p>${n.text}</p>` : ''}<div class="v-acts">${n.acts}</div></div>
+<div class="v-ap-next">${n.text ? `<p>${n.text}</p>` : ''}${can.edit ? `<div class="v-acts">${n.acts}</div>` : ''}</div>
 <div class="v-prof"><div>
 <h2 class="v-h2"><span class="v-t">Portfolio</span></h2>${(d.portfolio || []).length ? `<div class="v-pfs">${d.portfolio.map(tile).join('')}</div>` : '<p class="v-more">No files uploaded.</p>'}${links ? `<div class="v-lns">${links}</div>` : ''}
 <h2 class="v-h2"><span class="v-t">Answers</span></h2>${answers ? `<dl class="v-qa">${answers}</dl>` : '<p class="v-more">No answers given.</p>'}
@@ -80,9 +87,9 @@ const masked = v => { try { const u = new URL(v), cut = x => x.length >= 16 ? '�
   return u.host + u.pathname.split('/').map(cut).join('/') + (u.search ? '?' + [...u.searchParams].map(([k, x]) => k + '=' + cut(x)).join('&') : ''); } catch { return '••••'; } };
 function issuedPage(p, again) {
   const row = (label, v) => `<div class="v-row v-key"><span><b class="fw5">${label}</b><small class="v-mono">${e(masked(v))}</small></span><button class="kb kb-g kb-s" type="button" data-copy="${e(v)}">Copy</button></div>`;
-  const body = p.signin_url ? (p.sent ? 'A one-use sign-in link was emailed to them. The old links stopped working.' : 'Email is not connected. Copy the sign-in link and send it to them. It works once, for 30 minutes.')
-    : again ? (p.sent ? 'New links issued and the welcome email was sent. The old links stopped working.' : 'New links issued. Email is not connected, so copy the invite link and send it to them.')
-    : p.sent ? 'Approved. The welcome email with their portal invite was sent.' : 'Approved. Email is not connected, so nothing was sent. Copy the invite link and send it to them.';
+  const body = p.signin_url ? (p.sent ? 'A one-use sign-in link is queued to email to them. The old links stopped working.' : 'Email is not connected. Copy the sign-in link and send it to them. It works once, for 30 minutes.')
+    : again ? (p.sent ? 'New links issued and the welcome email is queued. The old links stopped working.' : 'New links issued. Email is not connected, so copy the invite link and send it to them.')
+    : p.sent ? 'Approved. The welcome email with their portal invite is queued.' : 'Approved. Email is not connected, so nothing was sent. Copy the invite link and send it to them.';
   return `<section class="screen" id="s-issued"><div class="wrap"><div class="ph"><div><h1>${again ? 'New private links' : 'Creator approved'}</h1></div>
 <div class="acts"><a class="kb kb-g" href="${again ? '/admin/creators' : '/admin/applications'}">${again ? 'Back to creators' : 'Back to applications'}</a><a class="kb kb-p" href="/admin/creators/${e(p.creatorId)}">Open their profile</a></div></div>
 <p class="v-said" role="status"><span>${body}</span></p><div class="v-list">${p.signin_url ? row('Sign-in link', p.signin_url) : row('Portal invite', p.onboarding_url)}${row('Tracked workshop link', p.link)}</div></div></section>`;

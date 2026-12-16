@@ -37,6 +37,7 @@ async function ownerData(key,s,q) {
   if (key === 'workshops') {
     d.settings = {...await require('./workshop-settings').load(pool), fallback: s.env.WORKSHOP_URL, saved: q.get('saved')};
     d.templates = await rows(pool,'SELECT id,name,channel FROM message_templates WHERE deleted_at IS NULL ORDER BY name');
+    d.journeyOn = !!await workflows.journeyReady(pool);
     d.sessions = (await workshops.list(s)).map(w => ({...w,local:w.starts_at && zoom.localStart(w.starts_at,w.timezone)}));
     d.zoom = (await platform.integrations.list(s)).some(i => i.id === 'zoom' && i.enabled && !i.missing.length);
     if (q.has('session')) { d.id = idOf(q.get('session')); d.guests = await workshops.registrants(s,d.id,ownerRole); d.w = await workshops.get(s,d.id); }
@@ -254,13 +255,13 @@ async function hubPage(s,c,csrf,nonce,opts) {
   const ap = apps.length ? h2('Connected apps') + `<div class="v-list">${apps.map(a => `<div class="v-row v-wl"><span><b class="fw5">${e(a.name)}</b><small>${e(String(a.status || '').replace(/^./,ch => ch.toUpperCase()))}</small></span><span class="v-lr">${ro ? '' : (a.status === 'requested' ? post(`/hub/apps/${a.id}/approve`,'Approve') : '') + post(`/hub/apps/${a.id}/revoke`,'Revoke')}</span></div>`).join('')}</div>` : '';
   return page('Workshops',`<section class="screen" id="s-workshops"><div class="wrap"><div class="ph"><div><h1>Workshops</h1></div></div>${list}${wl}${dest}${ap}</div></section>`,'workshops',nonce,opts);
 }
-async function register(s,a,c,ip,{workshopId} = {}) {
-  if (!workshopId) return s.store.register(a,c,ip);
+async function register(s,a,c,ip,{workshopId,answers} = {}) {
+  if (!workshopId) return s.store.register(a,c,ip,{answers});
   // Reserve capacity and persist attribution together. Zoom only receives a committed reservation.
   let referral;
   await workshops.register(s,{...a,workshopId:idOf(workshopId)},async db => {
     const store = new (require('./store').Store)(db,s.privacy,s.env);
-    referral = await store.register(a,c,ip,{workshopId});
+    referral = await store.register(a,c,ip,{workshopId,answers});
     return {id:referral.id,creator_id:referral.creator?.id};
   });
   return referral;
@@ -350,7 +351,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
     else redirect(res,`/f/${out.slug}${u.search}`,302);
   } else if (get && path === '/w' && u.searchParams.has('type')) {
     const w = await first(s.pool,`SELECT w.* FROM workshops w JOIN workshop_types t ON t.id=w.workshop_type_id WHERE (t.slug=$1 OR t.id::text=$1) AND t.status='active' AND w.status='scheduled' AND w.registration_open AND w.starts_at>now() AND ($2::bigint IS NULL OR w.id=$2) ORDER BY w.starts_at LIMIT 1`,[u.searchParams.get('type'),u.searchParams.has('session') ? idOf(u.searchParams.get('session')) : null]);
-    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
+    send(res,200,w ? views.workshop(await s.store.creator(c.ca_ref || ''),{...s.env,NEXT_WORKSHOP:`${w.starts_at.toISOString()}|${w.title}`},w.id,{...await require('./workshop-page').forPage(s.pool),session:{...require('./workshop-dates').values(w),title:w.title},referral:c.ca_ref ? await require('./links').liveSlug(s.pool,(await s.store.creator(c.ca_ref))?.id) || c.ca_ref : '',cid:u.searchParams.get('cid')}) : views.page('Workshops','<h1>No open sessions</h1><p>Check back for the next workshop.</p>'));
   } else if (get && path === '/m/auth') {
     send(res,200,views.page('Sign in to Creator Army','<h1>Sign in to Creator Army</h1><p>Open the app and enter the six-digit code from your email.</p><a href="/login">Open the web hub</a>'));
   } else if (get && path === '/.well-known/apple-app-site-association' && /^[A-Z0-9]{10}$/.test(s.env.APPLE_TEAM_ID || '')) {
@@ -367,7 +368,7 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
       redirect(res,url.pathname+url.search,302);
     }
     else {
-      const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${zoom.localStart(w.starts_at,w.timezone)} ${w.timezone}`}));
+      const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${require('../engine/funnel').when(w.starts_at,w.timezone)}`}));
       const reg = funnels.readJoin(s.env,c.ca_join,c);
       const guest = reg && await first(s.pool,"SELECT join_url_enc FROM workshop_registrants WHERE registration_id=$1 AND status='registered'",[reg]);
       const ownJoin = guest?.join_url_enc ? {url:s.privacy.decrypt(guest.join_url_enc,workshops.JOIN_CTX)} : null;
@@ -384,8 +385,8 @@ async function publicRoute(s,req,res,u,c,ip,{send,redirect,cookie,limited}) {
       catch (e) {
         // A mistake in the form comes back on the same page with the reason, not an error page (GAPS public-funnels).
         if (e.status !== 400 || !e.publicMessage) throw e;
-        const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${zoom.localStart(w.starts_at,w.timezone)} ${w.timezone}`}));
-        const again = await funnels.page(s,{...ctx,record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
+        const sessions = (await workshops.open(s)).map(w => ({...w,label:`${w.title}, ${require('../engine/funnel').when(w.starts_at,w.timezone)}`}));
+        const again = await funnels.page(s,{...ctx,query:{cid:body.cid || '',creator:body.creator_code || ''},record:false,slug:m[1],step:m[2],extra:{sessions,nextWorkshop:sessions[0],formError:e.publicMessage}});
         if (again.status !== 200) throw e;
         send(res,400,again.html,'text/html; charset=utf-8','',{images:true,frames:true}); return true;
       }

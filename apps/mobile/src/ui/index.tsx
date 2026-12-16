@@ -2,10 +2,12 @@ import NativeSegments, { type SegmentedControlProps } from '@react-native-segmen
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import Animated, { Easing, FadeInDown, FadeInUp, FadeOutDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { Link, router, Stack, type Href } from 'expo-router';
+import { Link, router, Stack, useIsFocused, type Href } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -30,6 +32,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextInputProps,
@@ -136,8 +139,8 @@ export function Button({
         style={[
           styles.button,
           {
-            minHeight: small ? 44 : 56,
-            borderRadius: small ? 22 : 28,
+            minHeight: small ? 36 : 44,
+            borderRadius: 10,
             backgroundColor: dead && variant !== 'ghost' ? colors.offBg : variant === 'primary' ? colors.accent : variant === 'ghost' ? 'transparent' : colors.secondary,
           },
           style,
@@ -283,6 +286,7 @@ export function Screen({
   onRefresh,
   refreshing = false,
   footer,
+  locked,
   sheet,
   edges,
   transparent,
@@ -293,13 +297,15 @@ export function Screen({
   onRefresh?: () => void;
   refreshing?: boolean;
   footer?: ReactNode;
+  /** With a footer: the page stays still and something inside it scrolls. */
+  locked?: boolean;
   sheet?: boolean;
   edges?: ('top' | 'bottom')[];
   transparent?: boolean;
   /** Root of a tab: leaves room under the floating tab bar. */
   tab?: boolean;
 }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets(), front = useIsFocused(), header = useHeaderHeight(), [frame, setFrame] = useState(0), { fontScale } = useWindowDimensions();
   return (
     <>
       {/* Tab roots draw their own large title: the native one does not collapse under NativeTabs, so it floated over the list. */}
@@ -307,13 +313,19 @@ export function Screen({
       <ScrollView
         style={{ flex: 1, backgroundColor: transparent ? 'transparent' : colors.bg }}
         contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
+        // Only the page in front. One behind a sheet would shift under the clock while the sheet's keyboard is up.
+        automaticallyAdjustKeyboardInsets={front}
+        scrollEnabled={!locked}
+        onLayout={footer ? (e) => setFrame(e.nativeEvent.layout.height) : undefined}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: SIDE,
           paddingTop: sheet ? 28 : 8,
-          paddingBottom: tab ? insets.bottom + 96 : edges?.includes('bottom') ? Math.max(16, insets.bottom) : 16,
+          // iOS already keeps the list clear of the tab bar.
+          // With a fixed footer the page is at least as tall as the space above it, so something can fill it.
+          ...(footer ? { [locked ? 'height' : 'minHeight']: frame - header } : null),
+          paddingBottom: footer ? 0 : tab ? (Platform.OS === 'ios' ? 16 : insets.bottom + 96) : edges?.includes('bottom') ? Math.max(16, insets.bottom) : 16,
         }}
         refreshControl={
           onRefresh ? (
@@ -322,7 +334,7 @@ export function Screen({
         }
       >
         {tab && title && !sheet && (
-          <T accessibilityRole="header" style={{ fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: 0.4, marginTop: 8, marginBottom: 12 }}>
+          <T accessibilityRole="header" style={{ fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4, marginTop: 8, marginBottom: 12 }}>
             {title}
           </T>
         )}
@@ -331,9 +343,12 @@ export function Screen({
             {title}
           </T>
         )}
-        {children}
-        {footer && <View style={{ marginTop: 16 }}>{footer}</View>}
+        {/* A new text size in iOS Settings does not re-measure text already on screen, which then draws cut off. */}
+        <Fragment key={fontScale}>{children}</Fragment>
       </ScrollView>
+      {/* Stays at the bottom of the screen while the page scrolls above it. */}
+      {footer && <View key={`f${fontScale}`} style={{ paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: Math.max(16, insets.bottom), backgroundColor: colors.bg }}>{footer}</View>}
+      <ClockStrip />
     </>
   );
 }
@@ -495,8 +510,8 @@ export function Chips<K extends string>({
         const on = o.key === value;
         return (
           <Pressable key={o.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptic.select(); onChange(o.key); }}
-            style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.secondary, opacity: pressed ? 0.7 : 1 })}>
-            <T v="sub" style={{ fontWeight: '600', color: on ? colors.bg : colors.ink }}>{o.label}</T>
+            style={({ pressed }) => ({ minHeight: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', backgroundColor: on ? colors.ink : colors.secondary, opacity: pressed ? 0.7 : 1 })}>
+            <T v="small" style={{ fontWeight: '600', color: on ? colors.bg : colors.ink }}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -672,6 +687,10 @@ export function useCopy() {
     },
     [toast],
   );
+}
+/** Keeps what scrolls out from under the clock and the camera. */
+export function ClockStrip() {
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: useSafeAreaInsets().top, backgroundColor: colors.bg }} />;
 }
 export async function shareText(message: string) {
   try {

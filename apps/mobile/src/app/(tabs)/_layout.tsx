@@ -3,7 +3,8 @@ import { colors, haptic } from '../../ui';
 
 const tabs = [
   ['home', 'Home', 'house.fill', 'home'],
-  ['post', 'Post', 'plus.square', 'add_box'],
+  ['post', 'Content', 'square.grid.2x2.fill', 'grid_view'],
+  ['upload', 'Upload', 'plus.app.fill', 'add_box'],
   ['earnings', 'Earnings', 'dollarsign.circle', 'payments'],
   ['me', 'Me', 'person.crop.circle', 'account_circle'],
 ] as const;

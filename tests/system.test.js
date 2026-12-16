@@ -151,7 +151,7 @@ test('PostgreSQL and HTTP creator journey', { skip: !process.env.TEST_DATABASE_U
     assert.equal((await request('/c/missing')).headers.get('location'), '/w/');
     assert.equal((await request('/c/NOT_A_CODE')).headers.get('location'), '/w/');
     const html = await (await request(`/w/${creator.code}`)).text();
-    assert.match(html, /Shared by Pat Creator/); assert.match(html, /free live workshop/i);
+    assert.doesNotMatch(html, /Shared by|class="who"/); assert.match(html, /free live workshop/i);
     assert.doesNotMatch(html, /[\u2013\u2014]/);
     assert.equal((await row('SELECT count(*)::int AS n FROM clicks')).n, 1);
   });

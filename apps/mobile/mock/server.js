@@ -319,7 +319,7 @@ function pathFor(c) {
 }
 
 function meBody(c) {
-  return { id: c.id, display_name: c.display_name, photo_url: c.photo_url ?? null, code: c.code, status: c.status, main_link: `${PUBLIC}/c/${c.code}`, leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
+  return { id: c.id, display_name: c.display_name, photo_url: c.photo_url ?? null, code: c.code, status: c.status, main_link: c.agreement_accepted_at && c.quiz_passed_at ? `${PUBLIC}/c/${c.code}` : null, leaderboard_visible: c.leaderboard_visible, payout_details: c.payout ? { on_file: true, label: c.payout.label } : { on_file: false, label: null }, path: pathFor(c) };
 }
 
 function kitItem(c, k) {
@@ -610,6 +610,34 @@ on('POST', '/content/kit/:id/posted', ({ c, p, body }) => {
   c.posted[k.id] = (c.posted[k.id] || 0) + 1;
   c.postDays.push(day(Date.now()));
   return [200, { posted_count: c.posted[k.id] }];
+});
+const kitNote = (id, title, body, format = '', platform = null) => ({ id: String(id), title, body, format, platform });
+on('GET', '/content/mine', () => [200, {
+  kit: { persona: 'Fitness at home', intro: 'This is yours. It is built around home fitness and busy parents.', pieces: [],
+    ideas: [kitNote(1, 'What an AI distribution partner does', 'Open: "Someone asked me what an AI distribution partner does."\n\nClose: "There is a free live workshop. My link is in my bio."', 'Talking to camera', 'tiktok'), kitNote(2, 'Find, close, deliver', 'Cut 1, the word Find.\n\nCut 2, the word Close.\n\nCut 3, the word Deliver.', 'Three quick cuts', 'instagram')],
+    messages: [kitNote(3, 'The workshop', 'It is a free live workshop on Zoom.')], guidelines: [kitNote(4, 'Show it is paid', 'Put #ad where people see it first.')] },
+  plan: PLAN.map(planRow)
+}]);
+const PLAN = [{ id: '1', title: 'First reel', brief: 'Say hello to camera.', platform: 'tiktok', due: '2026-12-23', state: 'make', label: 'To make', files: [], caption: '' }], held = new Map();
+const planRow = ({ id, title, brief, platform, due, state, label, files }) => ({ id, title, brief, platform, due, state, label, file: files[0] || null, count: files.length });
+on('GET', '/plan', () => [200, { ready: true, emails: false, most: 10, next: PLAN.find((i) => i.state === 'make')?.id ?? null, platforms: [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['x', 'X'], ['facebook', 'Facebook']].map(([id, name]) => ({ id, name })), items: PLAN.map(planRow) }]);
+on('GET', '/plan/:id', ({ p }) => { const i = findOr404(PLAN.find((x) => x.id === p.id)); return [200, { ...planRow(i), ready: true, files: i.files, version: i.files.length ? 1 : 0, caption: i.caption, submitted: i.caption, link: null, copy_text: null, changes: [], reason: null, post_url: null, kit: null, earlier: [] }]; });
+on('POST', '/plan/media', ({ raw }) => {
+  const type = /filename=[\s\S]*?Content-Type: (image\/(?:png|jpeg|webp)|video\/(?:mp4|quicktime))/i.exec(raw.toString('latin1'))?.[1]?.toLowerCase();
+  if (!type) fail(400, 'invalid_request', 'Upload an MP4 or MOV video, or a PNG, JPEG or WebP image.');
+  const name = require('crypto').createHash('sha256').update(raw.subarray(raw.indexOf('\r\n\r\n') + 4, raw.lastIndexOf('\r\n--'))).digest('hex').slice(0, 40) + { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/quicktime': '.mov' }[type];
+  held.set(name, type.split('/')[0]);
+  return [200, { name, kind: held.get(name) }];
+}, { multipart: true });
+on('POST', '/plan/media/remove', ({ body }) => { held.delete(body.name); return [204]; });
+on('POST', '/plan/send', ({ body }) => {
+  const gone = (body.media || []).filter((f) => !held.has(f)), files = (body.media || []).map((name) => ({ name, kind: held.get(name) }));
+  if (gone.length || !files.length) fail(400, 'invalid_request', 'Choose a video or an image.');
+  const i = body.item ? findOr404(PLAN.find((x) => x.id === body.item)) : { id: String(PLAN.length + 1), title: body.caption.slice(0, 70), brief: 'Own idea', platform: body.platform, due: null };
+  if (i.state === 'review' && i.caption !== body.caption) fail(409, 'conflict', 'Your draft is already in review.');
+  Object.assign(i, { state: 'review', label: 'In review', files, caption: body.caption });
+  if (!PLAN.includes(i)) PLAN.push(i);
+  return [200, { id: i.id }];
 });
 on('GET', '/content/drop', () => [200, { items: [{ id: '12', section: 'Anyone', title: 'Three things I learned', script: '#ad Three things I learned at a free AI workshop this week. One. Most local businesses still answer every lead by hand. Two. The tools are simpler than they look. Three. You do not need to be technical to explain them. Link in my bio for the next free session.', steps: ['Copy the script', 'Say it in your own words. Keep every claim as written.', 'Post it with #ad and your tracking link'] }] }]);
 on('GET', '/content/hooks', () => [200, { groups: [

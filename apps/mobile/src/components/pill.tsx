@@ -43,12 +43,12 @@ export function useCopyFlash(strong = true) {
 export function Tick({ color, inkOn }: { color: string; inkOn: string }) {
   return (
     <Animated.View entering={ZoomIn.springify().damping(12).stiffness(260)} style={[styles.tick, { backgroundColor: color }]}>
-      <Text style={{ fontSize: 11, lineHeight: 13, fontWeight: '800', color: inkOn }} allowFontScaling={false}>{'✓'}</Text>
+      <Text style={{ fontSize: 9, lineHeight: 11, fontWeight: '800', color: inkOn }} allowFontScaling={false}>{'✓'}</Text>
     </Animated.View>
   );
 }
 
-// The 52pt pill used for every main action. Solid is white with black type, glass is a lit translucent pill.
+// The one button for every main action, kept slim so the post stays the biggest thing on screen. It is 36 high and takes a touch over 44.
 export function PillButton({
   label,
   onPress,
@@ -58,7 +58,6 @@ export function PillButton({
   disabled,
   style,
   leading,
-  height = 52,
 }: {
   label: string;
   onPress: () => void;
@@ -69,7 +68,6 @@ export function PillButton({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   leading?: ReactNode;
-  height?: number;
 }) {
   const solid = variant === 'solid';
   const fg = disabled ? colors.offInk : solid ? '#0a0a0a' : colors.ink;
@@ -81,22 +79,23 @@ export function PillButton({
       accessibilityLiveRegion="polite"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
+      hitSlop={4}
       onPress={onPress}
       style={[
         styles.pill,
-        { minHeight: height, borderRadius: height / 2, backgroundColor: disabled ? colors.offBg : solid ? '#fff' : done ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)' },
+        { backgroundColor: disabled ? colors.offBg : solid ? '#fff' : done ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)' },
         !solid && styles.glass,
         style,
       ]}
     >
       {done && doneLabel ? <Tick color={fg} inkOn={solid ? '#fff' : '#2a2a2e'} /> : leading}
-      <Text style={{ fontSize: 16, fontWeight: '600', color: fg }} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{shown}</Text>
+      <Text style={{ fontSize: 14, fontWeight: '600', color: fg }} maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit>{shown}</Text>
     </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7, paddingHorizontal: 18 },
+  pill: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 10, borderCurve: 'continuous' },
   glass: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
-  tick: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  tick: { width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });

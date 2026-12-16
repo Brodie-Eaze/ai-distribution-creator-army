@@ -7,7 +7,7 @@ const data = require('./portal-data');
 const pages = require('./portal-pages');
 const { shell } = require('./portal-shell');
 
-const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement'];
+const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement', 'plan', 'kit'];
 // Home, Content kit (and one piece), Training, Leaderboard, Results, Tracking links and Earnings. opts.csrf is the session token for the forms.
 async function render(system, name, cr, params, opts, extra = {}) {
   const { pool, store } = system, csrf = opts.csrf;
@@ -34,6 +34,13 @@ async function render(system, name, cr, params, opts, extra = {}) {
     return pages.item(cr, i, csrf, !!today, x, opts);
   }
   if (name === 'content') return pages.content(cr, items, { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' }, views.content('disclosure'), x, opts);
+  if (name === 'kit') return require('./kit-pages').page(x.mine, items, x, opts);
+  if (name === 'plan') {
+    const pp = require('./plan-pages'), plans = require('../../../backend/lib/plans');
+    if (!extra.id) return pp.list(x.plan, x, opts);
+    const i = await plans.item(pool, cr.id, extra.id);
+    return pp.item(cr, i, i.state === 'approved' ? await plans.linkFor(system, cr, i) : '', csrf, x, opts);
+  }
   if (name === 'training') return pages.training(await hub.lessons(pool, cr.id), csrf, x, opts);
   if (name === 'leaderboard') { const range = params.get('range') === 'all' ? 'all' : '30'; return pages.leaderboard(await hub.leaderboard(store, cr.id, range), range, x, opts); }
   if (name === 'results') return pages.results(cr, await portal.report(pool, cr.id, params), x, opts);

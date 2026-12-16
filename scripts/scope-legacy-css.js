@@ -43,9 +43,9 @@ function scope(css) {
 }
 // Fit the old page bodies into the portal screen: same padding as the new pages, no second black panel behind them.
 // The owner console's type and buttons on top, so these pages read like the rest of the portal: 24px/500 titles, pill buttons.
-const TAIL = `${SCOPE}{background:none;min-height:0;padding:32px 40px 96px;font:15px/1.5 Inter,system-ui,sans-serif}
+const TAIL = `${SCOPE}{background:none;min-height:0;padding:32px 40px 96px;font:15px/1.5 Geist,system-ui,sans-serif}
 ${SCOPE} h1{font-size:24px;line-height:32px;font-weight:500;letter-spacing:-.015em}${SCOPE} h2{font-weight:500}${SCOPE} h3{font-weight:500}${SCOPE} .ph{margin:0 0 24px}
-${SCOPE} .btn{height:38px;padding:0 18px;border-radius:999px;border:0;font:500 14px/1 Inter,sans-serif;color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+${SCOPE} .btn{height:38px;padding:0 18px;border-radius:10px;border:0;font:500 14px/1 Geist,sans-serif;color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 ${SCOPE} .btn:hover{background:rgba(255,255,255,.2)}${SCOPE} .btn.primary{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}${SCOPE} .btn.primary:hover{background:#f1f1f1}
 ${SCOPE} .btn.ghost{background:none;box-shadow:none}${SCOPE} .btn.ghost:hover{background:rgba(255,255,255,.06)}${SCOPE} .btn.small,${SCOPE} .btn.sm{height:34px;padding:0 14px;font-size:13px}${SCOPE} .btn.sq{width:38px;padding:0}\n${SCOPE} thead th,${SCOPE} table{background:none}\n@media (max-width:760px){${SCOPE}{padding:20px 16px 72px}${SCOPE} .tasks,${SCOPE} .posts{grid-template-columns:minmax(0,1fr)}${SCOPE} article{min-width:0}}\n`;
 const css = fs.readFileSync(path.join(dir, 'hub.css'), 'utf8');

@@ -7,6 +7,9 @@ export const colors = {
   ink: '#ffffff',
   white: '#ffffff',
   card: '#111113',
+  // Panels that break up the black. Two steps, so one can sit on the other.
+  charcoal: '#1c1c20',
+  charcoalUp: '#2b2b30',
   popover: '#18181b',
   secondary: 'rgba(255,255,255,0.14)',
   raised: '#27272a',
@@ -27,12 +30,12 @@ export const colors = {
 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 export const SIDE = 20;
-// One type scale: 34/700 titles, 24/700 item titles, 17/600 sheet titles, 15 body, 13 grey labels, 12 captions.
+// One type scale, small like the apps creators live in: 22 page titles, 17 item titles, 15 body, 13 grey labels, 12 captions.
 export const variants = {
-  large: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.6 },
-  title: { fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 },
-  h2: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  section: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
+  large: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4 },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  h2: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  section: { fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.1 },
   body: { fontSize: 15, lineHeight: 21 },
   row: { fontSize: 15, lineHeight: 20 },
   callout: { fontSize: 15, lineHeight: 20 },
@@ -44,7 +47,7 @@ export const variants = {
 export type Variant = keyof typeof variants;
 
 export const stackOptions = {
-  headerLargeTitleEnabled: true,
+  headerLargeTitleEnabled: false,
   headerLargeTitleShadowVisible: false,
   headerLargeStyle: { backgroundColor: 'transparent' },
   headerTransparent: true,

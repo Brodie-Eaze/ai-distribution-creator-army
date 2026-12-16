@@ -8,6 +8,8 @@ const action = (a, csrf, cls) => !a ? '' : a.post
   ? `<form class="inl" action="${e(a.post)}" method="post">${hidden('csrf', csrf)}${Object.entries(a.fields || {}).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${e(a.label)}</button></form>`
   : `<a class="kb ${cls}" href="${e(a.href)}">${e(a.label)}</a>`;
 const said = text => text ? `<p class="v-said" role="status"><span>${e(text)}</span></p>` : '<p class="v-said" role="status" hidden></p>';
+// One press makes a link for this creator and copies it (console.js data-newlink). Without script it posts and the link shows on Links.
+const newLink = (csrf, id, cls = 'kb-p', label = 'New link') => `<form class="inl" method="post" action="/admin/links/new" data-newlink>${hidden('csrf', csrf)}<button class="kb ${cls}" type="submit" name="creator_id" value="${id}">${e(label)}</button></form>`;
 const money0 = (m, empty = '$0.00') => Object.keys(m).length ? Object.entries(m).sort().map(([c, v]) => money(v, c)).join(' + ') : empty;
 
 // ---- smooth curves (monotone, never overshoot) for the charts
@@ -24,37 +26,22 @@ function mono(P) {
 }
 const pts = (v, max, W, H, T) => v.map((y, i) => [v.length > 1 ? i * W / (v.length - 1) : W / 2, H - 1 - (H - T - 1) * y / (max || 1)]);
 
-// Rows for the sale labels on the Home timeline. A label is about 150px wide and a 1100px chart holds n days, so two labels in one row
-// need `gap` days between them (twice that when one reads rightwards and the next leftwards). Each sale takes the first of three rows that
-// is clear, so labels never overlap; past three crowded sales the oldest row is reused.
-function markerRows(n) {
-  const gap = Math.ceil(150 / (1100 / n)), rows = [null, null, null];
-  const rowFor = (k, rt) => {
-    let row = rows.findIndex(r => !r || k - r.k >= gap * (r.rt === rt ? 1 : 2));
-    if (row < 0) row = rows.reduce((best, r, i) => r.k < rows[best].k ? i : best, 0);
-    rows[row] = { k, rt }; return row;
-  };
-  rowFor.gap = gap; return rowFor;
-}
 // ---- HOME
 function homePage(d, csrf, flash) {
   const n = d.keys.length, last = n - 1;
   const bySale = new Map(); for (const s of d.sales) (bySale.get(s.day) || bySale.set(s.day, []).get(s.day)).push(s);
-  const rowFor = markerRows(n);
-  let used = -1;
   const cells = d.keys.map((key, k) => {
     const list = bySale.get(key) || [], lab = n <= 7 || k % 7 === (n - 1) % 7;
     const mk = list.map(s => {
-      const rt = k > n / 2, row = rowFor(k, rt); used = Math.max(used, row);
       const c = d.people.get(s.creatorId), name = c?.display_name || 'a creator';
-      return `<a class="v-smk${rt ? ' rt' : ''}${row ? ' r' + row : ''}" href="${c ? '/admin/creators/' + c.id : '/admin/payouts'}">${av({ photo: c?.photo_url }, 'lg')}<span class="tx"><b>${e(money(s.gross, s.currency))}</b><span>${e(name)}</span></span><em class="v-stip">${e(s.buyer || 'A new partner')} joined as a partner through ${e(name)}, ${e(day(s.ts))}</em></a>`;
+      return `<a class="v-smk" href="${c ? '/admin/creators/' + c.id : '/admin/payouts'}">${av({ photo: c?.photo_url }, 'lg')}<span class="tx"><b>${e(money(s.gross, s.currency))}</b><span>${e(name)}</span></span><em class="v-stip">${e(s.buyer || 'A new partner')} joined as a partner through ${e(name)}, ${e(day(s.ts))}</em></a>`;
     }).join('');
     return `<div class="v-sd${k === last ? ' today' : ''}">${mk}<i></i>${lab ? `<span class="dd">${k === last ? 'Today' : e(dm(key + 'T12:00:00+10:00'))}</span>` : ''}</div>`;
   }).join('');
   const f = d.funnel, label = `New sales through creators, last ${d.days} days`;
   const o = d.money, pay = o.ready;
   const needs = d.tasks.slice(0, 4);
-  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href || '/admin/tasks')}">${av(t.creator, '') || '<span class="v-avs v-avn"></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
+  const need = needs.map(t => `<div class="v-row v-hn"><a class="v-who" href="${e(t.href || '/admin/tasks')}">${av(t.creator, '') || '<span class="v-avs"></span>'}<span><b>${e(t.title)}</b><small>${e(t.group === t.state ? t.group : t.group + ' · ' + t.state)}</small></span></a><span class="m r">${ago(t.ts)}</span>${action(t.act?.post ? { ...t.act, fields: { ...t.act.fields, back: '/admin' } } : t.act, csrf, 'kb-g kb-s')}</div>`).join('')
     || '<p class="v-more home-empty">Nothing waiting on you.</p>';
   const w = (v, t) => (v / t * 100).toFixed(3) + '%';
   const seg = (v, c) => v ? `<i class="${c}"${st({ width: w(v, o.total) })}></i>` : '';
@@ -76,7 +63,7 @@ function homePage(d, csrf, flash) {
 <div class="mh"><form class="balance" method="get" action="/admin"><div><div class="label">${label}</div><a class="figure" href="/admin/payouts">${e(money0(d.figure))}</a>
 <div class="sub v-fun"><a href="/admin/links?range=${d.days}">${n0(f.clicks)} ${f.clicks === 1 ? 'click' : 'clicks'}</a> → <a href="/admin/workshops?session=all#guests">${n0(f.signups)} ${f.signups === 1 ? 'sign-up' : 'sign-ups'}</a> → ${d.ran ? `<a href="/admin/workshops?session=${e(d.ran.id)}#guests">${n0(f.attended)} attended</a>` : `<span>no session in the last ${d.days} days</span>`} → <a href="/admin/sales">${n0(f.partners)} new ${f.partners === 1 ? 'partner' : 'partners'}</a></div></div>
 <div class="v-per"><nav class="range" aria-label="Period"><button type="submit" name="range" value="7"${d.days === 7 ? ' class="on"' : ''}>7 days</button><button type="submit" name="range" value="30"${d.days === 30 ? ' class="on"' : ''}>30 days</button></nav></div></form>
-<section class="v-stl" aria-label="New sales through creators, by date">${d.sales.length ? '' : '<p class="v-more home-empty">No new sales through creators in this period.</p>'}<div class="v-stl-g v-rows${used + 1}"${st({ 'grid-template-columns': `repeat(${n},minmax(0,1fr))` })}>${cells}</div></section>
+<section class="v-stl" aria-label="New sales through creators, by date">${d.sales.length ? '' : '<p class="v-more home-empty">No new sales through creators in this period.</p>'}<div class="v-stl-g"${st({ 'grid-template-columns': `repeat(${n},minmax(0,1fr))` })}>${cells}</div></section>
 <h2 class="home-h">Needs you <a href="/admin/tasks">${d.tasks.length > 4 ? `See all ${d.tasks.length}` : 'Tasks'}</a></h2>${need}
 <h2 class="home-h">Money</h2><div class="v-money">${moneyBlock}</div>
 <h2 class="home-h">Next workshop <a href="/admin/workshops">All sessions</a></h2>${banner}
@@ -149,7 +136,7 @@ function profilePage(d, csrf, env, flash, tab) {
   const form = (path, label, cls, fields = {}) => `<form class="inl" action="${path}" method="post">${hidden('csrf', csrf)}${Object.entries(fields).map(([k, v]) => hidden(k, v)).join('')}<button class="kb ${cls}" type="submit">${label}</button></form>`;
   let next;
   const del = d.deletion;
-  if (del?.completed_at) next = `<p>Their personal details were erased on ${e(day(del.completed_at))}, as they asked. Sales and payouts stay for the tax record.</p>`;
+  if (del?.completed_at) next = `<p>Their personal details were erased on ${e(day(del.completed_at))}, as they asked. Sales and payouts stay for the tax record.${del.files_left ? ' A draft video of theirs could not be deleted yet. It is tried again every hour.' : ''}</p>`;
   else if (del) next = `<p>${e(c.display_name)} asked to delete their account on ${e(day(del.requested_at))}. Erase their personal details to close the request. Sales and payouts stay for the tax record.</p>
 <form class="inl" action="/admin/creators/${id}/erase" method="post">${hidden('csrf', csrf)}<label class="chkrow v-shchk"><input type="checkbox" name="confirm" required> Erase their details. This cannot be undone.</label><button class="kb kb-p" type="submit">Erase their data</button></form>`;
   else if (c.status !== 'active') next = `<p>${e(c.display_name)} is paused. Their links do not credit them until you reactivate.</p>${form(`/admin/creators/${id}/reactivate`, 'Reactivate', 'kb-p')}`;
@@ -159,7 +146,7 @@ function profilePage(d, csrf, env, flash, tab) {
   else if (!c.password_hash || !c.agreement_accepted_at) next = `<p>${e(c.display_name)} has not ${!c.password_hash && !c.agreement_accepted_at ? 'set a password or signed the agreement' : !c.password_hash ? 'set a password' : 'signed the agreement'}, so they cannot see their earnings.</p>${form('/admin/creators/bulk', 'Resend invite', 'kb-p', { one: `remind:${id}`, back: '' })}`;
   else next = `<p>${!d.posts ? 'Ready to post. Waiting on a first post.' : !life.registrations ? `${plural(d.posts, 'post')} so far. Waiting on the first sign-up.` : !life.partners ? `${plural(life.registrations, 'sign-up')} so far. Waiting on a partner.` : hold ? `${e(money(hold, 'aud'))} is on its 14 day hold.` : 'Everything is up to date.'}</p>`;
   const bestLink = [...d.report.links].sort((a, b) => b.clicks - a.clicks)[0];
-  const tabs = ['overview', 'activity', 'links', 'payouts', 'settings'].includes(tab) ? tab : 'overview';
+  const tabs = ['overview', 'kit', 'plan', 'activity', 'links', 'payouts', 'settings'].includes(tab) ? tab : 'overview';
   const tb = (k, t, n) => `<button class="tab${tabs === k ? ' on' : ''}" data-tab="pr:${k}" role="tab" aria-selected="${tabs === k}">${t}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
   const pane = (k, inner) => `<div data-pane="pr:${k}"${tabs === k ? '' : ' hidden'}>${inner}</div>`;
   const clk = d.series.clicks.reduce((a, b) => a + b, 0), reg = d.series.signups.reduce((a, b) => a + b, 0);
@@ -173,7 +160,7 @@ function profilePage(d, csrf, env, flash, tab) {
     ${fr('Latest post', d.latestPost ? e(d.latestPost.title || 'A post') : 'None yet', d.latestPost ? plural(d.latestPost.clicks ?? 0, 'click') + ', ' + e(day(d.latestPost.posted_at)) : '', '/admin/content')}
     ${fr('Last active', d.lastSeen ? ago(d.lastSeen) + ' ago' : 'Never')}</div>`;
   const acts = d.activity.length ? d.activity.map(a => `<div class="v-row v-ev"><span class="m">${e(day(a.ts))}</span><span>${feedText({ ...a, name: c.display_name })}</span><span class="m">${a.amount != null ? e(money(a.amount, a.currency)) : ''}</span></div>`).join('') : '<p class="v-more">No activity yet.</p>';
-  const linkRows = d.report.links.map(l => `<div class="v-row v-kv"><span>${e(l.label)}</span><span class="m">${plural(l.clicks, 'click')}, ${plural(l.registrations, 'sign-up')}</span><span class="m">${l.archived_at ? 'Archived' : ''}</span></div>`).join('');
+  const linkRows = d.report.links.map(l => `<div class="v-row v-kv"><span>${e(l.label)}</span><span class="m">${plural(l.clicks, 'click')}, ${plural(l.registrations, 'sign-up')}</span><span class="m r">${l.archived_at ? 'Archived' : l.status === 'paused' ? 'Paused' : copy(l.campaign ? `${link}/${l.campaign}` : link, 'Copy link')}</span></div>`).join('');
   const lines = earn.lines.slice(0, 20).map(l => `<div class="v-row v-kv"><span>${e(day(l.date || l.paid_at))}${l.kind === 'reversal' ? ' · reversed' : ''}</span><span class="m">${l.state === 'paid' ? 'Paid' + (l.reference ? ', reference ' + e(l.reference) : '') : l.state === 'pending' ? 'On hold' + (l.available_on ? ' until ' + e(day(l.available_on)) : '') : sentence(l.state)}</span><span class="r">${e(money(l.amount, l.currency))}</span></div>`).join('');
   const dest = c.payout_details_enc ? (c.payout_method === 'bank' ? `Bank account ending ${e(c.payout_last3)}` : 'Other method') : 'Not on file';
   const payTab = `<div class="v-row v-kv"><span>Paid to</span><span class="m">${dest}</span><span></span></div>${lines || '<p class="v-more">No commission yet.</p>'}`;
@@ -194,10 +181,10 @@ function profilePage(d, csrf, env, flash, tab) {
   return `<section class="screen" id="s-creator"><div class="wrap">
 <section class="v-photo" id="mHero" aria-label="${e(c.display_name)}"${st({ '--img': url(c.photo_url) || 'none' })}><span class="v-pimg"></span>
 <div class="v-pc"><p class="v-k">Creator</p><h1 class="v-name">${e(c.display_name)}</h1><p class="v-stage">${e(stage)}${d.niche ? `<span> · ${e(d.niche)}</span>` : ''}</p>
-<div class="v-next" id="mNext">${next}</div>${c.status === 'active' ? `<div class="v-acts"><a class="kb kb-g" href="/admin/preview?creator=${id}">Preview their app</a></div>` : ''}</div></section>
+<div class="v-next" id="mNext">${next}</div>${c.status === 'active' ? `<div class="v-acts">${d.kit.shared ? '' : `<a class="kb kb-g" href="/admin/creators/${id}?tab=kit">${d.kit.n ? 'Finish their kit' : 'Build their kit'}</a>`}<a class="kb kb-g" href="/admin/preview?creator=${id}">Preview their app</a>${d.canLink && !c.paused_at ? newLink(csrf, id, 'kb-g') : ''}</div>` : ''}</div></section>
 <div class="v-journey"><div class="prog" aria-label="Stage ${at + 1} of 8, ${e(JOURNEY[Math.min(at, 7)])}">${JOURNEY.map((_, i) => `<i${i < at ? ' class="d"' : i === at ? ' class="c"' : ''}></i>`).join('')}</div><span>Stage ${at + 1} of 8</span></div>
-${said(flash)}<div class="v-prof"><div><div class="tabs v-track" role="tablist">${tb('overview', 'Overview')}${tb('activity', 'Activity')}${tb('links', 'Links', d.report.links.length)}${tb('payouts', 'Payouts', earn.lines.length)}${tb('settings', 'Settings')}</div>
-${pane('overview', overview)}${pane('activity', `<div class="v-list">${acts}</div>`)}${pane('links', `<div class="v-list">${linkRows || '<p class="v-more">No links yet.</p>'}</div>`)}${pane('payouts', `<div class="v-list">${payTab}</div>`)}${pane('settings', `<div class="v-list">${settings}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working and they are signed out of the hub and the app.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They sign in with an emailed link, then set a new one.', `/admin/creators/${id}/reset-password`, 'Reset')}`)}</div>
+${said(flash)}<div class="v-prof"><div><div class="tabs v-track" role="tablist">${tb('overview', 'Overview')}${tb('kit', 'Kit', d.kit.n)}${tb('plan', 'Plan', d.plan.n)}${tb('activity', 'Activity')}${tb('links', 'Links', d.report.links.length)}${tb('payouts', 'Payouts', earn.lines.length)}${tb('settings', 'Settings')}</div>
+${pane('overview', overview)}${pane('kit', d.kit.html)}${pane('plan', d.plan.html)}${pane('activity', `<div class="v-list">${acts}</div>`)}${pane('links', `<div class="v-list">${linkRows || '<p class="v-more">No links yet.</p>'}</div>`)}${pane('payouts', `<div class="v-list">${payTab}</div>`)}${pane('settings', `<div class="v-list">${settings}</div>${confirm('pause', `Pause ${e(c.display_name)}? Their links stop crediting them.`, `/admin/creators/${id}/deactivate`, 'Pause')}${confirm('reissue', 'Reissue private links? The old ones stop working and they are signed out of the hub and the app.', `/admin/creators/${id}/reissue`, 'Reissue')}${confirm('reset', 'Reset their password? They sign in with an emailed link, then set a new one.', `/admin/creators/${id}/reset-password`, 'Reset')}`)}</div>
 <aside class="v-facts" aria-label="Facts"><div class="v-fh"><h2>Facts</h2></div><dl class="v-dl"><div><dt>Creator code</dt><dd>${e(d.code)}</dd></div><div><dt>Main link</dt><dd>/c/${e(d.code)}${copy(link)}</dd></div>
 <div><dt>Agreement</dt><dd>${c.agreement_accepted_at ? 'Signed ' + e(day(c.agreement_accepted_at)) : 'Not signed'}</dd></div><div><dt>Password</dt><dd>${c.password_hash ? 'Set' : 'Not set'}</dd></div><div><dt>Joined</dt><dd>${e(day(c.created_at))}</dd></div></dl>${setup(d.onboarding, d.creator)}</aside></div>${sheets}
 </div></section>`;
@@ -217,4 +204,4 @@ function tasksPage(list, csrf, flash) {
 </div></section>`;
 }
 
-module.exports = { markerRows, homePage, creatorsPage, profilePage, tasksPage, mono, pts, f1, said, action, sentence, money0 };
+module.exports = { homePage, creatorsPage, profilePage, tasksPage, mono, pts, f1, said, action, sentence, money0, newLink };

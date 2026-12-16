@@ -48,7 +48,7 @@ const AREA_OF = [
   [/^\/admin\/funnels\/\d{1,18}\/unpin$/, 'links'],
   [/^\/admin\/(?:workshops|funnels|html-pages|custom-values)(?:\/|$)/, 'workshops'],
   [/^\/admin\/(?:links|link-templates|attribution)(?:\/|$)/, 'links'],
-  [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots)(?:\/|$)/, 'content'],
+  [/^\/admin\/(?:content|kit|items|training|announcements|campaigns|campaign-posts|campaign-review|campaign-settings|content-accounts|view-snapshots|drafts)(?:\/|$)/, 'content'],
   [/^\/admin\/(?:payouts|sales|unattributed|payments|commissions)(?:[/.]|$)/, 'payouts'],
   [/^\/admin\/tasks(?:\/|$)/, 'tasks']
 ];

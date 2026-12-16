@@ -13,22 +13,23 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const kitChip = (k: Pick<KitItem, 'type' | 'platform'>, withPlatform = true) =>
   [cap(k.type), withPlatform && k.platform !== 'any' ? platformLabel(k.platform) : ''].filter(Boolean).join(' \u00b7 ');
 
-export type Cell = { kind: 'banner'; item: KitItem } | { kind: 'row'; items: KitItem[] };
+/** The same split the desktop Content kit uses: video is a reel, everything else is an image. */
+export const isReel = (k: Pick<KitItem, 'type' | 'media_kind'>) => k.media_kind === 'video' || k.type === 'reel';
+export const SHOW = { all: 'All', reel: 'Reels', image: 'Images' } as const;
+export type Show = keyof typeof SHOW;
+export const shownAs = (items: KitItem[], s: Show) => items.filter((k) => s === 'all' || isReel(k) === (s === 'reel'));
 
-/**
- * Lays the server's list out in its own order. A banner takes a full row where it sits (only on All).
- * Everything else goes two to a row. A lone tile before a banner keeps its row.
- */
-export function layout(items: KitItem[], banners: boolean): Cell[] {
-  const out: Cell[] = [];
-  let row: KitItem[] = [];
-  const flush = () => { if (row.length) out.push({ kind: 'row', items: row }); row = []; };
-  for (const item of items) {
-    if (banners && item.banner) { flush(); out.push({ kind: 'banner', item }); continue; }
-    row.push(item);
-    if (row.length === 2) flush();
-  }
-  flush();
-  return out;
+/** Where a picture sits in a frame of another shape. A taller picture keeps near its top, where faces are. A wider one stays centred. */
+export function cover(pic: { width: number; height: number }, box: { width: number; height: number }) {
+  if (!pic.width || !pic.height || !box.width || !box.height) return null;
+  const k = Math.max(box.width / pic.width, box.height / pic.height), width = pic.width * k, height = pic.height * k;
+  return { width, height, left: (box.width - width) / 2, top: (box.height - height) * 0.22 };
 }
 
+/** What a screen reader hears on a cover, since the picture itself says nothing. */
+export const kitLabel = (k: Pick<KitItem, 'title' | 'type' | 'platform' | 'posted_count'>) => `${k.title}. ${kitChip(k)}${k.posted_count ? '. Posted' : ''}`;
+/** What to offer next: pieces not posted yet come first, otherwise the team's own order. Whole rows of three, unless there are fewer. */
+export const nextUp = (items: KitItem[], skip?: string) => {
+  const list = items.filter((k) => !k.banner && k.id !== skip), n = Math.min(6, list.length);
+  return [...list.filter((k) => !k.posted_count), ...list.filter((k) => k.posted_count)].slice(0, n < 3 ? n : n - (n % 3));
+};

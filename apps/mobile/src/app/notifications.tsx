@@ -112,6 +112,7 @@ export default function InboxScreen() {
             <Swipeable
               key={unread ? 'unread' : 'read'}
               containerStyle={{backgroundColor:colors.card,overflow:'hidden',borderTopLeftRadius:index===0?10:0,borderTopRightRadius:index===0?10:0,borderBottomLeftRadius:index===section.data.length-1?10:0,borderBottomRightRadius:index===section.data.length-1?10:0}}
+              childrenContainerStyle={{ backgroundColor: colors.card }}
               friction={2}
               rightThreshold={40}
               onSwipeableWillOpen={() => { haptic.select(); markRead({ ids: [n.id] }); }}

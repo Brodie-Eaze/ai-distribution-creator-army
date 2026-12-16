@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from './api';
+import { onReturn } from './returning';
 import { responseCache, useSession } from './session';
 
-/** GET a path, showing the cached copy first. Refetches when the screen regains focus. */
+/** GET a path, showing the cached copy first. Refetches when the screen regains focus or the app returns to it. */
 export function useApi<T>(path: string | null) {
   const { api } = useSession();
   const cached = path ? (responseCache.get(path) as { data: T; at: number } | undefined) : undefined;
@@ -59,6 +60,7 @@ export function useApi<T>(path: string | null) {
   useFocusEffect(
     useCallback(() => {
       load();
+      return onReturn(() => { load(); });
     }, [load]),
   );
 

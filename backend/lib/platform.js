@@ -27,7 +27,7 @@ const slackUrl = v => { try { const u = new URL(v); return v.startsWith('https:/
 // settled or sent twice. The reaper fails a row that has used its attempts (a crash loop) instead of queueing it again.
 async function reap(pool, table, busy) {
   const gone = await rows(pool, `UPDATE ${table} SET status=CASE WHEN attempts>=$2 THEN 'failed' ELSE 'queued' END,
-    last_error=CASE WHEN attempts>=$2 THEN 'Stopped while ${busy} too many times' ELSE last_error END,locked_at=NULL
+    last_error=CASE WHEN attempts>=$2 THEN 'Stopped while ${busy} too many times' ELSE last_error END,locked_at=NULL${table === 'messages' ? ",provider_status='unsure'" : ''}
     WHERE status='${busy}' AND locked_at < now() - $1 * interval '1 minute' RETURNING id,status`, [REAPER_MINUTES, MAX_ATTEMPTS]);
   for (const r of gone.filter(r => r.status === 'failed')) await audit(pool, `${table === 'jobs' ? 'job' : 'message'} failed`, String(r.id), 'Stopped while running too many times');
 }
@@ -278,8 +278,9 @@ async function contactProfile(system, id, viewer) {
 const forgetContact = (system, id) => transaction(system.pool, db => forgetContactIn(db, system, id));
 async function forgetContactIn(db, system, id) {
   const c = await first(db, `UPDATE contacts SET profile_enc=$2,phone_hmac=NULL,attribution_source=NULL,last_attribution_source=NULL,
-    email_consent_at=NULL,sms_consent_at=NULL,forgotten_at=now(),updated_at=now() WHERE id=$1 RETURNING id`, [id, system.privacy.encrypt('{}', PROFILE_CTX)]) || fail(404);
+    email_consent_at=NULL,sms_consent_at=NULL,custom_fields_enc=NULL,forgotten_at=now(),updated_at=now() WHERE id=$1 RETURNING id`, [id, system.privacy.encrypt('{}', PROFILE_CTX)]) || fail(404);
   await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE contact_id=$1 AND status='queued'", [c.id]);
+  await db.query('UPDATE registrations SET custom_fields_enc=NULL WHERE contact_id=$1', [c.id]);
   await db.query('DELETE FROM contact_notes WHERE contact_id=$1', [c.id]);
   await db.query('DELETE FROM owner_tasks WHERE contact_id=$1', [c.id]);
   await db.query('DELETE FROM owner_alerts WHERE contact_id=$1', [c.id]);
@@ -544,6 +545,9 @@ async function providerDown(system, channel, now) {
 // senders: { email?: { send({to,subject,body,idempotencyKey,marketing}) -> {ref} }, sms?: {...} }. Only channels with a sender are claimed.
 // An adapter throws { retryable: true } for 429, 5xx and network errors, { suppress: 'stop'|'bounced' } for Twilio 21610 or a hard bounce,
 // and { reason: 'invalid_address' } for an address the provider will never accept (R-F50).
+// With no email provider on, the log adapter marks a message sent and nobody gets it. An account email to a creator or applicant must not be lost
+// like that, so it waits in the queue until a provider is on. Workshop, workflow and team messages keep the log: sent late, they would be wrong.
+const WAITS = "channel='email' AND audience IN ('creator','applicant') AND source='notification'";
 async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const channels = ['email', 'sms'].filter(c => senders[c]?.send);
   const out = { sent: 0, retried: 0, failed: 0, suppressed: 0, deferred: 0 };
@@ -551,7 +555,7 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
   const { pool } = system;
   await reap(pool, 'messages', 'sending');
   const claimed = await rows(pool, `UPDATE messages SET status='sending',locked_at=now(),attempts=attempts+1
-    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) AND ($3::bigint IS NULL OR id=$3) ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
+    WHERE id IN (SELECT id FROM messages WHERE status='queued' AND send_after<=now() AND channel=ANY($1) AND ($3::bigint IS NULL OR id=$3)${senders.email?.log ? ` AND NOT (${WAITS})` : ''} ORDER BY send_after,id LIMIT $2 FOR UPDATE SKIP LOCKED)
     RETURNING *,locked_at::text AS lock`, [channels, CLAIM_BATCH, onlyId]);
   if (!claimed.length) return out;
   const settings = await getSettings(pool);
@@ -611,6 +615,8 @@ async function drain(system, senders = {}, now = new Date(), onlyId = null) {
       await settle(m, 'sent', null, r?.ref ? String(r.ref).slice(0, 200) : null);
       if (r?.status) await pool.query('UPDATE messages SET provider_status=$2 WHERE id=$1', [m.id, String(r.status).slice(0, 40)]);
     } catch (e) {
+      // The provider may have taken it and only the answer was lost. The doubt stays on the row, whatever the retry does.
+      if (e?.unsure) await pool.query("UPDATE messages SET provider_status='unsure' WHERE id=$1 AND status='sending' AND locked_at=$2::timestamptz", [m.id, m.lock]);
       if (['stop', 'bounced'].includes(e?.suppress) || e?.reason === 'invalid_address') {
         await transaction(pool, db => optOutIn(db, m.channel, m.to_hmac, e.suppress || 'invalid'));
         await settle(m, 'suppressed', e.suppress === 'stop' ? 'Recipient replied STOP' : e.suppress === 'bounced' ? 'Address bounced' : 'Address is not valid');

@@ -5,9 +5,10 @@ const { rateLimiter,readBody,parseBody } = require('./input');
 const auth = require('./mobile-auth'), data = require('./mobile-data');
 const portal = require('./portal'), hub = require('./hub'), content = require('./content'), payouts = require('./payouts');
 const path = require('../../apps/creator-portal/backend/path-views'), views = require('./views'), uploads = require('./uploads');
+const plans = require('./plans');
 const preview = require('../../apps/creator-portal/backend/creator-preview');
 
-const errors = {400:'invalid_request',401:'unauthorized',403:'forbidden',404:'not_found',409:'conflict',413:'too_large',422:'locked',429:'rate_limited',503:'unavailable'};
+const errors = {400:'invalid_request',401:'unauthorized',403:'forbidden',404:'not_found',409:'conflict',410:'gone',413:'too_large',422:'locked',429:'rate_limited',503:'unavailable'};
 const needIdem = /^\/(?:payouts\/request|campaigns\/\d+\/submit|account\/delete)$/;
 const fresh = (s,c) => s.store.bySession({role:'creator',id:c.id,binding:c.dashboard_token_hash}).then(x => x || fail(401));
 async function get(s,c,p,q) {
@@ -22,6 +23,8 @@ async function get(s,c,p,q) {
     case '/onboarding/rules': return {passed_at:c.quiz_passed_at,rules:path.postingRules.map(([title,why]) => ({title,why})),quiz:hub.quiz().sort(() => Math.random()-.5),pass_mark:hub.PASS_MARK,total:hub.QUIZ.length};
     case '/links': return data.links(s,c,q);
     case '/content/kit': return data.kit(s,c,q);
+    case '/content/mine': return data.mine(s,c);
+    case '/plan': return data.plan(s,c);
     case '/content/drop': return {items:(await hub.items(pool,'drop')).map(({id,section,title,body}) => ({id,section:section || 'Anyone',title,script:body,steps:['Copy the script','Say it in your own words. Keep every claim as written.','Post it with #ad and your tracking link']}))};
     case '/content/hooks': {
       const hooks = (await hub.items(pool,'content')).filter(i => i.item_type === 'hook');
@@ -48,10 +51,11 @@ async function get(s,c,p,q) {
       return {available:e.available,open_request:e.open_request,blocked_reason:e.open_request ? 'Wait until your open payout request is closed.' : null,explain:['Your links stop working and your hub closes.','Request anything available to pay out first.','The team reviews your request and removes personal details while retaining required financial records.']};
     }
   }
-  const m = /^\/(campaigns|payouts|posts\/campaign|posts\/review)\/(\d{1,18})$/.exec(p);
+  const m = /^\/(campaigns|payouts|plan|posts\/campaign|posts\/review)\/(\d{1,18})$/.exec(p);
   if (!m) fail(404);
   // The first-three-posts review the app opens from Post (GAPS app-posts).
   if (m[1] === 'posts/review') return data.reviewPost(await first(pool,'SELECT * FROM submissions WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
+  if (m[1] === 'plan') return data.planItem(s,c,m[2]);
   if (m[1] === 'campaigns') return data.campaign(s,c,m[2]);
   if (m[1] === 'posts/campaign') return data.postDetail(s,c,m[2]);
   return data.payout(await first(pool,'SELECT * FROM payout_requests WHERE creator_id=$1 AND id=$2',[c.id,m[2]]) || fail(404));
@@ -123,6 +127,9 @@ async function write(s,c,p,method,b,ip,file,limited) {
       const a = (await content.accounts(store,c.id)).find(a => a.platform === b.platform && a.handle === b.handle.trim().replace(/^@/,'').toLowerCase());
       return [201,data.account(a)];
     }
+    // The same press as the portal: safe to repeat when the answer was lost (plans.sendHeld).
+    case 'POST /plan/send': return [200,{id:await plans.sendHeld(pool,s.env,c,b)}];
+    case 'POST /plan/media/remove': await plans.letGo(pool,s.env,c,b.name); return [204];
     case 'POST /payouts/request': return [201,data.payout(await payouts.requestPayout(pool,c.id))];
     case 'PUT /payout-details':
       if (limited(`payout-details:${c.id}`)) fail(429);
@@ -152,6 +159,7 @@ async function write(s,c,p,method,b,ip,file,limited) {
     await portal.archiveLink(pool,c.id,m[1],m[2] === 'restore'); return [200,(await data.links(s,c,q)).items.find(l => l.id === m[1])];
   }
   if ((m = /^\/lessons\/(\d{1,18})\/(complete|undo)$/.exec(p))) { await hub.complete(pool,c.id,m[1],m[2] === 'undo'); return [200,{done:m[2] === 'complete'}]; }
+  if ((m = /^\/plan\/(\d{1,18})\/posted$/.exec(p))) { await plans.posted(pool,c,m[1],b.url); return [200,await data.planItem(s,c,m[1])]; }
   if ((m = /^\/content\/kit\/(\d{1,18})\/posted$/.exec(p))) {
     await hub.logPost(pool,c.id,m[1],b.platform); return [200,{posted_count:(await hub.postStats(pool,c.id)).byItem[m[1]]}];
   }
@@ -173,7 +181,7 @@ async function write(s,c,p,method,b,ip,file,limited) {
 }
 function handler(s,limited) {
   const perSession = rateLimiter({max:120,window:60000});
-  return async (req,res,u,ip,previewCookie) => {
+  return async (req,res,u,ip,previewCookie,incoming) => {
     const p = u.pathname.slice('/api/m/v1'.length), method = req.method;
     const send = ([status,obj]) => {
       const csv = typeof obj === 'string' && p === '/ledger.csv';
@@ -190,7 +198,14 @@ function handler(s,limited) {
       const login = method === 'POST' && ['/auth/magic-link','/auth/exchange','/auth/apple','/auth/google'].includes(p);
       const c = cPreview || (login ? null : await auth.authenticate(s,header));
       if (c && perSession(`m:${c.preview ? 'preview:'+c.id : c.session_id}`)) throw Object.assign(new Error(),{status:429,retryAfter:60});
+      // A draft's files are private: only the creator's own session opens them, never a preview.
+      const own = method === 'GET' && /^\/drafts\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(p);
+      if (own) { if (c.preview || !await plans.ownsFile(s.pool,c.id,own[1]) || !await uploads.serveMedia(s.env,req,res,own[1],own[2],'drafts')) fail(404); return; }
       if (method === 'GET') return send([200,await get(s,c,p,u.searchParams)]);
+      if (method === 'POST' && p === '/plan/media') {
+        if (!/^multipart\/form-data/i.test(req.headers['content-type'] || '')) { req.resume(); fail(400); }
+        return send([200,await incoming(req,c,null,f => f.media ? plans.hold(s.pool,c,f.media) : fail(400,'Choose a video or an image.'))]);
+      }
       const multi = method === 'POST' && /^\/posts\/campaign\/\d+\/views$/.test(p) && req.headers['content-type']?.startsWith('multipart/form-data');
       const raw = await readBody(req,multi ? uploads.MAX+20000 : 20000);
       const form = multi ? uploads.multipart(raw,req.headers['content-type']) : null, b = form?.fields || (raw.length ? parseBody(raw) : {});
@@ -223,7 +238,7 @@ function handler(s,limited) {
       const status = err.status || (/^(08|57P)|ECONN|ETIMEDOUT/.test(err.code || '') ? 503 : 500);
       if (status === 500) s.log('mobile request: '+(err.code || err.name));
       if (status === 429) res.setHeader('Retry-After',err.retryAfter || '600');
-      send([status,{error:{code:err.apiCode || errors[status] || 'server_error',message:err.publicMessage || ({401:'Please sign in again.',403:'Access denied.',404:'Not found.',503:'Temporarily unavailable.'})[status] || 'The request could not be completed.'}}]);
+      send([status,{error:{code:err.apiCode || errors[status] || 'server_error',message:err.publicMessage || ({401:'Please sign in again.',403:'Access denied.',404:'Not found.',503:'Temporarily unavailable.'})[status] || 'The request could not be completed.',...(err.files ? {files:err.files} : {})}}]);
     }
   };
 }

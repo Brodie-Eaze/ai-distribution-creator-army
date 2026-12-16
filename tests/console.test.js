@@ -72,6 +72,13 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     const item = await row('SELECT * FROM hub_items WHERE id=$1', [id]);
     assert.equal(item.media_kind, 'video'); assert.equal(item.item_type, 'reel'); assert.match(item.media_url, /^\/media\/[a-f0-9]{40}\.mp4$/);
     assert.equal(ok.body.item.media_url, item.media_url);
+    // Its cover: a picture only, for the video it was taken from only, never over one that is there.
+    const cover = async (as, of, bytes) => { const f = new FormData(); f.set('csrf', key); f.set('of', of); f.set('media', new Blob([bytes]), 'c.jpg'); const r = await fetch(`${base}/admin/kit/${id}/cover`, { method: 'POST', headers: { Cookie: as, Accept: 'application/json' }, body: f }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    const jpg = n => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, n)]), now = async () => (await row('SELECT image_url FROM hub_items WHERE id=$1', [id])).image_url || '';
+    assert.ok([400, 401, 403].includes((await cover(cCookie, item.media_url, jpg(1))).status), 'a creator cannot set a cover');
+    assert.equal((await cover(cookie, item.media_url, Buffer.from('not a picture'))).status, 400); assert.equal((await cover(cookie, '/media/' + 'a'.repeat(40) + '.mp4', jpg(1))).body.image, '', 'from a video that was replaced'); assert.equal(await now(), '');
+    const first = (await cover(cookie, item.media_url, jpg(1))).body.image; assert.match(first, /^\/media\/[a-f0-9]{40}\.jpg$/); assert.equal(await now(), first);
+    assert.equal((await cover(cookie, item.media_url, jpg(2))).body.image, ''); assert.equal(await now(), first, 'the one it has stays');
   });
 
   await t.test('workshop sessions: a sign-up lands in the first session after it, and each tile counts its own list', async () => {

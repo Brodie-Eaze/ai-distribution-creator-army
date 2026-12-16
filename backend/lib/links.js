@@ -132,11 +132,11 @@ const campaignUtm = link => link && !link.is_default ? { utm_campaign: link.camp
 // ---------- Creator links (1.4, 6.1) ----------
 const LINK_COLS = 'id,creator_id,label,source,campaign,status,status_reason,is_default,template_id,sub_id,destination_url,expires_at,expired_url,created_by,health,archived_at,created_at,updated_at';
 const linkSnapshot = l => l && { status: l.status, status_reason: l.status_reason, destination_url: l.destination_url, expires_at: l.expires_at, expired_url: l.expired_url, template_id: l.template_id && String(l.template_id), campaign: l.campaign };
-async function insertLink(db, creatorId, { label, source, campaign, isDefault = false, templateId = null, createdBy, subId = null }) {
+async function insertLink(db, creatorId, { label, source, campaign, isDefault = false, templateId = null, createdBy, actor = createdBy, subId = null }) {
   const l = await first(db, `INSERT INTO creator_links(creator_id,label,source,campaign,is_default,template_id,created_by,sub_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(creator_id,campaign) DO NOTHING RETURNING *`, [creatorId, label, source, campaign, isDefault, templateId, createdBy, subId]);
   if (!l) return null;
-  await logChange(db, { entity: 'creator_link', id: l.id, ref: campaign, before: null, after: linkSnapshot(l), actor: createdBy });
+  await logChange(db, { entity: 'creator_link', id: l.id, ref: campaign, before: null, after: linkSnapshot(l), actor });
   await platform.events.emit(db, { type: 'link.created', dedupeKey: `link:${l.id}:created`, creatorId, data: { link_id: Number(l.id), campaign, is_default: isDefault } });
   return l;
 }
@@ -197,17 +197,37 @@ async function createLink(pool, creatorId, b) {
   return transaction(pool, async db => {
     await db.query('SELECT id FROM creators WHERE id=$1 FOR UPDATE', [creatorId]);
     await activeSlot(db, creatorId);
-    const used = new Set((await rows(db, 'SELECT campaign FROM creator_links WHERE creator_id=$1', [creatorId])).map(r => r.campaign));
-    const root = cleanCampaign(b.campaign || label);
-    let campaign = root;
-    for (let n = 2; used.has(campaign); n++) { const suffix = '-' + n; campaign = root.slice(0, 30 - suffix.length).replace(/-$/, '') + suffix; }
+    const { campaign } = await freeCampaign(db, creatorId, b.campaign || label);
     return insertLink(db, creatorId, { label, source, campaign, createdBy: 'creator', subId });
   });
 }
-async function activeSlot(db, creatorId) {
+async function freeCampaign(db, creatorId, name) {
+  const used = new Set((await rows(db, 'SELECT campaign FROM creator_links WHERE creator_id=$1', [creatorId])).map(r => r.campaign)), root = cleanCampaign(name);
+  let campaign = root, n = 1;
+  while (used.has(campaign)) { const suffix = '-' + ++n; campaign = root.slice(0, 30 - suffix.length).replace(/-$/, '') + suffix; }
+  return { campaign, n };
+}
+// The team's one press: a link for this creator named by the day, ready to copy. Refused when its clicks would not count.
+async function teamLink(pool, creatorId, actor) {
+  if (!/^[1-9]\d{0,17}$/.test(String(creatorId || ''))) fail(400, 'Choose a creator.');
+  return transaction(pool, async db => {
+    const c = await first(db, 'SELECT id,status,paused_at,quiz_passed_at FROM creators WHERE id=$1 FOR UPDATE', [creatorId]) || fail(404);
+    if (c.status !== 'active' || c.paused_at) fail(409, 'This creator is paused, so a new link would not credit them. Resume them first.');
+    if ((await settings(db)).require_onboarding === 'on' && !(c.quiz_passed_at && await require('./link-click').agreementOk(db, c.id))) fail(409, 'This creator has not finished the agreement and rules check, so clicks would not count yet.');
+    // shortcut: a double press, or a press repeated because the reply was lost, gets the same link only within 5 seconds.
+    const twin = await first(db, "SELECT * FROM creator_links WHERE creator_id=$1 AND created_by='owner' AND status='active' AND created_at>now()-interval '5 seconds' ORDER BY id DESC LIMIT 1", [c.id]);
+    if (twin) return twin;
+    await activeSlot(db, c.id, max => `This creator already has ${max} active links. Archive one first.`);
+    const label = 'Link ' + new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Brisbane' }), { campaign, n } = await freeCampaign(db, c.id, label);
+    const link = await insertLink(db, c.id, { label: n > 1 ? `${label} ${n}` : label, source: 'other', campaign, createdBy: 'owner', actor: String(actor).slice(0, 80) });
+    await audit(db, 'creator link created', String(link.id), `by ${actor}`);
+    return link;
+  });
+}
+async function activeSlot(db, creatorId, full = max => `You can have ${max} active links. Archive a link before adding or restoring another.`) {
   const max = (await settings(db)).max_active_links;
   const n = Number((await first(db, "SELECT count(*) AS n FROM creator_links WHERE creator_id=$1 AND status<>'archived' AND NOT is_default", [creatorId])).n);
-  if (n >= max) fail(409, `You can have ${max} active links. Archive a link before adding or restoring another.`);
+  if (n >= max) fail(409, full(max));
 }
 // Creators archive and restore only their own non-default links. They cannot pause, redirect or edit a destination (that is the owner's, 9).
 async function archiveLink(pool, creatorId, id, restore = false) {
@@ -299,6 +319,8 @@ async function deviceTarget(db, link, device) {
   return r?.target_url || null;
 }
 // Returns the redirect target string. A reason that earns no credit sends the visitor to the workshop page with nothing identifying the creator.
+// A creator page is drawn from blocks. The owner's own HTML page has none, so it is never a creator page template (it would show blank).
+const blockTemplate = f => `COALESCE((SELECT s.format FROM funnel_steps s WHERE s.funnel_id=${f}.id AND s.deleted_at IS NULL ORDER BY s.position LIMIT 1),'')<>'html'`;
 async function destination(system, { creator, slug, link, reason, utm, cid, device, incoming, now = new Date() }) {
   // With a workshop page set, home is that page itself: /w/<slug> would send the visitor back through /c.
   const { pool, env } = system, funnels = require('./funnels'), master = await funnels.master(pool), home = master ? `/f/${master.slug}` : `/w/${slug}`;
@@ -314,7 +336,7 @@ async function destination(system, { creator, slug, link, reason, utm, cid, devi
   // set, only to the creator page built from it (block pages of a workshop type); otherwise straight to the workshop page below.
   const typeId = !master ? null : master.type_slug && master.format !== 'html' ? master.workshop_type_id : 0;
   if (!link?.funnel_id && typeId !== 0 && await first(pool, `SELECT 1 AS x FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
-    WHERE p.creator_id=$1 AND p.enabled AND ($2::bigint IS NULL OR t.id=$2) AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published') LIMIT 1`,
+    WHERE p.creator_id=$1 AND p.enabled AND ($2::bigint IS NULL OR t.id=$2) AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published' AND ${blockTemplate('f')}) LIMIT 1`,
   [creator.id, typeId])) return rel(url(master ? `/j/${slug}/${master.type_slug}` : `/j/${slug}`));
   const funnel = await funnels.destination(pool, creator.id, link ? link.campaign : utm.utm_campaign);
   if (funnel) return rel(url(funnel));
@@ -334,5 +356,5 @@ const deviceOf = ua => /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua
 const rotated = () => 'r' + crypto.randomBytes(4).toString('hex');
 
 module.exports = { publicSlug, mainUrl, linkPath, SLUG_RE, RESERVED, PLATFORMS, SOURCES, STATUSES, SUB_RE, DEFAULTS, LINK_COLS, settings, saveSettings, forget, audit, logChange, slugProblem, slugify, freeSlug, liveSlug, claimSlug, changeSlug,
-  slugChangesLeft, urlFor, campaignUtm, linkSnapshot, insertLink, ensureLinks, backfill, applyTemplateToAll, createLink, archiveLink, cleanCampaign, resolveCreator, findLink, creatorLinks,
-  clickLinkSql, regLinkSql, destination, deviceTarget, deviceOf, rotated, trackedParams };
+  slugChangesLeft, urlFor, campaignUtm, linkSnapshot, insertLink, ensureLinks, backfill, applyTemplateToAll, createLink, teamLink, archiveLink, cleanCampaign, resolveCreator, findLink, creatorLinks,
+  clickLinkSql, regLinkSql, blockTemplate, destination, deviceTarget, deviceOf, rotated, trackedParams };

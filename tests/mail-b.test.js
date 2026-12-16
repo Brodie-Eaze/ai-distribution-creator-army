@@ -11,15 +11,15 @@ const DASH = /[–—]/, SEAT = /\bseats?\b/i, PRICE = /\$\s?6,?997|699700|6,997
 const day = 86400000;
 
 test('every system email renders: subject, html, plain text, one button, no banned words, no leftover merge tags', () => {
-  assert.equal(T.TEMPLATES.length, 31, '19 creator, 7 registrant, 5 owner');
+  assert.equal(T.TEMPLATES.length, 37, '25 creator, 7 registrant, 5 owner');
   const keys = T.TEMPLATES.map(t => t.key);
-  for (const k of ['creator.applied', 'creator.approved', 'creator.signin', 'creator.declined', 'creator.onboarding_1', 'creator.onboarding_2', 'creator.onboarding_3', 'creator.onboarded', 'creator.first_signup', 'creator.commission_created', 'creator.commission_payable', 'creator.commission_held', 'creator.commission_reversed', 'creator.paid', 'creator.agreement_updated', 'creator.agreement_ready', 'creator.workshop_changed', 'creator.link_paused', 'creator.inactive_30',
+  for (const k of ['creator.applied', 'creator.approved', 'creator.signin', 'creator.declined', 'creator.onboarding_1', 'creator.onboarding_2', 'creator.onboarding_3', 'creator.onboarded', 'creator.first_signup', 'creator.commission_created', 'creator.commission_payable', 'creator.commission_held', 'creator.commission_reversed', 'creator.paid', 'creator.agreement_updated', 'creator.agreement_ready', 'creator.workshop_changed', 'creator.link_paused', 'creator.inactive_30', 'creator.kit_ready',
     'registrant.confirmed', 'registrant.reminder_24h', 'registrant.reminder_1h', 'registrant.reminder_10m', 'registrant.time_changed', 'registrant.cancelled', 'registrant.replay',
     'owner.new_application', 'owner.commission_held', 'owner.link_health_failing', 'owner.creator_stuck', 'owner.zoom_registration_failed']) assert.ok(keys.includes(k), k);
   const subjects = { 'creator.applied': 'We got your application', 'creator.approved': "You're in. Here's how to start", 'creator.declined': 'About your Creator Army application', 'creator.onboarding_1': 'Two steps left before your link works',
     'creator.onboarding_2': 'Your link is ready when you are', 'creator.onboarding_3': 'Still want to post for us?', 'creator.onboarded': "You're all set", 'creator.first_signup': 'Someone signed up through your link', 'creator.commission_created': 'You earned a commission',
     'creator.commission_payable': 'Your commission is ready to be paid', 'creator.commission_held': "We're checking a commission", 'creator.commission_reversed': 'A commission has changed', 'creator.paid': "We've paid you",
-    'creator.agreement_updated': "We've updated the creator agreement", 'creator.workshop_changed': 'The workshop time has changed', 'creator.link_paused': 'One of your links is paused', 'creator.inactive_30': 'New posts ready for you',
+    'creator.agreement_updated': "We've updated the creator agreement", 'creator.workshop_changed': 'The workshop time has changed', 'creator.link_paused': 'One of your links is paused', 'creator.inactive_30': 'New posts ready for you', 'creator.kit_ready': 'Your kit is ready',
     'registrant.reminder_1h': 'Starting in an hour', 'registrant.reminder_10m': "We're starting soon", 'registrant.replay': 'Missed it? Watch the replay' };
   const business = { name: 'Test Pty Ltd', abn: '51 824 753 556', address: '1 Test St, Brisbane QLD 4000' };
   for (const t of T.TEMPLATES) {
@@ -251,6 +251,11 @@ test('mail and onboarding on a real database', { skip }, async t => {
     assert.equal(mine.length, 1, 'only the account email'); assert.equal(mine[0].subject, 'You earned a commission');
     assert.ok(mine[0].html.startsWith('<!DOCTYPE html>')); assert.ok(mine[0].body.includes('A$343.89')); assert.doesNotMatch(mine[0].html + mine[0].body, /payable on 28 Dec 2026 once the 14 day hold ends[\s\S]*rate/i);
     assert.equal((await row("SELECT status FROM messages WHERE idempotency_key=$1", [`onb:${c.id}:1`])).status, 'suppressed');
+    // Email not connected: a reminder waits, then expires before the next one is due, so connecting never sends a pile. Finishing setup stops it.
+    const off = { email: { log: true, send: async () => { throw new Error('held, never logged'); } } }, w = await creator('u3@example.test'); await age(w.id, 49 * 3600000); await mail.reminders(system); await platform.outbox.drain(system, off);
+    const held = () => row("SELECT status,last_error FROM messages WHERE idempotency_key=$1", [`onb:${w.id}:1`]); assert.equal((await held()).status, 'queued');
+    const late = []; await platform.outbox.drain(system, { email: { send: async m => { late.push(m); return {}; } } }, new Date(Date.now() + 49 * 3600000)); assert.deepEqual(await held(), { status: 'failed', last_error: 'Stale, not sent' }); assert.ok(!late.some(m => m.to === 'u3@example.test'));
+    await pool.query("UPDATE messages SET status='queued' WHERE idempotency_key=$1", [`onb:${w.id}:1`]); await mail.onboarded(system, pool, w.id); assert.equal((await held()).status, 'cancelled');
     // A reminder to someone who has not opted out carries a working unsubscribe link.
     const d = await creator('u2@example.test'); await age(d.id, 49 * 3600000); await mail.reminders(system); await drain();
     const rem = sent.find(m => m.to === 'u2@example.test');

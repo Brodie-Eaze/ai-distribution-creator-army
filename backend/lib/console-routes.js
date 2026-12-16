@@ -17,10 +17,13 @@ const kitPhoto = async s => { const pic = i => [i.media_kind === 'image' ? i.med
   const it = live.find(i => i.banner) || live[0]; return it ? `url(${pic(it)})` : undefined; };
 const A = require('../../apps/admin-portal/backend/console-applications');
 const team = require('./team');
+const kits = require('./kits');
 const settings = require('./console-settings');
 const googleAuth = require('./google-auth');
 const connectors = require('./connectors');
 const platform = require('./platform');
+const plans = require('./plans');
+const P = require('../../apps/admin-portal/backend/plan-views');
 
 // The rail's counts, next workshop and feed: every console page, and the older admin pages drawn in the same frame, share it.
 const shellData = (s, tasks) => d.shell(s, tasks).then(async data => { if (data.workshop) data.photo = await kitPhoto(s); return data; });
@@ -32,8 +35,9 @@ async function get(s, u, csrf, said, count, who = null) {
   const q = u.searchParams, p = u.pathname;
   if (q.get('view') === 'classic' || p === '/admin' && q.get('log')) return null; // the change log is drawn by server.js
   const page = (s_, c_, n_, o, x) => page0(s_, c_, n_, { ...o, who }, x);
-  // console-controls.md 3: a task's Open link is dropped when the viewer's role cannot open that page, so it never leads to a 403.
-  const reach = list => who ? list.map(t => t.href && !team.can(who.perms, team.areaOf(t.href.split(/[?#]/)[0]), 'v') ? { ...t, href: '' } : t) : list;
+  // console-controls.md 3: a task's links and buttons are dropped when the viewer's role cannot use them, so they never lead to a 403.
+  const may = (path, level) => team.can(who.perms, team.areaOf(path.split(/[?#]/)[0]), level), usable = a => a && (a.post ? may(a.post, 'e') : may(a.href, 'v')) ? a : null;
+  const reach = list => who ? list.map(t => ({ ...t, href: t.href && may(t.href, 'v') ? t.href : '', act: usable(t.act), alt: usable(t.alt) })) : list;
   const extra = await settingsGet(s, u, csrf, said, who, page, count);
   if (extra) return extra;
   if (p === '/admin') {
@@ -49,13 +53,23 @@ async function get(s, u, csrf, said, count, who = null) {
   if (m) {
     const a = (await s.store.applications()).find(x => String(x.id) === m[1]); if (!a) fail(404);
     const iv = (await rows(s.pool, "SELECT value FROM platform_settings WHERE key='interview_url'"))[0];
-    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '') });
+    return page(s, csrf, count, { title: a.data.first_name || 'Application', active: 'creators', crumbs: [['Creators', '/admin/creators'], ['Applications', '/admin/applications'], [[a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Application']], body: A.detailPage(a, csrf, said, iv?.value || '', { mail: !!await require('./mail').inviteSender(s), edit: !who || team.can(who.perms, 'applications', 'e'), settings: !who || team.can(who.perms, 'settings', 'e') }) });
   }
   if (p === '/admin/creators') return page(s, csrf, count, { title: 'Creators', active: 'creators', crumbs: [['Creators']], body: V.creatorsPage(await pg.creatorsPage(s), csrf, said, q.get('v')) });
   m = /^\/admin\/creators\/(\d{1,18})$/.exec(p);
   if (m) {
     const prof = await pg.creatorProfile(s, m[1]);
+    const edit = !who || team.can(who.perms, 'creators', 'e'), pieces = (await hub.items(s.pool, 'content')).filter(hub.isKitPiece);
+    prof.kit = require('../../apps/admin-portal/backend/kit-views').tab(prof.creator, await kits.forTeam(s.pool, prof.creator.id), { pieces, audiences: await hub.audiences(s.pool), application: prof.application }, csrf, { edit, application: !who || team.can(who.perms, 'applications', 'v') });
+    prof.canLink = !who || team.can(who.perms, 'links', 'e');
+    prof.plan = P.tab(prof.creator, await plans.forTeam(s.pool, prof.creator.id), (await hub.items(s.pool, 'content')).map(i => ({ id: i.id, title: i.title })), csrf, { edit: !who || team.can(who.perms, 'creators', 'e'), review: !who || team.can(who.perms, 'content', 'v'), mail: await plans.planMail(s.pool, prof.creator.id) });
     return page(s, csrf, count, { title: prof.creator.display_name, active: 'creators', crumbs: [['Creators', '/admin/creators'], [prof.creator.display_name]], body: V.profilePage(prof, csrf, s.env, said, q.get('tab')) });
+  }
+  if (p === '/admin/drafts') { const view = Object.hasOwn(plans.VIEWS, q.get('v') || '') ? q.get('v') : 'pending'; return page(s, csrf, count, { title: 'Drafts', active: 'content', crumbs: [['Content', '/admin/content'], ['Drafts']], body: P.queue(await plans.byStatus(s.pool, view), (await d.creatorsById(s)).by, said, view, { csrf, edit: !who || team.can(who.perms, 'content', 'e'), page: Number(q.get('p')) || 1 }) }); }
+  m = /^\/admin\/drafts\/(\d{1,18})$/.exec(p);
+  if (m) {
+    const x = await plans.draft(s.pool, m[1]), cr = await hub.creatorById(s.store, x.creator_id), link = await plans.linkFor(s, cr, { id: x.plan_item_id, platform: x.platform });
+    return page(s, csrf, count, { title: x.title, active: 'content', crumbs: [['Content', '/admin/content'], ['Drafts', '/admin/drafts'], [x.title]], body: P.review(x, cr, csrf, said, !who || team.can(who.perms, 'content', 'e'), link) });
   }
   if (p === '/admin/attribution/parity') return page(s, csrf, count, { title: 'Attribution parity', active: 'links', crumbs: [['Links', '/admin/links'], ['Attribution parity']],
     body: require('../../apps/admin-portal/backend/attribution-views').parityPage({ ...await require('../engine/attribution/reconcile').parity(s.pool), screens: await pg.screensParity(s) }, csrf, said) });
@@ -64,11 +78,13 @@ async function get(s, u, csrf, said, count, who = null) {
     const w = await pg.workshopsPage(s, q.get('session')); w.photo = await kitPhoto(s);
     return page(s, csrf, count, { title: 'Workshops', active: 'workshops', crumbs: [['Workshops']], body: M.workshopsPage(w, csrf, s.env, said, q.get('tab'), q.get('q')) });
   }
+  if (p === '/admin/workshops/page') return page(s, csrf, count, { title: 'Landing page', active: 'workshops', crumbs: [['Workshops', '/admin/workshops'], ['Landing page']],
+    body: require('../../apps/admin-portal/backend/workshop-page-view')({ ...await require('./workshop-page').load(s), mail: !!await require('./mail').inviteSender(s) }, csrf, said, !who || team.can(who.perms, 'workshops', 'e')) });
   if (/^\/admin\/workshops\/\d+\/(?:reschedule|ghl-values)$/.test(p)) { const wd = await require('./console-workshop-dates').get(s, u, csrf, page); if (wd) return wd; }
   if (p.startsWith('/admin/links/control') || p === '/admin/commissions') { const lc = await require('./console-links-routes').get(s, u, csrf, page, said); if (lc) return lc; }
   if (p === '/admin/links') {
     const cr = ID.test(q.get('creator') || '') ? q.get('creator') : '', l = await pg.linksPage(s, q.get('range'), q.get('who'));
-    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, owner: !who || who.role === 'owner' }) });
+    return page(s, csrf, count, { title: 'Links', active: 'links', crumbs: [['Links']], body: M.linksPage(l, csrf, s.env, said, { cr, owner: !who || who.role === 'owner', edit: !who || team.can(who.perms, 'links', 'e') }) });
   }
   if (p === '/admin/payouts') return page(s, csrf, count, { title: 'Payouts', active: 'payouts', crumbs: [['Payouts']], body: M.payoutsPage(await pg.payoutsPage(s), csrf, said, q.get('tab')) });
   if (p === '/admin/tasks') {
@@ -83,6 +99,7 @@ const kitJson = (r, extra = {}) => ({ json: { ok: true, ...extra, item: r } });
 // Content kit edits and the creator photo. Returns { json } for fetch callers, or null for paths that are not ours.
 async function post(s, u, b, form, who = null) {
   const p = u.pathname, pool = s.pool;
+  if (p.startsWith('/admin/workshops/page/')) return require('./workshop-page').post(s, p, b, String(who?.by || 'owner'));
   if (who) { const t = await teamPost(s, u, b, form, who) || await CW.post(s, u, b); if (t) return t; }
   // Phase E: the owner turns one screen's read API flag on or off (DESIGN section 21). Audit-logged in screens.set.
   if (p === '/admin/attribution/read-api') {
@@ -91,6 +108,37 @@ async function post(s, u, b, form, who = null) {
     await require('../engine/attribution/screens').set(pool, key, b.value === 'on' ? 'on' : 'off', who.by || who.staffId || 'owner');
     return { location: `/admin/attribution/parity#read-${encodeURIComponent(key)}` };
   }
+  const pl = /^\/admin\/creators\/(\d{1,18})\/plan\/(?:(add|send)|(\d{1,18})\/(save|remove))$/.exec(p);
+  if (pl) {
+    if (pl[2] === 'send') await plans.send(s, pl[1]);
+    else if (pl[4] === 'remove') await plans.remove(pool, pl[1], pl[3]);
+    else await plans.save(pool, pl[1], pl[3], b);
+    return { location: `/admin/creators/${pl[1]}?tab=plan` };
+  }
+  const kt = /^\/admin\/creators\/(\d{1,18})\/kit\/(?:(suggest|share|save|pieces|add)|(\d{1,18})\/(save|remove))$/.exec(p);
+  if (kt) {
+    const by = who?.by || 'owner', id = kt[1];
+    if (kt[2] === 'suggest') {
+      const c = await hub.creatorById(s.store, id), a = (await s.store.applications()).find(x => String(x.id) === String(c.application_id));
+      await kits.suggest(pool, id, a?.data, by);
+    } else if (kt[2] === 'share') await kits.share(s, id, by);
+    else if (kt[2] === 'save') await kits.save(pool, id, b, by);
+    else if (kt[2] === 'pieces') await kits.pieces(pool, id, b, by);
+    else if (kt[4] === 'remove') await kits.remove(pool, id, kt[3], by);
+    else await kits.saveItem(pool, id, kt[3], b, by);
+    return { location: `/admin/creators/${id}?tab=kit` };
+  }
+  const em = /^\/admin\/(?:drafts\/(\d{1,18})\/email|creators\/(\d{1,18})\/plan\/email)$/.exec(p);
+  if (em) { await (em[1] ? plans.draftMailAgain(pool, em[1]) : plans.planMailAgain(pool, em[2])); return { location: em[1] ? `/admin/drafts/${em[1]}` : `/admin/creators/${em[2]}?tab=plan` }; }
+  if (p === '/admin/drafts/approve') {
+    // Only what was ticked, and never more than one page can show. The address is under /admin/drafts, so it needs Content edit like a single approval.
+    const ids = Object.keys(b).filter(k => /^id_\d{1,18}$/.test(k) && b[k] === 'on').map(k => k.slice(3));
+    if (!ids.length) fail(400, 'Pick at least one draft.');
+    if (ids.length > P.PER) fail(400, `Approve up to ${P.PER} at once.`);
+    return { location: '/admin/drafts', line: P.approvedLine(await plans.approveMany(s, ids, who?.by || 'owner')) };
+  }
+  const rv = /^\/admin\/drafts\/(\d{1,18})\/(approve|changes|decline)$/.exec(p);
+  if (rv) { await plans.review(s, rv[1], { approve: 'approved', changes: 'changes', decline: 'declined' }[rv[2]], b.reason, who?.by || 'owner'); const n = await plans.following(pool, rv[1]); return { location: '/admin/drafts' + (n ? '/' + n : '') }; }
   const lr = require('./console-links-routes');
   const lp = await lr.post(s, u, b, who) || await lr.postCreator(s, u, b, who) || await require('./console-workshop-dates').post(s, u, b, who);
   if (lp) return lp;
@@ -111,6 +159,12 @@ async function post(s, u, b, form, who = null) {
   if (m) {
     const file = form?.files?.media; if (!file?.length) fail(400, 'Choose a photo or video to upload.');
     return kitJson(await hub.kitMedia(pool, m[1], await uploads.saveMedia(s.env, file)));
+  }
+  m = /^\/admin\/kit\/(\d{1,18})\/cover$/.exec(p);
+  if (m) {
+    const file = form?.files?.media; if (!file?.length || !uploads.imageType(file)) fail(400, 'A cover is a picture.');
+    const { url } = await uploads.saveMedia(s.env, file);
+    return { json: { ok: true, image: await hub.kitCover(pool, m[1], String(b.of || ''), url) ? url : '' } };
   }
   m = /^\/admin\/kit\/(\d{1,18})\/(save|delete|restore)$/.exec(p);
   if (m) {

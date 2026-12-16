@@ -4,6 +4,10 @@ import { routeFromNotificationData, routeFromUrl } from '../src/lib/deeplinks';
 const CATALOGUE: [string, string][] = [
   ['creatorarmy://earnings/results?range=30', '/results?range=30'],
   ['creatorarmy://earnings/results?type=attended', '/results?type=attended'],
+  ['creatorarmy://content/for-you', '/for-you'],
+  ['creatorarmy://plan/42', '/plan/42'],
+  ['creatorarmy://plan', '/upload'],
+  ['creatorarmy://plan/..%2Fme', '/upload'],
   ['creatorarmy://earnings', '/earnings'],
   ['creatorarmy://earnings/payouts/44', '/payouts/44'],
   ['creatorarmy://posts/campaign/55', '/posts/campaign/55'],

@@ -123,3 +123,10 @@ From this section the owner menu "Change log" opens `/admin?view=classic&log=all
 - "Send reminder" per nudge group with a confirm tick (POST /admin/creators/nudge/agreement or /nopassword, admin-views.js:106, handler backend/server.js:494-501): reissues links and queues the welcome email for up to 25 creators, then redirects to `/admin?nudged=N`, which the redesigned Home ignores; the `ca_said` line "Fresh invite links sent to the welcome workflow." still shows. Same sign-out side effect as creator-lifecycle#6. proof: tests/system.test.js: "admin password, signed session, CSRF and approval create hashed links" (only the refusal without the tick).
 - "Mark read" on workflow alerts (POST /admin/tasks/:id/read-alert, :110). proof: tests/journeys-admin.test.js: "Home: a task button returns to where it was pressed, only to our own pages, and says what happened".
 - Row links in "Needs you" (applications, payouts, unattributed sales, queues) and the Creators scoreboard links: plain GETs to redesigned or classic pages.
+
+## Look and widths (16 Dec 2026)
+- Panels are charcoal on the black page in both portals. The Links chart has one pink line.
+- Under 1024px the phone layout is used, with the tab bar at the bottom. Between 1024 and 1279px columns are tighter and the creator portal hides its breadcrumb, which repeats the page title.
+- The Home sales timeline places each label from its real width and adds rows until nothing overlaps (`seats`, shared/frontend/console.js; proof: tests/timeline.test.js).
+- Words over footage sit on a shade tied to the words. Content tiles open with Enter or Space.
+- These scroll sideways on purpose, with a fade on the side that has more: the creator pipeline, page tabs, content filters, and the training and announcements tables on a phone. A control that gets keyboard focus is brought clear of the fade.

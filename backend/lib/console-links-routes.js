@@ -41,6 +41,10 @@ async function post(s, u, b, who) {
   if (review) { await payments.reviewCommission(pool, review[1], b.decision, b.reason, actor); return { location: '/admin/commissions' }; }
   const seat = /^\/admin\/commissions\/payments\/(\d{1,18})\/approve$/.exec(p);
   if (seat) { await payments.approvePayment(pool, seat[1]); return { location: '/admin/commissions' }; }
+  if (p === '/admin/links/new') {
+    const l = await links.teamLink(pool, b.creator_id, actor), url = links.urlFor(s.env, await links.settings(pool), await links.liveSlug(pool, l.creator_id), l);
+    return b.json ? { json: { ok: true, url, label: l.label } } : { location: `/admin/links?creator=${l.creator_id}`, line: `New link: ${url}` };
+  }
   if (!p.startsWith(BASE)) return null;
   if (p === BASE + '/settings') { await links.saveSettings(pool, actor, b); return { location: BASE + '/settings' }; }
   if (p === BASE + '/bulk/preview') {

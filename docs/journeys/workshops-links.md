@@ -50,7 +50,7 @@ Public pages checked on demo: /w/ returns 200 and the form has no workshop_id fi
 **B1. Classic Zoom screens drop the user after one click.** CONFIRMED by code.
 Repro: open /admin/workshops?view=classic, click a session name or press any button (Open, Close, Cancel, Replay, Import attendance). Session links are `/admin/workshops?session=<id>` with no view=classic (apps/admin-portal/backend/engine-views.js:85) and every classic POST redirects to `/admin/workshops` plus query (backend/lib/engine-routes.js:126, 211-212). The new console takes that URL. The registrants table, Import attendance, replay and reminder panels and a just-saved draft session are no longer on screen.
 
-**B2. Scheduled sessions vanish from the new console when full, closed or started.** CONFIRMED by code.
+**B2. Scheduled sessions vanish from the new console when full, closed or started.** FIXED by code reading, 16 Dec 2026: the page lists every scheduled session (backend/lib/console-pages.js). Not walked in the browser.
 Repro: close registration on session 3 (or fill it, or let it start before the Zoom report arrives). console-pages.js:76-80 builds tiles from workshops.open() plus ended sessions, and open() needs registration_open, starts_at > now and not full (workshops.js:461-464). The session drops out of the hero and tiles and its guests fall into the next tile's window or none.
 
 **B3. Undoing a rotation says "Change undone." but keeps the new campaign name.** CONFIRMED by code.
@@ -59,13 +59,13 @@ Repro: Links control, rotate a campaign link, press Undo on the history row. con
 **B4. Hub Restore on an owner-archived link fails with 409.** CONFIRMED by code.
 Repro: owner archives a creator's campaign link. The creator sees Restore in /hub/links (portal-views.js:159) and pressing it hits links.js:212, which refuses owner archives.
 
-**B5. Hub Workshops page ignores dates added in the new console.** CONFIRMED by code.
+**B5. Hub Workshops page ignores dates added in the new console.** CONFIRMED by code. Still open 16 Dec 2026.
 Repro: with no Zoom session open, add a date through "Schedule a session". Home, mobile and the hub strip show the date. /hub/workshops says "No open sessions" because it lists workshops.open() only (engine-routes.js:224, engine-views.js:178).
 
 **B6. Campaign clicks are matched by name in the hub and Links console but by link_id in mobile and Links control.** CONFIRMED by code. Not seen on demo (no campaigns).
 Repro: rotate a campaign link or share it with a different utm_campaign. portal.js:105-106 joins on `l.campaign = utm_campaign` so history moves to "Main link". console-pages.js:124 and 133 group by utm_campaign so a stray row appears. Mobile (read.js:38) and Links control keep the clicks on the right link. The four screens disagree.
 
-**B7. Registering on /w or /w/<slug> never signs the guest up to the Zoom session.** CONFIRMED by code and demo HTML.
+**B7. Registering on /w or /w/<slug> never signs the guest up to the Zoom session.** FIXED locally 16 Dec 2026 (tests/landing-page.test.js, tests/link-journey.test.js). Not deployed.
 Repro: open https://creator-army-demo-production.up.railway.app/w/ (session 3 is shown). The form has no workshop_id (views.js:29 adds it only when sessionId is passed, and server.js:582 passes null). /api/register then calls store.register only (engine-routes.js:227), so no workshop_registrants row and no Zoom registrant is made. The page still says "Check your email for the Zoom link." Only /w?type=<slug> (engine-routes.js:286-288) passes the session. The guest shows in the console window by time but not in the session's registrant list or Home banner count.
 
 ### Misleading (11)

@@ -9,6 +9,7 @@ const { detailsLabel } = require('../../../backend/lib/payouts');
 const { linkPath } = require('../../../backend/lib/links');
 const { platforms, platformNames } = require('../../../backend/lib/portal');
 const { mono, pts } = require('../../admin-portal/backend/console-views');
+const send = require('./send-sheet');
 const { comingUp } = require('../../admin-portal/backend/console-views-more');
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -54,15 +55,15 @@ function celebrate(cel, x) {
 <div class="cb"><a class="kb kb-p kb-l" href="${e(x.base)}/hub/payouts">View earnings</a><div class="crow">${copyBtn(news, 'kb-g', 'Share the news')}<button class="kb kb-t" type="button" data-close>Done</button></div></div></dialog>`;
 }
 
-// ---- The clicks chart: the owner's Links chart (area, crosshair, tooltip) with a pink dot on each day someone signed up.
+// ---- The clicks chart: the owner's Links chart (area, crosshair, tooltip) with a white dot on each day someone signed up. The drawing is always H pixels high, so a dot's height is its point's.
 function chart(daily) {
   const n = daily.length; if (n < 2) return '';
   const W = 1000, H = 240, v = daily.map(r => r.clicks), max = Math.max(...v, 1) * 1.6, P = pts(v, max, W, H, 10), line = mono(P);
   const lab = k => dm(daily[k].day + 'T12:00:00+10:00');
-  const dots = daily.map((r, k) => r.registrations ? `<i class="v-sg"${st({ left: (P[k][0] / W * 100).toFixed(2) + '%', top: (P[k][1] / H * 100).toFixed(2) + '%' })}></i>` : '').join('');
+  const dots = daily.map((r, k) => r.registrations ? `<i class="v-sg"${st({ left: (P[k][0] / W * 100).toFixed(2) + '%', top: P[k][1].toFixed(1) + 'px' })}></i>` : '').join('');
   const C = v.reduce((a, b) => a + b, 0), S = daily.reduce((a, r) => a + r.registrations, 0);
-  return `<div class="v-chart" id="lChart" data-series="${e(JSON.stringify({ l: daily.map((_, k) => lab(k)), v, s: daily.map(r => r.registrations) }))}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${C} clicks and ${S} sign-ups, day by day"><defs><linearGradient id="lG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-${[0.33, 0.66].map(f => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stroke="#17171a" vector-effect="non-scaling-stroke"/>`).join('')}<path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#lG)"/><path id="lLine" d="${line}" fill="none" stroke="#ededee" stroke-width="1.6" vector-effect="non-scaling-stroke" pathLength="1"/><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="rgba(255,255,255,.16)" vector-effect="non-scaling-stroke"/></svg>
+  return `<div class="v-chart" id="lChart" data-series="${e(JSON.stringify({ l: daily.map((_, k) => lab(k)), v, s: daily.map(r => r.registrations) }))}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${C} clicks and ${S} sign-ups, day by day"><defs><linearGradient id="lG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3d77" stop-opacity=".3"/><stop offset="1" stop-color="#ff3d77" stop-opacity="0"/></linearGradient><linearGradient id="lL" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="#ff8a3d"/><stop offset=".5" stop-color="#ff3d77"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+${[0.33, 0.66].map(f => `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stroke="#2a2a2e" vector-effect="non-scaling-stroke"/>`).join('')}<path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#lG)"/><path id="lLine" d="${line}" fill="none" stroke="url(#lL)" stroke-width="2" vector-effect="non-scaling-stroke" pathLength="1"/><line x1="0" x2="${W}" y1="${H - 0.5}" y2="${H - 0.5}" stroke="rgba(255,255,255,.16)" vector-effect="non-scaling-stroke"/></svg>
 ${dots}<div class="v-xh"></div><div class="v-pd"></div><div class="v-tip"></div><div class="v-axis"><span>${e(lab(0))}</span><span>${e(lab(Math.floor(n / 2)))}</span><span>${e(lab(n - 1))}</span></div></div><div class="v-lg"><span><i></i>Clicks</span><span><i class="pk"></i>Days with a workshop sign-up</span></div>`;
 }
 
@@ -86,15 +87,15 @@ function home(c, d, x, csrf, opts) {
 <div class="v-per"><nav class="range" aria-label="Period"><button type="submit" name="range" value="7"${days === '7' ? ' class="on"' : ''}>7 days</button><button type="submit" name="range" value="30"${days === '30' ? ' class="on"' : ''}>30 days</button></nav></div></form>${chart(r.daily)}</div>`;
   const week = `<p class="v-why">This week your link got ${plural(w.clicks, 'click')}, ${plural(w.signups, 'workshop sign-up')} and ${plural(w.partners, 'new partner')}. <a href="${base}/hub/results">See results</a></p>`;
   const today = pick ? `<h2 class="home-h">Today's pick <a href="${base}/hub/content">Content kit</a></h2>${detail(pick, `Today's pick · ${e(label(pick))}`, 'h2', fr => `<a class="cd-m" href="${base}/hub/content/${pick.id}" aria-label="Open ${e(pick.title)}">${media(pick, 'kp-v')}${fr}</a>`, next,
-    `${copyBtn(pick.copy, 'kb-p', 'Copy caption')}${copyBtn(x.link, 'kb-g', 'Copy my link')}${postForm(pick, csrf, opts, 'home', d.postedToday)}`)}` : '';
-  const banner = ws ? `<h2 class="home-h">Next workshop <a href="${base}/hub/workshops">All sessions</a></h2><a class="v-photo v-slim" href="${base}/hub/workshops" aria-label="Next workshop"${st({ '--img': 'url(/img/editorial.jpg)' })}><span class="v-pimg"></span><div class="v-pc"><div><p class="v-k">Next workshop · Free${ws.zoom ? ' live on Zoom' : ''}</p><h3 class="v-name">${e(day(ws.at))}, ${e(clock(ws.at))}</h3><p class="v-ln">Brisbane time</p></div><div class="v-cd" data-at="${e(ws.at)}" aria-label="Time until the session">${countdown(ws.at)}</div></div></a><div class="v-acts">${copyBtn(invite(x), 'kb-g', 'Share the invite')}</div>` : '';
+    `${copyBtn(pick.copy, 'kb-p', 'Copy caption')}${x.link ? copyBtn(x.link, 'kb-g', 'Copy my link') : ''}${postForm(pick, csrf, opts, 'home', d.postedToday)}`)}` : '';
+  const banner = ws ? `<h2 class="home-h">Next workshop <a href="${base}/hub/workshops">All sessions</a></h2><a class="v-photo v-slim" href="${base}/hub/workshops" aria-label="Next workshop"${st({ '--img': 'url(/img/editorial.jpg)' })}><span class="v-pimg"></span><div class="v-pc"><div><p class="v-k">Next workshop · Free${ws.zoom ? ' live on Zoom' : ''}</p><h3 class="v-name">${e(day(ws.at))}, ${e(clock(ws.at))}</h3><p class="v-ln">Brisbane time</p></div><div class="v-cd" data-at="${e(ws.at)}" aria-label="Time until the session">${countdown(ws.at)}</div></div></a><div class="v-acts">${invite(x) ? copyBtn(invite(x), 'kb-g', 'Share the invite') : ''}</div>` : '';
   const t = x.earnings.totals, owed = t.pending + t.available, pct = v => (v / owed * 100).toFixed(3) + '%';
   const money = d.countsOnly ? '' : `<h2 class="home-h">Earnings <a href="${base}/hub/payouts">See earnings</a></h2><div class="v-money"><div class="mo-l"><p class="mo-k">Owed to you</p><p class="mo-f">${e(dollars(owed))}</p>
 ${owed ? `<div class="mo-bar" role="img" aria-label="${e(dollars(t.available))} ready, ${e(dollars(t.pending))} on hold">${t.available ? `<i class="mo-rd"${st({ width: pct(t.available) })}></i>` : ''}${t.pending ? `<i class="mo-oh"${st({ width: pct(t.pending) })}></i>` : ''}</div>` : ''}
 <p class="mo-lg">${t.available ? `<span><i class="mo-rd"></i>${e(dollars(t.available))} ready</span>` : ''}${t.pending ? `<span><i class="mo-oh"></i>${e(dollars(t.pending))} on hold</span>` : ''}<span>${e(dollars(t.paid))} paid so far</span></p></div>
 <div class="mo-r">${t.available > 0 ? `<a class="kb kb-p" href="${base}/hub/payouts">Request ${e(dollars(t.available))}</a><a class="mo-a" href="${base}/hub/payouts">See earnings</a>` : `<a class="kb kb-g" href="${base}/hub/payouts">See earnings</a><span class="mo-s">${t.next ? 'Next ready on ' + e(day(t.next)) : ''}</span>`}</div></div>`;
   const rest = d.more.length ? `<h2 class="home-h">More from the kit <a href="${base}/hub/content">See all</a></h2><div class="kgrid">${d.more.map(i => tile({ ...i, banner: false }, base)).join('')}</div>` : '';
-  const body = screen('s-home', `${ph('Home')}${balance}${week}${today}${banner}${money}${rest}`);
+  const body = screen('s-home', `${ph('Home')}${balance}${week}${require('./kit-pages').homeLink(x.mine, base)}${require('./plan-pages').homeStep(x.plan, base)}${today}${banner}${money}${rest}`);
   return shell({ title: 'Home', active: 'home', crumb: 'Home', body, x, opts, extra: opts.readonly ? '' : celebrate(d.celebration, { ...x, base }) });
 }
 
@@ -109,12 +110,20 @@ function content(c, items, q, disclosure, x, opts) {
 ${shown.length ? `<div class="kgrid" id="kgrid">${shown.map(i => tile(i, base)).join('')}</div><p class="v-more" id="knone" hidden>Nothing matches that search.</p>` : empty('Nothing here for this filter yet.')}${rules}`);
   return shell({ title: 'Content kit', active: 'content', crumb: 'Content kit', body, x, opts });
 }
+// The caption, split only where the team wrote a "Label:", then the creator's link without its tracking code. Copy caption still carries the whole link.
+function parts(i) {
+  const all = i.body.split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+  const list = all.map(t => { const m = /^([^":.\n#]{1,36}): (?=\S)([\s\S]+)$/.exec(t); return m ? [m[1], m[2]] : ['Caption', t]; });
+  const out = []; for (const [k, t] of list) if (k === 'Caption' && out.at(-1)?.[0] === 'Caption') out.at(-1)[1] += '\n\n' + t; else out.push([k, t]);
+  return i.link ? [...out, ['Your link', short(i.link.split('?')[0])]] : out;
+}
 function item(c, i, csrf, postedToday, x, opts) {
-  const base = opts.base || '';
+  const base = opts.base || '', lim = LIMITS[i.platform], len = i.copy.length, note = x.mine?.pieces.find(p => p.id === String(i.id))?.note;
   const art = i.video ? `<video class="kp-v" src="${e(i.video)}"${i.art ? ` poster="${e(i.art)}"` : ''} controls playsinline preload="metadata"></video>` : media(i, 'kp-v');
-  const status = i.posted ? `You posted it ${plural(i.posted, 'time')}` : 'Not posted yet';
-  const body = screen('s-item', detail(i, e(label(i)), 'h1', fr => `<div class="cd-m">${art}${fr}</div>`, status,
-    `${copyBtn(i.copy, 'kb-p', 'Copy caption')}${copyBtn(i.link, 'kb-g', 'Copy link')}${i.download ? `<a class="kb kb-g" href="${e(i.download)}" download>Download ${i.reel ? 'video' : 'image'}</a>` : ''}${postForm(i, csrf, opts, base + '/hub/content/' + i.id, postedToday)}`));
+  const facts = [['Format', i.reel ? 'Reel' : cap(i.type)], ['Platform', i.platform === 'any' ? 'Any' : pname[i.platform] || i.platform], ...(lim && len > lim ? [['Caption', `${(len - lim).toLocaleString('en-AU')} characters too long`]] : []), ['Posted', i.posted ? plural(i.posted, 'time') : 'Not yet']];
+  const body = screen('s-item', `<div class="cd cd-b${i.video || i.art ? '' : ' cd-t'}">${i.video || i.art ? `<div class="cd-m">${art}<span class="kfr" aria-hidden="true"></span></div>` : ''}<div class="cd-c"><h1>${e(i.title)}</h1><dl class="cd-f">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${e(v)}</dd></div>`).join('')}</dl>
+${note ? `<section class="cd-note"><h2>Note from your team</h2><p>${e(note)}</p></section>` : ''}<div class="cd-ps">${parts(i).map(([k, t]) => `<section><h2>${e(k)}</h2><p>${e(t)}</p></section>`).join('')}</div>
+<div class="kp-a">${send.button(x, opts, 'Upload your version', 'kb-p', '', i.platform === 'any' ? '' : i.platform)}${copyBtn(i.copy, 'kb-g', 'Copy caption')}${i.download ? `<a class="kb kb-g" href="${e(i.download)}" download>Download ${i.video ? 'video' : 'image'}</a>` : ''}${postForm(i, csrf, opts, base + '/hub/content/' + i.id, postedToday)}</div></div></div>`);
   return shell({ title: i.title, active: 'content', crumb: i.title, parent: ['Content kit', '/hub/content'], body, x, opts, extra: '' });
 }
 
@@ -130,8 +139,8 @@ const qrOf = url => { const u = new URL(url); u.pathname += '/qr.svg'; return u.
 // Numbers are portal.report's, the same split Results uses. Laid out like Dub's links list.
 function links(c, r, x, csrf, opts) {
   const base = opts.base || '', range = r.range.range, keep = hidden('csrf', csrf) + hidden('range', range);
-  if (!c.quiz_passed_at) return shell({ title: 'Tracking links', active: 'results', crumb: 'Tracking links', parent: ['Results', '/hub/results'], x, opts,
-    body: screen('s-links', `${ph('Tracking links')}<div class="v-setup"><p>Pass the rules check to unlock your links.</p><a class="kb kb-p" href="${base}/hub/rules">Take the rules check</a></div>`) });
+  if (!c.quiz_passed_at || !x.link) return shell({ title: 'Tracking links', active: 'results', crumb: 'Tracking links', parent: ['Results', '/hub/results'], x, opts,
+    body: screen('s-links', `${ph('Tracking links')}<div class="v-setup">${c.quiz_passed_at ? `<p>Accept the creator agreement to unlock your links.</p><a class="kb kb-p" href="${base}/hub/start">Open the agreement</a>` : `<p>Pass the rules check to unlock your links.</p><a class="kb kb-p" href="${base}/hub/rules">Take the rules check</a>`}</div>`) });
   const act = (l, to, name) => `<form method="post" action="/me/links/${l.id}/${to}">${keep}<button class="kb kb-t kb-s" type="submit">${name}</button></form>`;
   const row = l => { const url = urlOf(r, x, l), paused = l.status === 'paused' ? `Paused by the team${l.status_reason ? ': ' + l.status_reason : ''}` : '';
     return `<div class="v-row v-lnk"><span><b class="fw5">${e(l.label)}</b><small>${e(paused || short(url))}</small></span><span class="r">${n0(l.clicks)}</span><span class="r">${n0(l.registrations)}</span>
@@ -223,4 +232,4 @@ ${can ? sheet('reqsheet', 'Request payout', sheetBody) : ''}`);
   return shell({ title: 'Earnings', active: 'payouts', crumb: 'Earnings', body, x, opts });
 }
 
-module.exports = { home, content, item, links, results, training, leaderboard, earnings, chart, tile };
+module.exports = { parts, home, content, item, links, results, training, leaderboard, earnings, chart, tile };

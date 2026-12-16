@@ -1,15 +1,15 @@
 /* Creator portal. Everything else comes from console.css so type, rail, buttons, tables and the kit gallery match the owner console.
    This sheet holds only what the console does not have: buttons outside the console screens, the setup strip, the celebrate moment
    and the creator table columns. No inline styles anywhere (CSP): per element values ride in data-css and console.js applies them. */
-.cxp .kb{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 18px;border-radius:999px;border:0;font:500 14px/1 Inter,sans-serif;letter-spacing:-.005em;cursor:pointer;white-space:nowrap;text-decoration:none;transition:transform .15s ease,background .15s ease,box-shadow .15s ease}
-.cxp .kb:active{transform:scale(.97)}
+.cxp .kb{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 18px;border-radius:10px;border:0;font:500 14px/1 Geist,sans-serif;letter-spacing:-.005em;cursor:pointer;white-space:nowrap;text-decoration:none;transition:transform .18s cubic-bezier(.22,1,.36,1),background .18s cubic-bezier(.22,1,.36,1),box-shadow .18s cubic-bezier(.22,1,.36,1),filter .18s cubic-bezier(.22,1,.36,1),color .15s ease-out}
+.cxp .kb:active{transform:scale(.96)}
 .cxp .kb:disabled{opacity:.35;cursor:not-allowed;transform:none}
-.cxp .kb-l{height:44px;padding:0 22px;font-size:15px}
+.cxp .kb-l{height:38px;padding:0 18px;font-size:14px}
 .cxp .kb-s{height:34px;padding:0 14px;font-size:13px}
 .cxp .kb.wide{width:100%}
-.cxp .kb-p{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}
-.cxp .kb-p:not(:disabled):hover{background:#f1f1f1;box-shadow:0 8px 28px rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.35)}
-.cxp .kb-g{color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.cxp .kb-p{color:#0a0a0a;background:linear-gradient(180deg,#fff,#e8e8e8);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(0,0,0,.24),0 5px 4px -2px rgba(0,0,0,.3),0 14px 22px -8px rgba(0,0,0,.5)}
+.cxp .kb-p:not(:disabled):hover{filter:brightness(1.04);transform:translateY(-1px);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(0,0,0,.24),0 8px 6px -3px rgba(0,0,0,.3),0 10px 30px rgba(255,255,255,.14)}
+.cxp .kb-g{color:#fff;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),inset 0 -2px 0 rgba(0,0,0,.3)}
 .cxp .kb-g:not(:disabled):hover{background:rgba(255,255,255,.2)}
 .cxp .kb-t{color:rgba(255,255,255,.7);background:none;padding:0 12px}.cxp .kb-t:hover{color:#fff}
 .cxp .kb.done{color:#fff;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
@@ -28,14 +28,14 @@
 .cxp .st-pb i{display:block;height:100%;border-radius:2px;background:var(--pink);transition:width .4s ease}
 
 /* Home: the clicks chart carries a pink dot on each day someone signed up. */
-.cxp .v-chart .v-sg{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--pink);box-shadow:0 0 0 3px rgba(255,61,119,.22);pointer-events:none}
+.cxp .v-chart .v-sg{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.2);pointer-events:none}
 .cxp .v-lg{display:flex;gap:20px;margin-top:14px;font-size:13px;color:var(--mute)}
-.cxp .v-lg span{display:inline-flex;align-items:center;gap:8px}.cxp .v-lg i{width:8px;height:8px;border-radius:50%;background:#ededee}.cxp .v-lg i.pk{background:var(--pink)}
+.cxp .v-lg span{display:inline-flex;align-items:center;gap:8px}.cxp .v-lg i{width:8px;height:8px;border-radius:50%;background:var(--pink)}.cxp .v-lg i.pk{background:#fff}
 .cxp .home-h{display:flex;justify-content:space-between;align-items:baseline;margin:60px 0 16px;font-size:17px;font-weight:500}
 .cxp .home-h a{font-size:14px;font-weight:400;color:var(--mute)}.cxp .home-h a:hover{color:#fff}
 .cxp .v-photo.v-slim{height:180px}
 .cxp .pf{display:inline-flex;gap:8px}
-.cxp .pf select{height:38px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:#fff;font:400 14px Inter,sans-serif;color-scheme:dark}
+.cxp .pf select{height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:#fff;font:400 14px Geist,sans-serif;color-scheme:dark}
 .cxp #kgrid a.kt{display:block}
 .cxp .kt-media img.kt-v{object-fit:cover}
 
@@ -57,11 +57,11 @@
 .cxp .v-ls iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .cxp .v-why{font-size:14px;color:var(--mute)}.cxp .v-why a{text-decoration:underline;text-underline-offset:3px;color:#fff}
 .cxp .v-prose{max-width:720px;line-height:1.6;color:rgba(255,255,255,.85)}.cxp .v-prose p,.cxp .v-prose ul{margin:0 0 12px}.cxp .v-prose ul{padding-left:20px}
-@media (max-width:700px){
+@media (max-width:1023px){
   .cxp .viewbanner{padding:10px 16px}.cxp .tright .kb{display:none}
-  .cxp .v-lkc{grid-template-columns:minmax(0,1fr) 70px 70px 80px}.cxp .v-lkc>:nth-child(2),.cxp .v-lkc>:nth-child(5){display:none}
-  .cxp .v-lbr{grid-template-columns:40px minmax(0,1fr) 70px 70px}.cxp .v-lbr>:nth-child(5){display:none}
-  .cxp .v-cer{grid-template-columns:84px minmax(0,1fr) 90px}.cxp .v-cer>:nth-child(3){display:none}
+  .cxp .v-lkc{grid-template-columns:minmax(0,1fr) 70px 70px 80px}
+  .cxp .v-lbr{grid-template-columns:40px minmax(0,1fr) 70px 70px}
+  .cxp .v-cer{grid-template-columns:84px minmax(0,1fr) 90px}
   .cxp .v-phr{grid-template-columns:84px 100px minmax(0,1fr)}.cxp .v-phr>:nth-child(4){display:none}
 }
 
@@ -105,7 +105,7 @@
 .cxp .cele .crow{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px}
 
 @media (prefers-reduced-motion:reduce){.cxp .cele *,.cxp .cele *::before,.cxp .cele *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}.cxp .conf{display:none}}
-@media (max-width:700px){.cxp .cele .cfig{font-size:68px;line-height:76px}.cxp .cele .cc{top:11vh}}
+@media (max-width:1023px){.cxp .cele .cfig{font-size:68px;line-height:76px}.cxp .cele .cc{top:11vh}}
 @keyframes draw{to{stroke-dashoffset:0}}
 .cxp .st-strip{margin:0;padding:14px 40px;border-top:0}
 .cxp .st-sl,.cxp .v-setup .st-sl{flex:none;font-weight:400;color:var(--t3);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -114,32 +114,32 @@
 .cxp .v-pdr{grid-template-columns:200px minmax(0,1fr) 120px}
 .cxp .v-why{margin-top:12px;font-size:14px;color:var(--mute)}
 .cxp .v-pbig .v-acts{margin-top:20px;gap:16px}.cxp .v-pbig .v-why{margin:0}
-.cxp #s-results .v-sum+.v-chart{margin-top:12px}.cxp #s-results .v-axis{margin-top:6px}
-.cxp #s-home .mh{display:block}.cxp #s-home .mh .v-chart{margin-top:20px}
+.cxp #s-results .v-sum+.v-chart{margin-top:48px}.cxp #s-results .v-axis{margin-top:6px}
+.cxp #s-home .mh{display:block}.cxp #s-home .mh .v-chart{margin-top:48px}
 .cxp .v-ls summary .m{color:var(--mute)}
 .cxp .v-who small{display:block;font-size:13px;color:var(--mute)}
-@media (max-width:700px){.cxp .st-strip{padding:14px 16px}.cxp .st-sl{flex:1 1 100%}.cxp .v-evr{grid-template-columns:84px minmax(0,1fr)}.cxp .v-evr>:nth-child(3){display:none}.cxp .v-pdr{grid-template-columns:minmax(0,1fr) 90px}.cxp .v-pdr>:nth-child(2){display:none}}
+@media (max-width:1023px){.cxp .st-strip{padding:14px 16px}.cxp .st-sl{flex:1 1 100%}.cxp .v-evr{grid-template-columns:84px minmax(0,1fr)}.cxp .v-evr>:nth-child(3){display:none}.cxp .v-pdr{grid-template-columns:minmax(0,1fr) 90px}.cxp .v-pdr>:nth-child(2){display:none}}
 /* The older pages wrap each dialog trigger in span.dlg; the console uses .dlg for its own dialog box, so undo that here. */
 .cxp .lg span.dlg{display:inline;width:auto;background:none;border:0;border-radius:0;box-shadow:none}
 .cxp #s-settings .lg{padding:0}.cxp #s-settings .lg .sect{display:grid;grid-template-columns:240px minmax(0,1fr);gap:0 48px;padding:32px 0;border-top:1px solid var(--line)}
 .cxp #s-settings .lg .sect>*{grid-column:2}.cxp #s-settings .lg .sect>.bhead{grid-column:1;grid-row:1/span 9;align-self:start}
-@media (max-width:700px){.cxp #s-settings .lg .sect{grid-template-columns:minmax(0,1fr)}.cxp #s-settings .lg .sect>.bhead{grid-row:auto}}
+@media (max-width:1023px){.cxp #s-settings .lg .sect{grid-template-columns:minmax(0,1fr)}.cxp #s-settings .lg .sect>.bhead{grid-row:auto}}
 .cxp #s-settings .lg .bhead h2{font-size:15px;line-height:22px;font-weight:500;margin:0}
 /* The right side carries Copy my link and the creator's name, so it is wider than the owner's: let it take its width and the crumb give way, never overlap */
-@media (min-width:701px){.cxp .top{grid-template-columns:minmax(0,1fr) minmax(0,420px) minmax(max-content,1fr)}.cxp .crumb{overflow:hidden}}
+@media (min-width:1024px){.cxp .top{grid-template-columns:minmax(0,1fr) minmax(0,420px) minmax(max-content,1fr)}.cxp .crumb{overflow:hidden}}
 /* Tracking links: one row per link (Dub's links list), a one-line form to make one. */
 .cxp .v-lnk{grid-template-columns:minmax(0,1fr) 90px 90px 232px}
 .cxp .v-lnk small{font-variant-numeric:tabular-nums}
 .cxp .v-lact{display:grid;grid-template-columns:auto auto 84px;justify-content:end;align-items:center;gap:4px}.cxp .v-lact form{display:contents}
 .cxp .v-lnew{display:flex;align-items:center;gap:12px;margin:0 0 20px;padding:12px 0}
-.cxp .v-lnew input,.cxp .v-lnew select{min-width:0;height:38px;padding:0;background:none;border:0;border-bottom:1px solid transparent;color:#fff;font:400 15px Inter,sans-serif;color-scheme:dark;outline:none}
+.cxp .v-lnew input,.cxp .v-lnew select{min-width:0;height:38px;padding:0;background:none;border:0;border-bottom:1px solid transparent;color:#fff;font:400 15px Geist,sans-serif;color-scheme:dark;outline:none}
 .cxp .v-lnew input:focus{border-color:rgba(255,255,255,.5)}.cxp .v-lnew input::placeholder{color:var(--faint)}
 .cxp .v-lnew #link-label{flex:1}.cxp .v-lnew select{flex:none;width:auto;cursor:pointer;color:var(--t2)}.cxp .v-lnew #link-sub{flex:0 1 180px}
 .cxp .v-lslug{display:flex;align-items:center;gap:12px;margin:48px 0 0;padding:16px 0 0;border:0;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
 .cxp .v-lslug label{color:var(--mute)}.cxp .v-lslug .v-lpre{margin-left:auto;color:var(--faint)}.cxp form.v-lslug input{flex:0 1 200px}
 .cxp .v-larch{margin-top:24px}.cxp .v-larch summary{cursor:pointer;padding:12px 16px;font-size:14px;color:var(--mute);list-style:none}.cxp .v-larch summary::-webkit-details-marker{display:none}.cxp .v-larch summary:hover{color:#fff}
 .cxp .v-larch .v-row{opacity:.6}
-@media (max-width:700px){
+@media (max-width:1023px){
   .cxp .v-lnk{grid-template-columns:minmax(0,1fr) 52px 60px;row-gap:4px;padding:12px 0}.cxp .v-lnk .v-lact{grid-column:1/-1;justify-content:start;grid-template-columns:none;grid-auto-flow:column}.cxp .v-lact>i{display:none}.cxp .v-lnk.v-hd>:last-child{display:none}
   .cxp .v-lnew{flex-wrap:wrap}.cxp .v-lnew #link-label{flex:1 1 100%}.cxp .v-lnew #link-sub{flex:1}
   .cxp .v-lslug{flex-wrap:wrap}.cxp .v-lslug .v-lpre{margin-left:0}.cxp .v-larch summary{padding-left:0}
@@ -151,11 +151,11 @@
 .cxp .cd-m .kp-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .cxp .cd-m .kfr{opacity:1}
 .cxp .cd-c{min-width:0;max-width:560px;padding-top:4px}
-.cxp .cd-c h1,.cxp .cd-c h2{margin:10px 0 0;font-size:36px;line-height:42px;font-weight:300;letter-spacing:-.025em;color:#fff}
+.cxp .cd-c h1,.cxp .cd-c h2{margin:10px 0 0;font-size:26px;line-height:32px;font-weight:300;letter-spacing:-.025em;color:#fff}
 .cxp .cd-cap{margin-top:24px;font-size:16px;line-height:26px;color:rgba(255,255,255,.85);white-space:pre-line;overflow-wrap:anywhere}
 .cxp .cd-n{margin-top:8px;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
 .cxp .cd-c .kp-st{margin-top:32px}.cxp .cd-c .kp-a{flex-wrap:wrap}
-@media (max-width:900px){.cxp .cd{grid-template-columns:minmax(0,1fr);gap:28px}.cxp .cd-m{max-width:400px}.cxp .cd-c h1,.cxp .cd-c h2{font-size:28px;line-height:34px}}
+@media (max-width:1023px){.cxp .cd{grid-template-columns:minmax(0,1fr);gap:28px}.cxp .cd-m{max-width:400px}.cxp .cd-c h1,.cxp .cd-c h2{font-size:22px;line-height:28px}}
 /* Leaderboard faces: a chrome ring on every avatar; a neutral silhouette when there is no photo. */
 .cxp .v-lbr .v-av{margin-left:4px;box-shadow:0 0 0 2px var(--page),0 0 0 3px #a1a1aa,0 0 0 4px rgba(255,255,255,.1)}
 .cxp .v-sil{display:inline-grid;place-items:center;background:#141417;overflow:hidden}.cxp .v-sil svg{display:block;width:100%;height:100%;fill:#3f3f46}
@@ -164,7 +164,7 @@
 .cxp .v-qr legend{float:left;padding:0;font-size:15px;line-height:22px}
 .cxp .v-qa{display:flex;gap:8px;flex:none}.cxp .v-qa label{position:relative}
 .cxp .v-qa input{position:absolute;opacity:0;width:1px;height:1px}
-.cxp .v-qa span{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;font-size:13px;color:var(--t2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);cursor:pointer;white-space:nowrap}
+.cxp .v-qa span{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:10px;font-size:13px;color:var(--t2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);cursor:pointer;white-space:nowrap}
 .cxp .v-qa input:checked+span{background:#fff;color:#0a0a0a;box-shadow:none}.cxp .v-qa input:focus-visible+span{outline:2px solid var(--pink);outline-offset:2px}
 .cxp .v-ar{grid-template-columns:minmax(0,1fr) 80px;white-space:normal;padding:14px 16px}.cxp .v-ar small{white-space:normal}
 .cxp .v-full{margin-top:24px}
@@ -176,9 +176,24 @@
 .cxp .v-wr{grid-template-columns:96px minmax(0,1fr);min-height:76px}
 .cxp .v-wd b{display:block;font-size:20px;line-height:26px;font-weight:300;color:#fff}.cxp .v-wd small{margin:0}
 .cxp .v-wl{grid-template-columns:minmax(0,1fr) auto}
-@media (max-width:700px){.cxp .v-qr{flex-wrap:wrap;padding:14px 0}.cxp .v-of{grid-template-columns:minmax(0,1fr);row-gap:2px}.cxp .v-one{font-size:20px;line-height:28px}.cxp .v-wr{grid-template-columns:72px minmax(0,1fr)}.cxp .v-wl .pf{flex-wrap:wrap}.cxp .v-ar,.cxp .v-hk,.cxp .v-of{padding:14px 0}}
+@media (max-width:1023px){.cxp .v-qr{flex-wrap:wrap;padding:14px 0}.cxp .v-of{grid-template-columns:minmax(0,1fr);row-gap:2px}.cxp .v-one{font-size:20px;line-height:28px}.cxp .v-wr{grid-template-columns:72px minmax(0,1fr)}.cxp .v-wl .pf{flex-wrap:wrap}.cxp .v-ar,.cxp .v-hk,.cxp .v-of{padding:14px 0}}
 /* Earnings Coming up on a phone: fifteen weekday names do not fit 390px, so the dates carry the row alone. */
-@media (max-width:480px){.cxp .v-tl14 .dn{display:none}.cxp .v-tl14 .dd{font-size:13px}}
+
 /* A caption-only kit piece shows its caption as the tile, not an empty frame. */
 .kt-media.kt-txt{display:flex;align-items:center;background:radial-gradient(120% 80% at 30% 0%,#1c1e21,#0b0c0d 70%)}
 .kt-txt .kt-q{margin:0;padding:56px 20px 64px;font-size:17px;line-height:1.4;font-weight:300;color:#fafafa;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+/* Phone rows: the same facts as the desktop columns, stacked and labelled, so nothing is hidden or cut. */
+@media (max-width:1023px){
+  .cxp :is(.v-lkc,.v-lbr,.v-cer){row-gap:6px;padding-top:14px;padding-bottom:14px}.cxp :is(.v-lkc,.v-lbr,.v-cer).v-hd{display:none}
+  .cxp .v-cer{grid-template-columns:minmax(0,1fr) auto}.cxp .v-cer>:nth-child(2){order:-2}.cxp .v-cer>:nth-child(4){order:-1}.cxp .v-cer>:nth-child(3){text-align:right}
+  .cxp .v-lkc{grid-template-columns:repeat(3,auto) minmax(0,1fr)}.cxp .v-lkc>:nth-child(1){grid-column:1/4;order:-3}.cxp .v-lkc>:nth-child(6){order:-2}.cxp .v-lkc>:nth-child(2){grid-column:1/-1;order:-1}
+  .cxp :is(.v-lkc,.v-lbr){column-gap:14px}.cxp :is(.v-lkc,.v-lbr)>.r{white-space:nowrap}.cxp .top .search{gap:6px;padding:0 4px 0 10px}.cxp .v-lbr{grid-template-columns:32px repeat(3,auto) minmax(0,1fr)}.cxp .v-lbr>:nth-child(2){grid-column:2/-1}.cxp .v-lbr>:nth-child(3){grid-column:2}
+  .cxp :is(.v-lkc,.v-lbr)>.r:not(:has(button)){text-align:left;font-size:14px}.cxp :is(.v-lkc,.v-lbr)>.r::before{color:var(--mute)}
+  .cxp .v-lkc>:nth-child(3)::before,.cxp .v-lbr>:nth-child(5)::before{content:"Clicks "}.cxp :is(.v-lkc,.v-lbr)>:nth-child(4)::before{content:"Sign-ups "}.cxp .v-lkc>:nth-child(5)::before,.cxp .v-lbr>:nth-child(3)::before{content:"Partners "}
+}
+@media (min-width:1024px) and (max-width:1279px){.cxp .v-lkc{column-gap:14px;grid-template-columns:minmax(0,1fr) 140px 60px 70px 100px 80px}}
+/* Between phone and wide there is no room for the crumb. The page heading and the menu say the same; hidden whole, so the keyboard never lands on something unseen. */
+@media (min-width:1024px) and (max-width:1279px){.cxp .crumb{display:none}}
+/* Scripts on a phone: the script's words first at full width, then who it is for and Copy. */
+@media (max-width:760px){.cxp .v-ls summary:has(.v-lr){grid-template-columns:minmax(0,1fr);gap:10px;padding-top:14px;padding-bottom:14px}.cxp .v-ls summary .v-lr{justify-content:space-between}}
+@media (max-width:600px){.cxp .v-setup.st-strip .st-sl{flex:1 1 100%}.cxp .st-strip p{flex:1 1 180px}}

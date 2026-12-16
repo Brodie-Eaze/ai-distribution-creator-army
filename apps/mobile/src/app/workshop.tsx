@@ -7,7 +7,7 @@ import { PillButton, useCopyFlash } from '../components/pill';
 import { countdown, shortLink } from '../lib/format';
 import { useApi, useNow } from '../lib/hooks';
 import type { Home, Me } from '../lib/types';
-import { colors, LoadError, shareText, Skeleton, T } from '../ui';
+import { ClockStrip, colors, LoadError, shareText, Skeleton, T } from '../ui';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -44,13 +44,14 @@ export default function WorkshopScreen() {
               {link && (
                 <View style={styles.link}>
                   <T numberOfLines={1} ellipsizeMode="middle" style={{ flex: 1 }}>{shortLink(link)}</T>
-                  <PillButton variant="glass" height={40} label="Copy" doneLabel="Copied" done={copied} onPress={() => void copy(link)} style={{ paddingHorizontal: 14 }} />
+                  <PillButton variant="glass" label="Copy" doneLabel="Copied" done={copied} onPress={() => void copy(link)} style={{ paddingHorizontal: 14 }} />
                 </View>
               )}
             </Enter>
           </>
         )}
       </ScrollView>
+      <ClockStrip />
       {link && (
         <BlurView intensity={60} tint="dark" style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <PillButton style={{ flex: 1 }} label="Share your link" onPress={() => void shareText(link)} />
@@ -62,7 +63,7 @@ export default function WorkshopScreen() {
 
 const styles = StyleSheet.create({
   cd: { flexDirection: 'row', marginTop: 28, paddingVertical: 22, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
-  num: { fontSize: 56, lineHeight: 62, fontWeight: '300', letterSpacing: -2, color: colors.ink, fontVariant: ['tabular-nums'] },
+  num: { fontSize: 34, lineHeight: 40, fontWeight: '400', letterSpacing: -0.8, color: colors.ink, fontVariant: ['tabular-nums'] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 24, minHeight: 52, paddingLeft: 16, paddingRight: 6, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.08)' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

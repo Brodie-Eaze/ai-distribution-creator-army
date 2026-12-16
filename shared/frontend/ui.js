@@ -373,10 +373,8 @@ document.addEventListener('DOMContentLoaded', () => {
   bar.addEventListener('submit', e => { const a = e.submitter?.value; if (!e.submitter?.name || e.submitter.name === 'one') return; if (!confirm(`${e.submitter.textContent} for ${bar.querySelector('.bcount').textContent.replace(' selected', '')} creators?`)) e.preventDefault(); });
 });
 
-// Copy a creator's tracked link from anywhere. data-after: a mailto link that also records the step (the hidden form posts once the mail app opens).
+// Copy a creator's tracked link from anywhere.
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-copylink]');
   if (c) { navigator.clipboard.writeText(location.origin + '/c/' + c.dataset.copylink).then(() => typeof toast === 'function' && toast('Link copied')).catch(() => {}); return; }
-  const m = e.target.closest('a[data-after]');
-  if (m) setTimeout(() => document.getElementById(m.dataset.after)?.submit(), 400);
 });

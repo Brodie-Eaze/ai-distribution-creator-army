@@ -149,7 +149,7 @@ function profilePage(r, { csrf, flash }) {
 const MARK = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12.6" r="5.4" fill="#ff3d77"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg>';
 function joinShell(title, inner, assets) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution</title>
-<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#000000"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=block"><link rel="stylesheet" href="${assets.css}"></head>
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#000000"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=block"><link rel="stylesheet" href="${assets.css}"></head>
 <body class="cx"><section class="screen" id="s-join"><div class="jn">${inner}</div></section><script src="${assets.js}" defer></script></body></html>`;
 }
 // Modelled on Vercel's join-team page: the mark, one heading, who you join as, one button.

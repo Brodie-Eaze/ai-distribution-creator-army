@@ -30,6 +30,7 @@ const accounts = require('./lib/accounts');
 const accountsViews = require('../apps/admin-portal/backend/accounts-views');
 const social = require('./lib/social');
 const uploads = require('./lib/uploads');
+const plans = require('./lib/plans');
 const engines = require('./lib/engine-routes');
 const workshopSettings = require('./lib/workshop-settings');
 const consoleRoutes = require('./lib/console-routes');
@@ -114,7 +115,7 @@ async function staticFile(req, res, u) {
   stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res);
 }
 async function createServer({ pool, env = process.env, log = line => console.error(line) }) {
-  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), staffLimited = rateLimiter({ max: 30 }), fallbackIpKey = token();
+  const system = runtime(pool, env, log), limited = rateLimiter(), portfolioLimited = rateLimiter({ max: 30 }), staffLimited = rateLimiter({ max: 30 }), draftLimited = rateLimiter({ max: 10, window: 3600000 }), mediaLimited = rateLimiter({ max: 60, window: 3600000 }), fallbackIpKey = token();
   // Machine endpoints get their own per-token budgets: an MCP review session or an ingest batch makes many calls a minute.
   const mcpLimited = rateLimiter({ max: 120, window: 60000 }), ingestLimited = rateLimiter({ max: 60, window: 60000 }), heldLimited = rateLimiter({ max: 3, window: 600000 });
   const FREE_MCP = /^(notifications\/|initialize$|ping$|tools\/list$)/;
@@ -240,9 +241,29 @@ async function createServer({ pool, env = process.env, log = line => console.err
     let body; try { body = JSON.parse(await readBody(req, 20000)); } catch (e) { if (e.status === 413) throw e; return json(400, { error: 'invalid_json' }); }
     try { return json(200, await connectors.ingest(system, tok, body)); } catch (e) { if (e.status === 400) return json(400, { error: 'invalid_request' }); throw e; }
   };
-  let workshopAt = 0;
+  let workshopAt = 0, draftsComing = new Set(), portfolioComing = new Set();
+  // One draft file coming in, from the portal or the app. The size, the piece, the places and the limits are checked before any of it is read.
+  const incoming = async (req, creator, item, use) => {
+    const { pool } = system, refuse = e => { req.resume(); throw e; };
+    if (Number(req.headers['content-length']) > uploads.MEDIA_MAX + 200000) refuse(Object.assign(new Error('Too large'), { status: 413, publicMessage: 'Files can be up to 100 MB.' }));
+    await (item ? plans.canUpload(pool, creator, item) : plans.canHold(pool, creator)).catch(refuse);
+    // One at a time each, three in all, so one creator cannot hold every place. A refusal here does not use up one of their ten an hour.
+    const mine = String(creator.id);
+    if (draftsComing.has(mine)) refuse(Object.assign(new Error('Already sending'), { status: 409, publicMessage: 'Your last upload is still coming in. Try again in a minute.' }));
+    // shortcut: three at a time, per server process. RESERVE in uploads.js covers these and the six portfolio places, so raise them together.
+    if (draftsComing.size >= 3) refuse(Object.assign(new Error('Busy'), { status: 503, publicMessage: 'Other uploads are coming in. Try again in a minute.' }));
+    const [limit, key] = item ? [draftLimited, `draft:${mine}`] : [mediaLimited, `held:${mine}`];
+    if (limit(key)) refuse(Object.assign(new Error('Too many'), { status: 429, retryAfter: limit.retryAfter(key), publicMessage: 'Too many uploads in the last hour. Try again later.' }));
+    draftsComing.add(mine);
+    let form;
+    try { req.slow(); form = await uploads.receive(req, env, 'drafts'); return await use(form); }
+    finally { draftsComing.delete(mine); await form?.drop().catch(() => log('drafts: unfinished upload not cleared')); }
+  };
   const server = http.createServer((req, res) => adminViews.attention.run({ count: 0 }, async () => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // A request body has 15 seconds to arrive. Only a signed in upload of a big file clears this (server.requestTimeout is the outer limit).
+    const slow = setTimeout(() => { if (!req.complete) req.destroy(); }, 15000); slow.unref();
+    res.on('close', () => clearTimeout(slow)); req.slow = () => clearTimeout(slow);
     if (system.ready && Date.now() - workshopAt > 60000) { workshopAt = Date.now(); await workshopSettings.apply(system.pool, env).catch(e => log('workshop settings: ' + errorLabel(e))); }
     res.setHeader('Referrer-Policy', 'no-referrer');
     let u;
@@ -272,21 +293,56 @@ async function createServer({ pool, env = process.env, log = line => console.err
         return r.redirect ? redirect(res, r.redirect, 302) : send(res, 200, r.html);
       }
       if (await engines.publicRoute(system,req,res,u,c,ip,{send,redirect,cookie,limited})) return;
-      if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview);
-      if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|hooks)(?:\/|$)/.test(u.pathname)) {
+      if (u.pathname === '/api/m/v1' || u.pathname.startsWith('/api/m/v1/')) return await mobile(req,res,u,ip,c.ca_preview,incoming);
+      if (!system.ready && u.pathname !== '/api/apply' && /^\/(c|w|admin|start|me|hub|login|api\/register|api\/connectors|mcp|uploads|drafts|hooks)(?:\/|$)/.test(u.pathname)) {
         if (/^\/c\//.test(u.pathname)) return redirect(res, '/', 302);
         fail(503);
       }
       if (['/api/connectors/views', '/api/connectors/work', '/mcp', '/api/kit/items'].includes(u.pathname)) return await machine(req, res, u);
       if (req.method === 'POST') {
+        // A draft can be 100 MB, so the session, the item and the limits are all checked before any of it is read.
+        const sending = /^\/hub\/(?:plan\/(\d{1,18})\/draft|media)$/.exec(u.pathname);
+        if (sending) {
+          const refuse = e => { req.resume(); throw e; };
+          const creator = await store.bySession(readSession(c.ca_creator, env.HMAC_KEY)) || refuse(Object.assign(new Error('Signed out'), { status: 401, publicMessage: 'Sign in again to send your draft.', back: '/login', backLabel: 'Sign in' }));
+          if (!/^multipart\/form-data/i.test(req.headers['content-type'] || '')) refuse(Object.assign(new Error('Not a form'), { status: 400 }));
+          const held = await incoming(req, creator, sending[1], async form => {
+            checkCsrf(form.fields, c.ca_creator);
+            if (sending[1]) plans.captionOf(form.fields.caption);
+            const media = form.media; if (!media) fail(400, 'Choose a video or an image.');
+            if (!sending[1]) return plans.hold(pool, creator, media);
+            try { await plans.submit(pool, creator, sending[1], form.fields, media); }
+            catch (e) { await plans.dropFiles(pool, env, [media.url.slice('/drafts/'.length)]).catch(() => log('drafts: unused file not removed')); throw e; }
+          });
+          if (held) return send(res, 200, JSON.stringify(held), 'application/json');
+          return redirect(res, `/hub/plan/${sending[1]}`);
+        }
+        // Portfolio file from the application form. Stored privately; only an admin session can open it.
+        // Anyone can send one, so the size, the places and the limit are checked before any of it is read. The form sends one at a time and waits its turn on a 503.
+        if (u.pathname === '/api/apply/media') {
+          const refuse = status => { req.resume(); fail(status); };
+          if (Number(req.headers['content-length']) > uploads.MEDIA_MAX + 200000) refuse(413);
+          if (portfolioComing.has(ip) || portfolioComing.size >= 6) refuse(503);
+          if (portfolioLimited(ip)) { res.setHeader('Retry-After', portfolioLimited.retryAfter(ip)); refuse(429); }
+          portfolioComing.add(ip);
+          let form;
+          try {
+            clearTimeout(slow);
+            form = await uploads.receive(req, env, 'portfolio');
+            if (!form.media) fail(400);
+            await form.media.keep();
+            return send(res, 200, JSON.stringify({ name: form.media.url.split('/').pop(), kind: form.media.kind }), 'application/json');
+          } finally { portfolioComing.delete(ip); await form?.drop().catch(() => log('portfolio: unfinished upload not cleared')); }
+        }
         // Only signed creators and owners get the larger multipart upload limits.
         const upload = /^\/hub\/(?:campaign-posts\/\d{1,18}\/views|profile)$/.test(u.pathname) && /^multipart\/form-data/i.test(req.headers['content-type'] || '')
           && readSession(c.ca_creator, env.HMAC_KEY)?.role === 'creator';
         // One lookup per request: the owner password cookie or an active staff session.
         const who = /^\/(?:admin\/|join\/profile$)/.test(u.pathname) ? await team.principal(system, c) : null;
         const pageUpload = /^\/admin\/html-pages\/\d{1,18}\/(file|paste)$/.test(u.pathname) && who && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/media|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who || u.pathname === '/api/apply/media') && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
-        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : upload ? uploads.MAX + 20000 : 20000);
+        const mediaUpload = (/^\/admin\/(?:items\/content\/save|kit\/new|kit\/\d{1,18}\/(?:media|cover)|creators\/\d{1,18}\/photo|team\/profile)$/.test(u.pathname) && who || u.pathname === '/join/profile' && who) && /^multipart\/form-data/i.test(req.headers['content-type'] || '');
+        if (mediaUpload) clearTimeout(slow);
+        const raw = await readBody(req,mediaUpload ? uploads.MEDIA_MAX + 200000 : pageUpload ? await engines.pageUploadLimit(system,u.pathname) : u.pathname === '/hooks/stripe' ? 1048576 : u.pathname === '/hub/send' ? 40000 : upload ? uploads.MAX + 20000 : 20000);
         if (u.pathname === '/hooks/stripe') {
           if (!verifyStripe(raw, req.headers['stripe-signature'], env.STRIPE_WEBHOOK_SECRET)) { if (ops.signatureAlert(env.STRIPE_WEBHOOK_SECRET, req.headers['stripe-signature'])) await ops.stripeProblem(system, 'signature'); fail(400); }
           try { await handleStripe(pool, parseBody(raw), env, p, log); } catch (e) { if (!(e.status < 500)) await ops.stripeProblem(system, 'failed'); throw e; }
@@ -294,18 +350,15 @@ async function createServer({ pool, env = process.env, log = line => console.err
         }
         const form = upload || pageUpload || mediaUpload ? uploads.multipart(raw, req.headers['content-type']) : null;
         const b = form ? form.fields : parseBody(raw, req.headers['content-type']);
-        // Portfolio file from the application form. Stored privately; only an admin session can open it.
-        if (u.pathname === '/api/apply/media') {
-          if (!form?.files.media) fail(400);
-          if (portfolioLimited(ip)) fail(429);
-          const saved = await uploads.saveMedia(env, form.files.media, 'portfolio');
-          return send(res, 200, JSON.stringify({ name: saved.url.slice('/portfolio/'.length), kind: saved.kind }), 'application/json');
-        }
         if (['/api/apply', '/api/register'].includes(u.pathname)) {
           const guard = submissionGuard(b, `${u.pathname}:${ip}`, limited);
+          if (guard === 429) res.setHeader('Retry-After', limited.retryAfter(`${u.pathname}:${ip}`));
           if (guard) return send(res, guard, guard === 200 && req.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ? views.thanks() : '{}', 'text/html; charset=utf-8');
           if (u.pathname === '/api/apply') {
             const a = cleanApplication(b); if (!validApplication(a)) fail(400);
+            // Every file the application names must be here before it is saved. The form sends any missing one again.
+            const missing = await uploads.missing(env, a.portfolio).catch(e => { log(`portfolio: files could not be checked ${errorLabel(e)}`); fail(500); });
+            if (missing.length) return send(res, 410, JSON.stringify({ error: 'files', missing }), 'application/json');
             if (system.ready) a.answers = await hub.answers(pool, b.answers);
             let saved, relayOnly = !system.ready;
             if (system.ready) try { saved = await store.apply(a, ip); } catch { system.disable(); relayOnly = true; }
@@ -326,7 +379,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           const a = cleanRegistration(b); if (!validRegistration(a)) fail(400);
           // A browser that blocks cookies still carries the click id in the form (spec 7.4 step 2).
           const jar = !c.ca_cid && /^[\w-]{43}$/.test(b.cid || '') ? { ...c, ca_cid: b.cid, ca_ref: a.creator_code, cid_source: 'form' } : c;
-          const { id, creator } = await engines.register(system,a,jar,ip,{workshopId:b.workshop_id});
+          const answers = system.ready ? await require('./lib/workshop-page').answers(pool, b) : {};
+          const { id, creator } = await engines.register(system,a,jar,ip,{workshopId:b.workshop_id,answers});
           // A session on the workshop journey sends its own messages: its sign-ups never go to GHL (F4).
           const journey = system.ready && /^\d{1,18}$/.test(String(b.workshop_id ?? '')) && (await pool.query('SELECT journey FROM workshops WHERE id=$1', [b.workshop_id])).rows[0]?.journey;
           const error = journey ? 'Workshop funnel: not sent to GHL' : await ghlRelay(env, 'GHL_WORKSHOP_HOOK', { ...a, creator_code: creator?.code || '', creator_name: creator?.display_name || '' }, 'register', log);
@@ -490,6 +544,8 @@ async function createServer({ pool, env = process.env, log = line => console.err
           }
           const iv = /^\/admin\/applications\/(\d{1,18})\/interview$/.exec(u.pathname);
           if (iv) { await store.interview(iv[1], b); return redirect(res, `/admin/applications/${iv[1]}#interview`); }
+          const inv = /^\/admin\/applications\/(\d{1,18})\/interview-email$/.exec(u.pathname);
+          if (inv) { res.resultLine = await mail.interview(system, inv[1], b); return redirect(res, `/admin/applications/${inv[1]}`); }
           let m = /^\/admin\/applications\/(\d+)\/(approve|decline)$/.exec(u.pathname);
           if (m) {
             if (m[2] === 'decline') { await store.decline(m[1], b.reason); return redirect(res, '/admin/applications'); } // the console promises the applicant is not emailed (creator-lifecycle.md 2)
@@ -515,7 +571,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
           if (m) { await approvePayment(pool, m[1]); return redirect(res, '/admin/queues'); }
           m = /^\/admin\/creators\/(\d+)\/(pay|clawbacks|deactivate|reactivate|erase)$/.exec(u.pathname);
           if (m) {
-            if (m[2] === 'erase') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); const done = await store.erase(m[1]); if (done.tokens?.length) require('./lib/social').revokeAll(system, done.tokens).catch(() => log('erase: platform revoke failed')); return redirect(res, `/admin/creators/${m[1]}`); }
+            if (m[2] === 'erase') { if (b.confirm !== 'on') fail(400, 'Tick the box to confirm.'); const done = await store.erase(m[1]); if (done.tokens?.length) require('./lib/social').revokeAll(system, done.tokens).catch(() => log('erase: platform revoke failed')); for (const f of done.drafts || []) await plans.dropFiles(pool, env, [f]).catch(() => log('erase: a draft file is left for the hourly clean up')); return redirect(res, `/admin/creators/${m[1]}`); }
             if (m[2] === 'pay') {
               // The amount the owner confirmed must still be what is due, or a line that cleared since page load would be recorded as paid unsent.
               if (!/^-?\d{1,15}$/.test(String(b.amount ?? '')) || !/^[a-z]{3}$/.test(String(b.currency ?? '')) || !/^[\w-]{22}$/.test(String(b.lines ?? ''))) fail(400, 'Reload Payouts and try again.');
@@ -627,6 +683,10 @@ async function createServer({ pool, env = process.env, log = line => console.err
             await content.acceptTerms(pool, creator, b.version);
             return redirect(res, /^\/hub\/campaigns\/\d{1,18}$/.test(b.back || '') ? b.back : '/hub/campaigns');
           }
+          if (u.pathname === '/hub/media/remove') { await plans.letGo(pool, env, creator, b.name); return send(res, 200, '{"ok":true}', 'application/json'); }
+          if (u.pathname === '/hub/send') return send(res, 200, JSON.stringify({ id: await plans.sendHeld(pool, env, creator, b) }), 'application/json');
+          const live = /^\/hub\/plan\/(\d{1,18})\/posted$/.exec(u.pathname);
+          if (live) { await plans.posted(pool, creator, live[1], b.url).catch(e => { throw Object.assign(e, { back: `/hub/plan/${live[1]}`, backLabel: 'Back to your plan' }); }); return redirect(res, `/hub/plan/${live[1]}`); }
           let cm = /^\/hub\/campaigns\/(\d{1,18})\/(join|apply|leave|submit)$/.exec(u.pathname);
           if (cm) {
             if (cm[2] === 'submit') {
@@ -670,7 +730,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // The form books the next open session (not full, registration open), so the guest becomes its registrant and gets the Zoom link.
         // With no open session the page takes the sign-up without promising a link.
         const [w] = await require('./lib/workshops').open(system), full = w && await pool.query('SELECT * FROM workshops WHERE id=$1', [w.id]).then(r => r.rows[0]);
-        return send(res, 200, views.workshop(named, env, full?.id || null, { session: full && { ...workshopDates.values(full), title: full.title }, cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
+        return send(res, 200, views.workshop(named, env, full?.id || null, { ...await require('./lib/workshop-page').forPage(pool), session: full && { ...workshopDates.values(full), title: full.title }, cid: u.searchParams.get('cid'), referral: ref ? await links.liveSlug(pool, ref.id) || ref.code : '' }));
       }
       if (/^\/(?:join|auth\/google)(?:\/|$)/.test(u.pathname) && await staffRoutes.handle({ system, req, res, u, c, ip, who: await team.principal(system, c), cookie, send, redirect, limited: staffLimited, csrfOk: { token: csrf, check: checkCsrf } })) return;
       if (u.pathname === '/admin') {
@@ -749,7 +809,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         // Setup and the agreement are the creator's own forms; the owner sees the same steps on the profile (creator-lifecycle.md 17).
         a = /^\/admin\/creators\/(\d{1,18})\/view\/hub\/(?:start|agreement)$/.exec(u.pathname);
         if (a) return redirect(res, `/admin/creators/${a[1]}`);
-        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
+        a = /^\/admin\/creators\/(\d{1,18})\/view\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|plan|kit)(?:\/(\d{1,18}))?)?$/.exec(u.pathname);
         if (a) {
           const cr = await hub.creatorById(store, a[1]);
           return await renderHub(res, a[2] || 'home', cr, '', u.searchParams, { base: `/admin/creators/${cr.id}/view`, readonly: true, banner: `<p class="viewbanner">You are viewing ${views.escape(cr.display_name)}'s hub. Read only.</p>` }, { id: a[3] });
@@ -797,6 +857,13 @@ async function createServer({ pool, env = process.env, log = line => console.err
       }
       m = uploads.MEDIA_NAME.exec(u.pathname);
       if (m && ['GET', 'HEAD'].includes(req.method)) { if (await uploads.serveMedia(env, req, res, m[1], m[2])) return; fail(404); }
+      // A creator's draft: staff who can see Content, and the creator who sent it.
+      m = /^\/drafts\/([a-f0-9]{40}\.(png|jpg|webp|mp4|mov))$/.exec(u.pathname);
+      if (m) {
+        const who = await team.principal(system, c), staff = who && team.can(who.perms, 'content', 'v'), cr = staff ? null : await creatorSession(c);
+        if ((staff || cr) && await plans.ownsFile(pool, staff ? null : cr.id, m[1])) if (await uploads.serveMedia(env, req, res, m[1], m[2], 'drafts')) return;
+        fail(404);
+      }
       m = uploads.NAME.exec(u.pathname);
       if (m) {
         // Only the owner and the creator whose snapshot uses it can open a screenshot.
@@ -840,7 +907,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!sc[2]) { if (limited(`social-connect:${cr.id}`)) fail(429); return redirect(res, await social.start(system, cr, sc[1]), 302); }
         return redirect(res, `/hub/settings?connect=${sc[1]}&result=${await social.complete(system, cr, sc[1], u.searchParams)}#accounts`, 302);
       }
-      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|start|agreement)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
+      let hm = /^\/hub(?:\/(content|training|leaderboard|results|payouts|settings|rules|links|drop|hooks|offer|campaigns|campaign-posts|accounts|workshops|start|agreement|plan|kit)(?:\/(\d{1,18}))?)?\/?$/.exec(u.pathname);
       // The app's Terms link: the published creator agreement, read only, for anyone (GAPS app-me).
       if (u.pathname === '/terms' && ['GET', 'HEAD'].includes(req.method)) {
         const std = await agreement.standing(pool, 0);
@@ -856,7 +923,7 @@ async function createServer({ pool, env = process.env, log = line => console.err
         if (!v) fail(404);
         return send(res, 200, require('../apps/creator-portal/backend/start-views').printPage(std, v, cr.display_name), 'text/html; charset=utf-8');
       }
-      if (hm && (!hm[2] || ['campaigns', 'campaign-posts', 'content'].includes(hm[1]))) {
+      if (hm && (!hm[2] || ['campaigns', 'campaign-posts', 'content', 'plan'].includes(hm[1]))) {
         const cr = await creatorSession(c);
         if (!cr) return redirect(res, '/login', 302);
         return await renderHub(res, hm[1] || 'home', cr, csrf(cr.preview ? c.ca_preview : c.ca_creator), u.searchParams, cr.preview ? { banner: `<p class="viewbanner">Preview of ${views.escape(cr.display_name)}. Read only.</p>` } : {}, { id: hm[2] });
@@ -897,14 +964,16 @@ async function createServer({ pool, env = process.env, log = line => console.err
       const heading = error.heading || (status === 404 ? 'Link not found.' : status === 429 ? 'Please try again later.' : 'We could not complete that request.');
       const message = error.heading ? error.publicMessage || '' : error.publicMessage || (status === 409 ? 'The record or agreement changed. Reload the page and try again.' : status === 404 ? 'Ask the owner for a current link.' : 'Please return to the page and try again.');
       const inApp = /^\/(admin|hub|me|start|login)(\/|$)/.test(u?.pathname || '');
-      if (!res.headersSent && /^\/admin\//.test(u?.pathname || '') && /application\/json/.test(req.headers.accept || '')) send(res, status, JSON.stringify({ ok: false, error: error.publicMessage || message }), 'application/json');
+      if (!res.headersSent && error.retryAfter) res.setHeader('Retry-After', error.retryAfter);
+      if (!res.headersSent && /^\/(?:admin\/|hub\/plan\/\d+\/draft$|hub\/media|hub\/send$|api\/register$)/.test(u?.pathname || '') && /application\/json/.test(req.headers.accept || '')) send(res, status, JSON.stringify({ ok: false, error: error.publicMessage || message, files: error.files }), 'application/json');
       else if (!res.headersSent) send(res, status, inApp ? appError(heading, message, error.back || (u.pathname.startsWith('/admin') ? '/admin' : '/hub'), error.backLabel) : views.page('Please try again', `<h1>${heading}</h1><p>${views.escape(message)}</p>`));
       else res.destroy();
     }
   }));
   server.system = system;
   server.on('close', () => system.close());
-  server.requestTimeout = 15000;
+  server.headersTimeout = 15000;
+  server.requestTimeout = 900000; // 100 MB from a phone takes minutes; every other body is cut off at 15 seconds above.
   return server;
 }
 async function main() {

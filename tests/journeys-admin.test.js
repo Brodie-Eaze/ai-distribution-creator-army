@@ -112,6 +112,60 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
     assert.match(decodeURIComponent(said), /Marked as booked/, 'the next page says what happened');
   });
 
+  await t.test('applications: one press sends the interview invitation, once, and the page says what really happened', async () => {
+    const sys = server.system, id = await apply('Iris', 'iris@example.com'), url = `/admin/applications/${id}`, link = 'https://cal.example.com/me?a=1&b=2';
+    await post('/admin/settings/interview-url', { url: link });
+    const app = () => row('SELECT status,interview_status s,interview_sends n,interview_message_id m FROM applications WHERE id=$1', [id]), msg = async () => row('SELECT * FROM messages WHERE id=$1', [(await app()).m]);
+    const send = sends => post(url + '/interview-email', { sends: String(sends), message: 'Not ours <b>x</b>' });
+    const said = r => decodeURIComponent(r.headers.getSetCookie().join(' ')), total = async () => (await row("SELECT count(*)::int n FROM messages WHERE idempotency_key LIKE $1", [`creator.interview:app:${id}:%`])).n;
+    // Not connected: no send button, nothing is claimed, and a direct request is refused.
+    let html = await page(url); assert.doesNotMatch(html, /interview-email/); assert.match(html, /Email is not connected, so send it from your own mail app\./); assert.match(html, /Mark link sent/);
+    assert.equal((await send(0)).status, 409); assert.deepEqual(await app(), { status: 'pending', s: null, n: 0, m: null });
+    const sent = []; let act = async m => { sent.push(m); return {}; }; sys.mailSenders = { email: { send: m => act(m) } };
+    try {
+      env.DEMO_MODE = '1'; assert.equal((await send(0)).status, 409, 'the demo never sends'); delete env.DEMO_MODE; assert.equal(sent.length, 0);
+      html = await page(url); assert.match(html, /interview-email" method="post">.{0,200}name="sends" value="0"><button class="kb kb-p" type="submit" data-busy="Sending">Send interview invitation</); assert.doesNotMatch(html, /sh-invite|name="message"/); assert.match(html, /iris@example\.com/);
+      assert.equal((await form(url + '/interview-email', { sends: '0' }, cookie)).status, 403, 'CSRF');
+      assert.equal((await post('/admin/applications/999999/interview-email', { sends: '0' })).status, 404); assert.equal(sent.length, 0);
+      // Two presses at once are one email.
+      const two = await Promise.all([send(0), send(0)]); assert.deepEqual(two.map(r => r.status), [303, 303]); assert.equal(sent.length, 1); assert.equal(await total(), 1);
+      assert.deepEqual(two.map(said).map(s => /Interview invitation sent/.test(s) ? 'sent' : /already sent/.test(s) ? 'already' : s).sort(), ['already', 'sent']);
+      assert.equal(sent[0].to, 'iris@example.com'); assert.equal(sent[0].subject, 'Book your Creator Army interview'); assert.ok(sent[0].body.includes(link)); assert.match(sent[0].html, /href="https:\/\/cal\.example\.com\/me\?a=1&amp;b=2"/);
+      assert.doesNotMatch(sent[0].html, /Not ours|\{\{/); assert.equal(sent[0].marketing, false); assert.equal((await app()).s, 'link_sent'); assert.match(await page(url), /Invitation sent/);
+      // Sent again on purpose: a new email. A provider that is down: it waits, and the page does not say sent.
+      act = async () => { throw Object.assign(new Error('down'), { retryable: true, safe: 'The provider is not answering' }); };
+      assert.match(said(await send(1)), /has not gone out yet/); assert.equal((await msg()).status, 'queued'); html = await page(url); assert.match(html, /has not gone out yet/); assert.doesNotMatch(html, /Invitation sent/);
+      // It goes on a later pass, with the same key.
+      act = async m => { sent.push(m); return {}; }; await pool.query('UPDATE messages SET send_after=now() WHERE id=$1', [(await app()).m]);
+      await require('../backend/lib/platform').outbox.drain(sys, sys.mailSenders, new Date(), (await app()).m); assert.equal(sent.length, 2); assert.match(await page(url), /Invitation sent/);
+      // A refusal says so everywhere the stage shows, and can be sent again.
+      act = async () => { throw Object.assign(new Error('no'), { safe: 'The provider refused the message (400)' }); };
+      assert.match(said(await send(2)), /did not send\. The provider refused the message/); html = await page(url); assert.match(html, /did not send\. The provider refused the message/); assert.match(html, /Send again/); assert.match(html, /Email not sent/);
+      assert.match(await page('/admin/tasks'), /The interview email to Iris Journey did not send/); assert.match(await page('/admin/applications'), /Email not sent/);
+      // Booked while an email waits: it is stopped, and no later send can undo the booking.
+      act = async () => { throw Object.assign(new Error('down'), { retryable: true }); }; await send(3); const waiting = (await app()).m;
+      assert.equal((await post(url + '/interview', { status: 'booked' })).status, 303); assert.equal((await row('SELECT status FROM messages WHERE id=$1', [waiting])).status, 'cancelled');
+      assert.equal((await send(4)).status, 409); assert.equal((await app()).s, 'booked');
+      // Declined and approved applications take no more email, and one that was waiting is stopped.
+      await post(url + '/interview', { status: 'no_show' }); assert.match(await page(url), />Invite again</); await send(4); const last = (await app()).m;
+      assert.equal((await post(url + '/decline', { reason: 'Not now' })).status, 303); assert.equal((await row('SELECT status FROM messages WHERE id=$1', [last])).status, 'cancelled'); assert.equal((await send(5)).status, 409);
+      const other = await apply('Ines', 'ines@example.com'); await post(`/admin/applications/${other}/interview-email`, { sends: '0' });
+      const om = (await row('SELECT interview_message_id m FROM applications WHERE id=$1', [other])).m; assert.equal((await row('SELECT status FROM messages WHERE id=$1', [om])).status, 'queued');
+      assert.equal((await post(`/admin/applications/${other}/approve`)).status, 200); assert.equal((await row('SELECT status FROM messages WHERE id=$1', [om])).status, 'cancelled');
+      assert.equal(sent.length, 2, 'two emails in all');
+    } finally { delete sys.mailSenders; delete env.DEMO_MODE; }
+  });
+
+  await t.test('applications: deleting an old invitation email only clears the link to it; every application and creator stays', async () => {
+    const made = [await apply('LinkA', 'link-a@example.test'), await apply('LinkB', 'link-b@example.test')];
+    const creator = await store.approve(made[1]), msg = (await pool.query("INSERT INTO messages(idempotency_key,channel,audience,to_hmac,payload_enc,marketing,source,status) VALUES('link-test','email','applicant','x','x',false,'owner','sent') RETURNING id")).rows[0].id;
+    await pool.query("UPDATE applications SET interview_message_id=$2,interview_status='link_sent' WHERE id=$1", [made[0], msg]);
+    const n = async () => (await pool.query('SELECT (SELECT count(*)::int FROM applications) a,(SELECT count(*)::int FROM creators) c')).rows[0], before = await n();
+    await pool.query('DELETE FROM messages WHERE id=$1', [msg]);
+    assert.deepEqual(await n(), before); assert.ok((await pool.query('SELECT 1 FROM creators WHERE id=$1', [creator.creator.id])).rowCount);
+    assert.deepEqual((await pool.query('SELECT interview_message_id m,interview_status s FROM applications WHERE id=$1', [made[0]])).rows[0], { m: null, s: 'link_sent' });
+    await assert.rejects(pool.query('UPDATE applications SET interview_message_id=999999999 WHERE id=$1', [made[0]]), /foreign key/, 'the link can never point at nothing');
+  });
   await t.test('applications: decline needs a reason and sends nothing; approve shows private links once and a second approve is refused', async () => {
     const no = await apply('Nora', 'nora@example.com'), yes = await apply('Yara', 'yara@example.com');
     assert.equal((await post(`/admin/applications/${no}/decline`, { reason: '  ' })).status, 400);
@@ -224,7 +278,7 @@ test('admin journeys', { skip: !process.env.TEST_DATABASE_URL && !hasPostgres ? 
       const ok = await post(`/admin/applications/${await apply('Pia', 'pia@example.com')}/approve`);
       assert.equal(ok.status, 200);
       const html = await ok.text();
-      assert.match(html, /welcome email with their portal invite was sent/); assert.doesNotMatch(html, /not connected/);
+      assert.match(html, /welcome email with their portal invite is queued/); assert.doesNotMatch(html, /not connected/);
       const creator = await row("SELECT c.id FROM creators c ORDER BY c.id DESC LIMIT 1");
       const remind = await post('/admin/creators/bulk', { one: 'remind:' + creator.id });
       assert.equal(remind.status, 303); assert.doesNotMatch(decodeURIComponent(remind.headers.getSetCookie().join(';')), /not connected/, 'remind reports the email as sent');

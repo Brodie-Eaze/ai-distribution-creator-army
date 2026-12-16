@@ -271,7 +271,7 @@ async function timeline(system, contactId, viewer) {
       JOIN creators cr ON cr.id=k.creator_id WHERE k.payment_id=ANY($1::bigint[])`, [payments.map(p => p.id)]))
       items.push({ at: k.ts, type: 'commission', id: Number(k.id), payment_id: Number(k.payment_id), creator_code: k.creator_code, amount: Number(k.amount),
         reversed_amount: Number(k.reversed_amount), status: k.status });
-    for (const m of await rows(db, 'SELECT id,channel,source,status,created_at FROM messages WHERE contact_id=$1', [c.id]))
+    for (const m of await rows(db, "SELECT id,channel,source,CASE WHEN provider_status IN ('logged','unsure','bounced') THEN provider_status ELSE status END AS status,created_at FROM messages WHERE contact_id=$1", [c.id]))
       items.push({ at: m.created_at, type: 'message', id: Number(m.id), channel: m.channel, source: m.source, status: m.status });
     for (const e of await rows(db, 'SELECT id,type,occurred_at FROM events WHERE contact_id=$1', [c.id]))
       items.push({ at: e.occurred_at, type: 'event', id: Number(e.id), event: e.type });

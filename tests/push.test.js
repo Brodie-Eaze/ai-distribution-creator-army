@@ -115,6 +115,16 @@ test('new creative pushes', { skip: !process.env.TEST_DATABASE_URL && spawnSync(
   const slug = await require('../backend/lib/links').publicSlug(pool, fit);
   assert.ok(kit.items.length === 2 && kit.items.every(i => /^#ad /.test(i.copy_text) && i.copy_text.includes('/c/' + slug + '?')), 'copied captions open with #ad and carry the main link');
   assert.ok(kit.items.every(i => !/#ad #ad/.test(i.copy_text)), 'never disclosed twice');
+    const { withAd } = require('../apps/creator-portal/backend/portal-data'), keep = t => assert.equal(withAd(t), t), front = t => assert.equal(withAd(t), '#ad ' + t);
+    ['#ad Hello', '#AD hello', '#ad\nHello', ' #ad hello', 'Paid partnership with AI Distribution. Hello'].forEach(keep);
+    ['Hello', 'Hello #ad', 'A long opening line\n\nthen more #ad', 'Hello. Paid partnership.', '#adventure starts here', '#ad-free mornings'].forEach(front);
+    // The same disclosure closing the caption is not said twice. Only a lone #ad at the very end goes, never one inside the words.
+    for (const [saved, copied] of [['Link in bio. #ad', '#ad Link in bio.'], ['Join us!\n\n#AD \n', '#ad Join us!'], ['Free night. #ai #ad', '#ad Free night. #ai'],
+      ['Yes, this is an #ad', '#ad Yes, this is an #ad'], ['One. #ad Two.', '#ad One. #ad Two.'], ['#ad First. #ad', '#ad First. #ad'], ['Open now. #adventure', '#ad Open now. #adventure']]) assert.equal(withAd(saved), copied);
+    const twice = await hub.saveItem(pool, 'content', { title: 'Twice', body: 'Come along. #ad', published: true }, { url: '/media/d.jpg', kind: 'image' }), tid = twice.id ?? twice;
+    const shown = (await require('../backend/lib/mobile-data').kit(system, fit, new URLSearchParams())).items.find(i => i.title === 'Twice');
+    assert.match(shown.copy_text, /^#ad Come along\.\n\nhttp/); assert.equal((await one('SELECT body FROM hub_items WHERE id=$1', [tid])).body, 'Come along. #ad', 'the saved words are untouched');
+    await hub.deleteItem(pool, 'content', tid);
 
   // The app's banner is the console's banner flag, and its Home line reads the creator's own streak.
   assert.ok(kit.items.every(i => i.banner === false), 'nothing pinned yet, so no banner');

@@ -40,12 +40,19 @@ function rateLimiter({ max = 5, window = 600000 } = {}) {
   };
   // over(key): already at the limit, without counting this call (for limits that count only failures).
   limited.over = (key, now = Date.now()) => (hits.get(key) || []).filter(t => now - t < window).length >= max;
+  // Seconds until this key is let in again if it stops now. A refused try still counts, so pressing on moves this later.
+  limited.retryAfter = (key, now = Date.now()) => { const h = (hits.get(key) || []).filter(t => now - t < window); return h.length < max ? 0 : Math.ceil((h[0] + window - now) / 1000); };
   return limited;
 }
 const submissionGuard = (b, ip, limited, now) => b.company ? 200 : limited(ip, now) ? 429 : 0;
+// A sender who drops off raises ECONNRESET, the same code as a lost database. It is their problem only, so it must never take the app offline.
+async function* bodyOf(req) {
+  try { yield* req.iterator({ destroyOnReturn: false }); }
+  catch { throw Object.assign(new Error('Request cut off'), { status: 400 }); }
+}
 async function readBody(req, max = 20000) {
   const chunks = []; let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+  for await (const chunk of bodyOf(req)) {
     size += chunk.length;
     if (size > max) { req.resume(); throw Object.assign(new Error('Request too large'), { status: 413 }); }
     chunks.push(chunk);
@@ -61,4 +68,4 @@ function parseBody(raw, type = '') {
 }
 // Railway's edge sets x-real-ip to the visitor's address; fall back to the proxy-appended XFF entry.
 const clientIp = req => String(req.headers['x-real-ip'] || '').trim() || String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() || req.socket.remoteAddress || '';
-module.exports = { clientIp, str, url, validEmail, utm, cleanApplication, cleanRegistration, validApplication, validRegistration, rateLimiter, submissionGuard, readBody, parseBody };
+module.exports = { clientIp, str, url, validEmail, utm, cleanApplication, cleanRegistration, validApplication, validRegistration, rateLimiter, submissionGuard, bodyOf, readBody, parseBody };

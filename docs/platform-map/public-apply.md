@@ -21,8 +21,8 @@ URL(s): `/#apply`, POST `/api/apply`, POST `/api/apply/media`, GET `/api/questio
 | "On camera?" (custom dropdown `#cm`: "Yes, I talk to camera", "Sometimes", "No, voiceover or text only") | public | `on_camera` | inline script `dd()` | payload | value on the button | MISSING | works (by code) |
 | "Links to two or three posts you are proud of" (url inputs `#l1` required, `#l2`, `#l3` optional) | public | `post1..post3` | client `ok()`; server joins into `best_posts` | payload | "Please check a link to a post. It should start with https://" | MISSING | works (by code) |
 | "Media kit or portfolio" (url input `#mk`, optional) | public | `media_kit` | server `url()` | payload | none | MISSING | works (by code) |
-| "Upload your best work" (file input `#pfu`, many, images and mp4 or mov, up to 12, 100 MB each) | public | POST `/api/apply/media` (multipart, field `media`), one request per file as soon as it is picked | client: portfolio IIFE at the end of apps/landing/index.html; server: backend/server.js:279-283, `uploads.saveMedia(env, files, 'portfolio')` | private portfolio file on disk or bucket (only an admin session can open `/admin/portfolio/<name>`); rate limit 30 per 10 minutes per IP (`portfolioLimited`) | a tile with the preview, "Uploading", then the file name kept; "Over 100 MB", "Too many uploads, wait a few minutes" or "Could not upload" on the tile | system.test.js: "admin password, signed session, CSRF and approval create hashed links" | works |
-| "Remove" (button on each uploaded tile) | public | client only | portfolio IIFE `b.onclick` | removes the name from the list sent at submit | tile disappears | MISSING | misleading (new): the file already uploaded stays stored on the server with nothing pointing at it |
+| "Upload your best work" (file input `#pfu`, many, images and mp4 or mov, up to 12, 100 MB each) | public | POST `/api/apply/media` (multipart, field `media`), one request per file, one after another, starting as soon as they are picked. Submit waits for them | client: portfolio IIFE at the end of apps/landing/index.html; server: backend/server.js, `uploads.receive(req, env, 'portfolio')`, written to disk as it arrives, one at a time per visitor, six in all | private portfolio file on disk or bucket (only an admin session can open `/admin/portfolio/<name>`); rate limit 30 per 10 minutes per IP (`portfolioLimited`) | a tile with the preview, "Uploading", then the file name kept; "Over 100 MB", "Too many uploads, wait a few minutes" or "Could not upload" on the tile | system.test.js: "admin password, signed session, CSRF and approval create hashed links" | works |
+| "Remove" (button on each uploaded tile) | public | client only | portfolio IIFE `b.onclick` | removes the name from the list sent at submit | tile disappears | MISSING | works, but a file that had fully arrived stays stored |
 | "Have you worked with brands before?" (input `#bw`, optional) | public | `brand_work` | server `str(…,500)` | payload | none | MISSING | works (by code) |
 | "Why do you want to create with us?" (textarea `#wy`, optional) | public | `why` | server `str(…,1500)` | payload | none | MISSING | works (by code) |
 | Owner questions (one textarea per question, `data-q`, required or "Optional") | public | GET `/api/questions` builds them; answers sent as `answers` | client: `fetch('/api/questions')` in the inline script; server: backend/server.js:767, `hub.answers` backend/lib/hub.js:414 | answers stored inside the encrypted payload | missing required answer: client names the field; server 400 "Please answer every required question." | p0.test.js: "custom application questions render, are required when set, and are stored encrypted with the application"; journeys-admin.test.js: "settings: apply form questions save and the public form reads them; blank ones are refused" | works |
@@ -45,10 +45,19 @@ Job proof: onboarding-b.test.js: "journey: apply sends a receipt once, approve s
 
 ### Apply twice with the same email
 1. Submit the form a second time with the same email (after the rate window). proof: MISSING
-2. A second pending application is stored; the duplicate is only caught at approval with 409 "This email already belongs to a creator". proof: MISSING
-Job proof: MISSING. Status: misleading (creator-portal#1 gap, still true by code: `store.apply` inserts without a lookup, backend/lib/store.js:29)
+2. The page shows the same thanks. Nothing new is saved, the first application stays as it was, and the answer is the same as for a new person. proof: portfolio-files.test.js: "nobody can tell from the answer who has applied before"
+Job proof: same test. Status: works
 
 ## Data shown
 | Figure | Source (file:line) | Agrees with elsewhere? |
 |---|---|---|
 | Extra questions and whether each is required | `hub.questions`, served by backend/server.js:767 | Same rows the console Settings page edits (`#apply`, POST /admin/settings/save, backend/lib/console-settings.js saveQuestions). |
+
+## Applicant files
+
+- A file goes into `portfolio` as soon as it has fully arrived, before the form is submitted. Live uses the same folder, so a roll back or forward keeps every file in reach.
+- An application that names a file the server does not have is not saved (410, with the names). The form sends those files again and asks the applicant to submit once they finish.
+- Nothing deletes applicant files. Some end up with no saved application naming them: the form was abandoned, "Remove" was pressed after the file arrived, the person had already applied, the application was passed on while the database was down, or the creator was erased. How long to keep them is the owner's decision.
+- Open gap: erasing a creator clears the application, including its list of files, but the files stay on disk, as they do on live. Do not delete them because no saved application names them. Nothing records who uploaded a file, and two people with the same video share one. Tried on made-up data, that rule lost a file another person then submitted, and a crash part way left a file with no record of whose it was.
+- Closing it needs three things: an owner for each new upload, the files to delete written down in the same transaction as the erase, and no older release running beside it. Files from before then have no known owner, so a person has to decide about those.
+- `node scripts/portfolio-storage.js` gives the totals. It never shows names or people.

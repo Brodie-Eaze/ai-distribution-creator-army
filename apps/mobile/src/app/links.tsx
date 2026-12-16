@@ -57,7 +57,7 @@ export default function LinksScreen() {
         <T v="row" numberOfLines={1} style={l.archived_at ? { color: colors.muted } : undefined}>{l.label}</T>
         <T v="small" muted numberOfLines={1}>{stats(l)}</T>
       </View>
-      {!l.archived_at && <PillButton variant="glass" height={36} label="Copy" style={{ paddingHorizontal: 18 }} onPress={() => copy(l.url)} />}
+      {!l.archived_at && <PillButton variant="glass" label="Copy" style={{ paddingHorizontal: 18 }} onPress={() => copy(l.url)} />}
       <IconButton
         name="ellipsis"
         label={`More for ${l.label}`}
@@ -109,6 +109,6 @@ export default function LinksScreen() {
 
 const styles = StyleSheet.create({
   main: { paddingTop: space.sm, paddingBottom: space.xxl },
-  mainUrl: { fontSize: 24, lineHeight: 30, fontWeight: '600', letterSpacing: -0.4, marginTop: 4, marginBottom: 4 },
+  mainUrl: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, marginTop: 4, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 64, paddingVertical: 10 },
 });

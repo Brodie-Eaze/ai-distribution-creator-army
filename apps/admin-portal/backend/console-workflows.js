@@ -17,12 +17,12 @@ const TRIGGER = t => wf.TRIGGERS[t]?.label || 'Not set';
 // Templates are real drafts: each one starts off and publishes only when the owner turns it on.
 const mk = (id, type, config, next = null) => ({ id, type, config, next });
 const TEMPLATES = [
-  ['Welcome a new creator', 'Tell a creator in the app as soon as you approve them.', 'creator_approved', { s1: mk('s1', 'notify_creator', { topic: 'welcome', channels: ['in_app'], templates: {} }) }, 's1'],
-  ['Tell the creator about a sale', 'Tell a creator when a sale comes from their link.', 'sale_made', { s1: mk('s1', 'notify_creator', { topic: 'sale', channels: ['in_app'], templates: {} }) }, 's1'],
-  ['Alert me on a new sale', 'Get an alert and an email when a sale is made.', 'sale_made', { s1: mk('s1', 'notify_owner', { text: 'A new sale came in.', email: true }) }, 's1'],
-  ['Follow up no-shows', 'Wait two hours, then send your follow-up email.', 'no_show', { s1: mk('s1', 'wait', { kind: 'duration', amount: 2, unit: 'hours' }, 's2'), s2: mk('s2', 'send_email', { template_id: '' }) }, 's1'],
-  ['Thank people who attended', 'Wait an hour after a workshop, then send your thank-you email.', 'attended', { s1: mk('s1', 'wait', { kind: 'duration', amount: 1, unit: 'hours' }, 's2'), s2: mk('s2', 'send_email', { template_id: '' }) }, 's1'],
-  ['Blank', 'Start with a trigger and add steps yourself.', 'registered', {}, null]
+  ['Welcome a new creator', 'creator_approved', { s1: mk('s1', 'notify_creator', { topic: 'welcome', channels: ['in_app'], templates: {} }) }, 's1'],
+  ['Tell the creator about a sale', 'sale_made', { s1: mk('s1', 'notify_creator', { topic: 'sale', channels: ['in_app'], templates: {} }) }, 's1'],
+  ['Alert me on a new sale', 'sale_made', { s1: mk('s1', 'notify_owner', { text: 'A new sale came in.', email: true }) }, 's1'],
+  ['Follow up no-shows', 'no_show', { s1: mk('s1', 'wait', { kind: 'duration', amount: 2, unit: 'hours' }, 's2'), s2: mk('s2', 'send_email', { template_id: '' }) }, 's1'],
+  ['Thank people who attended', 'attended', { s1: mk('s1', 'wait', { kind: 'duration', amount: 1, unit: 'hours' }, 's2'), s2: mk('s2', 'send_email', { template_id: '' }) }, 's1'],
+  ['Blank', 'registered', {}, null]
 ];
 
 // Steps in flow order from the start, following next. A branching step ends the straight line, so the page says so.
@@ -84,7 +84,7 @@ async function listPage(s, csrf, said) {
 <div id="wfList">${live.map(row).join('')}${fixed('sale', 'A sale is made through a creator link', [`Credit the creator ${st.terms.pct}%`, `Hold ${st.terms.hold} days`], st.sale.n, st.sale.at)}${fixed('hold', 'The hold ends', ['Mark commission payable', 'Tell you'], st.hold.n, st.hold.at)}</div>
 </div></section>
 <dialog id="wfTpl" class="v-sheet" aria-labelledby="wfTplT"><div class="v-sh"><button class="kp-x" type="button" data-close aria-label="Close">×</button><h2 id="wfTplT">Start from a template</h2>
-<div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><span><b>${e(t[0])}</b><small>${e(t[1])}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
+<div id="wfTplL">${TEMPLATES.map((t, i) => `<button class="wf-tpl" type="button" data-tpl="${i}"><b>${e(t[0])}</b><span aria-hidden="true">›</span></button>`).join('')}</div></div></dialog>
 <script type="application/json" id="cx-wf">${json({ csrf, list: true })}</script>`;
 }
 
@@ -95,7 +95,7 @@ function fixedPage(kind, csrf, st) {
     : [['Mark commission payable', 'The hold has passed'], ['Tell you', 'A commission is ready to pay']];
   return `<section class="screen" id="s-workflows"><div class="wrap">${tabs('workflows')}<a class="wf-back" href="/admin/workflows">‹ Workflows</a>
 <div class="wf-bh"><div><h1>When ${sale ? 'a sale is made through a creator link' : 'the hold ends'}</h1><p>${e(runs)}</p></div><div class="wf-ba"><label class="wf-onl">${sw('', true, 'Always on', true)}On</label></div></div>
-<div class="wf-g"><div class="wf-flow"><div class="wf-n trg"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>${sale ? 'A sale is made through a creator link' : 'The hold ends'}</b></span></div>
+<div class="wf-g"><div class="wf-flow"><div class="wf-n trg"><span class="wf-i">When</span><span class="wf-nt"><b>${sale ? 'A sale is made through a creator link' : 'The hold ends'}</b></span></div>
 ${steps.map(([t, sub], i) => `<div class="wf-l"></div><div class="wf-n"><span class="wf-i">${i + 1}</span><span class="wf-nt"><small>${e(sub)}</small><b>${e(t)}</b></span></div>`).join('')}</div>
 <aside class="wf-p"><h3>Nothing to edit here</h3><p class="wf-hint">${MONEY_NOTE}</p></aside></div></div></section>`;
 }
@@ -139,7 +139,7 @@ async function post(s, u, b) {
     const t = TEMPLATES[+b.template];
     if (!t) fail(400, 'Choose a template.');
     const id = await wf.create(s.pool, { name: t[0], folder: '' });
-    await wf.saveDraft(s.pool, id, { name: t[0], def: { trigger: { type: t[2], filters: {} }, settings: { reenter: false }, start: t[4], steps: t[3] } });
+    await wf.saveDraft(s.pool, id, { name: t[0], def: { trigger: { type: t[1], filters: {} }, settings: { reenter: false }, start: t[3], steps: t[2] } });
     return ok({ id: String(id), url: `/admin/workflows/${id}` });
   }
   // The email or SMS a step sends, written in the builder panel. Same rules as the full builder; system messages stay locked.

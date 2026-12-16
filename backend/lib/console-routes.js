@@ -200,7 +200,7 @@ async function connectionsData(s) {
 }
 async function settingsGet(s, u, csrf, said, who, page, count) {
   const p = u.pathname, q = u.searchParams, nav = who || { staffId: null, role: 'owner' };
-  const at = (title, body) => page(s, csrf, count, { title, active: 'settings', crumbs: [['Settings', '/admin/settings'], [title]], body });
+  const at = (title, body) => page(s, csrf, count, { title, active: 'settings', crumbs: title === 'Settings' ? [[title]] : [['Settings', '/admin/settings'], [title]], body });
   if (p === '/admin/settings') return at('Settings', T.settingsPage(await settings.load(s), { csrf, flash: said, google: !!(await googleAuth.credentials(s)) }));
   if (p === '/admin/team') return at('Team', T.teamPage({ staff: await team.list(s), domain: await team.domain(s.pool) }, { csrf, flash: said, who: nav, google: !!(await googleAuth.credentials(s)) }));
   if (p === '/admin/profile') return at('My profile', T.profilePage(nav.staffId ? await team.me(s, nav.staffId) : null, { csrf, flash: said }));

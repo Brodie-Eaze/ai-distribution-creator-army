@@ -22,7 +22,7 @@ const PARENT = { 'campaign-review': 'campaigns' };
 const sectionOf = k => Object.keys(SECTIONS).find(g => SECTIONS[g].some(([x]) => x === (PARENT[k] || k)));
 // Where each place sits in the console rail and its breadcrumb.
 const PLACE = { creators: ['Creators', '/admin/creators'], workshops: ['Workshops', '/admin/workshops'], links: ['Links', '/admin/links'], content: ['Content', '/admin/content'], payouts: ['Payouts', '/admin/payouts'], settings: ['Settings', '/admin/settings'] };
-const RAIL = { tasks: 'tasks', preview: 'preview' };
+const RAIL = { tasks: 'tasks', preview: 'creators' };
 const NO_DATA = { creators: 0, payouts: 0, tasks: 0, workshop: null, feed: [] };
 
 // parent: [href, label] for a detail page, so the breadcrumb leads back to its list.

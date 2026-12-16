@@ -32,7 +32,7 @@ const MARK = '<svg width="22" height="22" xmlns="http://www.w3.org/2000/svg" vie
 const OMARK = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12.6" r="5.4" fill="#ff3d77"/><circle cx="17.4" cy="24" r="5.4" fill="#fafafa"/><circle cx="30.6" cy="24" r="5.4" fill="#fafafa"/><circle cx="10.8" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="24" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/><circle cx="37.2" cy="35.4" r="5.4" fill="#fafafa" fill-opacity="0.55"/></svg>';
 
 const NAV = [['home', '/admin', 'Home', 'home'], ['creators', '/admin/creators', 'Creators', 'users'], ['workshops', '/admin/workshops', 'Workshops', 'columns'], ['links', '/admin/links', 'Links', 'link'],
-  ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['tasks', '/admin/tasks', 'Tasks', 'check'], ['preview', '/admin/preview', 'Preview', 'eye']];
+  ['content', '/admin/content', 'Content', 'bolt'], ['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['tasks', '/admin/tasks', 'Tasks', 'check']];
 const SETTINGS = ['settings', '/admin/settings', 'Settings', 'settings'];
 // The permission area each rail link needs. A person only sees the pages they can open.
 const AREA = { home: 'home', creators: 'creators', workshops: 'workshops', links: 'links', content: 'content', payouts: 'payouts', tasks: 'tasks', preview: 'creators', settings: 'settings' };

@@ -2,6 +2,8 @@
 // CSP allows no inline script or style, so every change goes through fetch to the same routes the forms use, with the page's CSRF token.
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // A sheet opens with focus on its heading, so the close button does not light up with a focus ring.
+  $$('dialog.v-sheet h2:first-of-type').forEach(h => { h.tabIndex = -1; h.autofocus = true; });
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const data = id => { try { return JSON.parse($('#' + id)?.textContent || 'null'); } catch { return null; } };
   const csrf = () => document.body.dataset.csrf || data('cx-settings')?.csrf || data('cx-team')?.csrf || '';
@@ -244,7 +246,7 @@
     }
 
     if (W.def) {
-      const def = W.def; let sel = null, menu = -1, saveT = 0, errs = [], dirtyPub = !!W.unpublished && W.status !== 'draft', ran = null, tr = '';
+      const def = W.def; let sel = 'trigger', menu = -1, saveT = 0, errs = [], dirtyPub = !!W.unpublished && W.status !== 'draft', ran = null, tr = '';
       def.settings = def.settings || {}; def.steps = def.steps || {};
       const EDIT = W.editable, tmpl = ch => W.templates.filter(t => t.channel === ch);
       const chain = () => { const out = []; let at = def.start, n = 0; while (at && def.steps[at] && n++ < 60) { out.push(def.steps[at]); at = def.steps[at].next; } return out; };
@@ -275,7 +277,7 @@
       const node = (st, i) => {
         const bad = errs.find(x => x.step === st.id);
         return '<button class="wf-n' + (sel === st.id ? ' sel' : '') + (ran === st.id ? ' run' : '') + '" type="button" data-wfn="' + esc(st.id) + '"><span class="wf-i">' + (i + 1) + '</span><span class="wf-nt"><small>'
-          + esc(W.labels[st.type] || st.type) + (sub(st) ? ' · ' + esc(sub(st)) : '') + '</small><b>' + esc(nameOf(st)) + '</b></span></button>' + (bad ? '<p class="wf-hint">' + esc(bad.msg) + '</p>' : '');
+          + esc([st.name && W.labels[st.type], sub(st)].filter(Boolean).join(' · ')) + '</small><b>' + esc(nameOf(st)) + '</b></span></button>' + (bad ? '<p class="wf-hint">' + esc(bad.msg) + '</p>' : '');
       };
       // The message is written right here. Blank means a new one, saved once it has a subject and body; a system message is read only.
       const tplF = (ch, c, tags) => {
@@ -300,12 +302,13 @@
           } catch (err) { say('#wfSaid', err.message); }
         }, 700);
       };
+      const BRANCHED = W.branched ? '<p class="wf-hint">This workflow has branches or jumps. Open the full builder to change them.</p>' : '';
       const panel = () => {
         const st = def.steps[sel];
-        if (sel === 'trigger') return '<p class="v-k">Trigger</p><h3>' + esc(trigName()) + '</h3><label class="v-fld"><span>Starts when</span><select data-wft>' + W.triggers.map(t => '<option value="' + t[0] + '"' + (t[0] === def.trigger.type ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select></label><p class="wf-hint">Changing the trigger clears its filters. Add filters in the full builder.</p>';
-        if (!st) return '<h3>Pick a step to edit it</h3>' +(W.branched ? '<p class="wf-hint">This workflow has branches or jumps. Open the full builder to change them.</p>' : '') + tr;
+        if (sel === 'trigger') return '<h3>Trigger</h3><label class="v-fld"><span>Starts when</span><select data-wft>' + W.triggers.map(t => '<option value="' + t[0] + '"' + (t[0] === def.trigger.type ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select></label><p class="wf-hint">Changing the trigger clears its filters. Add filters in the full builder.</p>' + BRANCHED;
+        if (!st) return (tr ? '' : '<h3>Pick a step to edit it</h3>') + BRANCHED + tr;
         const c = st.config || {}, tags = '<div class="wf-tags">' + W.merge.map(m => '<button type="button" data-wftag="{{' + m + '}}">{{' + m + '}}</button>').join('') + '</div>';
-        const head = '<p class="v-k">Step ' + (chain().indexOf(st) + 1) + ' · ' + esc(W.labels[st.type] || st.type) + '</p><h3>' + esc(nameOf(st)) + '</h3>';
+        const head = '<p class="v-k">Step ' + (chain().indexOf(st) + 1) + (st.name ? ' · ' + esc(W.labels[st.type] || st.type) : '') + '</p><h3>' + esc(nameOf(st)) + '</h3>';
         if (!EDIT[st.type]) return head + '<p class="wf-hint">This step is edited in the full builder.</p><a class="kb kb-g" href="/admin/workflows?id=' + W.id + '&view=classic">Open the full builder</a>';
         const tag = '<label class="v-fld"><span>Tag</span><input data-wff="tag" maxlength="40" value="' + esc(c.tag) + '"></label>';
         const f = {
@@ -317,7 +320,7 @@
         return head + '<label class="v-fld"><span>Name, optional</span><input data-wff="name" maxlength="80" value="' + esc(st.name || '') + '" placeholder="' + esc(W.labels[st.type]) + '"></label>' + f + '<div class="v-acts"><button class="kb kb-t" type="button" data-wfdel>Delete step</button></div>';
       };
       function draw() {
-        const steps = chain(), trig = '<button class="wf-n trg' + (sel === 'trigger' ? ' sel' : '') + '" type="button" data-wfn="trigger"><span class="wf-i">When</span><span class="wf-nt"><small>Trigger</small><b>' + esc(trigName()) + '</b></span></button>';
+        const steps = chain(), trig = '<button class="wf-n trg' + (sel === 'trigger' ? ' sel' : '') + '" type="button" data-wfn="trigger"><span class="wf-i">When</span><span class="wf-nt"><b>' + esc(trigName()) + '</b></span></button>';
         $('#wfFlow').innerHTML = trig + steps.map((st, i) => line(i) + node(st, i)).join('') + line(steps.length) + (dirtyPub ? '<button class="kb kb-p" type="button" data-wfpub>Publish changes</button>' : '');
         // Keep the panel while someone is typing a message in it, so an autosave never takes their cursor.
         if (!(document.activeElement && document.activeElement.closest('#wfP [data-wfm]'))) $('#wfP').innerHTML = panel();
@@ -335,7 +338,7 @@
         }
         if (e.target.closest('[data-wfdel]')) {
           const st = def.steps[sel], prev = prevOf(sel);
-          link(prev, st.next || null); delete def.steps[sel]; sel = null; draw(); save();
+          link(prev, st.next || null); delete def.steps[sel]; sel = 'trigger'; draw(); save();
           say('#wfSaid', 'Deleted "' + nameOf(st) + '".', async () => { st.next = (prev === 'start' ? def.start : def.steps[prev].next) || null; def.steps[st.id] = st; link(prev, st.id); draw(); save(); });
           return;
         }

@@ -963,7 +963,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .tm-head,.tm-row{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 120px;align-items:center;gap:16px}
 .tm-head{height:40px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
 .tm-row{position:relative;min-height:64px;border-bottom:1px solid var(--line);font-size:14px;transition:background .15s ease-out}
-.tm-row:hover,.tm-row.cf,.tm-row:focus-within{background:linear-gradient(90deg,transparent,#111113 6%,#111113 94%,transparent)}
+.tm-row:hover,.tm-row.cf,.tm-row:focus-within{background:linear-gradient(90deg,transparent,rgba(255,255,255,.04) 6%,rgba(255,255,255,.04) 94%,transparent)}
 .tm-who{display:flex;align-items:center;gap:12px;min-width:0}.tm-who>span:last-child{min-width:0}
 .tm-who b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tm-who em{font-style:normal;font-weight:400;color:var(--faint);margin-left:6px}
 .tm-who small,.tm-st small{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1025,7 +1025,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .jn-f{margin-top:16px;font-size:13px;line-height:19px;color:var(--mute)}
 @media (max-width:1023px){
   .tm-head{display:none}.tm-row{grid-template-columns:minmax(0,1fr) auto;padding:12px 0;row-gap:8px}.tm-role,.tm-last{display:none}
-  .tm-act{position:static;transform:none;opacity:1;pointer-events:auto;grid-column:1/-1;background:none;padding:0;flex-wrap:wrap}
+  .tm-act{position:static;transform:none;opacity:1;pointer-events:auto;background:none;padding:0;flex-wrap:wrap}
   .tm-tools{flex-wrap:wrap}#tmQ{width:100%}.pf-g{grid-template-columns:minmax(0,1fr)}
   .tm-gh,.tm-gr{grid-template-columns:minmax(0,1fr) 44px 44px 72px}.jn{padding-top:72px}.jn h1{font-size:26px;line-height:32px}}
 @media (prefers-reduced-motion:reduce){.tm-chip,.jn{animation:none}.tm-act,.tm-row,.tm-pill{transition:none}}
@@ -1081,7 +1081,7 @@ dialog.v-sheet::backdrop{background:rgba(0,0,0,.42)}
 .wf-head,.wf-r{display:grid;grid-template-columns:minmax(0,1fr) 150px 120px 52px;align-items:center;gap:20px}
 .wf-head{height:40px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
 .wf-r{min-height:72px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .18s ease-out}
-.wf-r:hover{background:linear-gradient(90deg,transparent,#111113 6%,#111113 94%,transparent)}
+.wf-r:hover{background:linear-gradient(90deg,transparent,rgba(255,255,255,.04) 6%,rgba(255,255,255,.04) 94%,transparent)}
 .wf-r.off .wf-s{opacity:.45}
 .wf-s{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-size:14px;color:var(--mute)}
 .wf-c{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:8px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);color:rgba(255,255,255,.85);font-size:13px;white-space:nowrap}
@@ -1186,7 +1186,7 @@ input.sw:disabled{opacity:.35;cursor:not-allowed}
 .tm-fc button:hover{background:rgba(255,255,255,.1)}.tm-fc button.on{background:#fff;color:#0a0a0a;box-shadow:none}
 .tm-head,.tm-row{grid-template-columns:minmax(0,1fr) 140px 170px 110px 40px}
 .tm-act{position:static;transform:none;opacity:1;pointer-events:auto;padding:0;background:none;justify-self:end}
-.tm-row.cf .tm-act{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:48px;background:linear-gradient(90deg,transparent,#111113 48px)}
+.tm-row.cf .tm-act{position:absolute;right:0;top:50%;transform:translateY(-50%);padding-left:48px;background:linear-gradient(90deg,transparent,#232326 48px)}
 .tm-more{width:32px;height:32px;border:0;border-radius:50%;background:none;color:rgba(255,255,255,.6);font-size:16px;letter-spacing:1px;cursor:pointer;transition:background .15s ease-out}
 .tm-more:hover,.tm-more[aria-expanded="true"]{background:rgba(255,255,255,.1);color:#fff}
 .tm-menu{position:absolute;right:0;top:calc(100% - 6px);z-index:30;display:flex;flex-direction:column;min-width:190px;padding:6px;border-radius:14px;background:rgba(24,24,27,.94);backdrop-filter:blur(16px);box-shadow:0 0 0 1px rgba(255,255,255,.1),0 18px 44px rgba(0,0,0,.55);animation:vin .16s ease-out}
@@ -1732,3 +1732,7 @@ main p,main .sub{text-wrap:pretty}
   .pf,.acts,.v-fl,.v-lr{flex-wrap:wrap}.ph .acts{min-width:0;max-width:100%}
   .pv-phone{width:100%;padding:6px;border-radius:30px}.pv-phone iframe{width:100%;border-radius:24px}
 }
+/* Team and Workflows lists sit on the same charcoal as every other list. */
+.wrap :is(#tmList,#wfList){--mute:#a3a3a9;--faint:#8e8e95;--line:rgba(255,255,255,.08);margin-top:8px;padding:4px 24px;border-radius:16px;background:var(--char)}
+.wrap :is(#tmList,#wfList)>:last-child{border-bottom:0}.wrap :is(.tm-head,.wf-head){padding-left:24px;padding-right:24px;border-bottom:0}
+@media (max-width:1023px){.wrap :is(#tmList,#wfList){padding:4px 16px}}

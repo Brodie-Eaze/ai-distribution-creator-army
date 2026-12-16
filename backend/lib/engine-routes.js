@@ -40,6 +40,7 @@ async function ownerData(key,s,q) {
     d.journeyOn = !!await workflows.journeyReady(pool);
     d.sessions = (await workshops.list(s)).map(w => ({...w,local:w.starts_at && zoom.localStart(w.starts_at,w.timezone)}));
     d.zoom = (await platform.integrations.list(s)).some(i => i.id === 'zoom' && i.enabled && !i.missing.length);
+    if (q.has('zoom')) { try { d.zoomList = await zoom.upcoming(s); } catch (e) { d.zoomError = e.safe || 'Zoom request failed'; } }
     if (q.has('session')) { d.id = idOf(q.get('session')); d.guests = await workshops.registrants(s,d.id,ownerRole); d.w = await workshops.get(s,d.id); }
   }
   if (key === 'attribution') {
@@ -117,6 +118,9 @@ async function ownerPost(key,action,id,s,b,file,by = 'owner') {
       await pool.query('INSERT INTO message_templates(name,channel,subject,body) VALUES($1,$2,$3,$4)',[name,channel,subject || null,body]); break;
     }
     case 'workshops/type': await cv.workshopTypes.save(pool,b,rev); break;
+    case 'workshops/zoom-import':
+      await transaction(pool,async db => cv.workshopTypes.assignSession(db,await workshops.importZoom({...s,pool:db},b),b.workshop_type_id ? idOf(b.workshop_type_id) : null));
+      cv.invalidate(pool,'types'); break;
     case 'workshops/save':
     case 'workshops/session':
       await transaction(pool,async db => {

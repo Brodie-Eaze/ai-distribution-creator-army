@@ -69,6 +69,7 @@ S2S apps use the `:admin` granular scopes (account-wide). Classic scope shown fo
 |---|---|---|
 | Create meeting | `meeting:write:meeting:admin` | `meeting:write:admin` |
 | Get a meeting | `meeting:read:meeting:admin` | `meeting:read:admin` |
+| List a host's meetings (Pull in from Zoom) | `meeting:read:list_meetings:admin` | `meeting:read:admin` |
 | Add meeting registrant | `meeting:write:registrant:admin` | `meeting:write:admin` |
 | List meeting registrants | `meeting:read:list_registrants:admin` | `meeting:read:admin` |
 | Past meeting details | `meeting:read:past_meeting:admin` | `meeting:read:admin` |

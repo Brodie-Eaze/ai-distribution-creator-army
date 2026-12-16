@@ -98,7 +98,13 @@ function owner(key, d, csrf) {
     const linkForm = sheet('Edit', 'Workshop link', post(`${path}/link`, csrf, fld('Where creator links send people', `<input type="url" name="url" placeholder="https://" value="${e(ws.url || ws.fallback || '')}">`) + submit('Save link')));
     const dateForm = sheet('Add date', 'Add a workshop date', post(`${path}/dates`, csrf, fld('Date', '<input type="date" name="date" required>') + fld('Time (Brisbane)', '<input type="time" name="time" required>') + fld('Title', '<input name="title" maxlength="120" placeholder="Free live workshop">') + submit('Add date')), 'primary');
     const dates = ws.dates.length ? tbl('<th>When (Brisbane)</th><th>Title</th><th></th>', ws.dates.map(r => `<tr><td>${e(bris(r.starts_at))}</td><td>${e(r.title || 'Free live workshop')}</td><td class="r">${act(`${path}/dates/${r.id}/delete`, 'Remove', csrf)}</td></tr>`).join('')) : none('No dates yet.');
-    body = `<div class="st-b"><div class="st-r"><span><b>Workshop link</b><small>${e(ws.url || ws.fallback || 'Not set')}</small></span><span class="v-hold">${linkForm}</span></div></div>${h2('Upcoming dates', dateForm)}${dates}` + body;
+    let inZoom = '';
+    if (d.zoomError) inZoom = none(e(`${d.zoomError}.`),link('/admin/connectors/integrations','Open Zoom settings'));
+    if (d.zoomList) { const here = new Set(d.sessions.map(w => `${w.zoom_kind}:${w.zoom_id}`)), typed = d.types.some(t => t.status === 'active');
+      const use = m => { const id = hidden('zoom_kind',m.kind) + hidden('zoom_id',m.id); return typed ? form('zoom-import','Use this',id + type()) : `<form class="inl" action="${path}/zoom-import" method="post">${hidden('csrf',csrf)}${id}<button class="kb kb-p kb-s" type="submit">Use this</button></form>`; };
+      const added = m => here.has(`${m.kind}:${m.id}`), right = m => m.one_off && !added(m) ? `<span class="v-hold">${use(m)}</span>` : '';
+      inZoom = h2('Upcoming in Zoom') + (d.zoomList.length ? `<div class="st-b">${d.zoomList.map(m => `<div class="st-r"><span><b>${e(m.title)}</b><small>${e(bris(m.starts_at))}${added(m) ? '. Added' : m.one_off ? '' : '. Repeats, so make it a single meeting in Zoom.'}</small></span>${right(m)}</div>`).join('')}</div>` : none('No upcoming workshops in Zoom.')); }
+    body = `<div class="st-b"><div class="st-r"><span><b>Workshop link</b><small>${e(ws.url || ws.fallback || 'Not set')}</small></span><span class="v-hold">${linkForm}</span></div></div>${inZoom}${h2('Upcoming dates', dateForm)}${dates}` + body;
     if (d.w) {
       const w = d.w;
       body += form(w.id+'/replay','Set replay',field('replay_url','Replay URL',w.replay_url,'url') + field('replay_expires_date','Expiry date','','date') + field('replay_expires_time','Expiry time','','time')) +

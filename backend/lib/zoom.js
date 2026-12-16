@@ -87,6 +87,27 @@ async function createWorkshop(system, w) {
   if (!/^\d{1,20}$/.test(id)) throw zoomError('Zoom returned no meeting id');
   return { id, uuid: typeof r.uuid === 'string' ? r.uuid.slice(0, 100) : null };
 }
+// Sessions made in Zoom. Type 2 is a one-off meeting and 5 a one-off webinar; the rest repeat and share one id across dates.
+const ONE_OFF = { meeting: 2, webinar: 5 };
+// shortcut: first 300 upcoming per kind, page on next_page_token if a host ever has more.
+async function upcoming(system) {
+  const cfg = await settings(system), out = [];
+  for (const kind of ['meeting', 'webinar']) {
+    let r;
+    try { r = await api(system, 'GET', `/users/${encodeURIComponent(cfg.host_user)}/${kind}s?type=upcoming&page_size=300`, null, { cfg }); }
+    catch (e) { if (kind === 'webinar' && !e.retryable) continue; throw e; } // No webinar plan: meetings still list.
+    for (const m of r?.[kind + 's'] || []) if (new Date(m.start_time) > new Date())
+      out.push({ kind, id: String(m.id), title: String(m.topic || ''), starts_at: new Date(m.start_time), one_off: m.type === ONE_OFF[kind] });
+  }
+  return out.sort((a, b) => a.starts_at - b.starts_at);
+}
+// One session with its settings. The host and join links in Zoom's answer are dropped here.
+async function session(system, kind, id) {
+  const r = await api(system, 'GET', `/${product({ zoom_kind: kind })}/${id}`), s = r?.settings || {};
+  return { id: String(r?.id ?? ''), uuid: typeof r?.uuid === 'string' ? r.uuid.slice(0, 100) : null, title: String(r?.topic || ''), agenda: String(r?.agenda || ''),
+    starts_at: new Date(r?.start_time), timezone: String(r?.timezone || ''), duration_minutes: Number(r?.duration), one_off: r?.type === ONE_OFF[kind],
+    approval: s.approval_type, sends_emails: s.registrants_confirmation_email !== false };
+}
 const updateWorkshop = (system, w) => api(system, 'PATCH', `/${product(w)}/${w.zoom_id}`, body(w));
 async function cancelWorkshop(system, w) {
   try { await api(system, 'DELETE', `/${product(w)}/${w.zoom_id}`); }
@@ -216,6 +237,6 @@ async function webhook(system, { headers, raw, now = Date.now() }) {
 
 module.exports = {
   TIMEOUT_MS, SIGNATURE_WINDOW_MS, REPORT_PAGE_SIZE, REPORT_DELAYS_MINUTES, FULL_CODES,
-  audit, token, api, createWorkshop, updateWorkshop, cancelWorkshop, addRegistrant, cancelRegistrant, isFull, participants, startUrl, test, verify, webhook, localStart,
+  audit, token, api, upcoming, session, createWorkshop, updateWorkshop, cancelWorkshop, addRegistrant, cancelRegistrant, isFull, participants, startUrl, test, verify, webhook, localStart,
   _clearTokens: () => tokens.clear()
 };

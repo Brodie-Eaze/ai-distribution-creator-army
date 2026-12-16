@@ -8,6 +8,39 @@
   // A form that posts and leaves the page: the button reads as working at once and cannot be pressed twice. Back brings it round again.
   document.addEventListener('submit', e => { const b = e.submitter; setTimeout(() => { if (e.defaultPrevented || e.target.method !== 'post' || !b) return; b.setAttribute('aria-busy', 'true'); if (b.dataset.busy) b.textContent = b.dataset.busy; }); });
   window.addEventListener('pageshow', e => { if (e.persisted && $('[aria-busy=true]')) location.reload(); });
+  // Leaving for another page: the loading screen goes up at once, over any open sheet. A file, a new tab or a link within this page leaves nothing.
+  const ld = $('.ld'), rest = () => { ld.classList.remove('on'); if (ld.popover) { ld.hidePopover(); ld.popover = null; } };
+  const leave = () => { try { ld.popover = 'manual'; ld.showPopover(); } catch { ld.popover = null; } ld.classList.add('on'); setTimeout(rest, 10000); };
+  const page = (href, target) => { const u = new URL(href, location.href); return (!target || target === '_self') && u.origin === location.origin && !/\.\w+$/.test(u.pathname) && !(u.hash && u.pathname + u.search === location.pathname + location.search); };
+  if (ld) {
+    addEventListener('click', e => { const a = e.target.closest?.('a[href]'); if (a && !e.defaultPrevented && !e.button && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && !a.hasAttribute('download') && page(a.href, a.target)) { carry(a); leave(); } });
+    addEventListener('submit', e => { const f = e.target, b = e.submitter; if (!e.defaultPrevented && f.method !== 'dialog' && page(b?.hasAttribute('formaction') ? b.formAction : f.action, b?.formTarget || f.target)) { carry(f); leave(); } });
+    addEventListener('pageshow', e => { if (e.persisted) rest(); });
+    addEventListener('beforeunload', e => setTimeout(() => { if (e.defaultPrevented) rest(); })); // they chose to stay
+  }
+  // Going deeper keeps your place. A link in the page opens inside the section you came from: its menu item stays lit and the trail gains a level.
+  // Only the menu, search and the top bar change section. The place travels with the click, and lives in this history entry for Back and Reload.
+  const rail = $$('.side .ri'), crumb = $('.crumb'), own = rail.find(a => a.hasAttribute('aria-current'));
+  const here = location.pathname + location.search, samePath = (a, b) => a.split('?')[0] === b.split('?')[0];
+  let place = own && crumb ? { at: own.pathname, trail: $$('a,b', crumb).map(x => [x.textContent, x.tagName === 'A' ? x.getAttribute('href') : here]) } : null;
+  if (place) {
+    let go = null; try { go = JSON.parse(sessionStorage.getItem('cxGo')); sessionStorage.removeItem('cxGo'); } catch { /* private mode: the page keeps its own section */ }
+    if (!go || Date.now() - go.ts > 30000) go = performance.getEntriesByType('navigation')[0]?.type === 'navigate' ? null : history.state?.cxGo;
+    const home = go && rail.find(a => a.pathname === go.at);
+    if (home && go.at !== place.at) {
+      const title = place.trail.at(-1)[0], i = go.trail.findIndex(([l, h]) => h === here || (l === title && samePath(h, here)));
+      place = { at: go.at, trail: [...(i < 0 ? go.trail : go.trail.slice(0, i)), [title, here]] };
+      own.removeAttribute('aria-current'); home.setAttribute('aria-current', 'page');
+      crumb.replaceChildren(...place.trail.flatMap(([l, h], k, all) => { const last = k === all.length - 1, x = document.createElement(last ? 'b' : 'a'), s = document.createElement('i'); x.textContent = l; s.textContent = '/'; if (last) return [x]; x.href = h; return [x, s]; }));
+      history.replaceState({ ...history.state, cxGo: { at: go.at, trail: go.trail } }, '');
+    }
+  }
+  // from: what was pressed. A tab swaps the last level, a breadcrumb goes back up to its own, anything else in the page goes one deeper.
+  const carry = from => {
+    if (!place || from.closest('.side,#pal') || (from.closest('.top') && !from.closest('.crumb'))) return;
+    const up = from.closest('.crumb') ? $$('a', crumb).indexOf(from) : from.closest('nav') ? place.trail.length - 1 : place.trail.length;
+    try { sessionStorage.setItem('cxGo', JSON.stringify({ at: place.at, trail: place.trail.slice(0, up), ts: Date.now() })); } catch { /* private mode */ }
+  };
   const say = text => { const el = $('.v-said'); if (!el) return; el.textContent = text; el.hidden = false; };
   const post = async (path, fields, multipart) => {
     const body = multipart || new URLSearchParams({ csrf, ...fields });
@@ -127,7 +160,7 @@
     const none = $('#gNone'); if (none) none.hidden = n > 0; };
   $('#gQ')?.addEventListener('input', gFilter); if ($('#gQ')?.value) gFilter();
   document.addEventListener('click', e => { const a = e.target.closest('.v-fil a[data-gf]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault();
-    $$('.v-fil a[data-gf]').forEach(x => x.classList.toggle('on', x === a)); history.replaceState(null, '', a.href); gFilter(); });
+    $$('.v-fil a[data-gf]').forEach(x => x.classList.toggle('on', x === a)); history.replaceState(history.state, '', a.href); gFilter(); });
   addEventListener('keydown', e => { if (e.key === '/' && !typing() && $('#gQ')) { e.preventDefault(); $('#gQ').focus(); } });
 
   // Strips and tables that scroll sideways: fade the edge that has more, and let the keyboard scroll one that holds nothing to tab to.

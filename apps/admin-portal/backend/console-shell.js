@@ -55,6 +55,7 @@ const feedText = f => {
     : f.kind === 'request' ? `<b>${who}</b> asked to be paid` : `<b>${who}</b> was paid`;
 };
 
+const LOADING = `<div class="ld" aria-hidden="true">${MARK.replaceAll('hot', 'ld-hot')}</div>`; // its own gradient id: the rail carries the same mark
 // active: one of the NAV keys. crumbs: [[label, href?]...] ending in the current page. data: console-data.shell().
 // who: the signed in person (team.principal) or null. It limits the rail to their areas and names the Owner menu.
 function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null }) {
@@ -70,7 +71,7 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution console</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=block"><link rel="stylesheet" href="${CSS}"></head>
-<body class="cx" data-csrf="${e(csrf)}"><div class="app">
+<body class="cx" data-csrf="${e(csrf)}">${LOADING}<div class="app">
 <aside class="side" aria-label="Main"><div class="brand">${MARK}<b>AI Distribution<small>Creator Army</small></b></div>
 <nav class="rail" aria-label="Pages">${NAV.filter(n => may(n[0])).map(link).join('')}</nav>${strip}
 <nav class="rail rfoot" aria-label="Settings">${may('settings') ? link(SETTINGS) : ''}</nav></aside>
@@ -87,4 +88,4 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
 <script type="application/json" id="cx-pages" data-search="/admin/search.json">${json(PAGES.filter(p => !who || who.perms.areas[p[3]]?.v).map(p => p.slice(0, 3)))}</script>${extra}<script src="${ADMIN_JS}" defer></script><script src="${JS}" defer></script></body></html>`;
 }
 
-module.exports = { frame, MARK, OMARK, ASSET: { css: CSS, js: JS, admin: ADMIN_JS }, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };
+module.exports = { frame, MARK, OMARK, LOADING, ASSET: { css: CSS, js: JS, admin: ADMIN_JS }, json, st, av, url, day, dm, clock, ago, plural, n0, countdown, feedText, e, money, hidden, icon, parts, TZ };

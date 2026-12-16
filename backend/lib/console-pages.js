@@ -151,7 +151,7 @@ async function linksPage(s, range, who, read, now = Date.now()) {
     const k = `${cid}:${key}`;
     if (!out.has(k)) {
       const c = cr.by.get(String(cid)), slug = c?.slug || c?.code || '', t = key[0] === 't' && byTemplate.get(key.slice(1)), l = !t && byLink.get(key.slice(1));
-      out.set(k, { key: k, creatorId: String(cid), path: t ? `/w/${t.slug}/${slug}` : L.linkPath(slug, l), title: t ? t.name : l && !l.is_default ? l.label : 'Main link',
+      out.set(k, { key: k, id: l ? String(l.id) : null, creatorId: String(cid), path: t ? `/w/${t.slug}/${slug}` : L.linkPath(slug, l), title: t ? t.name : l && !l.is_default ? l.label : 'Main link',
         platform: l?.source || '', clicks: 0, signups: 0, series: keys.map(() => 0), devices: {}, sources: {} });
     }
     return out.get(k);

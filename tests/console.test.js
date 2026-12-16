@@ -229,17 +229,16 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.doesNotMatch(html, /Zoom recording is ready\./, 'alert titles drop the trailing full stop');
   });
 
-  await t.test('owner notes 14 Dec, Links: one set of section tabs (parity owner only), Filter beside the ranges, a partial last point, every row opens its detail', async () => {
+  await t.test('owner notes 14 Dec, Links: no section tabs, the panel of a link opens its controls, Filter beside the ranges, a partial last point, every row opens its detail', async () => {
     const html = await (await request('/admin/links?range=7', undefined, { Cookie: cookie })).text();
-    const tabs = /<nav class="ptabs" aria-label="Links sections">([\s\S]*?)<\/nav>/.exec(html)[1];
-    assert.deepEqual([...tabs.matchAll(/>([^<]+)<\/a>/g)].map(m => m[1]), ['Links', 'Control', 'Link templates', 'Attribution parity']);
+    assert.doesNotMatch(html, /class="ptabs"|Attribution parity|Link templates/, 'the old section tabs are gone');
     assert.doesNotMatch(html, /class="kb kb-g" href="\/admin\/links\/control"/, 'no header buttons');
     assert.match(html, /<div class="v-fl v-lr"><details class="dd"><summary class="kb kb-g kb-s">Filter<\/summary>[\s\S]*?<\/details><nav class="v-seg"/, 'Filter on the range row');
     assert.match(html, /class="v-part"/); assert.match(html, /<span>Today so far<\/span><\/div><\/div>/);
     const opens = [...html.matchAll(/class="v-row v-lk go" data-open="(ls-\d+)"/g)].map(m => m[1]);
     for (const id of opens) assert.ok(html.includes(`<dialog id="${id}"`), id);
     const V = require('../apps/admin-portal/backend/console-views-more'), d = await require('../backend/lib/console-pages').linksPage({ pool, store, privacy: store.privacy, env }, '30', null);
-    assert.doesNotMatch(V.linksPage(d, 'x', env, '', { owner: false }), /Attribution parity/, 'parity is owner only');
+    const own = d.links.find(l => l.id); assert.ok(own); assert.ok(V.linksPage(d, 'x', env, '', {}).includes(`href="/admin/links/control/${own.id}">Manage</a>`));
     assert.match(V.linksPage({ ...d, keys: d.keys.slice(0, 3), hourly: true, links: [] }, 'x', env, '', {}), /This hour so far/);
   });
 
@@ -268,13 +267,18 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.match(css, /\.kt \.kt-info \.kt-m\{flex-wrap:wrap;row-gap:4px\}/); assert.match(css, /\.kt \.kt-info \.kt-m>span\{white-space:nowrap\}/);
   });
 
+  await t.test('owner notes 16 Dec: every console page carries the loading screen, which clears by CSS alone; no crossfade is left', async () => {
+    for (const route of ['/admin', '/admin/links', '/admin/settings']) assert.match(await (await request(route, undefined, { Cookie: cookie })).text(), /<body class="cx"[^>]*><div class="ld" aria-hidden="true"><svg/, route);
+    const css = require('node:fs').readFileSync(require('../backend/paths').frontendFile('console.css'), 'utf8');
+    assert.match(css, /\.ld\{[^}]*opacity:0;visibility:hidden;animation:ldout [^}]*backwards\}/, 'it rests hidden, so nothing has to run to take it down'); assert.doesNotMatch(css, /@view-transition/);
+  });
+
   await t.test('GAPS: hidden console pages are linked, and the classic and owner-view routes answer properly', async () => {
     const page = async route => (await request(route, undefined, { Cookie: cookie })).text();
-    assert.match(await page('/admin/links'), /href="\/admin\/links\/control"/);
     const content = await page('/admin/content');
     for (const href of ['/admin/campaigns', '/admin/campaign-review', '/admin/accounts', '/admin/campaign-settings']) assert.ok(content.includes(`href="${href}"`), href);
     const settings = await page('/admin/settings');
-    for (const href of ['/admin/agreement', '/admin/emails']) assert.ok(settings.includes(`href="${href}"`), href);
+    for (const href of ['/admin/agreement', '/admin/emails', '/admin/links/control', '/admin/links/control/settings', '/admin/link-templates']) assert.ok(settings.includes(`href="${href}"`), href);
     const start = await request(`/admin/creators/${creator.creator.id}/view/hub/start`, undefined, { Cookie: cookie });
     assert.equal(start.headers.get('location'), `/admin/creators/${creator.creator.id}`);
     // A social account waiting for activation is a task.

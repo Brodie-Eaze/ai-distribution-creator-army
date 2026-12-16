@@ -5,7 +5,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const paths = require('../../../backend/paths');
-const { MARK, OMARK, ASSET, st, url, json, day, dm, clock, ago, plural, countdown, e, hidden, icon, money } = require('../../admin-portal/backend/console-shell');
+const { MARK, OMARK, LOADING, ASSET, st, url, json, day, dm, clock, ago, plural, countdown, e, hidden, icon, money } = require('../../admin-portal/backend/console-shell');
 
 const send = require('./send-sheet');
 const asset = f => `/${f}?v=` + crypto.createHash('sha1').update(fs.readFileSync(paths.frontendFile(f))).digest('hex').slice(0, 10);
@@ -63,7 +63,7 @@ function shell({ title, active, crumb, parent = null, body, x, opts, extra = '',
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=block"><link rel="stylesheet" href="${ASSET.css}"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}${start ? `<link rel="stylesheet" href="${START}">` : ''}</head>
-<body class="cx cxp" data-csrf="${e(csrf)}"><a class="skip" href="#content">Skip to content</a><div class="app">
+<body class="cx cxp" data-csrf="${e(csrf)}">${LOADING}<a class="skip" href="#content">Skip to content</a><div class="app">
 <aside class="side" aria-label="Main"><a class="brand" href="${base}/hub">${MARK}<b>AI Distribution<small>Creator Army</small></b></a>
 <nav class="rail" aria-label="Pages">${nav.map(link).join('')}</nav>${strip}
 <nav class="rail rfoot" aria-label="Settings">${link(SETTINGS)}</nav></aside>

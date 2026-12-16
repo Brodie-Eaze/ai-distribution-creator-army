@@ -1,12 +1,12 @@
-// Connections page, modelled on Vercel's Integrations list: one hairline row per real service in groups, a monochrome mark, setup in a sheet,
+// Connections page, modelled on Vercel's Integrations list: one hairline row per real service in groups, the vendor's logo, setup in a sheet,
 // and a link straight to the vendor to get keys.
 // Secrets are never printed: a saved key shows only "Set. Leave blank to keep it".
 const { escape: e, hidden } = require('../../../backend/lib/portal-views');
 const { st } = require('./console-shell');
-const LOGO = require('./logos');
 
-// Monochrome: the brand glyph in ink, no brand colour and no tile. A service without a glyph gets a plain ring, never initials.
-const logo = (id, size = 24) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${LOGO[id] ? `<path fill="#fafafa" d="${LOGO[id].path}"/>` : '<circle cx="12" cy="12" r="9.25" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/>'}</svg>`;
+// Each service's own logo in its own colours. Email and manual counts belong to no one vendor, so they carry our mark.
+const FILE = { zoom: 'zoom.svg', claude: 'claude.svg', sms: 'sms.svg', postmark: 'postmark.png', google: 'google.svg', stripe: 'stripe.svg', youtube: 'youtube.svg', tiktok: 'tiktok.svg', instagram: 'instagram.svg', apify: 'apify.svg', ghl: 'ghl.png' };
+const logo = (id, size = 28) => `<img class="cx-lo" src="${FILE[id] ? `/img/logos/${FILE[id]}` : '/brand/mark-sm.svg'}" width="${size}" height="${size}" alt="">`;
 const GET = { zoom: 'https://marketplace.zoom.us/develop/create', sms: 'https://console.twilio.com', ghl: 'https://app.gohighlevel.com', apify: 'https://console.apify.com/settings/integrations',
   youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', claude: 'https://claude.ai/download', stripe: 'https://dashboard.stripe.com/apikeys',
   google: 'https://console.cloud.google.com/apis/credentials', postmark: 'https://account.postmarkapp.com/servers', tiktok: 'https://developers.tiktok.com' };

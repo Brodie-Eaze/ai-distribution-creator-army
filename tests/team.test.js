@@ -311,7 +311,7 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
       const html = await res.text();
       assert.doesNotMatch(html, /style="|[–—]/, route);
     }
-    // The standard: no eyebrows, subtitles or helper lines, notices as one plain line, status as neutral text, monochrome connection marks.
+    // The standard: no eyebrows, subtitles or helper lines, notices as one plain line, status as neutral text, each connection's real logo.
     const banned = {
       '/admin/settings': /<p class="v-said" role="status"><span>(Google sign-in|GoHighLevel sign-ups)|Alerts do not send until/,
       '/admin/team': /Press Enter or paste a list|Paste a list to add many|<b>[^<]*<\/b><small>[^<]*<\/small><\/span><\/label>|class="tm-st [a-z]+"><i>|<i class="pd">|No password to set/,
@@ -322,7 +322,9 @@ module.exports = async function teamTests(t, { pool, env, server, request, admin
       '/admin/workflows/rule-hold': /<p class="v-k">Fixed/
     };
     for (const [route, bad] of Object.entries(banned)) assert.doesNotMatch(await (await page(route)).text(), bad, route);
-    assert.match(await (await page('/admin/connectors/integrations')).text(), /<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fafafa"/, 'marks are ink, not brand colour');
+    const marks = [...(await (await page('/admin/connectors/integrations')).text()).matchAll(/<img class="cx-lo" src="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(marks.includes('/img/logos/zoom.svg') && marks.includes('/img/logos/postmark.png'));
+    for (const src of new Set(marks)) assert.match((await page(src)).headers.get('content-type') || '', /^image\//, `${src} is served`);
     assert.match(await (await page('/admin/workflows')).text(), /<div class="wf-nt"><b>[^<]+<\/b><small>When /, 'a workflow is a plain row: name, then its sentence');
     const teamHtml = await (await page('/admin/team')).text();
     assert.match(teamHtml, /role="switch"|tm-row/); assert.match(teamHtml, /member1@example\.test/);

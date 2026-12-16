@@ -11,6 +11,8 @@ const rows = async (db, sql, values = []) => {
   catch (error) { error.database = true; throw error; }
 };
 const first = async (db, sql, values) => (await rows(db, sql, values))[0] || null;
+// An interview email still waiting to go is stopped once the application moves on (booked by hand, approved, declined, or sent again).
+const dropInvite = (db, id) => db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE status='queued' AND id=(SELECT interview_message_id FROM applications WHERE id=$1)", [id]);
 
 class Store {
   // env (HMAC_KEY, PUBLIC_URL) lets register write the contact and touches; without it they are skipped (phone lookup needs HMAC_KEY).
@@ -151,6 +153,9 @@ class Store {
           const values = fields.accept(defs,block,submitted);
           await fields.write(db,this.privacy,{contactId:contact.id,registrationId:registration.id},values);
         }
+        // opts.answers: the owner's own questions on the workshop page, already checked (lib/workshop-page.js).
+        // Last, so what a guest typed beats a value that came in on the link.
+        if (opts.answers && Object.keys(opts.answers).length) await require('./custom-values').fields.write(db, this.privacy, { contactId: contact.id, registrationId: registration.id }, opts.answers);
         await require('./tracking').attachRegistration(db, system, { registrationId: registration.id, contactId: contact.id, cookieId: cookies.ca_cid, at });
         // A typed or prefilled code is a touch of its own, once per contact, creator and Brisbane day (spec 7.6).
         if (creator && credit.method === 'code' && !(await first(db, `SELECT 1 AS x FROM touches WHERE kind='code' AND contact_id=$1 AND creator_id=$2 AND ts>=$3`, [contact.id, creator.id, require('./metrics').startOfDay(at)])))
@@ -260,9 +265,9 @@ class Store {
       await db.query("UPDATE submissions SET url='erased' WHERE creator_id=$1", [id]);
       await db.query("UPDATE content_submissions SET url='erased',post_key='erased:'||id WHERE creator_id=$1", [id]);
       await db.query("UPDATE content_account_posts p SET url='erased',post_key='erased:'||p.id FROM content_accounts a WHERE a.id=p.account_id AND a.creator_id=$1", [id]);
-      // Their drafts are video of them: the rows go here and the caller deletes the files once this commits.
-      const drafts = (await rows(db, 'DELETE FROM plan_drafts WHERE creator_id=$1 RETURNING file', [id])).map(r => r.file);
-      await db.query("UPDATE plan_items SET title='Erased',brief='Erased',removed_at=COALESCE(removed_at,now()),post_url=CASE WHEN post_url IS NULL THEN NULL ELSE 'erased' END,post_key=CASE WHEN post_key IS NULL THEN NULL ELSE 'erased:'||id END WHERE creator_id=$1", [id]);
+      // Their drafts are video of them: the rows go here, the files are written down, and the caller deletes them once this commits.
+      const drafts = await require('./plans').forget(db, id);
+      await require('./kits').erase(db, id);
       await db.query('UPDATE deletion_requests SET completed_at=now() WHERE creator_id=$1', [id]);
       await db.query('INSERT INTO admin_audit(action,target) VALUES($1,$2)', ['creator erased on request', String(id)]);
       return { already: false, tokens, drafts };
@@ -279,7 +284,11 @@ class Store {
     });
   }
   async applications() {
-    return (await rows(this.pool, 'SELECT * FROM applications ORDER BY created_at DESC,id DESC')).map(a => ({ ...a, data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')),
+    // not_sent: the last interview email failed, bounced or was stopped, so "Link sent" would be untrue.
+    return (await rows(this.pool, `SELECT a.*,m.status AS invite_status,m.last_error AS invite_error,m.sent_at AS invite_sent_at,
+      CASE WHEN a.interview_status='link_sent' AND (m.status IN ('failed','suppressed','cancelled') OR m.provider_status IN ('bounced','logged')) THEN 'not_sent' ELSE a.interview_status END AS interview_status,
+      (SELECT id FROM creators c WHERE c.application_id=a.id) AS creator_id
+      FROM applications a LEFT JOIN messages m ON m.id=a.interview_message_id ORDER BY a.created_at DESC,a.id DESC`)).map(a => ({ ...a, data: JSON.parse(this.privacy.decrypt(a.payload_enc, 'applications.payload_enc')),
       decline_reason: a.decline_reason && this.privacy.decrypt(a.decline_reason, 'applications.decline_reason'),
       interview_notes: a.interview_notes_enc ? this.privacy.decrypt(a.interview_notes_enc, 'applications.interview_notes_enc') : '' }));
   }
@@ -288,9 +297,13 @@ class Store {
     const status = ['link_sent', 'booked', 'done', 'no_show'].includes(b.status) ? b.status : null;
     const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 5000) : null;
     if (!status && notes === null) fail(400);
-    const result = await first(this.pool, `UPDATE applications SET interview_status=COALESCE($2,interview_status),
+    const result = await transaction(this.pool, async db => {
+      if (!await first(db, 'SELECT 1 FROM applications WHERE id=$1 FOR UPDATE', [id])) fail(404);
+      if (status) await dropInvite(db, id);
+      return first(db, `UPDATE applications SET interview_status=COALESCE($2,interview_status),interview_message_id=CASE WHEN $2::text IS NULL THEN interview_message_id END,
       interview_notes_enc=CASE WHEN $3::boolean THEN $4 ELSE interview_notes_enc END,interview_updated_at=now() WHERE id=$1 RETURNING id`,
       [id, status, notes !== null, notes ? this.privacy.encrypt(notes, 'applications.interview_notes_enc') : null]);
+    });
     if (!result) fail(404);
   }
   async creators() {
@@ -318,6 +331,7 @@ class Store {
       }
       if (!creator) fail(503);
       await db.query("UPDATE applications SET status='approved' WHERE id=$1", [id]);
+      await dropInvite(db, id);
       await require('./links').ensureLinks(db, creator, { displayName: name, actor: 'system' });
       // Workshop funnel R-F01: the creator's pages exist from this commit on; a smoke check runs after it.
       await require('../engine/funnel').provision(db, creator.id, { smoke: true });
@@ -328,8 +342,10 @@ class Store {
   async decline(id, reason) {
     const why = typeof reason === 'string' ? reason.trim() : '';
     if (!why || why.length > 500) fail(400, 'Give a reason for declining.');
-    const result = await first(this.pool, "UPDATE applications SET status='declined',decline_reason=$2 WHERE id=$1 AND status='pending' RETURNING id", [id, this.privacy.encrypt(why, 'applications.decline_reason')]);
-    if (!result) fail(409);
+    await transaction(this.pool, async db => {
+      if (!await first(db, "UPDATE applications SET status='declined',decline_reason=$2 WHERE id=$1 AND status='pending' RETURNING id", [id, this.privacy.encrypt(why, 'applications.decline_reason')])) fail(409);
+      await dropInvite(db, id);
+    });
   }
   // A new invite link, good for WELCOME_LINK_DAYS, for a creator still setting up. One who finished setup gets none (onboarding is null):
   // callers send them a sign-in link instead. Sessions in the hub and the app are bound to the dashboard token (never a login link
@@ -423,4 +439,4 @@ async function metrics(db, creatorId) {
     result[key] = (await groupedMetrics(db, creatorId, since))[creatorId] || emptyMetrics();
   return result;
 }
-module.exports = { Store, metrics, groupedMetrics, emptyMetrics, first, rows, fail };
+module.exports = { Store, metrics, groupedMetrics, emptyMetrics, first, rows, fail, dropInvite };

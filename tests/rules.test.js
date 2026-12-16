@@ -100,6 +100,15 @@ test('honeypot succeeds silently and rate limit allows five submissions per ten 
   assert.equal(submissionGuard({}, 'other-hmac', limited, 2), 0);
   assert.equal(submissionGuard({}, 'ip-hmac', limited, 600001), 0);
 });
+test('the retry time is exact, and a refused try still moves it later', () => {
+  const limited = rateLimiter(), at = t => limited.retryAfter('key', t);
+  assert.equal(at(0), 0); for (let i = 0; i < 5; i++) assert.equal(limited('key', i * 1000), false);
+  assert.equal(limited('key', 60000), true); assert.equal(at(60000), 541, 'the second try leaves the window at 601 s');
+  assert.equal(limited('key', 600999), true, 'one millisecond early is refused'); assert.equal(at(600999), 2, 'and that try pushed it to the third');
+  assert.equal(limited('key', 602000), false, 'let in exactly on time');
+  for (const start of [0, 137, 59999]) { const l = rateLimiter(); for (let i = 0; i < 9; i++) l('k', start + i * 777); const now = start + 8 * 777, s = l.retryAfter('k', now); assert.equal(l('k', now + s * 1000), false, 'the promised second always works'); }
+  const hammer = rateLimiter(); let let_in = 0; for (let t = 0; t < 3600000; t += 1000) if (!hammer('k', t)) let_in++; assert.equal(let_in, 5, 'a sender that never stops still gets five, ever');
+});
 test('rate limiting uses a rolling ten-minute window including blocked attempts', () => {
   const limited = rateLimiter();
   for (let i = 0; i < 5; i++) assert.equal(limited('key', i * 100000), false);
@@ -119,7 +128,10 @@ test('charge validation tolerates absent identity and flags unverified products 
 test('pages escape creator content, hide unset scheduling and render real empty states', () => {
   const c = { display_name: '<script>alert(1)</script>', code: 'pat-abc' };
   const html = workshop(c, { NEXT_WORKSHOP: '2026-12-17T18:00:00+10:00 | Live workshop' });
-  assert.ok(html.includes('&lt;script&gt;')); assert.doesNotMatch(html, /<script>alert/);
+  // The page no longer names the creator (16 Dec 2026), so the name must not be there at all. What it still prints is escaped.
+  assert.doesNotMatch(html, /alert\(1\)/); assert.match(html, /value="pat-abc"/);
+  const bad = '"><script>alert(2)</script>', nasty = workshop({ ...c, code: bad }, {}, null, { copy: { hero_title: bad, work_list: bad, form_text: bad, done_text: bad }, questions: [{ id: 1, name: bad, data_type: 'RADIO', options: [bad], required: true }] });
+  assert.ok(nasty.split('&gt;&lt;script&gt;alert(2)').length >= 7, 'the code, four lines of wording, the question and its choice'); assert.doesNotMatch(nasty, /<script>alert/);
   assert.match(html, /Brisbane time/); assert.match(html, /Live workshop/);
   assert.doesNotMatch(workshop(null, {}), /<time|Shared by/);
   assert.doesNotMatch(workshop(null, { NEXT_WORKSHOP: 'bad' }), /<time/);

@@ -14,7 +14,7 @@ Gap: no email confirmation of receipt is sent. Duplicate applications from one e
 ## 2. Public: a referral clicks a creator link
 Who: the visitor. Entry: `/c/<code>?utm_...`.
 1. `/c/<code>` records a click, sets `ca_ref` and `ca_cid` (HttpOnly, SameSite Lax, 90 days), keeps UTM, redirects 302 to `/w/<code>` (or the creator's chosen funnel or the GHL page when set).
-2. `/w/<code>` shows the invite with "Shared by <creator>" (photo or neutral silhouette, never an initial).
+2. `/w/<code>` shows the invite. The page does not name the creator (owner decision, 16 Dec 2026); the link carries the credit.
 3. Register form (name, email, mobile, consent) posts to `/api/register`; the registration is attributed through the cookies; confirmation replaces the form: "You are registered. Check your email for the Zoom link." The Zoom link only goes out by email through the real workshop path.
 Invalid: unknown `/c/<code>` goes to `/w/` with no cookies; unknown `/w/<code>` shows the generic invite; `/c/` and malformed paths go to `/`. None error.
 Status: Pass. Fixed: initial-letter avatar on the invite replaced by photo or silhouette. Fixed: "Save my seat / free seat" now "spot". Fixed: after registering, the heading and the sticky "Save my spot" bar stayed on screen above the confirmation; both now go. Fixed: a failed submit reset the button to a different label.

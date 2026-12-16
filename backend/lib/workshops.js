@@ -96,6 +96,8 @@ async function save(system, id, b = {}) {
     if (!v.zoom_kind) fail(400, 'Kind must be meeting or webinar.');
     return transaction(system.pool, async db => {
       if (v.confirmation_template_id && !await template(db, v.confirmation_template_id)) fail(400, 'Confirmation template not found.');
+      // With the show-up emails on, a new session uses them unless told not to.
+      if (!('journey' in v) && await require('./workflows').journeyReady(db)) v.journey = true;
       await needJourney(db, v);
       const cols = COLS.filter(k => k in v);
       const r = await first(db, `INSERT INTO workshops(${cols}) VALUES(${cols.map((_, i) => '$' + (i + 1))}) RETURNING id`, cols.map(k => v[k]));
@@ -119,7 +121,9 @@ async function save(system, id, b = {}) {
     const cols = COLS.filter(k => k in v);
     if (cols.length) await db.query(`UPDATE workshops SET ${cols.map((k, i) => `${k}=$${i + 2}`)},updated_at=now() WHERE id=$1`, [id, ...cols.map(k => v[k])]);
     // reschedule() asks for Zoom only when the time really moved under the lock, so a double submit makes one PATCH.
-    if (w.status === 'scheduled' && !(b._notify && !moved)) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
+    // Switching only who sends the messages matters to Zoom when Zoom was sending its own.
+    const quiet = cols.every(k => k === 'journey') && !w.zoom_sends_emails;
+    if (w.status === 'scheduled' && !quiet && !(b._notify && !moved)) { try { await zoom.updateWorkshop(system, next); } catch (e) { zoomFail(e, 'accept the change'); } }
     if (moved) {
       // GHL Appointment Status 'rescheduled': one event per live booking, so workflows re-enrol on the new time.
       await emitPerRegistrant(db, id, 'workshop.rescheduled', `wsr:${id}:${+new Date(next.starts_at)}`);

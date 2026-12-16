@@ -1,16 +1,19 @@
 import { BlurView } from 'expo-blur';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Enter } from '../../components/glow';
-import { GlassChip, Photo } from '../../components/kit-ui';
-import { kitChip, kitImage, platformLabel } from '../../components/kit';
+import { Enter, Press } from '../../components/glow';
+import { shareFile } from '../../components/draft-media';
+import { Photo } from '../../components/kit-ui';
+import { kitImage, platformLabel } from '../../components/kit';
 import { PillButton, useCopyFlash } from '../../components/pill';
-import { reminderTimes, shortLink } from '../../lib/format';
+import { keepTogether, reminderTimes } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import { remindToPost } from '../../lib/notifications';
 import type { KitItem } from '../../lib/types';
-import { choose, colors, EmptyState, Icon, LoadError, Screen, shareText, Skeleton, T, useToast } from '../../ui';
+import { choose, ClockStrip, colors, EmptyState, haptic, Icon, LoadError, Screen, shareText, SIDE, Skeleton, T, useToast } from '../../ui';
 
 export default function KitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,58 +22,64 @@ export default function KitDetail() {
   const [copied, copy] = useCopyFlash(true);
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const { width, height } = useWindowDimensions();
+  const [pic, setPic] = useState<{ width: number; height: number } | null>(null);
   const item = kit.data?.items.find((k) => k.id === id);
   if (!kit.data) return <Screen edges={[]}><LoadError error={kit.error} updatedAt={kit.updatedAt} onRetry={kit.reload} /><Skeleton hero lines={6} /></Screen>;
   if (!item) return <Screen edges={[]}><EmptyState title="This post is gone." /></Screen>;
-  const link = item.copy_text.slice(item.body.length).trim();
-  const paras = item.body.split(/\n{2,}/).filter(Boolean);
+  const parts = item.parts?.length ? item.parts : [{ label: 'Caption', text: item.body }];
   const video = item.media_kind === 'video';
-  const foot = 12 + 52 + Math.max(insets.bottom, 12);
+  const foot = 12 + 36 + Math.max(insets.bottom, 12);
+  const more = () => {
+    const acts = [
+      !!item.media_url && [video ? 'Save the video' : 'Save the image', () => { toast('Getting the file'); void shareFile(item.media_url!, item.media_url!.split('/').pop()!).then((ok) => { if (!ok) toast('That file did not download. Try again.'); }); }] as const,
+      ['Share the caption', () => void shareText(item.copy_text)] as const,
+      ['Remind me to post', () => { const opts = reminderTimes(); choose('Remind me to post', opts.map((o) => o.label), (i) => void remindToPost(item, opts[i].at).then((ok) => toast(ok ? `Reminder set. ${opts[i].label}.` : 'Turn on notifications in Settings'))); }] as const,
+    ].filter((x) => !!x);
+    choose(item.title, acts.map(([l]) => l), (i) => setTimeout(acts[i][1], 350));
+  };
+  // A picture keeps its own shape. With none to show, a video still gets a frame to press.
+  const shape = pic ? Math.max(pic.width / pic.height, 0.5) : kitImage(item) ? 1 : 16 / 10, wide = width - SIDE * 2, tall = Math.min(wide / shape, height * 0.56);
+  // One plain caption needs no name above it. A part the team named keeps its name.
+  const plain = parts.filter((x) => x.label !== 'Your link').length < 2;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Stack.Screen options={{ title: '', headerLargeTitleEnabled: false, headerTransparent: true }} />
-      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: foot + 24 }}>
-        <Photo uri={kitImage(item)} label={`Picture for ${item.title}`} style={styles.hero}>
-          {video && (
-            <BlurView intensity={30} tint="light" style={styles.play}>
-              <Icon name="play.fill" size={24} color="#fff" />
-            </BlurView>
-          )}
-          <GlassChip label={kitChip(item)} style={{ position: 'absolute', left: 16, bottom: 16, height: 26, borderRadius: 13, paddingHorizontal: 10 }} />
-        </Photo>
-        <View style={{ paddingHorizontal: 20 }}>
-          <Enter>
-            <T v="title" accessibilityRole="header" style={{ marginTop: 18 }}>{item.title}</T>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: 4 }}>
-              {!!item.media_url && (
-                <Pressable accessibilityRole="link" onPress={() => Linking.openURL(item.media_url!)} hitSlop={8} style={{ minHeight: 32, justifyContent: 'center' }}>
-                  <T muted style={{ fontWeight: '500' }}>{video ? 'Save the video' : 'Save the image'}</T>
-                </Pressable>
-              )}
-              <Pressable accessibilityRole="button" hitSlop={8} style={{ minHeight: 32, justifyContent: 'center' }}
-                onPress={() => { const opts = reminderTimes(); choose('Remind me to post', opts.map((o) => o.label), (i) => void remindToPost(item, opts[i].at).then((ok) => toast(ok ? `Reminder set. ${opts[i].label}.` : 'Turn on notifications in Settings'))); }}>
-                <T style={{ fontWeight: '600' }}>Remind me</T>
-              </Pressable>
+      <Stack.Screen options={{ title: '', headerRight: () => <Press accessibilityRole="button" accessibilityLabel="More" onPress={more} style={styles.more}><Icon name="ellipsis" size={18} /></Press> }} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: SIDE, paddingTop: 8, paddingBottom: foot + 24 }}>
+        {/* shortcut: no video player is installed in the app, so a video plays in the browser sheet. Add expo-video to play it here. */}
+        <Press accessibilityRole={video && item.media_url ? 'button' : undefined} accessibilityLabel={video ? `Play ${item.title}` : undefined} disabled={!video || !item.media_url} onPress={() => { haptic.light(); void WebBrowser.openBrowserAsync(item.media_url!); }}>
+          <Photo whole uri={kitImage(item)} onSize={setPic} label={`Picture for ${item.title}`} style={{ width: Math.min(wide, tall * shape), height: tall, alignSelf: 'center', borderRadius: 14, borderCurve: 'continuous' }}>
+            {video && <View style={styles.middle}><View style={styles.play}><Icon name="play.fill" size={20} color="#fff" /></View></View>}
+          </Photo>
+        </Press>
+        <T accessibilityRole="header" style={styles.title}>{keepTogether(item.title)}</T>
+        <Enter i={1} style={styles.panel}>
+          {parts.map((x, i) => (
+            <View key={x.label + i} style={[styles.part, !!i && styles.line]}>
+              {(!plain || x.label !== 'Caption') && <T v="small" muted accessibilityRole="header">{x.label}</T>}
+              <T selectable style={styles.words}>{keepTogether(x.text)}</T>
             </View>
-          </Enter>
-          <Enter i={1} style={styles.caption}>
-            {paras.map((p, i) => <T key={i} selectable style={{ color: 'rgba(255,255,255,0.9)', marginTop: i ? 12 : 0 }}>{p}</T>)}
-            {/^https?:\/\/\S+$/.test(link) && <T muted numberOfLines={1} accessibilityLabel={`Your link ${shortLink(link)}`} style={{ marginTop: 10 }}>{shortLink(link)}</T>}
-          </Enter>
-          {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: 10 }}>Too long for {platformLabel(item.platform)} with your link.</T>}
-        </View>
+          ))}
+        </Enter>
+        {item.over_limit && <T v="small" color={colors.danger} style={{ marginTop: 10 }}>Too long for {platformLabel(item.platform)} with your link.</T>}
       </ScrollView>
+      <ClockStrip />
       <BlurView intensity={60} tint="dark" style={[styles.foot, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <PillButton style={{ flex: 1 }} label="Copy caption" doneLabel="Copied" done={copied} onPress={() => void copy(item.copy_text)} />
-        <PillButton variant="glass" label="Share" onPress={() => void shareText(item.copy_text)} style={{ width: 112 }} />
+        <PillButton variant="glass" style={{ flex: 1 }} label="Upload your version" onPress={() => router.push({ pathname: '/send', params: { pick: '1', ...(item.platform === 'any' ? {} : { platform: item.platform }) } })} />
       </BlurView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { width: '100%', aspectRatio: 4 / 5 },
-  play: { position: 'absolute', left: '50%', top: '50%', width: 64, height: 64, marginLeft: -32, marginTop: -32, borderRadius: 32, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
-  caption: { marginTop: 16, padding: 16, borderRadius: 14, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.06)' },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.2)' },
+  title: { marginTop: 14, marginBottom: 2, fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  part: { paddingVertical: 12, gap: 4 },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.14)' },
+  more: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  panel: { marginTop: 12, paddingHorizontal: 14, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.charcoal },
+  words: { color: 'rgba(255,255,255,0.92)', fontSize: 15, lineHeight: 21 },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 8, paddingTop: 12, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
 });

@@ -12,22 +12,26 @@ const TZ = 'Australia/Brisbane';
 // Uploaded files live at /media/<sha1>.<ext>. Images and videos are checked apart, so a reel is never used as a photo and the reverse.
 const mediaPath = p => /^\/media\/[a-f0-9]{40}\.(png|jpg|webp)$/.test(p || '') ? p : '';
 const videoPath = p => /^\/media\/[a-f0-9]{40}\.(mp4|mov)$/.test(p || '') ? p : '';
-// Every post that carries the link is disclosed, so a copied caption opens with #ad unless the body already says so.
-const withAd = body => /#ad\b|paid partnership/i.test(body) ? body : '#ad ' + body;
+// The creator agreement: a post that carries the link says it is an ad at the start, clear without tapping "more". So a copied caption
+// opens with #ad unless it already opens with it or with the paid partnership label. One further down does not count. The saved words are not changed.
+// When #ad goes on the front, a lone #ad closing the caption is the same one said twice, so it is left off what is copied. One that ends a sentence ("this is an #ad") stays.
+const withAd = body => /^\s*(#ad(?![\w-])|paid partnership)/i.test(body) ? body : '#ad ' + String(body).replace(/(^|[.!?\u2026)"'\u2019\u201d]|#[\w-]+|\n)\s*#ad\s*$/i, '$1').trimEnd();
+// What Copy caption puts on the clipboard. The team's review shows this same text.
+const copyText = (body, link) => withAd(body) + (link ? `\n\n${link}` : '');
 
 // A kit piece as the portal and the app show it: the tracked link for its platform, and the exact text Copy caption puts on the clipboard.
-// main: the creator's main link (links.mainUrl).
+// main: the creator's main link (onboarding.mainLink), null while it is locked.
 function piece(i, main, links, stats) {
-  const link = main + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
+  const link = main && main + '?' + new URLSearchParams({ ...(links[i.platform] ? { utm_source: i.platform, utm_campaign: links[i.platform] } : {}), utm_content: 'k' + i.id });
   const art = mediaPath(i.image_url) || (i.media_kind === 'image' ? mediaPath(i.media_url) : '') || (/^https:\/\//.test(i.image_url || '') ? i.image_url : '');
-  return { id: i.id, title: i.title, platform: i.platform, type: i.item_type, banner: !!i.banner, body: withAd(i.body), link, copy: `${withAd(i.body)}\n\n${link}`,
+  return { id: i.id, title: i.title, platform: i.platform, type: i.item_type, banner: !!i.banner, body: withAd(i.body), link, copy: copyText(i.body, link),
     art, video: i.media_kind === 'video' ? videoPath(i.media_url) : '', download: mediaPath(i.media_url) || videoPath(i.media_url), reel: i.media_kind === 'video' || i.item_type === 'reel',
     posted: stats.byItem[i.id] || 0, created: i.created_at };
 }
 // The owner's gallery order (kit_position) and visibility come straight from hub.kit, the one list of kit pieces.
 async function kit(system, c, stats) {
   const { pool, env } = system;
-  const [list, links, main] = await Promise.all([hub.kit(pool, c.audience), hub.campaignLinks(pool, c.id), linkLib.mainUrl(pool, env, c)]);
+  const [list, links, main] = await Promise.all([require('../../../backend/lib/kits').library(pool, c), hub.campaignLinks(pool, c.id), require('../../../backend/lib/onboarding').mainLink(system, c)]);
   return list.map(i => piece(i, main, links, stats));
 }
 
@@ -57,10 +61,10 @@ async function bell(pool, c, items = []) {
 // Context for the shell on every redesigned page.
 async function context(system, c, items) {
   const { pool, store, env } = system;
-  const [board, lessons, earnings, ws, notes, link, plan] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c, items), linkLib.mainUrl(pool, env, c), require('../../../backend/lib/plans').forCreator(pool, c.id)]);
+  const [board, lessons, earnings, ws, notes, link, plan, mine, mailer] = await Promise.all([hub.leaderboard(store, c.id, '30'), hub.lessons(pool, c.id), payouts.earnings(pool, c), nextWorkshop(system), bell(pool, c, items), require('../../../backend/lib/onboarding').mainLink(system, c), require('../../../backend/lib/plans').forCreator(pool, c.id), require('../../../backend/lib/kits').forCreator(pool, c.id), require('../../../backend/lib/mail').senders(system).catch(() => ({}))]);
   const me = board.find(r => r.me);
   const newest = items.reduce((m, i) => +new Date(i.created) > m ? +new Date(i.created) : m, 0);
-  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link, plan,
+  return { who: { name: c.display_name, photo: mediaPath(c.photo_url) }, rank: me ? { n: me.rank, of: board.length } : null, link, plan, mine, emails: !!mailer.email, ready: require('../../../backend/lib/plans').ready(c),
     kit: items.map(i => ({ id: i.id, title: i.title, platform: i.platform, reel: i.reel, created: i.created })), newest: newest ? new Date(newest).toISOString() : '',
     lessons: { done: lessons.filter(l => l.done).length, of: lessons.length }, hold: earnings.totals.pending, earnings,
     workshop: ws ? { at: ws.startsAt.toISOString(), title: ws.title, zoom: ws.zoom } : null, bell: notes };
@@ -90,4 +94,4 @@ async function celebration(pool, c) {
   return r ? { id: String(r.id), cents: Number(r.amount), clicked: r.clicked_at, workshop: r.workshop_at, joined: r.joined_at, until: payouts.availableOn({ payable_at: r.payable_at, payment_ts: r.joined_at }) } : null;
 }
 
-module.exports = { TZ, withAd, kit, piece, context, today, celebration, mediaPath, videoPath };
+module.exports = { TZ, withAd, copyText, kit, piece, context, today, celebration, mediaPath, videoPath };

@@ -140,6 +140,7 @@ const RENDER = {
     return `<form class="${CLASS.form}" id="form" method="post" action="${stepUrl(ctx, ctx.step.slug)}/register">`
       + (ctx.formError ? `<p class="${CLASS.error}" role="alert">${esc(typeof ctx.formError === 'string' ? ctx.formError : 'Please check your details and try again.')}</p>` : '')
       + `<input type="hidden" name="variant_id" value="${Number(ctx.variantId) || ''}">`
+      + (ctx.visit ? `<input type="hidden" name="cid" value="${esc(ctx.visit.cid)}"><input type="hidden" name="creator_code" value="${esc(ctx.visit.creator)}">` : '')
       + input('first_name', 'First name', 'text', 'given-name', 80) + input('last_name', 'Last name', 'text', 'family-name', 80)
       + input('email', 'Email', 'email', 'email', 200) + input('phone', 'Phone', 'tel', 'tel', 40)
       + (sessions.length ? `<fieldset class="${CLASS.sessions}"><legend class="${CLASS.label}">Choose a session</legend>${sessions.map(s =>
@@ -169,7 +170,7 @@ function render(content, ctx) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<title>${esc(seo.title || '')}</title>${meta('description', seo.description, 'name')}${noindex ? '<meta name="robots" content="noindex">' : ''}`
     + `${meta('og:title', seo.title)}${meta('og:description', seo.description)}${seo.share_image && https(seo.share_image) ? meta('og:image', seo.share_image) : ''}`
-    + `<link rel="stylesheet" href="${require('./portal-views').HUB_CSS}"><link rel="stylesheet" href="/funnel.css"></head>`
+    + `<link rel="stylesheet" href="${require('./portal-views').HUB_CSS}"><link rel="stylesheet" href="${require('./portal-views').FUNNEL_CSS}"></head>`
     + `<body class="${CLASS.body}"><main class="${CLASS.main}">${sections}</main></body></html>`;
 }
 

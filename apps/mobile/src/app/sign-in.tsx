@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   glow: { position: 'absolute', left: -136, top: -136, width: 400, height: 400 },
   markShadow: { borderRadius: 30, borderCurve: 'continuous', backgroundColor: '#0a0a0a', shadowColor: colors.pink, shadowOpacity: 0.55, shadowRadius: 32, shadowOffset: { width: 0, height: 8 } },
   mark: { width: 128, height: 128, borderRadius: 30, borderCurve: 'continuous' },
-  headline: { marginTop: 6, fontSize: 44, lineHeight: 52, fontWeight: '700', letterSpacing: -1, color: colors.ink },
+  headline: { marginTop: 6, fontSize: 28, lineHeight: 34, fontWeight: '600', letterSpacing: -0.5, color: colors.ink },
   notice: { position: 'absolute', top: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.popover, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
   noticeDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.pink },
   actions: { paddingHorizontal: 20, paddingBottom: 12, gap: 12 },

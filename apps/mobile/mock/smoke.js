@@ -25,7 +25,7 @@ server.listen(0, async () => {
   ok(s === 400, 'bad code 400');
   [s, r] = await call('POST', '/auth/exchange', { email: 'sam@example.com', code: '246810' });
   tok = r.session_token; ok(s === 200 && tok.length === 43, 'exchange');
-  for (const p of ['/me', '/home', '/links', '/content/kit', '/content/drop', '/content/hooks', '/content/offer', '/content/disclosure', '/lessons', '/campaigns?sort=rate', '/campaigns/3', '/posts?status=pending', '/accounts', '/results?range=30', '/results?range=all', '/leaderboard', '/earnings?range=30', '/notifications', '/notification-preferences', '/account/delete', '/onboarding/agreement', '/onboarding/rules'])
+  for (const p of ['/me', '/home', '/links', '/content/kit', '/content/mine', '/content/drop', '/content/hooks', '/content/offer', '/content/disclosure', '/lessons', '/campaigns?sort=rate', '/campaigns/3', '/posts?status=pending', '/accounts', '/results?range=30', '/results?range=all', '/leaderboard', '/earnings?range=30', '/notifications', '/notification-preferences', '/account/delete', '/onboarding/agreement', '/onboarding/rules'])
     { [s] = await call('GET', p); ok(s === 200, 'GET ' + p); }
   [s, r] = await call('GET', '/ledger.csv'); ok(s === 200 && r.startsWith('"date"'), 'csv');
   [s, r] = await call('POST', '/campaigns/detect', { url: 'https://www.tiktok.com/@samk.creates/video/999' });
@@ -45,6 +45,11 @@ server.listen(0, async () => {
   ok(s === 200 && r.posted_count === 1, 'mark as posted');
   [s, r] = await call('GET', '/content/kit');
   ok(r.items.some(item => item.posted_count) && r.items.some(item => item.image_url), 'posted count and feed media');
+  const up = new FormData(); up.set('media', new Blob(['pretend photo'], { type: 'image/png' }), 'a.png');
+  const sentUp = await fetch(url + '/plan/media', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: up }), media = [(await sentUp.json()).name];
+  ok(sentUp.status === 200 && /^[a-f0-9]{40}\.png$/.test(media[0]), 'plan file goes up');
+  [s, r] = await call('POST', '/plan/send', { item: '1', media, caption: 'Hello' }); ok(s === 200 && r.id === '1', 'plan draft sent');
+  [s, r] = await call('GET', '/plan/1'); ok(r.state === 'review' && r.files[0].name === media[0], 'plan piece in review');
   [s, r] = await call('POST', '/payouts/request', {}, { 'Idempotency-Key': 'p1' }); ok(s === 201, 'payout request');
   [s, r] = await call('POST', '/payouts/request', {}, { 'Idempotency-Key': 'p2' }); ok(s === 409, 'second payout 409: ' + r.error.message);
   [s, r] = await call('PUT', '/payout-details', { step_up_code: '135790', account_name: 'A', bsb: '062-000', account_number: '12345678' }); ok(s === 409, 'details blocked while open');

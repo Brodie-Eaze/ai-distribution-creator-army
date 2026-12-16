@@ -238,11 +238,14 @@ module.exports = async function engineJourney(t, { server,pool,request,base,cook
     const { QUIZ } = require('../backend/lib/hub');
     await expect(await api('/onboarding/rules',{answers:Object.fromEntries(QUIZ.map((q,i) => ['q'+i,q[1] ? 'yes' : 'no']))},headers),200,'rules');
     const payout = await row("INSERT INTO payout_requests(creator_id,amount_cents,status,paid_at,reference,paid_by) VALUES($1,485,'paid',now(),'WIRE','owner') RETURNING id",[c.id]);
-    const dynamic = {'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id};
+    const piece = await row("INSERT INTO plan_items(creator_id,title,brief,platform,sent_at) VALUES($1,'First reel','Say hello to camera.','tiktok',now()) RETURNING id",[c.id]);
+    const dynamic = {'/posts/campaign/{id}':sample.post,'/campaigns/{id}':sample.campaign,'/payouts/{id}':payout.id,'/plan/{id}':piece.id};
     const doc = fs.readFileSync(path.join(__dirname,'../apps/mobile/API.md'),'utf8');
     const privateMoney = /%|\b(?:percent(?:age)?|gross|net of|fees?|rates?|net|commission rate|rate of commission)\b/i;
     for (const match of doc.matchAll(/^### GET ([^\s?]+)/gm)) {
       const p = match[1].replace('{id}',dynamic[match[1]]);
+      // A private file, not text: a name this creator does not hold is refused here. Reading one's own is tested in creator-plans and big-uploads.
+      if (p === '/drafts/{name}') { await expect(await api('/drafts/'+'0'.repeat(40)+'.mp4',undefined,headers),404,p); continue; }
       const body = await expect(await api(p,undefined,headers),200,p);
       // The agreement is the one creator-facing text that states the commission terms, because the creator is agreeing to them.
       if (p !== '/onboarding/agreement') assert.doesNotMatch(body,privateMoney,p);

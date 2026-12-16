@@ -7,21 +7,22 @@ const fs = require('node:fs');
 const paths = require('../../../backend/paths');
 const { MARK, OMARK, ASSET, st, url, json, day, dm, clock, ago, plural, countdown, e, hidden, icon, money } = require('../../admin-portal/backend/console-shell');
 
+const send = require('./send-sheet');
 const asset = f => `/${f}?v=` + crypto.createHash('sha1').update(fs.readFileSync(paths.frontendFile(f))).digest('hex').slice(0, 10);
 const CSS = asset('creator.css'), JS = asset('portal.js'), LEGACY = asset('portal-legacy.css'), UI = asset('ui.js'), START = asset('start.css');
 const dollars = cents => money(cents, 'aud');
-const path = link => link.replace(/^https?:\/\/[^/]+/, '');
+const path = link => (link || '').replace(/^https?:\/\/[^/]+/, '');
 
 // Only creators have photos. With none there is no circle at all: never initials, never a placeholder face.
 const av = (photo, cls = '') => url(photo) ? `<span class="v-av ${cls}"${st({ 'background-image': url(photo) })} aria-hidden="true"></span>` : '';
 
-const NAV = [['home', '/hub', 'Home', 'home'], ['plan', '/hub/plan', 'Your plan', 'check'], ['content', '/hub/content', 'Content kit', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'],
+const NAV = [['home', '/hub', 'Home', 'home'], ['kit', '/hub/kit', 'For you', 'layers'], ['plan', '/hub/plan', 'Your plan', 'check'], ['content', '/hub/content', 'Content kit', 'bolt'], ['campaigns', '/hub/campaigns', 'Campaigns', 'target'], ['training', '/hub/training', 'Training', 'book'],
   ['results', '/hub/results', 'Results', 'link'], ['leaderboard', '/hub/leaderboard', 'Leaderboard', 'trophy'], ['payouts', '/hub/payouts', 'Earnings', 'wallet']];
 const SETTINGS = ['settings', '/hub/settings', 'Settings', 'settings'];
 const MORE = [['/hub/start', 'Setup'], ['/hub/workshops', 'Workshops'], ['/hub/campaigns', 'Campaigns'], ['/hub/leaderboard', 'Leaderboard'], ['/hub/links', 'Tracking links'], ['/hub/rules', 'Rules check'], ['/hub/drop', 'Weekly drop'], ['/hub/hooks', 'Hooks'], ['/hub/offer', 'Know the offer'], ['/hub/settings', 'Settings']];
 
 // The invite text Share the invite copies. It carries the link, so it opens with #ad like every post.
-const invite = x => x.workshop ? `#ad ${x.workshop.title}. ${day(x.workshop.at)}, ${clock(x.workshop.at)} Brisbane time${x.workshop.zoom ? ', on Zoom' : ''}. Save your spot: ${x.link}` : '';
+const invite = x => x.workshop && x.link ? `#ad ${x.workshop.title}. ${day(x.workshop.at)}, ${clock(x.workshop.at)} Brisbane time${x.workshop.zoom ? ', on Zoom' : ''}. Save your spot: ${x.link}` : '';
 
 // The bell says what happened in plain words. A referral that joined shows its hold date. No guest names, ever.
 function updates(x) {
@@ -44,8 +45,10 @@ const HREF = { joined: '/hub/payouts', signup: '/hub/results', reversed: '/hub/p
 // legacy: an older page body (settings, rules, links...) that still needs its scoped stylesheet; wrap: false when the body is already console markup.
 function shell({ title, active, crumb, parent = null, body, x, opts, extra = '', legacy = false, wrap = true, start = false }) {
   const base = opts.base || '', csrf = opts.csrf || '';
+  // For you shows once the team has shared a kit.
+  const nav = NAV.filter(([k]) => k !== 'kit' || x.mine);
   const week = +Date.now() - 7 * 864e5, fresh = x.kit.filter(k => +new Date(k.created) > week).length, left = x.lessons.of - x.lessons.done;
-  const badge = { plan: x.plan.filter(i => ['make', 'declined', 'approved'].includes(i.state)).length, content: fresh, training: left > 0 ? left : 0 };
+  const badge = { plan: x.plan.filter(i => ['make', 'changes', 'declined', 'approved'].includes(i.state)).length, content: fresh, training: left > 0 ? left : 0 };
   const link = ([k, h, t, ic]) => `<a class="ri" href="${base}${h}"${k === active ? ' aria-current="page"' : ''}><span class="ri-g" aria-hidden="true">${icon(ic, 16)}</span><span class="tip">${t}</span>${badge[k] ? `<span class="ri-n">${badge[k]}</span>` : ''}</a>`;
   const ws = x.workshop;
   const strip = ws ? `<a class="rws" href="${base}/hub/workshops"${st({ '--img': 'url(/img/editorial.jpg)' })}><span><b>Next workshop</b><em class="rws-t">${e(day(ws.at))}, ${e(clock(ws.at))}</em></span></a>` : '';
@@ -53,25 +56,25 @@ function shell({ title, active, crumb, parent = null, body, x, opts, extra = '',
   const upd = updates(x), newest = upd[0] ? upd[0].ts : '';
   const feed = upd.length ? upd.map(n => `<a class="v-fe" href="${base}${HREF[n.kind] || '/hub'}"><span class="tx"><b>${e(n.t)}</b>${n.s ? ' · ' + e(n.s) : ''}</span><span class="when">${ago(n.ts)}</span></a>`).join('') : '<p class="tpe">Nothing new yet.</p>';
   const out = !opts.readonly && csrf ? `<div class="sep"></div><form action="/me/signout" method="post">${hidden('csrf', csrf)}<button class="mi" type="submit">Sign out</button></form>` : '';
-  const pages = [...NAV, SETTINGS].map(([, h, t]) => ['Pages', t, base + h]).concat(MORE.map(([h, t]) => ['Pages', t, base + h]),
+  const pages = [...nav, SETTINGS].map(([, h, t]) => ['Pages', t, base + h]).concat(MORE.map(([h, t]) => ['Pages', t, base + h]),
     x.kit.map(k => ['Kit', k.title, `${base}/hub/content/${k.id}`, `${k.reel ? 'Reel' : 'Post'} · ${k.platform}`]),
-    [['Actions', 'Copy my link', '#', path(x.link), x.link]], ws ? [['Actions', 'Share the invite', '#', `${day(ws.at)}, ${clock(ws.at)}`, invite(x)]] : []);
+    x.link ? [['Actions', 'Copy my link', '#', path(x.link), x.link]] : [], ws && x.link ? [['Actions', 'Share the invite', '#', `${day(ws.at)}, ${clock(ws.at)}`, invite(x)]] : []);
   const inner = legacy && wrap ? `<div class="lg">${body}</div>` : body;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=block"><link rel="stylesheet" href="${ASSET.css}"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}${start ? `<link rel="stylesheet" href="${START}">` : ''}</head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=block"><link rel="stylesheet" href="${ASSET.css}"><link rel="stylesheet" href="${CSS}">${legacy ? `<link rel="stylesheet" href="${LEGACY}">` : ''}${start ? `<link rel="stylesheet" href="${START}">` : ''}</head>
 <body class="cx cxp" data-csrf="${e(csrf)}"><a class="skip" href="#content">Skip to content</a><div class="app">
 <aside class="side" aria-label="Main"><a class="brand" href="${base}/hub">${MARK}<b>AI Distribution<small>Creator Army</small></b></a>
-<nav class="rail" aria-label="Pages">${NAV.map(link).join('')}</nav>${strip}
+<nav class="rail" aria-label="Pages">${nav.map(link).join('')}</nav>${strip}
 <nav class="rail rfoot" aria-label="Settings">${link(SETTINGS)}</nav></aside>
 <div class="main"><header class="top"><nav class="crumb" aria-label="Breadcrumb">${trail}</nav>
 <button class="search" id="searchBtn" type="button" aria-haspopup="dialog" aria-controls="pal">${icon('search', 14)}<span>Search or jump to…</span></button>
-<div class="tright"><button class="kb kb-g kb-s" type="button" data-copy="${e(x.link)}">Copy my link</button><div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Updates" aria-haspopup="true" aria-expanded="false" data-newest="${e(newest)}">${icon('bell', 16)}<i class="bdot" hidden></i></button>
+<div class="tright">${x.ready && !opts.readonly && csrf ? send.button(x, opts, 'Upload', 'kb-p kb-s sx-open') : ''}${x.link ? `<button class="kb kb-g kb-s" type="button" data-copy="${e(x.link)}">Copy my link</button>` : ''}<div class="tm"><button class="bell" id="bellBtn" type="button" aria-label="Updates" aria-haspopup="true" aria-expanded="false" data-newest="${e(newest)}">${icon('bell', 16)}<i class="bdot" hidden></i></button>
 <div class="tpop" id="bellPop" hidden><p class="v-k">Updates</p><div>${feed}</div></div></div>
 <div class="tm"><button class="owner" id="ownBtn" type="button" aria-controls="ownPop" aria-haspopup="true" aria-expanded="false">${av(x.who.photo) || `<span class="omark">${OMARK}</span>`}<b>${e(x.who.name)}</b><span class="chev">▾</span></button>
 <div class="tpop tpop-s" id="ownPop" hidden><p class="v-k">${x.rank ? `Partner · #${x.rank.n} of ${x.rank.of}` : 'Partner'}</p>${MORE.map(([h, t]) => `<a class="mi" href="${base}${h}">${t}</a>`).join('')}${out}</div></div></div></header>
 ${opts.banner || ''}<main id="content">${opts.readonly ? `<div class="readonly">${inner}</div>` : inner}</main>${require('../../../backend/lib/demo').foot()}</div></div>
-<dialog id="pal" aria-label="Command palette"><div class="pal"><input id="palIn" placeholder="Search or jump to…" aria-label="Search or jump to" autocomplete="off"><div class="list" id="palList"></div>
+${send.sheet(x, opts)}<dialog id="pal" aria-label="Command palette"><div class="pal"><input id="palIn" placeholder="Search or jump to…" aria-label="Search or jump to" autocomplete="off"><div class="list" id="palList"></div>
 <footer><span>↑ ↓ to move</span><span>↵ to open</span><span>esc to close</span></footer></div></dialog>
 <script type="application/json" id="cx-pages">${json(pages)}</script>${extra}${legacy ? `<script src="${UI}" defer></script>` : ''}<script src="${ASSET.js}" defer></script><script src="${JS}" defer></script></body></html>`;
 }

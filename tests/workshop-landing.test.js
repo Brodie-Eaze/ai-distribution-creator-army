@@ -90,7 +90,7 @@ test('workshop landing page', { skip: !process.env.TEST_DATABASE_URL && !hasPost
     assert.equal(click.status, 302);
     const jar = click.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     const html = await (await get(click.headers.get('location'), { Cookie: jar })).text();
-    assert.match(html, /Shared by Ann Creator/); assert.match(html, /class="init"[^>]*><svg/);
+    assert.doesNotMatch(html, /Shared by|class="who"/);
     assert.match(html, /<p class="when"><span class="live" aria-hidden="true"><\/span>Free live workshop<br><time datetime="[^"]+">[^<]+<\/time>/);
     assert.match(html, /<form id="registration" action="\/api\/register" method="post">/);
     const fields = inputs(html.slice(html.indexOf('<form id="registration"'), html.indexOf('</form>')));

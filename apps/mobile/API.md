@@ -369,6 +369,38 @@ Maps to `portal.archiveLink`. Response 200: the link object.
 
 ## 6. Content
 
+### GET /content/mine
+
+The kit the team made for this creator, or null, and their plan.
+
+### GET /plan
+
+`ready` says whether this creator may send drafts yet. `most` is the number of files in one draft. `platforms` are the places a draft can go. `items` is the plan and `next` is the piece to do first.
+
+### GET /plan/{id}
+
+One piece. `state` is make, review, changes, declined, closed, approved or posted. `caption` is the creator's own words until the team approves it. After that it carries #ad, and `link` and `copy_text` are filled in. `changes` lists what to change. Another creator's piece is a 404.
+
+### POST /plan/media
+
+Multipart, one file in `media`: MP4, MOV, PNG, JPEG or WebP up to 100 MB. Returns `{name, kind}`. The file is private to the creator until it is sent, and is deleted after a day if it never is. One file at a time for each creator: 409 while the last one is still coming in, 503 when the server has three coming in. The portal and the app share one limit of 60 files an hour, and a 429 says how long to wait.
+
+### POST /plan/media/remove
+
+Body `{name}`. Takes back a file that was not sent. 204.
+
+### POST /plan/send
+
+Body `{item, media, caption, note, fixed_0, fixed_1}`, or `platform` in place of `item` for the creator's own idea. `media` is the file names in order. Every change asked for needs its `fixed_` number set to `on`. Returns `{id}`. Safe to repeat: the same files and words still in review give the same id and make no second draft. A 410 lists in `error.files` the files that are no longer there.
+
+### POST /plan/{id}/posted
+
+Body `{url}`, the live link. Only an approved piece, once. Returns the piece.
+
+### GET /drafts/{name}
+
+A private file, with the same bearer token. Supports Range. 404 for anyone else and for previews.
+
 ### GET /content/kit?platform=&type=
 
 Response 200:

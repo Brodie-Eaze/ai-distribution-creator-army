@@ -8,7 +8,7 @@ const { LIMITS } = require('../../apps/creator-portal/backend/hub-views'), { HOL
 const { signSession,readSession,tokenHash } = require('./security');
 const money = (v,currency = 'aud') => ({cents:Number(v),currency,display:views.money(Number(v),currency)});
 const counts = ({clicks,registrations,attended,partners}) => ({clicks,registrations,attended,partners});
-const linkLib = require('./links'), kitPiece = require('../../apps/creator-portal/backend/portal-data').piece;
+const linkLib = require('./links'), { piece:kitPiece,withAd,copyText } = require('../../apps/creator-portal/backend/portal-data');
 const label = c => payouts.detailsLabel(c) || null;
 const payout = r => ({id:r.id,requested_at:r.requested_at,amount:money(r.amount_cents,r.currency),status:r.status,reference:r.reference || null});
 const account = a => ({id:a.id,platform:a.platform,handle:a.handle,verified:a.status === 'active',used:a.used,created_at:a.created_at});
@@ -63,7 +63,7 @@ async function inbox(s,c,q) {
 async function me(s,c) {
   const st = await require('./onboarding').state(s,c.id);
   const steps = st.items.map(i => ({key:i.key,title:i.title,why:i.why,done:i.done,optional:!i.required}));
-  return {id:c.id,display_name:c.display_name,code:await linkLib.publicSlug(s.pool,c),status:c.status,main_link:await linkLib.mainUrl(s.pool,s.env,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:st.done_count,of:st.total,steps}};
+  return {id:c.id,display_name:c.display_name,code:await linkLib.publicSlug(s.pool,c),status:c.status,main_link:await require('./onboarding').mainLink(s,c),leaderboard_visible:c.leaderboard_visible,payout_details:{on_file:!!c.payout_details_enc,label:label(c)},path:{done:st.done_count,of:st.total,steps}};
 }
 async function earnings(s,c,q) {
   const e = await payouts.earnings(s.pool,c), t = e.totals;
@@ -76,6 +76,7 @@ async function earnings(s,c,q) {
 }
 async function links(s,c,q) {
   if (!c.quiz_passed_at) fail(422,'Pass the rules check to unlock your links.');
+  if (!await require('./onboarding').mainLink(s,c)) fail(422,'Accept the creator agreement to unlock your links.');
   const days = ['7','90'].includes(q.get('range')) ? +q.get('range') : 30, d = await require('./links').creatorLinks(s.pool,c,s.env,{days});
   const stat = l => ({label:l.label,clicks:l.clicks,registrations:l.registrations,attended:l.attended,filtered_clicks:l.filtered});
   const [main] = d.links.filter(l => l.is_default), items = d.links.filter(l => !l.is_default).map(l => ({id:l.id,...stat(l),source:l.source,campaign:l.campaign,sub_id:l.sub_id,status:l.status,
@@ -103,15 +104,36 @@ const teamStats = async (pool,read) => await screens.on(pool,'mobile',read) ? Ob
   FROM counted_registrations r JOIN counted_clicks k ON k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$'
   WHERE r.ts>=$1 ORDER BY r.id,k.ts DESC) x GROUP BY tag`,[metrics.window(7).since])).map(r => [r.tag.slice(1),r.n]));
 async function kit(s,c,q) {
-  const [list,links,stats,perf,team,main] = await Promise.all([hub.kit(s.pool,c.audience),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool),linkLib.mainUrl(s.pool,s.env,c)]);
+  const [list,links,stats,perf,team,main] = await Promise.all([require('./kits').library(s.pool,c),hub.campaignLinks(s.pool,c.id),hub.postStats(s.pool,c.id),creativeStats(s.pool,c.id),teamStats(s.pool),require('./onboarding').mainLink(s,c)]);
   const hot = new Set(Object.entries(team).sort((a,b) => b[1]-a[1]).slice(0,3).map(([id]) => id));
   // The feed follows the owner's gallery order in the console, then the old Order number, oldest first on a tie.
   // The same pieces, link and caption as the web kit (hub.kit, portal-data.piece); text-only pieces included.
   const items = list.sort((a,b) => (a.kit_position ?? 1e9)-(b.kit_position ?? 1e9) || a.position-b.position || a.id-b.id).filter(i => (!q.get('platform') || ['any',q.get('platform')].includes(i.platform)) && (!q.get('type') || i.item_type === q.get('type'))).map(i => {
-    const copy_text = kitPiece(i,main,links,stats).copy, char_limit = LIMITS[i.platform] || 2200;
-    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,banner:!!i.banner,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
+    const piece = kitPiece(i,main,links,stats), copy_text = piece.copy, char_limit = LIMITS[i.platform] || 2200;
+    return {id:i.id,platform:i.platform,type:i.item_type,title:i.title,body:i.body,caption:piece.body,link:piece.link,parts:require('../../apps/creator-portal/backend/portal-pages').parts(piece).map(([label,text]) => ({label,text})),image_url:i.image_url ? new URL(i.image_url,s.env.PUBLIC_URL).href : null,media_url:i.media_url ? new URL(i.media_url,s.env.PUBLIC_URL).href : null,media_kind:i.media_kind || null,niche:i.section || 'Anyone',copy_text,char_count:copy_text.length,char_limit,over_limit:copy_text.length>char_limit,banner:!!i.banner,posted_count:stats.byItem[i.id] || 0,results:perf[i.id] || {clicks:0,signups:0,sales:0},team_signups_7d:team[i.id] || 0,hot:hot.has(String(i.id))};
   });
   return {items,platforms:hub.platforms.filter(p => p !== 'any'),types:hub.types};
+}
+// The kit the team made for this creator, and their plan. kit is null until the team shares one.
+async function mine(s,c) {
+  const kits = require('./kits'), plans = require('./plans');
+  const [k,feed,plan] = await Promise.all([kits.forCreator(s.pool,c.id),kit(s,c,new URLSearchParams()),plans.forCreator(s.pool,c.id)]), by = new Map(feed.items.map(i => [String(i.id),i]));
+  return {kit:k && {...k,pieces:k.pieces.filter(x => by.has(x.id)).map(x => ({note:x.note,item:by.get(x.id)}))},
+    plan:plan.map(planRow)};
+}
+const planRow = i => { const plans = require('./plans'); return {id:String(i.id),title:i.title,brief:i.brief,platform:i.platform,due:i.due,state:i.state,label:plans.STATE[i.state],file:i.files[0] || null,count:i.files.length}; };
+// What the upload screen needs: whether this creator may send yet, where a draft can go, and the limits.
+async function plan(s,c) {
+  const plans = require('./plans'), list = await plans.forCreator(s.pool,c.id), next = plans.next(list);
+  return {ready:plans.ready(c),emails:!!(await require('./mail').senders(s).catch(() => ({}))).email,most:plans.MOST,next:next ? next.id : null,platforms:content.PLATFORMS.map(id => ({id,name:content.PNAME[id]})),items:list.map(planRow)};
+}
+// One piece in full. The caption is the words exactly as sent until it is approved, then the words the creator copies.
+async function planItem(s,c,id) {
+  const plans = require('./plans'), i = await plans.item(s.pool,c.id,id), live = ['approved','posted'].includes(i.state), link = live ? await plans.linkFor(s,c,i) : null;
+  return {...planRow(i),ready:plans.ready(c),files:i.files,sent_at:i.draft_at || null,version:i.version || 0,caption:i.caption ? (live ? withAd(i.caption) : i.caption) : '',submitted:i.caption || '',
+    link,copy_text:live && i.caption ? copyText(i.caption,link) : null,changes:i.state === 'changes' ? plans.points(i.decline_reason) : [],reason:['closed','declined'].includes(i.state) ? i.decline_reason : null,
+    post_url:i.post_url || null,posted_at:i.posted_at || null,kit:i.kit_live ? {id:String(i.kit_item_id),title:i.kit_title} : null,
+    earlier:i.drafts.filter(d => d.version !== i.version && d.decline_reason).map(d => ({version:d.version,label:d.status === 'changes' ? 'Changes needed' : 'Declined',reason:d.decline_reason}))};
 }
 async function leaderboard(s,c,q) {
   const all = await hub.leaderboard(s.store,c.id,q.get('range'),'mobile'), viewer = all.find(r => r.me);
@@ -197,4 +219,4 @@ async function onboarding(s,c) {
   return {done:st.done_count,total:st.total,complete:st.complete,completed_at:st.row.onboarding_completed_at,next:st.next?.key || null,
     steps:st.items.map(i => ({key:i.key,number:i.n,title:i.title,why:i.why,required:i.required,done:i.done,locked:i.locked || null,available:i.available,status:i.status,badge:i.badge}))};
 }
-module.exports = {sentence,teamStats,creativeStats,me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};
+module.exports = {mine,plan,planItem,sentence,teamStats,creativeStats,me,earnings,links,kit,leaderboard,home,posting,results,inbox,prefs,topics,unread,syncInbox,posts,reviewPost,campaignPost,board,campaign,postDetail,agreement,onboarding,account,payout};

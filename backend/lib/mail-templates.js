@@ -20,6 +20,9 @@ const T = [
   C('creator.applied', 'Application received', true, 'applicant', 'notification', () => 'We got your application', v => ({
     pre: 'We read every application.', blocks: [hi(v), p('Thanks for applying to Creator Army. We read every application.'),
       p(v.review_days ? `You will hear from us within ${clean(v.review_days)} days.` : 'You will hear from us as soon as we have read yours.'), p('You do not need to do anything now.')] })),
+  C('creator.interview', 'Interview invite', true, 'applicant', 'notification', () => 'Book your Creator Army interview', v => ({
+    pre: 'Pick a time that suits you.', blocks: [hi(v), ...INTERVIEW_MESSAGE.split('\n\n').map(p)],
+    button: btn('Pick a time', v.interview_url) })),
   C('creator.approved', 'Approved, welcome', true, 'creator', 'notification', () => "You're in. Here's how to start", v => ({
     pre: 'Three steps get your link working.', blocks: [hi(v), p('Welcome to Creator Army. We would like you to start posting.'), p('Three steps get your link working:'),
       { t: 'list', items: ['Read and accept the creator agreement.', 'Take the rules check.', 'Grab your link.'] },
@@ -59,6 +62,9 @@ const T = [
     pre: 'A commission amount changed.', blocks: [hi(v), { t: 'facts', rows: [['Was', aud(v.old_cents)], ['Now', aud(v.new_cents)]] },
       p('This happens when a payment is refunded or reversed.'), ...(v.owed_cents ? [p(`This commission was already paid, so ${aud(v.owed_cents)} is owed back. It comes off your next payout.`)] : [])],
     button: btn('See your earnings', v.earnings_url) })),
+  C('creator.kit_ready', 'Kit ready', true, 'creator', 'notification', () => 'Your kit is ready', v => ({
+    pre: 'Ideas, scripts and content picked for you.', blocks: [hi(v), p('We have put together a kit for you. It has content ideas with talk tracks, pieces you can recreate, lines you can use as written and the rules to post by.'),
+      p('It is in your portal and in the app.')], button: btn('Open your kit', v.kit_url) })),
   C('creator.plan_ready', 'Plan ready', true, 'creator', 'notification', () => 'Your content plan is ready', v => ({
     pre: 'See what to make next.', blocks: [hi(v), p(Number(v.plan_count) === 1 ? 'There is a new piece on your content plan.' : `There are ${clean(v.plan_count)} new pieces on your content plan.`),
       p('Make each one, send us the draft, and we will tell you when it is approved to post.')], button: btn('See your plan', v.plan_url) })),
@@ -68,6 +74,9 @@ const T = [
   C('creator.draft_declined', 'Draft declined', true, 'creator', 'notification', () => 'Your draft needs a change', v => ({
     pre: 'Please send a new version.', blocks: [hi(v), p(`Your draft for "${clean(v.plan_title)}" needs a change before you post it.`), p(`From the team: ${clean(v.draft_reason)}`)],
     button: btn('Send a new version', v.plan_url) })),
+  C('creator.draft_closed', 'Draft declined for good', true, 'creator', 'notification', () => 'We are not going ahead with a draft', v => ({
+    pre: 'Please do not post it.', blocks: [hi(v), p(`We are not going ahead with "${clean(v.plan_title)}". Please do not post it.`), p(`From the team: ${clean(v.draft_reason)}`)],
+    button: btn('See your plan', v.plan_url) })),
   C('creator.paid', 'Payout sent', true, 'creator', 'notification', () => "We've paid you", v => ({
     pre: `${aud(v.amount_cents)} is on its way.`, blocks: [hi(v), { t: 'facts', rows: [['Amount', aud(v.amount_cents)], ['Date', clean(v.paid_date)], ['Reference', clean(v.reference || 'None')], ['Account ending', clean(v.last3 || 'On file')]] },
       p('Thanks for posting for us.')], button: btn('See your earnings', v.earnings_url) })),
@@ -129,12 +138,15 @@ function compose(key, vars, { business = {}, origin = '' } = {}) {
   return { key, subject, ...out, locked: t.locked, audience: t.audience, source: t.source };
 }
 
+// The interview invitation, the same for everyone. One button on the application sends it.
+const INTERVIEW_MESSAGE = 'Thanks for applying to Creator Army. We have read your application and would like to meet you.\n\nPick a time that suits you.';
+
 // Example values for the admin preview and the tests. Clearly fake: nothing here is a real person or amount.
 const SAMPLE_ORIGIN = 'https://app.example.com';
 const sample = (origin = SAMPLE_ORIGIN) => ({
   first_name: 'Maya', link: `${origin}/c/maya`, app_url: `${origin}/get-app`, onboarding_url: `${origin}/start/sample-token`, signin_url: `${origin}/start/sample-token?next=hub`, start_url: `${origin}/hub/start`, dashboard_url: `${origin}/hub`,
   content_url: `${origin}/hub/content`, results_url: `${origin}/hub/results`, earnings_url: `${origin}/hub/payouts`, payout_url: `${origin}/hub/start?step=payout`, agreement_url: `${origin}/hub/agreement`, admin_url: `${origin}/admin`,
-  plan_count: 3, plan_title: 'Your first reel', plan_url: `${origin}/hub/plan`, draft_reason: 'Please add #ad at the start of the caption.',
+  interview_url: 'https://cal.example.com/creator-interview', plan_count: 3, plan_title: 'Your first reel', plan_url: `${origin}/hub/plan`, kit_url: `${origin}/hub/kit`, draft_reason: 'Please add #ad at the start of the caption.',
   open_steps: ['Accept the creator agreement', 'Pass the rules check', 'Make or copy your link', 'Add payout and tax details'], review_days: '3', decline_reason: 'We are not taking on new creators in your area yet.',
   cv: { next_session_date: 'Thursday 17 December', next_session_time: '4:00 pm', next_session_timezone: 'PT' },
   who: 'S. from Brisbane', amount_cents: 34389, payable_date: '28 Dec 2026', hold_days: 14, has_payout_details: false, check_days: '3', old_cents: 34389, new_cents: 17194, owed_cents: 17195,
@@ -144,4 +156,4 @@ const sample = (origin = SAMPLE_ORIGIN) => ({
   outlook_url: 'https://outlook.live.com/calendar/0/deeplink/compose', ics_url: `${origin}/w/event/1.ics`, next_date: 'Thursday 7 January', rebook_url: `${origin}/w/`, replay_url: `${origin}/replay/sample`, expires: '31 Dec 2026',
   destination: 'https://example.com/workshop', name: 'Maya Reid'
 });
-module.exports = { TEMPLATES: T, BY_KEY, compose, sample, clean, aud };
+module.exports = { TEMPLATES: T, BY_KEY, compose, sample, clean, aud, INTERVIEW_MESSAGE };

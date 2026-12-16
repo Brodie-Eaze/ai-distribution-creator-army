@@ -41,4 +41,4 @@ Job proof: MISSING. Status: broken (new)
 |---|---|---|
 | Session labels | engine-routes.js:325 (`title, local start, time zone` in the session's zone) | Third format for the same sessions: `/w` shows PT, ET and Sydney; `/j` shows the session zone plus the visitor's local time. |
 | Countdown target | `nextWorkshop` = first open session, engine-routes.js:329 | Same session `/w` books. |
-| "Shared by" creator name | `funnels.visitorCreator` funnels.js:240 (latest click on this cookie in the window) | Same rule `store.register` uses for credit. |
+| Creator credited (never shown on the page since 16 Dec 2026) | `funnels.visitorCreator` funnels.js:240 (latest click on this cookie in the window) | Same rule `store.register` uses for credit. |

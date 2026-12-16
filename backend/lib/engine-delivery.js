@@ -7,8 +7,8 @@ async function adapters(system) {
   if (email.enabled && email.config.url && email.config.signing_secret) out.email = {
     async send(message) {
       const body = JSON.stringify(message);
-      const r = await plugins.send({url:email.config.url,body,headers:{'Content-Type':'application/json','X-CA-Signature':plugins.sign(email.config.signing_secret,body),'Idempotency-Key':message.idempotencyKey}});
-      if (r.status < 200 || r.status >= 300) throw new Error('Email delivery failed');
+      const r = await plugins.send({url:email.config.url,body,headers:{'Content-Type':'application/json','X-CA-Signature':plugins.sign(email.config.signing_secret,body),'Idempotency-Key':message.idempotencyKey}}).catch(e => { throw Object.assign(e,{retryable:!e.safe,unsure:!e.safe}); });
+      if (r.status < 200 || r.status >= 300) throw Object.assign(new Error('Email delivery failed'),{retryable:r.status === 429 || r.status >= 500,unsure:r.status >= 500});
       return {};
     }
   };

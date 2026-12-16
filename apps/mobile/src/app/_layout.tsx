@@ -1,22 +1,29 @@
 import { requireOptionalNativeModule } from 'expo';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState, Linking, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Press } from '../components/glow';
 import { stackOptions } from '../ui/theme';
 import { config } from '../lib/config';
 import { registerDevice, setBadge, useNotificationRouting } from '../lib/notifications';
 import { SessionProvider, useSession } from '../lib/session';
+import { needsClose } from '../lib/sheets';
 import { Button, colors, T, ToastProvider } from '../ui';
 
 // Expo's development client can retain a floating gear from a previous launch.
 if (__DEV__) requireOptionalNativeModule<{setToolsButtonVisible: (visible:boolean)=>void}>('ExpoDevMenu')?.setToolsButtonVisible(false);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// A link that opens the app cold still has the tabs underneath, so there is a way back.
+export const unstable_settings = { anchor: '(tabs)' };
+
 const sheet = { headerShown: false, presentation: 'formSheet' as const, sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, contentStyle: { backgroundColor: colors.bg } };
+
+const close = { headerLeft: () => <Press accessibilityRole="button" onPress={() => router.back()} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: 'center' }}><T maxFontSizeMultiplier={1.35}>Close</T></Press> };
 
 function Gate() {
   const { signedIn, updateRequired, api } = useSession();
@@ -49,12 +56,16 @@ function Gate() {
     );
 
   return (
-    <Stack screenOptions={stackOptions}>
+    <Stack screenOptions={({ navigation, route }) => ({ ...stackOptions, ...(needsClose(navigation.getState().routes, route.key) && close) })}>
       <Stack.Screen name="index" options={{headerShown:false}}/>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ ...sheet, sheetAllowedDetents: [1], headerShown:true, title: 'Inbox' }} />
         <Stack.Screen name="kit/[id]" options={{ title: 'Post' }} />
+        <Stack.Screen name="script/[id]" options={{ title: 'Script' }} />
+        <Stack.Screen name="for-you" options={{ title: 'For you' }} />
+        <Stack.Screen name="plan/[id]" options={{ title: '' }} />
+        <Stack.Screen name="send" options={{ ...close, title: 'Send for approval', presentation: 'modal' }} />
         <Stack.Screen name="results" options={{ title: 'Results' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="training" options={{ title: 'Training' }} />

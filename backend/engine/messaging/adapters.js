@@ -1,13 +1,16 @@
 // Messaging adapters (WORKSHOP-FUNNEL R-F50..R-F52, ADR-0013). One sender per channel for platform.outbox.drain:
 // send({ to, subject, body, html, idempotencyKey, marketing }) -> { ref } or throws { retryable } | { suppress } | { reason }.
+// unsure: the provider may have taken the message and only its answer was lost. Postmark and Twilio have no idempotency key, so the retry can
+// arrive as a second copy. Nothing here can rule that out; the outbox keeps the doubt on the message.
 // Keys live only in integrations.config_enc, entered in the console. With no provider on, the log adapter records what
 // would be sent and sends nothing.
 const platform = require('../../lib/platform');
 
 const httpFetch = system => system.fetch || fetch;
-const retryable = (reason = 'provider_down') => Object.assign(new Error(reason), { retryable: true, reason, safe: 'The provider is not answering' });
+const retryable = (reason = 'provider_down', unsure = false) => Object.assign(new Error(reason), { retryable: true, reason, unsure, safe: 'The provider is not answering' });
+const NEVER_LEFT = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'];
 const rejected = (reason, safe) => Object.assign(new Error(reason), { reason, safe });
-const net = async work => { try { return await work(); } catch (e) { if (e?.retryable || e?.reason || e?.suppress) throw e; throw retryable(); } };
+const net = async work => { try { return await work(); } catch (e) { if (e?.retryable || e?.reason || e?.suppress) throw e; throw retryable('provider_down', !NEVER_LEFT.includes(e?.cause?.code || e?.code)); } };
 
 // Records the message on its own row (provider_ref 'log', provider_status 'logged'). No address or text leaves the process.
 const logAdapter = channel => ({ log: true, async send() { return { ref: 'log', status: 'logged', channel }; } });
@@ -20,7 +23,7 @@ function postmark(system, c) {
       body: JSON.stringify({ From: c.from_name ? `${c.from_name} <${c.from_address}>` : c.from_address, To: m.to, Subject: m.subject || '', TextBody: m.body,
         ...(m.html ? { HtmlBody: m.html } : {}), MessageStream: m.marketing ? c.marketing_stream : c.transactional_stream || 'outbound',
         Metadata: { key: String(m.idempotencyKey).slice(0, 80) } }) }));
-    if (r.status === 429 || r.status >= 500) throw retryable(r.status === 429 ? 'rate_limited' : 'provider_down');
+    if (r.status === 429 || r.status >= 500) throw retryable(r.status === 429 ? 'rate_limited' : 'provider_down', r.status >= 500);
     const out = await r.json().catch(() => ({}));
     // 406: inactive recipient (bounced or complained before); 300: invalid address.
     if (out.ErrorCode === 406) throw Object.assign(rejected('suppressed', 'The address is inactive at the provider'), { suppress: 'bounced' });
@@ -37,7 +40,7 @@ function twilio(system, c) {
       ...(c.messaging_service_sid ? { MessagingServiceSid: c.messaging_service_sid } : { From: c.from_number }) });
     const r = await net(() => httpFetch(system)(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(c.account_sid)}/Messages.json`, { method: 'POST', redirect: 'error',
       signal: AbortSignal.timeout(10000), headers: { Authorization: 'Basic ' + Buffer.from(c.account_sid + ':' + c.auth_token).toString('base64') }, body: form }));
-    if (r.status === 429 || r.status >= 500) throw retryable(r.status === 429 ? 'rate_limited' : 'provider_down');
+    if (r.status === 429 || r.status >= 500) throw retryable(r.status === 429 ? 'rate_limited' : 'provider_down', r.status >= 500);
     const out = await r.json().catch(() => ({}));
     if (out.code === 21610) throw Object.assign(rejected('suppressed', 'The recipient replied STOP'), { suppress: 'stop' });
     if ([21211, 21614, 21217].includes(out.code)) throw rejected('invalid_address', 'The number is not valid');

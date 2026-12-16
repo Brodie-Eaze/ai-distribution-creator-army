@@ -8,6 +8,7 @@ const said = t => t ? `<p class="v-said" role="status"><span>${e(t)}</span></p>`
 const row = (label, control) => `<label class="st-r"><span><b>${e(label)}</b></span>${control}</label>`;
 const inp = (name, value, label, extra = '') => `<input class="st-in" name="${name}" value="${e(value ?? '')}" aria-label="${e(label)}" autocomplete="off"${extra}>`;
 // onboarding reminder keys are onb:<id>:<n>, so the log names them by their template
+const STATE = { logged: 'Not sent, email was not connected', unsure: 'No answer from the provider, may arrive twice', sent: 'Sent, delivery not confirmed' };
 const nameOf = h => h.template === 'onb' ? 'onboarding reminder' : h.template;
 
 function emailsPage({ templates, history, said: flash }) {
@@ -15,7 +16,7 @@ function emailsPage({ templates, history, said: flash }) {
   // The whole row is the link, so a click anywhere opens the preview. The key sits under the name as secondary text.
   const list = groups.map(([title, prefix]) => `<section class="st-sec"><div class="st-h"><h2>${title}</h2></div><div class="st-b"><div class="v-list"><div class="v-row v-em v-hd"><span>Email</span><span>Kind</span><span>Subject</span></div>
 ${templates.filter(t => t.key.startsWith(prefix + '.')).map(t => `<a class="v-row v-em go" href="/admin/emails/${e(t.key)}"><span><b class="fw5">${e(t.name)}</b><small>${e(t.key)}</small></span><span class="m">${t.locked ? 'Account email' : 'Optional email'}</span><span class="m">${e(t.subject({ title: 'the workshop' }))}</span></a>`).join('')}</div></div></section>`).join('');
-  const log = `<section class="st-sec"><div class="st-h"><h2>Recent sends</h2></div><div class="st-b">${history.length ? `<div class="v-list"><div class="v-row v-es v-hd"><span>When</span><span>Email</span><span>To</span><span>Status</span></div>${history.map(h => `<div class="v-row v-es"><span class="m">${e(when(h.created_at))}</span><span>${e(nameOf(h))}</span><span class="m">${e(h.audience)}</span><span>${e(h.status)}${h.last_error ? ' (' + e(h.last_error) + ')' : ''}</span></div>`).join('')}</div>` : '<p class="v-more">Nothing has been sent yet.</p>'}</div></section>`;
+  const log = `<section class="st-sec"><div class="st-h"><h2>Recent sends</h2></div><div class="st-b">${history.length ? `<div class="v-list"><div class="v-row v-es v-hd"><span>When</span><span>Email</span><span>To</span><span>Status</span></div>${history.map(h => `<div class="v-row v-es"><span class="m">${e(when(h.created_at))}</span><span>${e(nameOf(h))}</span><span class="m">${e(h.audience)}</span><span>${e(STATE[h.status] || h.status)}${h.last_error ? ' (' + e(h.last_error) + ')' : ''}</span></div>`).join('')}</div>` : '<p class="v-more">Nothing has been sent yet.</p>'}</div></section>`;
   return `<section class="screen" id="s-em"><div class="wrap"><div class="ph"><div><h1>Emails</h1></div></div>${said(flash)}${list}${log}</div></section>`;
 }
 

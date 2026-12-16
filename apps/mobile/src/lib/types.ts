@@ -11,7 +11,8 @@ export type Me = {
   photo_url?: string | null;
   code: string;
   status: string;
-  main_link: string;
+  /** Null while the owner keeps links locked until the agreement and the rules check are done. */
+  main_link: string | null;
   leaderboard_visible: boolean;
   payout_details: { on_file: boolean; label: string | null };
   path: { done: number; of: number; steps: PathStep[] };
@@ -23,6 +24,11 @@ export type KitItem = {
   type: string;
   title: string;
   body: string;
+  /** The caption as it is copied, with #ad, without the link. */
+  caption?: string;
+  link?: string;
+  /** What the caption is made of, in order. */
+  parts?: { label: string; text: string }[];
   image_url: string | null;
   media_url?: string | null;
   media_kind?: 'image' | 'video' | null;
@@ -181,3 +187,29 @@ export type EarningsFull = Earnings & {
 
 export type Lessons = { done: number; of: number; items: { id: string; section: string; title: string; body_markdown: string; video: { provider: string; embed_url: string } | null; done: boolean }[] };
 export type Drop = { items: { id: string; section: string; title: string; script: string; steps: string[] }[] };
+
+/** GET /content/mine: the kit the team made for this creator (null until they share one) and the creator's plan. */
+export type KitNote = { id: string; title: string; body: string; format: string; platform: string | null };
+export type PlanItem = { id: string; title: string; brief: string; platform: string; due: string | null; state: string; label: string; /** The cover, and how many files the post has. */ file: PlanFile | null; count: number };
+export type PlanFile = { name: string; kind: 'image' | 'video' };
+/** GET /plan: whether this creator may send yet, the limits, and every piece. */
+export type Plan = { ready: boolean; emails: boolean; most: number; next: string | null; platforms: { id: string; name: string }[]; items: PlanItem[] };
+/** GET /plan/:id. copy_text and link are null until the team approves. */
+export type PlanPiece = PlanItem & {
+  ready: boolean;
+  files: PlanFile[];
+  version: number;
+  caption: string;
+  submitted: string;
+  link: string | null;
+  copy_text: string | null;
+  changes: string[];
+  reason: string | null;
+  post_url: string | null;
+  kit: { id: string; title: string } | null;
+  earlier: { version: number; label: string; reason: string }[];
+};
+export type Mine = {
+  kit: { persona: string; intro: string; ideas: KitNote[]; messages: KitNote[]; guidelines: KitNote[]; pieces: { note: string; item: KitItem }[] } | null;
+  plan: PlanItem[];
+};

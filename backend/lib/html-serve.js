@@ -167,12 +167,7 @@ async function page(system, { slug, step: sSlug, query = {}, cookies = {}, ip, u
   if (!x || x.step.format !== 'html') return { status: 404 };
   const { funnel, steps, step } = x;
   // Visitor: the ca_cid cookie, else the cid that /c appended when it matches a click by the named creator (spec 5.1).
-  let cookieId = CID.test(cookies.ca_cid || '') ? cookies.ca_cid : null, creator = null;
-  if (cookieId) creator = await funnels.visitorCreator(db, system.privacy, { ca_cid: cookieId, ca_ref: cookies.ca_ref || q.get('creator') }, now);
-  else if (CID.test(q.get('cid') || '') && q.get('creator')) {
-    creator = await funnels.visitorCreator(db, system.privacy, { ca_cid: q.get('cid'), ca_ref: q.get('creator') }, now);
-    if (creator) cookieId = q.get('cid');
-  }
+  let { cookieId, creator } = await funnels.visitor(db, system.privacy, cookies, q, now);
   const setCookie = !CID.test(cookies.ca_cid || '');
   cookieId ||= newToken();
   const variants = await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]);

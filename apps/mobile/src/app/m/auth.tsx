@@ -2,6 +2,7 @@ import * as Device from 'expo-device';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { ApiError } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { Button, colors, Skeleton, space, T } from '../../ui';
 import { landAfterSignIn } from '../../lib/land';
@@ -21,7 +22,7 @@ export default function MagicLink() {
       .then(async (r) => {
         await landAfterSignIn(api, () => signIn(r.session_token));
       })
-      .catch((e) => setError(e.message ?? 'That link did not work. Send a new one.'));
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'That link did not work. Send a new one.'));
   }, [t, api, signIn]);
 
   return (

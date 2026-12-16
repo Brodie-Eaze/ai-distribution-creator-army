@@ -143,6 +143,10 @@ async function kitMedia(pool, id, media) {
   if (!r) fail(404);
   return r;
 }
+// A video's own frame as its cover, for the app and for grids. of: the video it was taken from, so a late one never lands on a video that replaced it.
+async function kitCover(pool, id, of, url) {
+  return (await rows(pool, "UPDATE hub_items SET image_url=$3 WHERE id=$1 AND kind='content' AND media_kind='video' AND media_url=$2 AND COALESCE(image_url,'')='' AND deleted_at IS NULL RETURNING id", [id, of, url])).length > 0;
+}
 // ids: the whole gallery in its new order. Anything the list leaves out keeps its relative place after the listed ones.
 async function kitReorder(pool, ids) {
   const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
@@ -278,7 +282,9 @@ async function pendingPayouts(store, now = Date.now()) {
 // Post log: creators mark what they posted. Feeds streaks for them and usage counts for the owner.
 const TZ = 'Australia/Brisbane';
 async function logPost(pool, creatorId, itemId, platform) {
-  const it = await first(pool, "SELECT platform FROM hub_items WHERE id=$1 AND kind='content' AND published AND deleted_at IS NULL", [itemId]);
+  // Only what this creator can see: posts and hooks for their niche, and pieces the team picked and shared. Anything else is not found.
+  const c = await first(pool, 'SELECT id,audience FROM creators WHERE id=$1', [creatorId]);
+  const it = c && [...forAudience(await items(pool, 'content'), c.audience), ...await require('./kits').library(pool, c)].find(i => String(i.id) === String(itemId));
   if (!it) fail(404);
   const p = it.platform !== 'any' ? it.platform : platform;
   if (!platforms.includes(p) || p === 'any') fail(400, 'Choose where you posted it.');
@@ -490,4 +496,4 @@ async function seed2(pool) {
 }
 
 module.exports = { STARTER, DROP, HOOKS, kit, isKitPiece, forAudience, audiences, setAudience, seed2, hashPassword, checkPassword, setPassword, login, backfill, seed, platforms, types, kinds, videoEmbed, saveItem, deleteItem, items, item, lessons, complete,
-  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, PASS_MARK, quizRule, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };
+  leaderboard, settings, audit, logPost, postStats, quiz, gradeQuiz, submit, submissions, reviewQueue, review, REJECT_REASONS, notifications, level, setRate, questions, answers, QUIZ, PASS_MARK, quizRule, milestones, postOfDay, campaignLinks, contentUsage, kitPatch, kitMedia, kitCover, kitReorder, kitPlaceFirst, kitRestore, KIT_TYPES, KIT_PLATFORMS, attention, daily, auditLog, note, readNote, rename, resetPassword, creatorById, lastActivity, overview, pendingPayouts };

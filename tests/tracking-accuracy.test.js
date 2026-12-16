@@ -304,7 +304,11 @@ test('tracking accuracy with a database', { skip: !process.env.TEST_DATABASE_URL
   });
 
   await t.test('one scenario, one answer: console, portal, mobile and the leaderboard show identical figures for the same creator and period', async () => {
-    await pool.query('TRUNCATE touches,commissions,payments,registrations,clicks CASCADE');
+    // Only the rows the tests above made. TRUNCATE ... CASCADE would also empty every table that points at them, whatever its ON DELETE says, creators included.
+    // One statement, because contacts and touches point at each other and the links are checked when it ends.
+    await pool.query(`WITH ${['events', 'commissions', 'registrations', 'payments', 'touches', 'contacts', 'clicks'].map(x => `d_${x} AS (DELETE FROM ${x})`).join(',')} SELECT 1`);
+    for (const x of ['events', 'commissions', 'registrations', 'payments', 'touches', 'contacts', 'clicks']) assert.equal(await count(`SELECT count(*)::int n FROM ${x}`), 0, x);
+    assert.equal(await count('SELECT count(*)::int n FROM creators'), 3, 'the creators stay');
     const person = async (email, c, { clickDays, utm = {}, regDays = clickDays, payDays = null, refunded = 0, attendedDays = null }) => {
       const v = cid(); await click(c, v, utm, at(clickDays)); await register(email, v, c, at(regDays));
       if (attendedDays != null) await attend(email, at(attendedDays));

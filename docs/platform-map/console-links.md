@@ -90,3 +90,6 @@ Job proof: MISSING. Status: broken (workshops-links#B3).
 
 ## Classic page still reachable
 None for Links. /admin/links?view=classic and /admin/links/control?view=classic return null from console-routes.js:31 and no legacy handler matches, so the request ends at backend/server.js:740 fail(404) (by code). The engine pages under the Links area stay reachable from their own URLs: /admin/link-templates (header link above), /admin/custom-values, /admin/attribution and /admin/attribution/parity (engine-routes.js:200 and console-routes.js:55), mapped in their own section files.
+
+## One press link (16 Dec 2026)
+"New link" beside a creator on Links posts `/admin/links/new` (backend/lib/console-links-routes.js, `links.teamLink`). It makes one live link named after the day, shows the full address at once and records who made it. Two presses together make one link. It opens the workshop page the owner has chosen. A link made here uses one of the creator's 20. Proof: tests/link-journey.test.js.

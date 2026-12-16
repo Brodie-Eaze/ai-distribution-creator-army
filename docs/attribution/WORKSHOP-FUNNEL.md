@@ -190,8 +190,8 @@ One seeded workflow, "Workshop journey", trigger `registered` (`workflows.js:69-
 |---|---|---|---|---|
 | Confirm, with join link and calendar file (`/w/event/<id>.ics`, `engine-routes.js:276`) | none (after `zoom.connected` or 30 min, R-F30) | email, then SMS if consented | transactional | |
 | Day before | `until_workshop` offset -1440 | email, SMS | transactional | due time already passed at sign-up (`if_past=specific_step` to the next wait) |
-| Hour before | `until_workshop` offset -60 | SMS, else email | transactional | due time already passed at sign-up |
-| Starting now | `until_workshop` offset 0 | SMS, else email | transactional | more than 15 min late (`stale_after`) |
+| Hour before | `until_workshop` offset -60 | email, then SMS if consented (changed 16 Dec 2026) | transactional | due time already passed at sign-up |
+| Starting now | `until_workshop` offset 0 | email, then SMS if consented (changed 16 Dec 2026) | transactional | more than 15 min late (`stale_after`) |
 | Outcome | `wait_event` `attendance.recorded` or `attendance.no_show`, timeout 24 h after end | | | |
 | Attended: thanks and replay | none | email | marketing until counsel says otherwise (OWNER-DECISIONS M3) | no replay URL on the session |
 | Attended: sales handover | none | internal (`team.notify`) plus event `handover.ready` | internal | |

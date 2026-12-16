@@ -69,7 +69,7 @@ function frame({ title, active, crumbs, body, csrf, data, extra = '', who = null
   const newest = data.feed[0] ? new Date(data.feed[0].ts).toISOString() : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><title>${e(title)} | AI Distribution console</title>
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><meta name="theme-color" content="#000000">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=block"><link rel="stylesheet" href="${CSS}"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=block"><link rel="stylesheet" href="${CSS}"></head>
 <body class="cx" data-csrf="${e(csrf)}"><div class="app">
 <aside class="side" aria-label="Main"><div class="brand">${MARK}<b>AI Distribution<small>Creator Army</small></b></div>
 <nav class="rail" aria-label="Pages">${NAV.filter(n => may(n[0])).map(link).join('')}</nav>${strip}

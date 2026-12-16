@@ -16,16 +16,17 @@ if (form) form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!form.reportValidity()) return;
   const button = form.querySelector('[type=submit]'), status = document.getElementById('registration-status');
-  const body = Object.fromEntries(new FormData(form));
+  const data = new FormData(form), body = Object.fromEntries(data);
+  form.querySelectorAll('.qs input').forEach(x => { body[x.name] = data.getAll(x.name); });
   body.consent = form.elements.consent.checked;
   body.utm = Object.fromEntries(new URLSearchParams(location.search));
   const label = button.innerHTML; button.disabled = true; button.textContent = 'Registering...'; status.textContent = '';
   try {
-    const response = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!response.ok) throw response.status;
+    const response = await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    if (!response.ok) throw Object.assign(new Error(), { status: response.status, say: (await response.json().catch(() => ({}))).error });
     form.hidden = true; form.closest('.reg')?.firstElementChild.setAttribute('hidden', ''); document.querySelector('.stick')?.remove(); const done = document.getElementById('registered'); done.hidden = false; done.focus();
   } catch (error) {
-    status.textContent = error === 429 ? 'Too many tries. Please wait a few minutes and try again.' : 'We could not save your registration. Please try again.';
+    status.textContent = error.status === 429 ? 'Too many tries. Please wait a few minutes and try again.' : [400, 409].includes(error.status) && error.say ? error.say : 'We could not save your registration. Please try again.';
     button.disabled = false; button.innerHTML = label;
   }
 });

@@ -17,7 +17,8 @@
       ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryUsageDescription": "Pick one screenshot of your post's view count to send to the team. Nothing else in your library is read."
+        "NSPhotoLibraryUsageDescription": "Pick the videos, photos or screenshots you want to send to the team. Nothing else in your library is read.",
+        "NSPhotoLibraryAddUsageDescription": "Save videos and photos from the content kit to your phone."
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -141,7 +142,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Pick one screenshot of your post's view count to send to the team. Nothing else in your library is read.",
+          "photosPermission": "Pick the videos, photos or screenshots you want to send to the team. Nothing else in your library is read.",
           "cameraPermission": false,
           "microphonePermission": false
         }

@@ -99,7 +99,7 @@ export default function Earnings() {
           ) : segment === 'Paid' && !d.history.length ? (
             <View style={styles.empty}>
               <T v="h2">No payouts yet</T>
-              <PillButton variant="glass" height={44} label="Post today's pick" onPress={() => router.push(pick ? '/kit/' + pick.id : '/post')} style={{ marginTop: 18, alignSelf: 'center' }} />
+              <PillButton variant="glass" label="Post today's pick" onPress={() => router.push(pick ? '/kit/' + pick.id : '/post')} style={{ marginTop: 18, alignSelf: 'center' }} />
             </View>
           ) : segment !== 'Paid' ? (
             <T v="small" muted center style={{ marginVertical: 26 }}>Nothing {segment.toLowerCase()} right now.</T>
@@ -146,8 +146,8 @@ export default function Earnings() {
 }
 
 const styles = StyleSheet.create({
-  fig: { fontSize: 72, lineHeight: 80, fontWeight: '300', letterSpacing: -3, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 2 },
-  cents: { fontSize: 36, fontWeight: '300', letterSpacing: -1, color: 'rgba(255,255,255,0.55)' },
+  fig: { fontSize: 40, lineHeight: 46, fontWeight: '400', letterSpacing: -1, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 2 },
+  cents: { fontSize: 22, fontWeight: '400', letterSpacing: -0.4, color: 'rgba(255,255,255,0.55)' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 8 },
   tag: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 8, backgroundColor: 'rgba(255,61,119,0.16)' },
   tagText: { fontSize: 11, fontWeight: '600', color: colors.ink },

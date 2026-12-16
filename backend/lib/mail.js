@@ -5,7 +5,8 @@ const platform = require('./platform');
 const T = require('./mail-templates');
 const agreement = require('./agreement');
 const demo = require('./demo');
-const { first, rows, fail } = require('./store');
+const { first, rows, fail, dropInvite } = require('./store');
+const { transaction } = require('./db');
 const { tokenHash } = require('./security');
 
 const cv = () => require('./custom-values');
@@ -41,18 +42,20 @@ const linkOf = (origin, code) => `${origin}/c/${code}`;
 const baseVars = (ctx, c) => ({ first_name: c.first_name, link: c.link || linkOf(ctx.origin, c.code), code: c.code, app_url: `${ctx.origin}/get-app`, start_url: `${ctx.origin}/hub/start`, dashboard_url: `${ctx.origin}/hub`,
   content_url: `${ctx.origin}/hub/content`, results_url: `${ctx.origin}/hub/results`, earnings_url: `${ctx.origin}/hub/payouts`, payout_url: `${ctx.origin}/hub/start?step=payout`, agreement_url: `${ctx.origin}/hub/agreement`, admin_url: `${ctx.origin}/admin` });
 
+// A new one-use link kills the older one, so an older email still waiting to send would carry a dead link.
+const dropOld = (system, key, id) => system.pool.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE status='queued' AND creator_id=$1 AND idempotency_key LIKE $2", [id, `${key}:${id}:%`]);
 // Compose and queue one email. Returns the outbox id, or null when this idempotency key was already used (so it was already sent or queued).
-async function enqueue(system, db, { key, audience, to, creatorId = null, vars, idem, sendAfter = null }) {
+async function enqueue(system, db, { key, audience, to, creatorId = null, vars, idem, sendAfter = null, staleAt = null }) {
   const ctx = await context(system, db), out = T.compose(key, vars, { business: ctx.business, origin: ctx.origin });
   const id = await platform.outbox.queue(db, system, { channel: 'email', audience, creatorId, to, subject: out.subject, body: out.text, html: out.html,
-    marketing: !out.locked && audience !== 'owner', idempotencyKey: idem, source: out.source, sendAfter });
+    marketing: !out.locked && audience !== 'owner', idempotencyKey: idem, source: out.source, sendAfter, staleAt });
   system.log?.(`mail: template=${key} audience=${audience} ${id ? 'queued id=' + id : 'duplicate skipped'}`);
   return id;
 }
 // For other parts of the system (commissions, payouts, link pauses, workshop changes): one call, one email, safe to retry.
-async function sendCreator(system, db, creatorId, key, extra, idem) {
+async function sendCreator(system, db, creatorId, key, extra, idem, staleAt = null) {
   const c = await creatorInfo(system, db, creatorId), ctx = await context(system, db);
-  return enqueue(system, db, { key, audience: 'creator', to: c.email, creatorId: c.id, vars: { ...baseVars(ctx, c), cv: await workshopValues(db), ...extra }, idem });
+  return enqueue(system, db, { key, audience: 'creator', to: c.email, creatorId: c.id, vars: { ...baseVars(ctx, c), cv: await workshopValues(db), ...extra }, idem, staleAt });
 }
 
 async function applied(system, applicationId, data) {
@@ -62,22 +65,54 @@ async function applied(system, applicationId, data) {
 async function approved(system, result) {
   const { creator, data, onboarding } = result, ctx = await context(system);
   const L = require('./links'), vars = { ...baseVars(ctx, { first_name: data.first_name, code: await L.publicSlug(system.pool, creator), link: await L.mainUrl(system.pool, system.env, creator) }), onboarding_url: `${ctx.origin}/start/${onboarding}` };
+  await dropOld(system, 'creator.approved', creator.id);
   // A fresh onboarding link (a reissue) is a new email; the same link is never emailed twice.
-  return enqueue(system, system.pool, { key: 'creator.approved', audience: 'creator', to: data.email, creatorId: creator.id, vars, idem: `creator.approved:${creator.id}:${tokenHash(onboarding).slice(0, 12)}` });
+  return enqueue(system, system.pool, { key: 'creator.approved', audience: 'creator', to: data.email, creatorId: creator.id, vars, idem: `creator.approved:${creator.id}:${tokenHash(onboarding).slice(0, 12)}`, staleAt: creator.onboarding_expires_at || null });
 }
 // The self-serve sign-in link (/login/link). A set-up creator lands on the hub; one still setting up lands on setup.
 async function signin(system, result) {
   const { creator, data, signin } = result, ctx = await context(system);
+  await dropOld(system, 'creator.signin', creator.id);
   return enqueue(system, system.pool, { key: 'creator.signin', audience: 'creator', to: data.email, creatorId: creator.id,
-    vars: { first_name: data.first_name, signin_url: `${ctx.origin}/start/${signin}?next=hub` }, idem: `creator.signin:${creator.id}:${tokenHash(signin).slice(0, 12)}` });
+    vars: { first_name: data.first_name, signin_url: `${ctx.origin}/start/${signin}?next=hub` }, idem: `creator.signin:${creator.id}:${tokenHash(signin).slice(0, 12)}`, staleAt: creator.signin_expires_at });
 }
 async function declined(system, applicationId, reason = '') {
   const data = await applicant(system, system.pool, applicationId);
   if (!data) return null;
   return enqueue(system, system.pool, { key: 'creator.declined', audience: 'applicant', to: data.email, vars: { first_name: data.first_name, decline_reason: reason }, idem: `creator.declined:app:${applicationId}` });
 }
+// The team emails an applicant the interview booking link. `sends` is how many had gone out when their page was drawn, so a double click,
+// or two people pressing Send, is one email. The stage moves in the same transaction that queues the email, then it is sent straight away.
+async function interview(system, id, b) {
+  const sender = await inviteSender(system);
+  if (!sender) fail(409, 'Email is not connected, so nothing was sent.');
+  const messageId = await transaction(system.pool, async db => {
+    const a = await first(db, 'SELECT status,interview_status,interview_sends,payload_enc FROM applications WHERE id=$1 FOR UPDATE', [id]);
+    if (!a) fail(404);
+    if (a.status !== 'pending') fail(409, 'This application is already decided, so nothing was sent.');
+    if (String(b.sends) !== String(a.interview_sends)) return null;
+    if (['booked', 'done'].includes(a.interview_status)) fail(409, 'This interview is already booked, so nothing was sent.');
+    const url = (await first(db, "SELECT value FROM platform_settings WHERE key='interview_url'"))?.value;
+    if (!url) fail(400, 'Add the interview booking link first.');
+    const data = JSON.parse(system.privacy.decrypt(a.payload_enc, 'applications.payload_enc'));
+    await dropInvite(db, id);
+    const mid = await enqueue(system, db, { key: 'creator.interview', audience: 'applicant', to: data.email, vars: { first_name: data.first_name, interview_url: url }, idem: `creator.interview:app:${id}:${a.interview_sends + 1}` });
+    await db.query("UPDATE applications SET interview_status='link_sent',interview_sends=interview_sends+1,interview_message_id=$2,interview_updated_at=now() WHERE id=$1", [id, mid]);
+    return mid;
+  });
+  if (!messageId) return 'That invitation was already sent, so it was not sent again.';
+  // Only this message goes now. If that fails here it stays queued, and the minute pass sends it.
+  await platform.outbox.drain(system, { email: sender }, new Date(), messageId).catch(() => system.log?.('mail: interview email left for the next pass'));
+  const m = await first(system.pool, 'SELECT status,last_error,provider_status FROM messages WHERE id=$1', [messageId]);
+  return m.status === 'sent' ? 'Interview invitation sent. Next: mark it booked once they pick a time.' : m.provider_status === 'unsure' ? 'The email provider did not answer, so they may already have the invitation. It is tried again on its own and could arrive twice.' : ['queued', 'sending'].includes(m.status) ? 'The invitation has not gone out yet. It is tried again on its own.' : `The invitation did not send. ${m.last_error || 'The request failed'}.`;
+}
+// The connected email sender, or null when nothing would really go out (no provider, or the demo).
+const inviteSender = async system => demo.on(system.env) ? null : (await senders(system)).email || null;
+
 async function onboarded(system, db, creatorId) {
   const c = await creatorInfo(system, db, creatorId), ctx = await context(system, db);
+  // Setup is done, so a welcome or a reminder still waiting to send would be wrong.
+  await db.query("UPDATE messages SET status='cancelled',locked_at=NULL WHERE status='queued' AND creator_id=$1 AND (idempotency_key LIKE 'onb:'||$1||':_' OR idempotency_key LIKE 'creator.approved:'||$1||':%')", [c.id]);
   return enqueue(system, db, { key: 'creator.onboarded', audience: 'creator', to: c.email, creatorId: c.id, vars: { ...baseVars(ctx, c), cv: await workshopValues(db) }, idem: `onb:${c.id}:done` });
 }
 async function agreementUpdated(system, version) {
@@ -118,7 +153,8 @@ async function reminders(system, now = new Date()) {
     // Only the latest reminder that is due: a creator found after a long gap gets one email, not three.
     const [n, , watch] = [...REMINDERS].reverse().find(r => age >= r[1]);
     if (!watch.some(k => c.open_keys.includes(k))) continue;
-    const id = await sendCreator(system, system.pool, c.id, `creator.onboarding_${n}`, { open_steps: c.required_open.map(k => onboarding.LABEL[k]) }, `onb:${c.id}:${n}`);
+    // Two days, shorter than the gap to the next reminder: while email is off they expire one by one, so connecting it never sends a pile.
+    const id = await sendCreator(system, system.pool, c.id, `creator.onboarding_${n}`, { open_steps: c.required_open.map(k => onboarding.LABEL[k]) }, `onb:${c.id}:${n}`, new Date(+now + 48 * 3600000));
     if (!id) continue;
     sent.push([c.id, n]);
     await platform.jobs.enqueue(system.pool, { kind: 'push_creator', key: `onbp:${c.id}:${n}`, runAt: new Date(), data: { creator_id: Number(c.id), type: 'onboarding.reminder', ref: `onb:${c.id}:${n}` } });
@@ -156,7 +192,7 @@ async function sendTest(system, ownerEmail, key) {
   return { status: !id ? 'duplicate' : row.status, message: !id ? 'A test of this email was just sent.' : row.status === 'sent' ? `Sent to ${ownerEmail}.` : row.status === 'queued' ? 'Queued. The email connector is not set up yet, so it has not gone out.' : `Not sent: ${row.last_error || row.status}.`, name: t.name };
 }
 // The recent send log, by template: the first part of every idempotency key is the template key.
-const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,status,created_at,sent_at,last_error FROM messages
+const history = (db, limit = 30) => rows(db, `SELECT id,split_part(idempotency_key,':',1) AS template,audience,CASE WHEN provider_status IN ('logged','unsure','bounced') THEN provider_status ELSE status END AS status,created_at,sent_at,last_error FROM messages
   WHERE source IN ('notification','owner','workshop') ORDER BY id DESC LIMIT $1`, [limit]);
 
-module.exports = { context, enqueue, sendCreator, applied, approved, signin, declined, onboarded, agreementUpdated, agreementReady, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };
+module.exports = { context, enqueue, sendCreator, applied, approved, signin, declined, interview, inviteSender, onboarded, agreementUpdated, agreementReady, ownerAlert, reminders, tick, sendTest, history, senders, workshopValues, REMINDERS };

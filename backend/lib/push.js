@@ -62,10 +62,12 @@ for (const type of Object.keys(CREATOR_PUSH)) platform.events.on(type, (e, db) =
 // Setup reminders are queued by lib/mail.js with their own job key, not by a domain event.
 CREATOR_PUSH['onboarding.reminder'] = { topic: 'setup', title: 'Finish your setup', body: 'A few steps are open before your link works.', deep_link: 'creatorarmy://onboarding' };
 
-// Plan alerts, queued by lib/plans.js. The app has no plan screens yet, so they open Home.
-CREATOR_PUSH['plan.ready'] = { topic: 'plan', title: 'Your plan is ready', body: 'Sign in to the creator portal to see what to make.', deep_link: 'creatorarmy://home' };
-CREATOR_PUSH['draft.approved'] = { topic: 'plan', title: 'Draft approved', body: 'You can post it now. The caption and your link are in the creator portal.', deep_link: 'creatorarmy://home' };
-CREATOR_PUSH['draft.declined'] = { topic: 'plan', title: 'Your draft needs a change', body: 'The reason is in the creator portal. Send a new version when it is ready.', deep_link: 'creatorarmy://home' };
+CREATOR_PUSH['kit.ready'] = { topic: 'plan', title: 'Your kit is ready', body: 'Ideas, scripts and content picked for you.', deep_link: 'creatorarmy://content/for-you' };
+// Plan alerts, queued by lib/plans.js. A draft's alert opens its piece: the job's ref is the draft, so the link is filled in when it sends.
+CREATOR_PUSH['plan.ready'] = { topic: 'plan', title: 'Your plan is ready', body: 'See what to make next.', deep_link: 'creatorarmy://content/for-you' };
+CREATOR_PUSH['draft.approved'] = { topic: 'plan', title: 'Draft approved', body: 'You can post it now. Your caption and link are ready to copy.', deep_link: 'creatorarmy://plan' };
+CREATOR_PUSH['draft.declined'] = { topic: 'plan', title: 'Your draft needs a change', body: 'See what to change, then send a new version.', deep_link: 'creatorarmy://plan' };
+CREATOR_PUSH['draft.closed'] = { topic: 'plan', title: 'Draft declined', body: 'Please do not post it. Open it to see why.', deep_link: 'creatorarmy://plan' };
 
 function creatorHandler({ fetch = globalThis.fetch } = {}) {
   return async (job, s) => {
@@ -80,7 +82,8 @@ function creatorHandler({ fetch = globalThis.fetch } = {}) {
       AND k.ts<=r.ts AND k.utm->>'utm_content' ~ '^k[0-9]+$' JOIN hub_items h ON h.id=substr(k.utm->>'utm_content',2)::bigint
       WHERE r.id=$1 ORDER BY k.ts DESC LIMIT 1`, [reg[1]]) : null;
     const body = post ? `Someone signed up from your post "${post.title.slice(0, 80)}".` : m.body;
-    await send(s, fetch, job.key, list, { title: m.title, body, data: { deep_link: m.deep_link } });
+    const piece = m.deep_link === 'creatorarmy://plan' && list.length ? await first(s.pool, 'SELECT plan_item_id AS id FROM plan_drafts WHERE id=$1', [job.data.ref]) : null;
+    await send(s, fetch, job.key, list, { title: m.title, body, data: { deep_link: piece ? `${m.deep_link}/${piece.id}` : m.deep_link } });
   };
 }
 

@@ -26,8 +26,8 @@ async function creatorsPage(s, read) {
   const people = [];
   for (const a of apps.filter(x => x.status === 'pending')) {
     const name = [a.data.first_name, a.data.last_name].filter(Boolean).join(' ') || 'Applicant', iv = a.interview_status;
-    people.push({ kind: 'application', id: String(a.id), href: `/admin/applications/${a.id}`, name, sub: subOf(a.data), stage: iv ? 'Interview' : 'Applied', photo: '', dot: iv === 'done' || !iv ? 'pk' : 'am', flag: ({ done: 'Needs a decision', booked: 'Interview booked', link_sent: 'Link sent', no_show: 'Missed interview' })[iv] || 'New', last: a.interview_updated_at || a.created_at,
-      next: iv === 'done' ? 'Interviewed. Approve them or decline.' : iv === 'booked' ? 'Interview booked.' : iv === 'link_sent' ? 'Interview link sent. Mark it booked once they pick a time.' : iv === 'no_show' ? 'Missed the interview.' : 'New application. Read it and book an interview.' });
+    people.push({ kind: 'application', id: String(a.id), href: `/admin/applications/${a.id}`, name, sub: subOf(a.data), stage: iv ? 'Interview' : 'Applied', photo: '', dot: ['done', 'not_sent'].includes(iv) || !iv ? 'pk' : 'am', flag: ({ done: 'Needs a decision', booked: 'Interview booked', link_sent: 'Link sent', not_sent: 'Email not sent', no_show: 'Missed interview' })[iv] || 'New', last: a.interview_updated_at || a.created_at,
+      next: iv === 'done' ? 'Interviewed. Approve them or decline.' : iv === 'booked' ? 'Interview booked.' : iv === 'link_sent' ? 'Interview link sent. Mark it booked once they pick a time.' : iv === 'not_sent' ? 'The interview email did not send. Open the application to send it again.' : iv === 'no_show' ? 'Missed the interview.' : 'New application. Read it and book an interview.' });
   }
   for (const c of list) {
     const m = c.metrics, a = byApp.get(String(c.application_id))?.data, earned = num(m.money.aud?.earned), n = postN.get(String(c.id)) || 0;
@@ -65,10 +65,10 @@ async function creatorProfile(s, id, read) {
   if (latest?.id) latestClicks = num((await first(s.pool, "SELECT count(*)::int n FROM counted_clicks WHERE creator_id=$1 AND utm->>'utm_content'=$2 AND ts>=$3", [c.id, 'k' + latest.id, latest.posted_at])).n);
   const lastSeen = (await hub.lastActivity(s.pool))[c.id] || null;
   const app = (await s.store.applications()).find(a => String(a.id) === String(c.application_id));
-  const deletion = await first(s.pool, 'SELECT requested_at,completed_at FROM deletion_requests WHERE creator_id=$1', [c.id]);
+  const deletion = await first(s.pool, 'SELECT requested_at,completed_at,EXISTS(SELECT 1 FROM draft_cleanup f WHERE f.creator_id=r.creator_id) AS files_left FROM deletion_requests r WHERE creator_id=$1', [c.id]);
   // This creator's own rate overrides, newest first, and the standard rate from the terms live now (Settings, Commission).
   const rates = { standard: (await require('../engine/attribution/terms').at(s.pool)).bp, changes: await rows(s.pool, 'SELECT rate_bp,changed_at FROM creator_rate_changes WHERE creator_id=$1 ORDER BY changed_at DESC,id DESC LIMIT 20', [c.id]) };
-  return { creator: c, deletion, rates, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), onboarding: await require('./onboarding').state(s, c.id),
+  return { creator: c, deletion, rates, report: rep, earn, life: bonus, posts: num(postN.n), latestPost: latest ? { ...latest, clicks: latestClicks } : null, lastSeen, note: hub.readNote(s.store, c), niche: subOf(app?.data), application: app || null, onboarding: await require('./onboarding').state(s, c.id),
     series: { keys, clicks: keys.map(k => clickBy[k] || 0), signups: keys.map(k => regBy[k] || 0) }, activity: acts,
     code: await L.publicSlug(s.pool, c), mainLink: await L.mainUrl(s.pool, s.env, c) };
 }
@@ -101,16 +101,17 @@ async function workshopsPage(s, sessionId, read) {
   if (read) {
     const list = await attrRead.adminSessionSignups(s.pool, pick ? sessionKey(pick) : null, 500);
     const k = new Map((await rows(s.pool, 'SELECT id,profile_enc,forgotten_at FROM contacts WHERE id=ANY($1::bigint[])', [list.map(r => r.contact_id)])).map(r => [String(r.id), r]));
-    guests = list.map(r => ({ id: 's' + r.id, name: contactName(s, k.get(r.contact_id)?.profile_enc, k.get(r.contact_id)?.forgotten_at) || 'Guest', creatorId: r.creator_id || '', at: r.signed_up_at, attended: r.outcome === 'attended', noShow: r.outcome === 'no_show', joined: r.bought }));
+    guests = list.map(r => ({ id: 's' + r.id, contact: r.contact_id, name: contactName(s, k.get(r.contact_id)?.profile_enc, k.get(r.contact_id)?.forgotten_at) || 'Guest', creatorId: r.creator_id || '', at: r.signed_up_at, attended: r.outcome === 'attended', noShow: r.outcome === 'no_show', joined: r.bought }));
   } else if (pick?.kind === 'zoom') {
-    guests = (await rows(s.pool, `SELECT r.id,r.created_at,r.status,r.outcome,r.last_creator_id,k.profile_enc,k.forgotten_at,(SELECT count(*) FROM payments p WHERE p.contact_id=r.contact_id AND p.status='seat')::int AS bought
+    guests = (await rows(s.pool, `SELECT r.id,r.contact_id,r.created_at,r.status,r.outcome,r.last_creator_id,k.profile_enc,k.forgotten_at,(SELECT count(*) FROM payments p WHERE p.contact_id=r.contact_id AND p.status='seat')::int AS bought
       FROM workshop_registrants r JOIN contacts k ON k.id=r.contact_id WHERE r.workshop_id=$1 AND r.status IN ('registered','pending') ORDER BY r.created_at DESC LIMIT 500`, [pick.id]))
-      .map(r => ({ id: String(r.id), name: contactName(s, r.profile_enc, r.forgotten_at) || 'Guest', creatorId: r.last_creator_id ? String(r.last_creator_id) : '', at: r.created_at, attended: r.outcome === 'attended', noShow: r.outcome === 'no_show', joined: r.bought > 0 }));
+      .map(r => ({ id: String(r.id), contact: r.contact_id, name: contactName(s, r.profile_enc, r.forgotten_at) || 'Guest', creatorId: r.last_creator_id ? String(r.last_creator_id) : '', at: r.created_at, attended: r.outcome === 'attended', noShow: r.outcome === 'no_show', joined: r.bought > 0 }));
   } else {
     guests = (await rows(s.pool, `SELECT r.id,r.ts,r.attended_at,r.creator_id,r.payload_enc,r.email_hmac,EXISTS(SELECT 1 FROM payments p WHERE p.email_hmac=r.email_hmac AND p.status='seat') AS bought
       FROM registrations r WHERE ($1::timestamptz IS NULL OR r.ts<=$1) AND ($2::timestamptz IS NULL OR r.ts>$2) ORDER BY r.ts DESC,r.id DESC LIMIT 500`, [pick ? pick.startsAt : null, pick ? pick.from : null]))
-      .map(r => ({ id: String(r.id), name: registrationName(s, r.payload_enc) || 'Guest', creatorId: r.creator_id ? String(r.creator_id) : '', at: r.ts, attended: !!r.attended_at, noShow: false, joined: r.bought }));
+      .map(r => ({ id: String(r.id), reg: r.id, name: registrationName(s, r.payload_enc) || 'Guest', creatorId: r.creator_id ? String(r.creator_id) : '', at: r.ts, attended: !!r.attended_at, noShow: false, joined: r.bought }));
   }
+  await require('./workshop-page').addAnswers(s, guests);
   const total = all ? guests.length : read ? (await attrRead.adminSessions(s.pool, { since: new Date(0), until: new Date(8.64e15) })).reduce((n, r) => n + r.signups, 0) : (await first(s.pool, 'SELECT count(*)::int n FROM registrations')).n;
   const by = new Map(); for (const g of guests) by.set(g.creatorId, (by.get(g.creatorId) || 0) + 1);
   // The hero counts the next session's own sign-ups, the same number its tile shows.
@@ -140,7 +141,7 @@ async function linksPage(s, range, who, read, now = Date.now()) {
     rows(s.pool, `SELECT r.creator_id,COALESCE((SELECT ${rowOf('k')} FROM counted_clicks k WHERE k.cookie_id=r.cookie_id AND k.creator_id=r.creator_id AND k.ts<=r.ts ORDER BY k.ts DESC,k.id DESC LIMIT 1),
         'l'||COALESCE((SELECT x.id FROM creator_links x WHERE x.creator_id=r.creator_id AND x.is_default)::text,'')) AS row,${cut.replace(/\bts\b/g, 'r.ts')} AS k,count(*)::int n
       FROM counted_registrations r WHERE r.creator_id IS NOT NULL AND r.ts>=$1 AND r.ts<$2 GROUP BY 1,2,3`, [since, until]),
-    rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default FROM creator_links'), rows(s.pool, 'SELECT id,slug,name FROM link_templates'), creatorsById(s),
+    rows(s.pool, 'SELECT id,creator_id,label,source,campaign,is_default,created_by,created_at,status FROM creator_links'), rows(s.pool, 'SELECT id,slug,name FROM link_templates'), creatorsById(s),
     rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,CASE WHEN ua ILIKE '%iPhone%' OR ua ILIKE '%iPad%' THEN 'iPhone and iPad' WHEN ua ILIKE '%Android%' THEN 'Android' WHEN ua='' THEN 'Unknown' ELSE 'Desktop' END AS device,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until]),
     rows(s.pool, `SELECT creator_id,${rowOf('k')} AS row,COALESCE(NULLIF(utm->>'utm_source',''),'Direct or copied link') AS source,count(*)::int n FROM counted_clicks k WHERE ts>=$1 AND ts<$2 GROUP BY 1,2,3`, [since, until])]);
   const byLink = new Map(links.map(l => [String(l.id), l])), byTemplate = new Map(templates.map(t => [String(t.id), t])), mainOf = new Map(links.filter(l => l.is_default).map(l => [String(l.creator_id), 'l' + l.id]));
@@ -165,9 +166,11 @@ async function linksPage(s, range, who, read, now = Date.now()) {
     for (const c of cr.list) for (const r of await attrRead.creatorLinks(s.pool, c.id, at)) { const x = row(c.id, r.link_id ? 'l' + r.link_id : mainOf.get(String(c.id)) || 'l'); x.clicks += r.clicks; x.signups += r.signups; }
     for (const [k, x] of out) if (!x.clicks && !x.signups && !x.series.some(Boolean)) out.delete(k);
   }
+  // A link the team just made shows before its first click, so it can be found and copied again.
+  for (const l of links) if (l.created_by === 'owner' && l.status === 'active' && l.created_at >= since) row(l.creator_id, 'l' + l.id);
   const list = [...out.values()].sort((a, b) => b.clicks - a.clicks);
   const total = list.reduce((a, x) => ({ clicks: a.clicks + x.clicks, signups: a.signups + x.signups }), { clicks: 0, signups: 0 });
-  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, chain: await creditChain(s, who, cr.by), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
+  return { range: range in RANGES ? String(range) : '30', keys, hourly, links: list, total, people: cr.by, lastMade: links.filter(l => l.created_by === 'owner').sort((a, b) => b.id - a.id)[0]?.creator_id, chain: await creditChain(s, who, cr.by), windowDays: (await require('../engine/attribution/terms').at(s.pool)).windowMs / DAY };
 }
 // Who gets credit: the last creator link a new partner clicked before buying, read from the sale's own touch.
 async function creditChain(s, who, by) {

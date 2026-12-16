@@ -6,6 +6,7 @@ const onboarding = require('../../../backend/lib/onboarding');
 const agreement = require('../../../backend/lib/agreement');
 const payouts = require('../../../backend/lib/payouts');
 const getApp = require('./get-app');
+const { also } = require('./send-sheet');
 const LOGO = require('../../admin-portal/backend/logos');
 
 const date = d => new Date(d).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Brisbane' });
@@ -23,7 +24,7 @@ function panel(key, s, ctx) {
   const done = step.done ? '<p class="st-done">Done.</p>' : '';
   switch (key) {
     case 'agreement': {
-      if (!std.published) return `${head}<p class="st-note">The creator agreement is not available yet. We will email you the moment it is, and this step will open then.</p>`;
+      if (!std.published) return `${head}<p class="st-note">The creator agreement is not available yet. This step opens when it is.${also(ctx.x)}</p>`;
       const sum = agreement.parts(std.current.body).summary;
       return `${head}${std.ok && std.onCurrent ? `<p class="st-done">You accepted version ${e(std.current.version)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}
 ${std.pending ? `<p class="st-note">A new version takes effect on ${e(date(std.pending.effective_at))}. Accept it before then so your links keep crediting you.</p>` : ''}
@@ -73,9 +74,11 @@ function startPage(system, cr, s, std, csrf, opts, x, params) {
   const current = (chosen || s.next || s.items.find(i => !i.done) || s.items[0]).key;
   const err = String(params.get('err') || '').slice(0, 200);
   const req = s.items.filter(i => i.required), reqDone = req.filter(i => i.done).length;
-  const home = `<a class="kb kb-p" href="${base}/hub">Go to Home</a>`;
+  // Setup ends on the first piece when the team has already sent one.
+  const piece = require('../../../backend/lib/plans').next(x.plan || []);
+  const home = piece ? `<a class="kb kb-p" href="${base}/hub/plan/${piece.id}">${x.plan.every(i => i.state === 'make') ? 'Start your first piece' : 'Go to your next piece'}</a><a class="kb kb-g" href="${base}/hub">Go to Home</a>` : `<a class="kb kb-p" href="${base}/hub">Go to Home</a>`;
   const alert = err ? `<p class="st-err" role="alert">${e(err)}</p>` : '';
-  const grid = `<div class="st-grid"><nav class="st-side" aria-label="Setup steps">${steps(s, current, base)}</nav><section class="st-panel" aria-live="polite">${panel(current, s, { cr, csrf, base, std, link, origin, err, env: system.env })}</section></div>`;
+  const grid = `<div class="st-grid"><nav class="st-side" aria-label="Setup steps">${steps(s, current, base)}</nav><section class="st-panel" aria-live="polite">${panel(current, s, { x, cr, csrf, base, std, link, origin, err, env: system.env })}</section></div>`;
   // Complete: a photo header with the two next actions, a segmented meter of all steps, then each optional step still open as a tile
   // whose visual is the thing itself (the QR code, the creator's photo, the platforms). Done steps fold under the meter.
   const open = s.items.filter(i => !i.done && ACTION[i.key]), done = s.items.filter(i => i.done);
@@ -100,7 +103,7 @@ ${alert}${grid}</div></div>`;
 function agreementPage(system, cr, std, history, csrf, opts, x, params) {
   const base = opts.base || '', err = String(params.get('err') || '').slice(0, 300);
   let body;
-  if (!std.published) body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. We will email you the moment it is, and you can accept it here then.</p></div></div>`;
+  if (!std.published) body = `<div class="wrap"><div class="st"><header class="ph"><div><h1>Creator agreement</h1></div></header><p class="st-note">The creator agreement is not available yet. You can accept it here when it is.${also(x)}</p></div></div>`;
   else {
     const v = std.current, parts = agreement.parts(v.body), accepted = std.onCurrent;
     const consents = agreement.CONSENTS.map(([k, t]) => `<label class="st-tick"><input type="checkbox" name="${k}" required> ${e(t)}</label>`).join('');
@@ -121,7 +124,7 @@ ${history.length ? `<section class="st-hist"><h2>Your acceptances</h2><ul class=
 // The agreement on its own page (/terms, /hub/agreement/print): the /login colours and brand, light headings and hairlines. Prints black on white (hub.css).
 function printPage(std, version, name) {
   const v = version, parts = agreement.parts(v.body), { HUB_CSS } = require('../../../backend/lib/portal-views');
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#09090b"><title>${e(parts.title)} | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap"><link rel="stylesheet" href="${HUB_CSS}"></head>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#09090b"><title>${e(parts.title)} | AI Distribution</title><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;display=swap"><link rel="stylesheet" href="${HUB_CSS}"></head>
 <body class="terms"><main><div class="tm-top"><p class="tm-brand"><img src="/brand/mark-sm.svg" width="28" height="28" alt=""><span><b>AI Distribution</b><small>Creator Army</small></span></p><button class="tm-btn" type="button" data-print>Print or save as PDF</button></div><h1>${e(parts.title)}</h1><p class="tm-meta">Version ${e(v.version)}. In force from ${e(date(v.effective_at))}. Checksum ${e(v.body_sha256.slice(0, 16))}</p>
 <section><h2>In short</h2>${agreement.toHtml(parts.summary)}</section><section>${agreement.toHtml(parts.clauses)}</section>
 ${std?.accepted && std.accepted.version === v.version ? `<p class="tm-meta">Accepted by ${e(name)} on ${e(date(std.accepted.accepted_at))}.</p>` : ''}</main><script src="/start.js" defer></script></body></html>`;

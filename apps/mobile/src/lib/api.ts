@@ -6,6 +6,8 @@ export class ApiError extends Error {
   code: string;
   field?: string;
   retryAfter?: number;
+  /** Files the server no longer holds (410 when a draft is sent). */
+  files?: string[];
   constructor(status: number, code: string, message: string, field?: string, retryAfter?: number) {
     super(message);
     this.status = status;
@@ -30,6 +32,8 @@ export type ApiDeps = {
   getToken: () => Promise<string | null>;
   onUnauthorized?: () => void;
   onUpdateRequired?: () => void;
+  /** Swapped in tests. */
+  newRequest?: () => XMLHttpRequest;
   fetchImpl?: typeof fetch;
 };
 
@@ -97,7 +101,7 @@ export function createApi(deps: ApiDeps) {
       return (raw ? JSON.parse(raw) : undefined) as T;
     }
 
-    let err: { code?: string; message?: string; field?: string } = {};
+    let err: { code?: string; message?: string; field?: string; files?: string[] } = {};
     try {
       err = (await res.json())?.error ?? {};
     } catch {
@@ -120,11 +124,39 @@ export function createApi(deps: ApiDeps) {
         throw new ApiError(503, 'unavailable', MESSAGES.unavailable);
     }
     if (res.status >= 500) throw new ApiError(res.status, 'server_error', MESSAGES.server);
-    throw new ApiError(res.status, err.code ?? 'invalid_request', err.message || MESSAGES.server, err.field);
+    throw Object.assign(new ApiError(res.status, err.code ?? 'invalid_request', err.message || MESSAGES.server, err.field), err.files && { files: err.files });
+  }
+
+  /** One file, with progress, which fetch cannot report. The server's own words are kept: they say what to do. */
+  async function upload<T>(path: string, file: { uri: string; name: string; type: string }, onProgress: (part: number) => void, signal?: AbortSignal): Promise<T> {
+    const token = await deps.getToken();
+    if (signal?.aborted) throw new ApiError(0, 'stopped', '');
+    return new Promise<T>((resolve, reject) => {
+      const x = (deps.newRequest ?? (() => new XMLHttpRequest()))();
+      const form = new FormData();
+      form.append('media', file as unknown as Blob);
+      x.open('POST', deps.baseUrl + path);
+      x.setRequestHeader('Accept', 'application/json');
+      x.setRequestHeader('X-App-Version', deps.appVersion);
+      if (token) x.setRequestHeader('Authorization', `Bearer ${token}`);
+      x.upload.onprogress = (e) => { if (e.total > 0) onProgress(Math.min(1, e.loaded / e.total)); };
+      x.onerror = () => reject(new ApiError(0, 'offline', MESSAGES.offline));
+      x.onabort = () => reject(new ApiError(0, 'stopped', ''));
+      x.onload = () => {
+        let body: (T & { error?: { code?: string; message?: string } }) | undefined;
+        try { body = JSON.parse(x.responseText); } catch { /* not JSON: the status says enough */ }
+        if (x.status >= 200 && x.status < 300 && body) return resolve(body);
+        if (x.status === 401) { deps.onUnauthorized?.(); return reject(new ApiError(401, 'unauthorized', MESSAGES.unauthorized)); }
+        reject(new ApiError(x.status, body?.error?.code ?? 'server_error', body?.error?.message || (x.status === 503 ? MESSAGES.unavailable : MESSAGES.server), undefined, Number(x.getResponseHeader('Retry-After')) || undefined));
+      };
+      signal?.addEventListener('abort', () => x.abort());
+      x.send(form);
+    });
   }
 
   return {
     request,
+    upload,
     get: <T>(path: string) => request<T>(path),
     post: <T>(path: string, body: unknown = {}, idempotencyKey?: string) =>
       request<T>(path, { method: 'POST', body, idempotencyKey }),

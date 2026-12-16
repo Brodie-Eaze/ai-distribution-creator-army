@@ -7,7 +7,7 @@ const data = require('./portal-data');
 const pages = require('./portal-pages');
 const { shell } = require('./portal-shell');
 
-const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement', 'plan'];
+const NAMES = ['home', 'content', 'training', 'leaderboard', 'results', 'links', 'payouts', 'start', 'agreement', 'plan', 'kit'];
 // Home, Content kit (and one piece), Training, Leaderboard, Results, Tracking links and Earnings. opts.csrf is the session token for the forms.
 async function render(system, name, cr, params, opts, extra = {}) {
   const { pool, store } = system, csrf = opts.csrf;
@@ -34,6 +34,7 @@ async function render(system, name, cr, params, opts, extra = {}) {
     return pages.item(cr, i, csrf, !!today, x, opts);
   }
   if (name === 'content') return pages.content(cr, items, { platform: hub.platforms.includes(params.get('platform')) ? params.get('platform') : '', type: hub.types.includes(params.get('type')) ? params.get('type') : '' }, views.content('disclosure'), x, opts);
+  if (name === 'kit') return require('./kit-pages').page(x.mine, items, x, opts);
   if (name === 'plan') {
     const pp = require('./plan-pages'), plans = require('../../../backend/lib/plans');
     if (!extra.id) return pp.list(x.plan, x, opts);

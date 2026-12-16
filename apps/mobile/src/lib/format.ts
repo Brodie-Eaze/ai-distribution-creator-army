@@ -31,14 +31,8 @@ export const timeLabel = (d: string | Date) =>
 
 export type Posting = { streak: number; week: number; last_posted_on: string | null; posted_today: boolean };
 
-/** The streak sentence on Home. The server owns the count (Brisbane days). This only words it. */
-export function streakLine(p: Posting | null | undefined) {
-  if (!p) return null;
-  const days = plural(p.streak, 'day', 'days');
-  if (p.streak > 0) return `${days} in a row`;
-  if (p.last_posted_on) return `Last posted ${dayLabel(p.last_posted_on + 'T12:00:00')}`;
-  return null;
-}
+/** A full title that may take two lines never leaves one word alone on the last. */
+export const keepTogether = (s: string) => (s.trim().split(/\s+/).length > 3 ? s.trim().replace(/\s+(\S{1,14})$/, '\u00a0$1') : s);
 
 type Counts = { clicks: number; registrations: number; partners: number };
 export const resultsLine = (c: Counts) =>
@@ -83,9 +77,6 @@ export function ago(iso: string, now = Date.now()) {
   if (s < 86400) return `${Math.round(s / 3600)}h`;
   return `${Math.round(s / 86400)}d`;
 }
-
-/** Ring fill for the streak, 0 to 1. Fills over a week and starts again after day 7. No streak, empty ring. */
-export const streakRing = (p: Posting | null | undefined) => (p && p.streak > 0 ? ((p.streak - 1) % 7 + 1) / 7 : 0);
 
 /** The three reminder times offered on a kit piece, always in the future. */
 export function reminderTimes(now = new Date()): { label: string; at: Date }[] {

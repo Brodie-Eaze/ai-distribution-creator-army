@@ -3,19 +3,14 @@ import { Image, StyleSheet, View } from 'react-native';
 import { colors, Icon, T } from '../ui';
 import { Press, ProgressRing, Silhouette } from './glow';
 
-/** Profile photo in a streak ring. Silhouette when there is no photo, never initials. */
-export function Avatar({ uri, size = 40, ring = 0, stroke = 3 }: { uri?: string | null; size?: number; ring?: number; stroke?: number }) {
+/** Profile photo. Silhouette when there is no photo, never initials. */
+export function Avatar({ uri, size = 40, ring, stroke = 3 }: { uri?: string | null; size?: number; ring?: number; stroke?: number }) {
   const [bad, setBad] = useState(false);
-  const inner = size - 8;
-  return (
-    <ProgressRing pct={ring} size={size} stroke={stroke}>
-      {uri && !bad ? (
-        <Image source={{ uri }} onError={() => setBad(true)} style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.card }} accessibilityIgnoresInvertColors />
-      ) : (
-        <Silhouette size={inner} />
-      )}
-    </ProgressRing>
-  );
+  const inner = ring === undefined ? size : size - 8;
+  const photo = uri && !bad
+    ? <Image source={{ uri }} onError={() => setBad(true)} style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.card }} accessibilityIgnoresInvertColors />
+    : <Silhouette size={inner} />;
+  return ring === undefined ? photo : <ProgressRing pct={ring} size={size} stroke={stroke}>{photo}</ProgressRing>;
 }
 
 /** One style for every section title on a tab: 20/600 on the left, an optional quiet link on the right. */

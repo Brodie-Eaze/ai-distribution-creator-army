@@ -11,7 +11,7 @@
 --a2:rgba(255,255,255,.025);--a3:rgba(255,255,255,.055);--a4:var(--border);--a5:var(--input);--a6:rgba(255,255,255,.18);--tile:transparent;
 --t93:#fafafa;--t69:#d4d4d8;--t45:#a1a1aa;--t39:#71717a;--t33:#52525b;
 --blue:var(--hot);--blueline:var(--hot);--bsoft:rgba(255,61,119,.12);--bsoftline:rgba(255,61,119,.45);--blue11:#ff8fb0;--ok:var(--primary);--money:var(--foreground);--danger:#ff6b6b;
---ff:Inter,-apple-system,system-ui,sans-serif;--num:Inter,-apple-system,system-ui,sans-serif;
+--ff:Geist,-apple-system,system-ui,sans-serif;--num:Geist,-apple-system,system-ui,sans-serif;
 --ink:var(--foreground);--txt:var(--muted-foreground);--sub:var(--muted-foreground);--line:var(--border);--line2:var(--input);--panel:var(--card);--panel2:var(--muted);
 --shadow-sm:0 1px 2px rgba(0,0,0,.3);--shadow-lg:0 10px 38px -10px rgba(0,0,0,.6),0 10px 20px -15px rgba(0,0,0,.4)}
 .cxp .lg *{box-sizing:border-box}
@@ -1147,7 +1147,7 @@
 .cxp .lg .conn-name small{font:400 13px/18px var(--ff);color:#5c5c61;overflow:hidden;text-overflow:ellipsis}
 .cxp .lg .conn-act{flex:none;display:grid;justify-items:end;align-items:center}
 .cxp .lg .conn-act>*{grid-area:1/1}
-.cxp .lg .conn-act .btn.conn-btn{height:34px!important;padding:0 14px!important;border-radius:999px!important;border:0!important;background:rgba(255,255,255,.12)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;color:#fff!important;font:500 13px/1 var(--ff)!important;transform:none!important}
+.cxp .lg .conn-act .btn.conn-btn{height:34px!important;padding:0 14px!important;border-radius:10px!important;border:0!important;background:rgba(255,255,255,.12)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)!important;color:#fff!important;font:500 13px/1 var(--ff)!important;transform:none!important}
 .cxp .lg .conn-act .btn.conn-btn:hover{background:rgba(255,255,255,.2)!important}
 .cxp .lg .conn-done{display:inline-flex;align-items:center;gap:6px;height:32px;color:var(--muted-foreground);font:400 14px/20px var(--ff);white-space:nowrap}
 .cxp .lg .conn-act .conn-off{opacity:0;pointer-events:none}
@@ -1242,9 +1242,9 @@
 .cxp .lg .demo-tag{font-size:11px;letter-spacing:.02em;color:#71717a;white-space:nowrap}
 .cxp .lg .demo-foot{padding:20px 32px 28px;text-align:center}
 .cxp .lg,.cxp .lg .sidebar{background:#000}
-.cxp .lg{background:none;min-height:0;padding:32px 40px 96px;font:15px/1.5 Inter,system-ui,sans-serif}
+.cxp .lg{background:none;min-height:0;padding:32px 40px 96px;font:15px/1.5 Geist,system-ui,sans-serif}
 .cxp .lg h1{font-size:24px;line-height:32px;font-weight:500;letter-spacing:-.015em}.cxp .lg h2{font-weight:500}.cxp .lg h3{font-weight:500}.cxp .lg .ph{margin:0 0 24px}
-.cxp .lg .btn{height:38px;padding:0 18px;border-radius:999px;border:0;font:500 14px/1 Inter,sans-serif;color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.cxp .lg .btn{height:38px;padding:0 18px;border-radius:10px;border:0;font:500 14px/1 Geist,sans-serif;color:#fff;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .cxp .lg .btn:hover{background:rgba(255,255,255,.2)}.cxp .lg .btn.primary{color:#0a0a0a;background:#fff;box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 6px 20px rgba(0,0,0,.35)}.cxp .lg .btn.primary:hover{background:#f1f1f1}
 .cxp .lg .btn.ghost{background:none;box-shadow:none}.cxp .lg .btn.ghost:hover{background:rgba(255,255,255,.06)}.cxp .lg .btn.small,.cxp .lg .btn.sm{height:34px;padding:0 14px;font-size:13px}.cxp .lg .btn.sq{width:38px;padding:0}
 .cxp .lg thead th,.cxp .lg table{background:none}

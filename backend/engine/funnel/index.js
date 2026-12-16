@@ -26,7 +26,7 @@ const audit = (db, action, target = '', detail = null) => db.query('INSERT INTO 
 // Returns the number of pages made. smoke queues the after-approval check.
 async function provision(db, creatorId, { smoke = false } = {}) {
   const types = await rows(db, `SELECT DISTINCT ON (t.id) t.id, f.id AS funnel_id FROM workshop_types t
-    JOIN funnels f ON f.workshop_type_id=t.id AND f.status='published' WHERE t.status='active' ORDER BY t.id, f.is_default DESC, f.id`);
+    JOIN funnels f ON f.workshop_type_id=t.id AND f.status='published' AND ${links.blockTemplate('f')} WHERE t.status='active' ORDER BY t.id, f.is_default DESC, f.id`);
   let made = 0;
   for (const t of types) {
     const r = await first(db, `INSERT INTO creator_pages(creator_id,workshop_type_id,template_funnel_id) VALUES($1,$2,$3)
@@ -52,14 +52,15 @@ async function resolve(db, creatorRef, typeSlug = null) {
   if ((await links.settings(db)).require_onboarding === 'on' && !(r.creator.quiz_passed_at && await require('../../lib/link-click').agreementOk(db, r.creator.id))) return null;
   const page = await first(db, `SELECT p.*, t.slug AS type_slug, t.name AS type_name FROM creator_pages p JOIN workshop_types t ON t.id=p.workshop_type_id AND t.status='active'
     WHERE p.creator_id=$1 AND p.enabled AND ($2::text IS NULL OR t.slug=$2)
+      AND EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.status='published' AND ${links.blockTemplate('f')})
     ORDER BY EXISTS (SELECT 1 FROM funnels f WHERE f.workshop_type_id=t.id AND f.is_default AND f.status='published') DESC, t.id LIMIT 1`, [r.creator.id, typeSlug]);
   if (!page) return null;
   // The workshop page when it is this type's block template, else the template the page was made from, else the type's current
   // published template (ADR-0011 late binding). So switching the workshop page moves every creator page with it.
   const master = await require('../../lib/funnels').master(db);
   const funnel = (master && master.format !== 'html' && String(master.workshop_type_id) === String(page.workshop_type_id) ? master : null)
-    || await first(db, "SELECT * FROM funnels WHERE id=$1 AND status='published'", [page.template_funnel_id])
-    || await first(db, "SELECT * FROM funnels WHERE workshop_type_id=$1 AND status='published' ORDER BY is_default DESC, id LIMIT 1", [page.workshop_type_id]);
+    || await first(db, `SELECT * FROM funnels f WHERE id=$1 AND status='published' AND ${links.blockTemplate('f')}`, [page.template_funnel_id])
+    || await first(db, `SELECT * FROM funnels f WHERE workshop_type_id=$1 AND status='published' AND ${links.blockTemplate('f')} ORDER BY is_default DESC, id LIMIT 1`, [page.workshop_type_id]);
   if (!funnel) return null;
   return { creator: r.creator, slug: r.slug, page, funnel };
 }
@@ -123,22 +124,21 @@ async function render(system, { creatorRef, typeSlug = null, query = new URLSear
   const { creator, page, funnel } = hit;
   const step = await first(db, 'SELECT * FROM funnel_steps WHERE funnel_id=$1 AND deleted_at IS NULL ORDER BY position LIMIT 1', [funnel.id]);
   if (!step) return { status: 404 };
-  const setCookie = !CID.test(cookies.ca_cid || ''), cookieId = setCookie ? token() : cookies.ca_cid;
+  const prior = values?.ca_v ? readSession(values.ca_v, system.env.HMAC_KEY, +now) : null;
+  const setCookie = !CID.test(cookies.ca_cid || ''), known = await require('../../lib/funnels').visitor(db, system.privacy, cookies, query, now), cookieId = known.cookieId || (prior?.role === 'jv' && prior.cid) || token();
   const variant = require('../../lib/funnels').choose(await rows(db, 'SELECT * FROM funnel_variants WHERE step_id=$1', [step.id]), cookieId, step.id);
   if (!variant) return { status: 404 };
   const content = (await first(db, 'SELECT content FROM funnel_versions WHERE id=$1', [variant.published_version_id])).content;
   const list = await sessions(db, page.workshop_type_id, now), name = displayName(system, creator, page);
   // The click ref from /c/ is checked here and again at submit (DESIGN R-12); a bad one is simply dropped.
-  const prior = values?.ca_v ? readSession(values.ca_v, system.env.HMAC_KEY, +now) : null;
   const clickId = verifyClickRef(system.env, query.get('k'), +now) || (prior?.role === 'jv' ? prior.k : null);
   const tokenValue = signSession({ role: 'jv', c: String(creator.id), p: String(page.id), t: String(page.workshop_type_id), v: String(variant.published_version_id),
     k: clickId || null, cid: cookieId }, system.env.HMAC_KEY, +now);
   const action = `/j/${hit.slug}/${page.type_slug}/register`;
   if (record) await transaction(db, async t => {
-    const view = await first(t, `INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,version_id,ts) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [funnel.id, step.id, variant.id, cookieId, creator.id, variant.published_version_id, now]);
-    const verified = setCookie ? null : await require('../../lib/funnels').visitorCreator(t, system.privacy, cookies, now);
-    if (url) await require('../../lib/tracking').record(t, system, { kind: 'funnel', cookieId, creatorId: verified?.id, funnelViewId: view.id, mediumId: variant.id, url, referrer, ip, ua, at: now });
+    const view = await first(t, `INSERT INTO funnel_views(funnel_id,step_id,variant_id,cookie_id,creator_id,version_id,ts,link_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [funnel.id, step.id, variant.id, cookieId, creator.id, variant.published_version_id, now, known.creator && String(known.creator.id) === String(creator.id) ? known.creator.linkId : null]);
+    if (url) await require('../../lib/tracking').record(t, system, { kind: 'funnel', cookieId, creatorId: known.creator?.id, funnelViewId: view.id, mediumId: variant.id, url, referrer, ip, ua, at: now });
   });
   const settings = {};
   for (const r of await rows(db, "SELECT key,value FROM platform_settings WHERE key IN ('business_name','privacy_url','terms_url','timezone')")) settings[r.key] = r.value;
@@ -203,7 +203,9 @@ async function register(system, { creatorRef, typeSlug, body = {}, cookies = {},
     await t.query("UPDATE registrations SET funnel_version_id=COALESCE(funnel_version_id,$2),relay_error='Workshop funnel: not sent to GHL' WHERE id=$1", [regId, Number(v.v) || null]);
   };
   const saveReferral = async t => {
-    const r = await new Store(t, system.privacy, system.env).register(a, cookies, ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
+    // No cookies: our signed page token names the visitor the page was shown to; store.credit still needs their click on this creator.
+    const jar = CID.test(cookies.ca_cid || '') ? cookies : { ...cookies, ca_cid: v.cid, ca_ref: hit.slug, cid_source: 'form' };
+    const r = await new Store(t, system.privacy, system.env).register(a, jar, ip, { ...opts, workshopId: session ? Number(session.id) : undefined });
     await consents(t, r.id);
     return { id: r.id, creator_id: r.creator?.id };
   };
@@ -292,12 +294,12 @@ async function adminSession(db, workshopId) {
       count(*) FILTER (WHERE g.zoom_error IS NOT NULL OR g.status='failed')::int AS zoom_failures,
       count(*) FILTER (WHERE c.sms_opted_out_at IS NOT NULL OR EXISTS (SELECT 1 FROM suppressions s WHERE s.channel='email' AND s.to_hmac=c.email_hmac))::int AS opted_out
     FROM workshop_registrants g JOIN contacts c ON c.id=g.contact_id WHERE g.workshop_id=$1 GROUP BY 1 ORDER BY 1`, [workshopId]);
-  const steps = await rows(db, `SELECT split_part(m.idempotency_key,':',3) AS step, m.channel, count(*) FILTER (WHERE m.status='sent')::int AS sent,
+  const steps = await rows(db, `SELECT split_part(m.idempotency_key,':',3) AS step, m.channel, count(*) FILTER (WHERE m.status='sent' AND m.provider_status IS DISTINCT FROM 'logged')::int AS sent,
       count(m.delivered_at)::int AS delivered, count(m.clicked_at)::int AS clicked
     FROM messages m JOIN workflow_runs r ON m.idempotency_key LIKE 'wf:' || r.id || ':%' JOIN events e ON e.id=r.event_id
     WHERE e.data->>'workshop_id'=$1::text GROUP BY 1,2 ORDER BY 1,2`, [String(workshopId)]);
   return { guests: guests.map(g => ({ ...g, creator_id: Number(g.creator_id) || null })), steps };
 }
 
-module.exports = { WORDING, provision, provisionAll, resolve, sessions, render, register, e164, check, smokeJob, alertsPass, creatorCounts, adminSession,
+module.exports = { WORDING, when, provision, provisionAll, resolve, sessions, render, register, e164, check, smokeJob, alertsPass, creatorCounts, adminSession,
   jobHandlers: { funnel_smoke: smokeJob } };

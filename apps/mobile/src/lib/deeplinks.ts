@@ -58,8 +58,12 @@ export function routeFromUrl(url: unknown, opts: { allowAuth?: boolean } = {}): 
       if (seg[1] === 'kit' && ID.test(seg[2] ?? '')) return `/kit/${seg[2]}`;
       if (seg[1] === 'learn' && ID.test(seg[2] ?? '')) return `/lessons/${seg[2]}`;
       if (seg[1] === 'learn') return '/training';
+      if (seg[1] === 'for-you') return '/for-you';
       // shortcut: drop, kit and hooks links all open the Post feed, which carries this week's drop and the kit.
       return '/post';
+    // One piece of the plan. The list lives on Upload.
+    case 'plan':
+      return ID.test(seg[1] ?? '') ? `/plan/${seg[1]}` : '/upload';
     case 'me':
       if (seg[1] === 'payout') return '/me/payout';
       if (seg[1] === 'notifications') return '/me/notifications';

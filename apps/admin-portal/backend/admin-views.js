@@ -11,7 +11,7 @@ const attention = new (require('node:async_hooks').AsyncLocalStorage)();
 // Each place's pages share one row of section links under the breadcrumb.
 const SECTIONS = {
   creators: [['creators', '/admin/creators', 'Creators'], ['applications', '/admin/applications', 'Applications']],
-  workshops: [['workshops', '/admin/workshops', 'Sessions'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
+  workshops: [['workshops', '/admin/workshops', 'Sessions'], ['workshops/page', '/admin/workshops/page', 'Landing page'], ['funnels', '/admin/funnels', 'Funnels'], ['html-pages', '/admin/html-pages', 'HTML pages']],
   links: [['link-templates', '/admin/link-templates', 'Templates'], ['custom-values', '/admin/custom-values', 'Custom values'], ['attribution', '/admin/attribution', 'Attribution'], ['attribution/parity', '/admin/attribution/parity', 'Attribution parity']],
   content: [['content', '/admin/content', 'Content kit'], ['lesson', '/admin/training', 'Training'], ['announcement', '/admin/announcements', 'Announcements'], ['campaigns', '/admin/campaigns', 'Campaigns']],
   payouts: [['payouts', '/admin/payouts', 'Payouts'], ['unattributed', '/admin/unattributed', 'Unattributed sales']],

@@ -5,3 +5,11 @@
 .fn-image, .fn-video { max-width: 100%; }
 .fn-hp { position: absolute; left: -10000px; }
 .text-center { text-align: center; }
+/* Choices: no browser frame, a mark you can see, a row you can press anywhere on. */
+.fn-sessions { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .5rem; }
+.fn-sessions legend { padding: 0; margin-bottom: .5rem; }
+.fn-option { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .625rem .875rem; border: 1px solid rgba(255, 255, 255, .16); border-radius: .625rem; cursor: pointer; }
+.fn-option:has(input:checked) { border-color: #fff; }
+.fn-consent { display: flex; align-items: flex-start; gap: .75rem; cursor: pointer; }
+.fn-option input, .fn-consent input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; appearance: auto; accent-color: #fff; color-scheme: dark; }
+.fn-form > .btn-primary { min-height: 48px; background: #fff; color: #0a0a0a; }

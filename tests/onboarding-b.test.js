@@ -23,7 +23,7 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
   };
   const PRICE = /\$\s?6,?997|699700|\bseats?\b|\bbought\b/i, DASH = /[–—]/;
   const visible = html => html.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
-  let c, session, key, onboardingUrl, api;
+  let c, session, key, onboardingUrl, api, gateOff;
 
   await t.test('journey: apply sends a receipt once, approve sends the welcome email once with the one-time link', async () => {
     const email = 'onb-journey@example.test';
@@ -125,6 +125,13 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     await pool.query("INSERT INTO platform_settings(key,value) VALUES('links_require_onboarding','on') ON CONFLICT(key) DO UPDATE SET value='on'");
     html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
     assert.match(html, /Finish steps 1 and 2 to switch on your links/); assert.match(html, /1 of 4 required/);
+    // Locked means locked everywhere: no page, caption or app answer hands the link out early.
+    const mdata = require('../backend/lib/mobile-data'), me = () => row('SELECT * FROM creators WHERE id=$1', [c.id]), link = await require('../backend/lib/links').mainUrl(pool, sys.env, await me());
+    const opens = async () => { const at = []; for (const u of ['/hub', '/hub/links', '/hub/content', '/hub/kit', '/hub/workshops']) if ((await (await request(u, undefined, { Cookie: session })).text()).includes(link)) at.push(u);
+      const m = await mdata.me(sys, await me()); if (m.main_link) at.push('me'); if (JSON.stringify(await mdata.kit(sys, await me(), new URLSearchParams())).includes(link)) at.push('kit'); try { await mdata.links(sys, await me(), new URLSearchParams()); at.push('links'); } catch (e) { assert.equal(e.status, 422); } return at; };
+    assert.deepEqual(await opens(), [], 'locked');
+    await pool.query("UPDATE platform_settings SET value='off' WHERE key='links_require_onboarding'"); gateOff = await opens();
+    await pool.query("UPDATE platform_settings SET value='on' WHERE key='links_require_onboarding'");
     // Order: required steps first.
     const titles = [...html.matchAll(/<span class="st-t">([^<]+)/g)].map(m => m[1]);
     assert.deepEqual(titles.slice(0, 4), ['Accept the creator agreement', 'Pass the rules check', 'Copy your link', 'Payout and tax details']);
@@ -134,6 +141,8 @@ module.exports = async function onboardingBTests(t, { pool, env, server, request
     assert.equal((await request('/hub/rules', { csrf: key, ...answers }, { Cookie: session })).status, 200);
     html = await (await request('/hub/start?step=links', undefined, { Cookie: session })).text();
     assert.doesNotMatch(html, /Finish steps 1 and 2/); assert.match(html, /3 of 4 required/);
+    const open = await opens(); assert.ok(open.includes('/hub') && open.includes('me') && open.includes('links'), 'open after steps 1 and 2: ' + open);
+    assert.ok(gateOff.includes('/hub') && gateOff.includes('me'), 'the switch off leaves links on from day one: ' + gateOff);
     const bad = await request('/hub/tax', { csrf: key, tax_residency: 'AU', abn: '12345678901', gst_registered: 'no' }, { Cookie: session });
     assert.match(bad.headers.get('location'), /err=/);
     assert.equal((await request('/hub/tax', { csrf: key, tax_residency: 'AU' }, { Cookie: session })).headers.get('location').includes('err='), true, 'ABN or the no-ABN tick is needed');

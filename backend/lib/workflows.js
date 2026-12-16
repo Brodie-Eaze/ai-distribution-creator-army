@@ -904,6 +904,24 @@ async function enrol(db, system, w, e, now, again = false, key = null) {
   return r ? 1 : 0;
 }
 
+// People who signed up before the journey was switched on for their session. They start at the wait for
+// the day before message, which skips on to whatever is still to come. A sign-up the next pass will enrol itself is left to it, confirmation and all. Safe to run twice: one run per sign-up.
+async function joinJourney(system, id, workshopId, now = new Date()) {
+  return transaction(system.pool, async db => {
+    const w = await first(db, "SELECT w.id,w.version,w.first_published_at,v.def FROM workflows w JOIN workflow_versions v ON v.workflow_id=w.id AND v.version=w.version WHERE w.id=$1 AND w.status='published'", [id]);
+    if (!w) return 0;
+    let n = 0;
+    for (const e of await rows(db, `SELECT DISTINCT ON (e.contact_id) e.* FROM events e JOIN workshop_registrants g ON g.workshop_id=$1 AND g.contact_id=e.contact_id AND g.status IN ('pending','registered')
+      WHERE e.type='registration.created' AND e.data->>'workshop_id'=$1::text AND (e.workflows_done_at IS NOT NULL OR e.occurred_at<$3) AND NOT EXISTS (SELECT 1 FROM workflow_runs r JOIN events o ON o.id=r.event_id WHERE r.workflow_id=$2 AND r.contact_id=e.contact_id AND o.data->>'workshop_id'=$1::text)
+      ORDER BY e.contact_id,e.id DESC`, [String(workshopId), id, w.first_published_at])) {
+      if (!await enrol(db, system, w, e, now)) continue;
+      if (w.def.steps.day_wait) await db.query("UPDATE workflow_runs SET step='day_wait' WHERE workflow_id=$1 AND event_id=$2", [id, e.id]);
+      n++;
+    }
+    return n;
+  });
+}
+
 // Enrolment for one locked event: goals stop runs, wait_event runs wake, matching published workflows enrol.
 async function onEvent(db, system, e, published, now) {
   const subj = e.contact_id ? ['r.contact_id=$2', e.contact_id] : e.creator_id ? ['r.contact_id IS NULL AND r.creator_id=$2', e.creator_id] : null;
@@ -1430,7 +1448,9 @@ const step = (id, type, config, extra = {}) => ({ id, type, config, ...extra });
 const tx = (id, type, body, next, extra = {}) => step(id, type, { template_id: '', class: 'transactional', body, ...(type === 'send_email' ? { subject: extra.subject } : {}),
   ...(extra.stale ? { stale_after_minutes: extra.stale } : {}) }, { next });
 const mk = (id, type, subject, body, next) => step(id, type, { template_id: '', class: 'marketing', subject, body }, { next });
-const viaSms = (id, sms, email, next) => step(id, 'if_else', {}, { branches: [{ label: 'Has SMS', when: { match: 'all', rules: [{ field: 'contact.sms_consent', op: 'is', value: true }] }, next: sms }], elseNext: email });
+const viaSms = (id, sms, next) => step(id, 'if_else', {}, { branches: [{ label: 'Has SMS', when: { match: 'all', rules: [{ field: 'contact.sms_consent', op: 'is', value: true }] }, next: sms }], elseNext: next });
+// Every reminder goes by email; a text is extra, for guests who agreed to one. The landing page's one consent box covers both, so a text in
+// place of the email would leave its guests with nothing while no SMS service is connected.
 const JOURNEY = { trigger: { type: 'registered', filters: {} }, settings: { reenter: true, journey: true }, start: 'linked', steps: {
   linked: step('linked', 'wait_event', { event_type: 'zoom.connected', timeout_amount: '30', timeout_unit: 'minutes' }, { next: 'confirm', timeoutNext: 'confirm_later' }),
   confirm: tx('confirm', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}.\n\nYour join link: {{join_url}}', 'confirm_text', { subject: 'You are booked in: {{workshop_title}}' }),
@@ -1439,14 +1459,14 @@ const JOURNEY = { trigger: { type: 'registered', filters: {} }, settings: { reen
   confirm_later: tx('confirm_later', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}. Your join link will follow in a separate email.', 'day_wait', { subject: 'You are booked in: {{workshop_title}}' }),
   day_wait: step('day_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-1440', if_past: 'specific_step', target_step: 'hour_wait' }, { next: 'day_before' }),
   day_before: tx('day_before', 'send_email', 'Hi {{first_name}}, {{workshop_title}} is tomorrow, {{workshop_start}}.\n\nYour join link: {{join_url}}', 'hour_wait', { subject: 'Tomorrow: {{workshop_title}}', stale: '720' }),
-  hour_wait: step('hour_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-60', if_past: 'specific_step', target_step: 'now_wait' }, { next: 'hour_pick' }),
-  hour_pick: viaSms('hour_pick', 'hour_sms', 'hour_email', null),
+  hour_wait: step('hour_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-60', if_past: 'specific_step', target_step: 'now_wait' }, { next: 'hour_email' }),
+  hour_pick: viaSms('hour_pick', 'hour_sms', 'now_wait'),
   hour_sms: tx('hour_sms', 'send_sms', '{{workshop_title}} starts in an hour. Join: {{join_url}}', 'now_wait', { stale: '120' }),
-  hour_email: tx('hour_email', 'send_email', 'Hi {{first_name}}, {{workshop_title}} starts in an hour.\n\nYour join link: {{join_url}}', 'now_wait', { subject: 'Starting in an hour', stale: '120' }),
-  now_wait: step('now_wait', 'wait', { kind: 'until_workshop', offset_minutes: '0', if_past: 'continue' }, { next: 'now_pick' }),
-  now_pick: viaSms('now_pick', 'now_sms', 'now_email', null),
+  hour_email: tx('hour_email', 'send_email', 'Hi {{first_name}}, {{workshop_title}} starts in an hour.\n\nYour join link: {{join_url}}', 'hour_pick', { subject: 'Starting in an hour', stale: '120' }),
+  now_wait: step('now_wait', 'wait', { kind: 'until_workshop', offset_minutes: '0', if_past: 'continue' }, { next: 'now_email' }),
+  now_pick: viaSms('now_pick', 'now_sms', 'outcome'),
   now_sms: tx('now_sms', 'send_sms', '{{workshop_title}} is starting now. Join: {{join_url}}', 'outcome', { stale: '15' }),
-  now_email: tx('now_email', 'send_email', '{{workshop_title}} is starting now.\n\nYour join link: {{join_url}}', 'outcome', { subject: 'Starting now', stale: '15' }),
+  now_email: tx('now_email', 'send_email', '{{workshop_title}} is starting now.\n\nYour join link: {{join_url}}', 'now_pick', { subject: 'Starting now', stale: '15' }),
   outcome: step('outcome', 'wait_event', { event_type: 'attendance.recorded', or_event_type: 'attendance.no_show', timeout_amount: '2', timeout_unit: 'days' }, { next: 'which', timeoutNext: 'no_report' }),
   which: step('which', 'if_else', {}, { branches: [{ label: 'Attended', when: { match: 'all', rules: [{ field: 'contact.last_outcome', op: 'is', value: 'showed' }] }, next: 'replay_kept' }], elseNext: 'replay_missed' }),
   replay_kept: step('replay_kept', 'if_else', {}, { branches: [{ label: 'Replay ready', when: { match: 'all', rules: [{ field: 'event.has_replay', op: 'is', value: true }] }, next: 'thanks' }], elseNext: 'handover' }),
@@ -1499,7 +1519,7 @@ module.exports = {
   MAX_STEPS, ENROL_BATCH, PAUSED_MINUTES, MAX_WAIT_DAYS, ENDPOINT_PAUSE_AFTER, HTTP_TIMEOUT_MS,
   TRIGGERS, STEPS, FACTS, OPS, TOPICS, SEEDS, WAIT_EVENTS, JOURNEY,
   cleanDef, blankDef, validate, rule, matches, bucket, pickPath, facts, nextWindow, zoned, catalogue, laterSteps,
-  publishContext, create, saveDraft, publish, setStatus, journeyReady, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
+  publishContext, create, saveDraft, publish, setStatus, journeyReady, joinJourney, copyVersionToDraft, list, get, versions, runs, runDetail, stopRun, skipWait, simulate, seedSystem,
   taskList, taskAction, attentionCount, ownerAttention, readAlert,
   endpoints, inbound, deliver, deliverSlack, sign, blocked, httpsPost, advance, pass, REASON, TRIGGER_ALIAS, STEP_ALIAS, OP_ALIAS
 };

@@ -23,7 +23,7 @@ const LABEL = Object.fromEntries(STEPS.map(s => [s[0], s[2]]));
 const SHORT = { agreement: 'agreement', rules: 'rules check', links: 'link', payout: 'payout details', password: 'password', profile: 'profile', social: 'social account', app: 'app' };
 
 // One query for every creator in `where`, so the console list costs the same as one profile.
-// created_by on creator_links arrives with the links work, so it is read through to_jsonb and a system-made default link never counts as "made by the creator".
+// created_by on creator_links arrives with the links work, so it is read through to_jsonb and a link the system or the team made never counts as "made by the creator".
 const FLAGS = `WITH req AS (SELECT published_at FROM agreement_versions WHERE material AND effective_at <= now() ORDER BY published_at DESC, version DESC LIMIT 1)
 SELECT c.id,c.created_at,c.status,c.quiz_passed_at,c.photo_url,c.niche,c.bio,c.checklist,c.onboarding_completed_at,c.tax_details_at,c.tax_residency,c.abn_last3,c.gst_registered,
   c.password_hash IS NOT NULL AS has_password, c.payout_details_enc IS NOT NULL AS has_payout,
@@ -31,7 +31,7 @@ SELECT c.id,c.created_at,c.status,c.quiz_passed_at,c.photo_url,c.niche,c.bio,c.c
   COALESCE((SELECT value FROM platform_settings WHERE key='links_require_onboarding'),'off')='on' AS links_gated,
   EXISTS(SELECT 1 FROM agreement_acceptances a JOIN agreement_versions v ON v.version=a.version, req WHERE a.creator_id=c.id AND v.published_at >= req.published_at) AS agreement_ok,
   EXISTS(SELECT 1 FROM content_accounts a WHERE a.creator_id=c.id AND a.removed_at IS NULL) AS has_social,
-  EXISTS(SELECT 1 FROM creator_links l WHERE l.creator_id=c.id AND l.archived_at IS NULL AND COALESCE(to_jsonb(l)->>'created_by','creator') <> 'system') AS made_link,
+  EXISTS(SELECT 1 FROM creator_links l WHERE l.creator_id=c.id AND l.archived_at IS NULL AND COALESCE(to_jsonb(l)->>'created_by','creator') = 'creator') AS made_link,
   EXISTS(SELECT 1 FROM mobile_devices d JOIN mobile_sessions s ON s.id=d.session_id WHERE s.creator_id=c.id) AS has_device,
   EXISTS(SELECT 1 FROM mobile_identities i WHERE i.creator_id=c.id) AS has_identity,
   EXISTS(SELECT 1 FROM messages m WHERE m.idempotency_key='onb:'||c.id||':3' AND m.status IN ('queued','sending','sent')) AS reminder3_sent
@@ -79,6 +79,12 @@ async function state(system, creatorId, db = system.pool) {
   const r = await first(db, `${FLAGS} WHERE c.id=$1`, [creatorId]);
   if (!r) fail(404);
   return { row: r, ...evaluate(r), label: label(r) };
+}
+// The creator's main link, or null while it is still locked. Every screen and caption a creator can open asks here, so the owner's
+// "credit only onboarded creators" switch holds everywhere at once.
+async function mainLink(system, c) {
+  const open = !(await state(system, c.id)).items.some(i => i.key === 'links' && i.locked), L = require('./links');
+  return open ? L.mainUrl(system.pool, system.env, c) : null;
 }
 async function board(db, where = "c.status='active'") {
   return (await rows(db, `${FLAGS} WHERE ${where}`)).map(r => ({ id: String(r.id), ...evaluate(r), label: label(r), reminder3_sent: r.reminder3_sent, created_at: r.created_at, onboarding_completed_at: r.onboarding_completed_at }));
@@ -165,4 +171,4 @@ async function needsAttention(db) {
   return { stuck, no_payout: noPayout.map(r => r.id) };
 }
 
-module.exports = { BADGE, nudge, STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, needsAttention };
+module.exports = { mainLink, BADGE, nudge, STEPS, REQUIRED, LABEL, SHORT, evaluate, label, state, board, refresh, copiedLink, saveTax, saveProfile, validAbn, needsAttention };

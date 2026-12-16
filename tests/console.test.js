@@ -155,7 +155,7 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     for (const route of ['/admin?log=all', '/admin/creators?view=classic', `/admin/creators/${id}?view=classic`, `/admin/creators/${id}?view=classic&tab=payouts`, `/admin/creators/${id}?view=classic&tab=settings`,
       '/admin/payouts?view=classic', '/admin/content?view=classic', '/admin/training', '/admin/announcements', '/admin/workshops?view=classic', '/admin/tasks?view=classic',
       '/admin/link-templates', '/admin/custom-values', '/admin/attribution', '/admin/funnels', '/admin/html-pages', '/admin/unattributed', '/admin/queues',
-      '/admin/campaigns', '/admin/campaigns/new', '/admin/campaign-review', '/admin/campaign-settings', '/admin/accounts', '/admin/connectors/integrations?view=classic', '/admin/workflows?view=classic']) {
+      '/admin/campaigns', '/admin/campaigns/new', '/admin/campaign-review', '/admin/campaign-settings', '/admin/accounts', '/admin/connectors/integrations?view=classic']) {
       const r = await request(route, undefined, { Cookie: cookie }), html = await r.text();
       assert.equal(r.status, 200, route); assert.match(html, /console\.css/, route); assert.match(html, /id="s-lc"/, route);
       assert.doesNotMatch(html, legacy, route + ' still renders legacy shell markup');
@@ -282,8 +282,8 @@ module.exports = async function consoleTests(t, { pool, env, request, cookies, c
     assert.match(await page('/admin/tasks'), /social accounts? to activate/);
     await pool.query('DELETE FROM content_accounts WHERE id=$1', [acct.id]);
     // The classic workflow form saves and redirects instead of answering with builder JSON.
-    const wf = require('../backend/lib/workflows'), { id } = await (await post('/admin/workflows/new', { template: 0 })).json(), draft = (await wf.get(pool, id)).draft;
-    const saved = await request(`/admin/workflows/${id}/save`, { csrf: key, trigger: draft.trigger.type, def: JSON.stringify(draft) }, { Cookie: cookie });
+    const wf = require('../backend/lib/workflows'), id = await wf.create(pool, { name: 'Classic form' }), draft = (await wf.get(pool, id)).draft;
+    const saved = await request(`/admin/workflows/${id}/save`, { csrf: key, trigger: 'sale_made', def: JSON.stringify(draft) }, { Cookie: cookie });
     assert.equal(saved.status, 303, (await saved.text()).replace(/<[^>]+>/g, ' ').slice(0, 300));
     // A bulk link change can be undone from the console.
     const lk = await row('SELECT id FROM creator_links WHERE creator_id=$1 LIMIT 1', [creator.creator.id]);

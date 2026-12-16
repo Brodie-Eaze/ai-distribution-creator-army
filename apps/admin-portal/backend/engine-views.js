@@ -156,20 +156,6 @@ function owner(key, d, csrf) {
         }));
     }
   }
-  if (key === 'workflows') {
-    actions = form('create','Create workflow',named(),false,'primary');
-    body = sect('Workflows',table(['Workflow','Status','Runs'],d.list.map(w => [link(`${path}?id=${w.id}`,w.name),pill(w.status),w.enrolled]),
-      ['spark','No workflows yet','Send reminders, tag contacts or ping a creator when something happens. Each one runs on its own once enabled.',form('create','Create workflow',named(),false,'primary')]));
-    if (d.w) {
-      const w = d.w, cat = workflows.catalogue();
-      const add = select('trigger','Trigger',cat.triggers.map(t => [t.type,t.label]),w.draft.trigger.type) + select('reenter','Allow repeat enrolment',options(['no','yes']),w.draft.settings.reenter ? 'yes' : 'no') +
-        select('after','Add after',w.draft.start ? Object.values(w.draft.steps).filter(v => !v.next).map(v => [v.id,v.type+' ('+v.id+')']) : [['','Trigger']]) + select('step_type','Step',cat.steps.map(v => [v.type,v.label])) +
-        field('amount','Wait duration','','number') + select('unit','Wait unit',options(cat.units)) + select('topic','Creator notification',options(cat.topics)) + field('tag','Contact tag') + field('subject','Email subject') + area('message','Email or SMS message') + area('config','Advanced step configuration (JSON)');
-      body += heading(w.name) + form(`${w.id}/append`,'Add workflow step',add) + form(`${w.id}/save`,'Edit definition',select('trigger','Trigger',cat.triggers.map(t => [t.type,t.label]),w.draft.trigger.type) + area('def',`Workflow definition (JSON). Steps: ${cat.steps.map(s => e(s.type)).join(', ')}`,pretty(w.draft)) ) + button(`${w.id}/publish`,'Enable workflow','Enable this workflow for new events') + (w.status === 'published' ? button(`${w.id}/pause`,'Disable') : w.status === 'paused' ? button(`${w.id}/resume`,'Resume') : '') +
-        heading('Execution log') + table(['Started','Version','Step','Status'],d.runs.map(r => [link(`${path}?id=${w.id}&run=${r.id}`,date(r.started_at)),r.version,e(r.step),pill(r.status)]));
-      if (d.run) body += details('Run log',d.run.log);
-    }
-  }
   if (key === 'connectors/integrations') {
     const dev = form('settings','Platform settings',platformFields(d.settings) +
       `<p class="muted">Slack webhook: ${d.settings.slack_webhook_url === 'set' ? 'set' : 'not set'}</p>` + field('slack_webhook_url','Slack webhook URL, blank keeps the current one','','password') + chk('clear_slack', 'Clear Slack webhook', '')) + form('inbound','Create inbound hook',named()) + form('app','Add partner app',named()) + form('webhook','Add webhook',named() + field('url','HTTPS endpoint','','url') + select('event_types','Event',options(plugins.EVENT_TYPES)));

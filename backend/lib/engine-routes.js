@@ -60,10 +60,6 @@ async function ownerData(key,s,q) {
       d.p = await pages.get(pool,id);
       for (const v of d.p.variants) if (v.html_version_id) v.preview = '/p/_preview?t='+pages.previewToken(s.env,v.html_version_id);
     } }
-  if (key === 'workflows') {
-    d.list = await workflows.list(pool);
-    if (id) { d.w = await workflows.get(pool,id); d.runs = await workflows.runs(pool,id); if (q.has('run') && d.runs.some(r => String(r.id) === q.get('run'))) d.run = await workflows.runDetail(s,q.get('run')); }
-  }
   if (key === 'connectors/integrations') {
     d.integrations = await platform.integrations.list(s); d.apps = await plugins.apps.list(pool);
     d.endpoints = await plugins.endpoints.list(pool); d.sync = await ghl.state(pool); d.settings = await platform.settings.get(pool);
@@ -219,7 +215,7 @@ async function admin(s,u,csrf,body,file,by) {
   const key = Object.keys(view.sections).find(k => u.pathname === `/admin/${k}` || u.pathname.startsWith(`/admin/${k}/`));
   if (!key) return null;
   const base = `/admin/${key}`, tail = u.pathname.slice(base.length);
-  if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,u.searchParams,csrf,body); if (r) return r; }
+  if (key === 'workflows') { const r = await require('../../apps/admin-portal/backend/workflow-builder').route(s,tail,body); if (r) return r; }
   let secret, pm;
   if (body) {
     const m = /^\/(?:(\d{1,18}|zoom|email|sms|ghl|google|postmark)\/)?([a-z-]+)$/.exec(tail);

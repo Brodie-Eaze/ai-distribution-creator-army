@@ -1440,33 +1440,29 @@ const catalogue = () => ({
   facts: FACTS, ops: OPS, topics: TOPICS, units: Object.keys(UNIT)
 });
 
-// ---------- System seeds (drafts; the owner reviews, fills templates and timings, then publishes) ----------
-// No timing, template or re-entry choice is filled in: those are owner decisions with no default.
+// ---------- System seeds (drafts; the owner reviews, edits and publishes) ----------
+// Each one is complete enough to publish as it stands. Nothing runs or sends until the owner publishes it.
 const step = (id, type, config, extra = {}) => ({ id, type, config, ...extra });
 // Workshop funnel §6. Runs only for sessions with the journey switched on. Timings are OWNER-DECISIONS M5 option 1 (day before,
 // hour before, starting now); stale times are R-F41 defaults. Copy is a starting point for the owner and counsel to edit.
 const tx = (id, type, body, next, extra = {}) => step(id, type, { template_id: '', class: 'transactional', body, ...(type === 'send_email' ? { subject: extra.subject } : {}),
   ...(extra.stale ? { stale_after_minutes: extra.stale } : {}) }, { next });
 const mk = (id, type, subject, body, next) => step(id, type, { template_id: '', class: 'marketing', subject, body }, { next });
-const viaSms = (id, sms, next) => step(id, 'if_else', {}, { branches: [{ label: 'Has SMS', when: { match: 'all', rules: [{ field: 'contact.sms_consent', op: 'is', value: true }] }, next: sms }], elseNext: next });
 // Every reminder goes by email; a text is extra, for guests who agreed to one. The landing page's one consent box covers both, so a text in
-// place of the email would leave its guests with nothing while no SMS service is connected.
+// place of the email would leave its guests with nothing while no SMS service is connected. The text step itself skips anyone who did not agree.
 const JOURNEY = { trigger: { type: 'registered', filters: {} }, settings: { reenter: true, journey: true }, start: 'linked', steps: {
   linked: step('linked', 'wait_event', { event_type: 'zoom.connected', timeout_amount: '30', timeout_unit: 'minutes' }, { next: 'confirm', timeoutNext: 'confirm_later' }),
-  confirm: tx('confirm', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}.\n\nYour join link: {{join_url}}', 'confirm_text', { subject: 'You are booked in: {{workshop_title}}' }),
-  confirm_text: viaSms('confirm_text', 'confirm_sms', 'day_wait'),
+  confirm: tx('confirm', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}.\n\nYour join link: {{join_url}}', 'confirm_sms', { subject: 'You are booked in: {{workshop_title}}' }),
   confirm_sms: tx('confirm_sms', 'send_sms', 'You are booked in for {{workshop_title}}, {{workshop_start}}. Join link: {{join_url}}', 'day_wait'),
   confirm_later: tx('confirm_later', 'send_email', 'Hi {{first_name}}, you are booked in for {{workshop_title}} on {{workshop_start}}. Your join link will follow in a separate email.', 'day_wait', { subject: 'You are booked in: {{workshop_title}}' }),
-  day_wait: step('day_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-1440', if_past: 'specific_step', target_step: 'hour_wait' }, { next: 'day_before' }),
+  day_wait: step('day_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-1440', if_past: 'specific_step', target_step: 'hour_wait' }, { name: 'Wait until the day before', next: 'day_before' }),
   day_before: tx('day_before', 'send_email', 'Hi {{first_name}}, {{workshop_title}} is tomorrow, {{workshop_start}}.\n\nYour join link: {{join_url}}', 'hour_wait', { subject: 'Tomorrow: {{workshop_title}}', stale: '720' }),
-  hour_wait: step('hour_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-60', if_past: 'specific_step', target_step: 'now_wait' }, { next: 'hour_email' }),
-  hour_pick: viaSms('hour_pick', 'hour_sms', 'now_wait'),
+  hour_wait: step('hour_wait', 'wait', { kind: 'until_workshop', offset_minutes: '-60', if_past: 'specific_step', target_step: 'now_wait' }, { name: 'Wait until an hour before', next: 'hour_email' }),
   hour_sms: tx('hour_sms', 'send_sms', '{{workshop_title}} starts in an hour. Join: {{join_url}}', 'now_wait', { stale: '120' }),
-  hour_email: tx('hour_email', 'send_email', 'Hi {{first_name}}, {{workshop_title}} starts in an hour.\n\nYour join link: {{join_url}}', 'hour_pick', { subject: 'Starting in an hour', stale: '120' }),
-  now_wait: step('now_wait', 'wait', { kind: 'until_workshop', offset_minutes: '0', if_past: 'continue' }, { next: 'now_email' }),
-  now_pick: viaSms('now_pick', 'now_sms', 'outcome'),
+  hour_email: tx('hour_email', 'send_email', 'Hi {{first_name}}, {{workshop_title}} starts in an hour.\n\nYour join link: {{join_url}}', 'hour_sms', { subject: 'Starting in an hour', stale: '120' }),
+  now_wait: step('now_wait', 'wait', { kind: 'until_workshop', offset_minutes: '0', if_past: 'continue' }, { name: 'Wait until it starts', next: 'now_email' }),
   now_sms: tx('now_sms', 'send_sms', '{{workshop_title}} is starting now. Join: {{join_url}}', 'outcome', { stale: '15' }),
-  now_email: tx('now_email', 'send_email', '{{workshop_title}} is starting now.\n\nYour join link: {{join_url}}', 'now_pick', { subject: 'Starting now', stale: '15' }),
+  now_email: tx('now_email', 'send_email', '{{workshop_title}} is starting now.\n\nYour join link: {{join_url}}', 'now_sms', { subject: 'Starting now', stale: '15' }),
   outcome: step('outcome', 'wait_event', { event_type: 'attendance.recorded', or_event_type: 'attendance.no_show', timeout_amount: '2', timeout_unit: 'days' }, { next: 'which', timeoutNext: 'no_report' }),
   which: step('which', 'if_else', {}, { branches: [{ label: 'Attended', when: { match: 'all', rules: [{ field: 'contact.last_outcome', op: 'is', value: 'showed' }] }, next: 'replay_kept' }], elseNext: 'replay_missed' }),
   replay_kept: step('replay_kept', 'if_else', {}, { branches: [{ label: 'Replay ready', when: { match: 'all', rules: [{ field: 'event.has_replay', op: 'is', value: true }] }, next: 'thanks' }], elseNext: 'handover' }),
@@ -1476,16 +1472,34 @@ const JOURNEY = { trigger: { type: 'registered', filters: {} }, settings: { reen
   missed: mk('missed', 'send_email', 'Sorry we missed you at {{workshop_title}}', 'Hi {{first_name}}, we missed you at {{workshop_title}}. You can watch the replay here: {{replay_url}}', null),
   no_report: step('no_report', 'notify_owner', { text: 'No attendance came back for {{workshop_title}} two days after it started. Re-run the attendance import from the session.' })
 } };
+const tell = (topic, channels = ['in_app']) => ({ topic, channels, templates: {} });
+const after = (id, amount, unit, next) => step(id, 'wait', { kind: 'duration', amount, unit }, { next });
+const seed = (sys, folder, name, type, steps, settings = {}) => ({ sys, name, folder, def: { trigger: { type, filters: {} }, settings: { reenter: true, ...settings }, start: steps[0].id,
+  steps: Object.fromEntries(steps.map(s => [s.id, s])) } });
+const SOLD = { goal: { event_type: 'sale.created' } }; // anyone who buys leaves the follow up at once
 const SEEDS = [
-  { sys: 'welcome_creator', name: 'Welcome a new creator', folder: 'Creators', def: { trigger: { type: 'creator_approved', filters: {} }, settings: {}, start: 'welcome',
-    steps: { welcome: step('welcome', 'notify_creator', { topic: 'welcome', channels: ['in_app', 'email'], templates: {} }) } } },
-  { sys: 'workshop_reminders', name: 'Workshop reminders', folder: 'Workshops', def: { trigger: { type: 'registered', filters: {} }, settings: {}, start: 'wait',
-    steps: { wait: step('wait', 'wait', { kind: 'until_workshop', offset_minutes: '', if_past: '' }, { next: 'remind' }), remind: step('remind', 'send_email', { template_id: '' }) } } },
-  { sys: 'no_show_recovery', name: 'No show recovery', folder: 'Workshops', def: { trigger: { type: 'no_show', filters: {} }, settings: { goal: { event_type: 'sale.created' } }, start: 'follow_up',
-    steps: { follow_up: step('follow_up', 'send_email', { template_id: '' }) } } },
-  { sys: 'notify_sale', name: 'Sale alert to creator', folder: 'Creators', def: { trigger: { type: 'sale_made', filters: {} }, settings: {}, start: 'alert',
-    steps: { alert: step('alert', 'notify_creator', { topic: 'sale', channels: ['in_app', 'email'], templates: {} }) } } },
-  { sys: 'workshop_journey', name: 'Workshop journey', folder: 'Workshops', def: JOURNEY }
+  seed('welcome_creator', 'Creators', 'Welcome a new creator', 'creator_approved', [step('welcome', 'notify_creator', tell('welcome'))], { reenter: false }),
+  seed('creator_check_in', 'Creators', 'Check in after the first week', 'creator_approved', [after('week', 7, 'days', 'check_in'),
+    step('check_in', 'task', { title: 'Check in with {{creator_name}} after their first week', due_days: 2 })], { reenter: false }),
+  seed('first_click', 'Creators', 'First click on a creator link', 'link_clicked', [step('alert', 'notify_owner', { text: 'The link for {{creator_name}} got its first click.' })], { reenter: false }),
+  seed('notify_sale', 'Creators', 'Sale alert to creator', 'sale_made', [step('alert', 'notify_creator', tell('sale'))]),
+  seed('commission_ready', 'Creators', 'Commission ready alert to creator', 'commission_available', [step('alert', 'notify_creator', tell('commission_available'))]),
+  seed('payout_sent', 'Creators', 'Payout alert to creator', 'payout_marked', [step('alert', 'notify_creator', tell('payout_paid'))]),
+  { sys: 'workshop_journey', name: 'Workshop journey', folder: 'Workshops', def: JOURNEY },
+  seed('workshop_reminders', 'Workshops', 'Workshop reminders', 'registered', [
+    step('wait', 'wait', { kind: 'until_workshop', offset_minutes: '-1440', if_past: 'end' }, { name: 'Wait until the day before', next: 'remind' }),
+    tx('remind', 'send_email', 'Hi {{first_name}}, {{workshop_title}} is tomorrow, {{workshop_start}}.\n\nYour join link: {{join_url}}', null, { subject: 'Tomorrow: {{workshop_title}}', stale: '720' })]),
+  seed('no_show_recovery', 'Workshops', 'No show recovery', 'no_show', [after('pause', 2, 'hours', 'replay'),
+    step('replay', 'if_else', {}, { branches: [{ label: 'Replay ready', when: { match: 'all', rules: [{ field: 'event.has_replay', op: 'is', value: true }] }, next: 'missed' }], elseNext: 'rebook' }),
+    mk('missed', 'send_email', 'Sorry we missed you at {{workshop_title}}', 'Hi {{first_name}}, we missed you at {{workshop_title}}. You can watch the replay here: {{replay_url}}', null),
+    step('rebook', 'task', { title: 'Invite {{first_name}} to the next workshop', due_days: 1 })], SOLD),
+  seed('attended_follow_up', 'Workshops', 'Attended but not bought', 'attended', [after('two_days', 2, 'days', 'bought'),
+    step('bought', 'if_else', {}, { branches: [{ label: 'Bought', when: { match: 'all', rules: [{ field: 'contact.bought', op: 'is', value: true }] }, next: 'thank' }], elseNext: 'tag' }),
+    step('thank', 'add_tag', { tag: 'customer' }), step('tag', 'add_tag', { tag: 'follow up' }, { next: 'call' }),
+    step('call', 'task', { title: 'Call {{first_name}} about {{workshop_title}}', due_days: 1 })], SOLD),
+  seed('sale_alert_owner', 'Sales', 'Alert me on a new sale', 'sale_made', [step('alert', 'notify_owner', { text: 'A new sale came in from {{creator_name}}.', email: true })]),
+  seed('after_sale', 'Sales', 'After a sale', 'sale_made', [step('tag', 'add_tag', { tag: 'customer' }, { next: 'onboard' }),
+    step('onboard', 'task', { title: 'Start onboarding for a new customer', due_days: 1 })])
 ];
 // Boot: inserts missing seeds as drafts and rewrites untouched draft seeds. Never publishes; an owner save takes it over for good.
 async function seedSystem(pool) {
